@@ -30,6 +30,12 @@ export type BackstageClientState = {
   microphone: boolean; camera: boolean;
 };
 
+export class OpenQueueNotSentError extends Error {
+  constructor() {
+    super("Open Queue stopped before it was sent");
+  }
+}
+
 // Explicit instance per identity+Live. Does nothing at import/construction.
 // The host's OBS devices and ordinary viewer player never enter this controller.
 export function createBackstageDeviceController(sessionId: string, dependencies: BackstageDeviceDependencies) {
@@ -149,7 +155,15 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     finally { reading = false; }
   }
   async function command(input: BackstageCommand) {
-    if (closed || busy || !view || status !== "ready" || clock() >= deadline) throw new Error("Refresh the guest studio first");
+    const openingCurrentQueue = input.action === "open_queue" && view?.role === "host" &&
+      !view.closed && !view.queueOpen && input.expectedRevision === view.revision;
+    if (closed || busy || !view || status !== "ready" || clock() >= deadline) {
+      if (!closed && !busy && openingCurrentQueue) {
+        if (status === "ready") uncertain();
+        throw new OpenQueueNotSentError();
+      }
+      throw new Error("Refresh the guest studio first");
+    }
     if (input.expectedRevision !== view.revision) throw new Error("Refresh the guest studio first");
     busy = true; readSequence += 1;
     const talkback = input.action === "talkback";
@@ -173,6 +187,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     const attempt = epoch;
     let acquired: DeviceTrack[] = [];
     let source: Source | undefined;
+    let commandStarted = false;
     const valid = () => !closed && epoch === attempt && clock() < deadline;
     try {
       // Local off above is synchronous. Serialize the following room change
@@ -224,6 +239,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
         if (!valid()) throw new Error("Device request ended");
       }
       const requestedAt = clock();
+      commandStarted = true;
       const next = await dependencies.send(input);
       if (!valid()) throw new Error("Guest request ended");
       if (expectedStop && next.hostTalkback) throw new Error("Talkback withdrawal was not confirmed");
@@ -247,6 +263,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
       for (const track of acquired) { track.enabled = false; track.stop(); }
       if (source) { try { Promise.resolve(source.close()).catch(() => undefined); } catch { /* remote uncertainty remains visible */ } }
       if (!closed) uncertain();
+      if (!closed && openingCurrentQueue && !commandStarted) throw new OpenQueueNotSentError();
       throw new Error("The guest action was not confirmed. Your local devices are stopped; refresh before trying again.");
     } finally { busy = false; }
   }

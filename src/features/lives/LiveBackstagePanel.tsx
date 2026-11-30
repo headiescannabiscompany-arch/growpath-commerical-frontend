@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useAppTheme } from "@/theme/appTheme";
+import { OpenQueueNotSentError } from "./liveBackstageDeviceController";
 
 // R11 local preparation. No app route, network transport or device acquisition.
 // An authenticated adapter must supply server views and enforce media isolation.
@@ -111,8 +112,12 @@ export function LiveBackstagePanel({
     setError("");
     try {
       await onCommand({ ...command, expectedRevision: view.revision });
-    } catch {
+    } catch (failure) {
       if (currentScope.current === scope && sequence === operation.current) {
+        if (failure instanceof OpenQueueNotSentError) {
+          setError("Open Queue stopped before it was sent. Check the guest connection and try again.");
+          return;
+        }
         setUncertainRevision(view.revision);
         setError("The action was not confirmed. Reload the guest studio before trying again. Your media state may still be changing; close your camera or microphone in your device controls if needed.");
       }
