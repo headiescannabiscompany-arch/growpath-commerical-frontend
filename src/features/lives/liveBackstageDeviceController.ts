@@ -43,6 +43,12 @@ export class GuestDeviceStartNotSentError extends Error {
   }
 }
 
+export class GuestJoinNotSentError extends Error {
+  constructor() {
+    super("The guest connection expired before sending the join request");
+  }
+}
+
 // Explicit instance per identity+Live. Does nothing at import/construction.
 // The host's OBS devices and ordinary viewer player never enter this controller.
 export function createBackstageDeviceController(sessionId: string, dependencies: BackstageDeviceDependencies) {
@@ -185,11 +191,18 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
       // The user can click a previously enabled button before React renders
       // the expired lease. Other uncertainty does not take this recovery path.
       if (!closed && !busy && (status === "ready" || leaseExpired) && view?.role === "guest" && !view.closed &&
-          input.expectedRevision === view.revision && input.enabled === true &&
-          (input.action === "microphone" || input.action === "camera") &&
-          ["waiting", "preview", "stage"].includes(view.guests[0]?.position ?? "")) {
-        if (status === "ready") uncertain(true);
-        throw new GuestDeviceStartNotSentError();
+          input.expectedRevision === view.revision) {
+        const position = view.guests[0]?.position;
+        if (input.action === "join" && view.queueOpen && (!position || position === "left") &&
+            input.displayName?.trim() && input.previewConsent === true && input.programConsent === true) {
+          if (status === "ready") uncertain(true);
+          throw new GuestJoinNotSentError();
+        }
+        if (input.enabled === true && (input.action === "microphone" || input.action === "camera") &&
+            ["waiting", "preview", "stage"].includes(position ?? "")) {
+          if (status === "ready") uncertain(true);
+          throw new GuestDeviceStartNotSentError();
+        }
       }
       throw new Error("Refresh the guest studio first");
     }
