@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import {
   act,
   cleanup,
@@ -21,6 +22,8 @@ const mockListPersonalPlants = jest.fn();
 const mockListToolRuns = jest.fn();
 const mockGetDiagnosisHistory = jest.fn();
 const mockCreatePersonalTask = jest.fn();
+const mockCreatePersonalLog = jest.fn();
+const mockCheckJournalSave = jest.fn();
 const mockAskPersonalAssistant = jest.fn();
 const mockListNutrientRecipes = jest.fn();
 const mockListTelemetrySources = jest.fn();
@@ -33,6 +36,9 @@ const mockGetFacilityComplianceExport = jest.fn();
 const mockRouterPush = jest.fn();
 const mockMediaEvidencePickerProps = jest.fn();
 let mockSearchParams: Record<string, string> = {};
+jest.mock("@/auth/AuthContext", () => ({
+  useOptionalAuth: () => ({ user: { id: "account" } })
+}));
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockSearchParams,
@@ -53,9 +59,21 @@ jest.mock("@/api/grows", () => ({
 }));
 
 jest.mock("@/api/logs", () => ({
-  createPersonalLog: jest.fn(),
+  checkJournalSave: (...args: any[]) => mockCheckJournalSave(...args),
+  createPersonalLog: (...args: any[]) => mockCreatePersonalLog(...args),
   listPersonalLogs: (...args: any[]) => mockListPersonalLogs(...args)
 }));
+
+jest.mock("@/components/forms/CalendarDateField", () => {
+  const { TextInput } = require("react-native");
+  return ({ value, onChange, accessibilityLabel }: any) => (
+    <TextInput
+      accessibilityLabel={accessibilityLabel}
+      value={value}
+      onChangeText={onChange}
+    />
+  );
+});
 
 jest.mock("@/api/plants", () => ({
   listPersonalPlants: (...args: any[]) => mockListPersonalPlants(...args)
@@ -145,6 +163,8 @@ describe("personal AI screen", () => {
     mockGetTelemetryPoints.mockResolvedValue({ points: [] });
     mockAskPersonalAssistant.mockRejectedValue(new Error("assistant unavailable"));
     mockCreatePersonalTask.mockResolvedValue({ id: "ai-task-1" });
+    mockCreatePersonalLog.mockResolvedValue({ id: "ai-log-1" });
+    mockCheckJournalSave.mockResolvedValue({ status: "unconfirmed" });
     mockApiRequest.mockResolvedValue([]);
     mockGetFacilityTasks.mockResolvedValue([]);
     mockCreateFacilityTask.mockResolvedValue({ id: "facility-task-1" });
@@ -182,6 +202,264 @@ describe("personal AI screen", () => {
       },
       collections: {}
     });
+  });
+
+  function attachSyntheticPhotos() {
+    const photos = Array.from({ length: 6 }, (_, index) => ({
+      id: `picker-${index}`,
+      _id: `66aa0000000000000000000${index}`,
+      assetType: "photo",
+      originalUri: `/synthetic/${index}.jpg`,
+      durableUrl: `/synthetic/${index}.jpg`,
+      source: "library",
+      purpose: "other",
+      uploadStatus: "uploaded",
+      aiUsable: true,
+      qualityWarnings: []
+    }));
+    act(() => mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.onChange(photos));
+    return photos;
+  }
+
+  it.each(["personal", "commercial", "facility"] as const)(
+    "photo closeout: %s photo success does not turn exclusions into a grow-builder action",
+    async (workspaceType) => {
+      mockAskPersonalAssistant.mockResolvedValue({
+        success: true,
+        reply: "Visible observations: synthetic leaves.",
+        actions: [],
+        referencedData: [],
+        proposedWrites: [],
+        sopRecommendations: []
+      });
+      const screen = render(
+        <AiScreen workspaceType={workspaceType} facilityId="facility-1" />
+      );
+      await screen.findByText("Context Loaded");
+      const photos = attachSyntheticPhotos();
+      fireEvent.changeText(
+        screen.getByLabelText("Ask GrowPath AI"),
+        "Describe the photos. Ignore unrelated grow records. Do not create tasks."
+      );
+      fireEvent.press(screen.getByLabelText("Send"));
+      await screen.findByText("Visible observations: synthetic leaves.");
+      expect(screen.queryByText("Review Build a Grow draft")).toBeNull();
+      expect(screen.queryByText("Open tasks")).toBeNull();
+      expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+      expect(mockAskPersonalAssistant.mock.calls[0][0].evidenceAssetIds).toEqual(
+        photos.map((photo) => photo._id)
+      );
+      expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+      expect(mockCreateFacilityTask).not.toHaveBeenCalled();
+      expect(mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.value).toEqual([]);
+    }
+  );
+
+  it("photo closeout: explicit text-only grow creation keeps the reviewable entry without a write", async () => {
+    mockAskPersonalAssistant.mockResolvedValue({
+      success: true,
+      reply: "Synthetic planning answer.",
+      actions: []
+    });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    fireEvent.changeText(
+      screen.getByLabelText("Ask GrowPath AI"),
+      "Help me build an outdoor vegetable garden"
+    );
+    fireEvent.press(screen.getByLabelText("Send"));
+    await screen.findByText("Synthetic planning answer.");
+    expect(screen.getByText("Review Build a Grow draft")).toBeTruthy();
+    expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+    expect(mockRouterPush).not.toHaveBeenCalled();
+  });
+
+  it.each(["personal", "commercial", "facility"] as const)(
+    "photo failure recovery retains the question and all photos in %s without a fabricated answer or retry",
+    async (workspaceType) => {
+      const screen = render(
+        <AiScreen workspaceType={workspaceType} facilityId="facility-1" />
+      );
+      await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
+      const photos = attachSyntheticPhotos();
+      const question = "Compare the visible features across these six leaves";
+      fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), question);
+      fireEvent.press(screen.getByLabelText("Send"));
+      await waitFor(() =>
+        expect(
+          screen.getByText("Photo request failed — no AI answer received")
+        ).toBeTruthy()
+      );
+      expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe(question);
+      expect(mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.value).toEqual(photos);
+      expect(
+        screen.getByText(/request outcome and credit charge could not be confirmed/)
+      ).toBeTruthy();
+      expect(screen.queryByText(/API fallback:/)).toBeNull();
+      expect(screen.queryByText(/Next open task:/)).toBeNull();
+      expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+      expect(mockAskPersonalAssistant.mock.calls[0][0].evidenceAssetIds).toEqual(
+        photos.map((photo) => photo._id)
+      );
+      expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+      expect(mockCreateFacilityTask).not.toHaveBeenCalled();
+    }
+  );
+
+  it("photo failure recovery reports zero charge only from an explicit server outcome", async () => {
+    mockAskPersonalAssistant.mockRejectedValue(
+      Object.assign(new Error("Photo analysis is busy"), { data: { aiCreditsUsed: 0 } })
+    );
+    const screen = render(<AiScreen />);
+    await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
+    attachSyntheticPhotos();
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review the leaves");
+    fireEvent.press(screen.getByLabelText("Send"));
+    await waitFor(() =>
+      expect(screen.getByText(/server reports no AI credit used/)).toBeTruthy()
+    );
+    expect(screen.queryByText(/credit charge could not be confirmed/)).toBeNull();
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+  });
+
+  it("photo failure recovery preserves a newer draft entered while the request was pending", async () => {
+    let fail!: (error: Error) => void;
+    mockAskPersonalAssistant.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        })
+    );
+    const screen = render(<AiScreen />);
+    await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
+    const photos = attachSyntheticPhotos();
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Original question");
+    fireEvent.press(screen.getByLabelText("Send"));
+    await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "New unsent draft");
+    await act(async () => fail(new Error("Connection lost")));
+    expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe("New unsent draft");
+    expect(screen.getByText("Original question")).toBeTruthy();
+    expect(mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.value).toEqual(photos);
+  });
+
+  it("photo failure recovery sends retained IDs only on an explicit retry and clears them after success", async () => {
+    mockAskPersonalAssistant
+      .mockRejectedValueOnce(
+        Object.assign(new Error("Busy before dispatch"), { data: { aiCreditsUsed: 0 } })
+      )
+      .mockResolvedValueOnce({
+        success: true,
+        reply: "Synthetic reviewed result",
+        providerLabel: "Synthetic provider"
+      });
+    const screen = render(<AiScreen />);
+    await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
+    const photos = attachSyntheticPhotos();
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review the leaves");
+    fireEvent.press(screen.getByLabelText("Send"));
+    await waitFor(() =>
+      expect(screen.getByText(/server reports no AI credit used/)).toBeTruthy()
+    );
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByLabelText("Send"));
+    await waitFor(() =>
+      expect(screen.getByText("Synthetic reviewed result")).toBeTruthy()
+    );
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(2);
+    expect(mockAskPersonalAssistant.mock.calls[1][0].evidenceAssetIds).toEqual(
+      photos.map((photo) => photo._id)
+    );
+    expect(mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.value).toEqual([]);
+    expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe("");
+  });
+
+  it("photo failure recovery also retains a failed text draft while labeling its local fallback", async () => {
+    const screen = render(<AiScreen />);
+    await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "what is next");
+    fireEvent.press(screen.getByLabelText("Send"));
+    await waitFor(() =>
+      expect(screen.getByText(/Next open task: Inspect lowers/)).toBeTruthy()
+    );
+    expect(screen.getByText("Limited context answer - API unavailable")).toBeTruthy();
+    expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe("what is next");
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["personal", "commercial", "facility"] as const)(
+    "keeps the whole %s assistant and composer in one mobile scroll area",
+    async (workspaceType) => {
+      const screen = render(
+        <AiScreen workspaceType={workspaceType} facilityId="facility-1" />
+      );
+      await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
+
+      const scroll = screen.getByTestId("ai-assistant-scroll");
+      const content = within(scroll);
+      expect(content.getByText("AI workspace options")).toBeTruthy();
+      expect(content.getByText("Context Loaded")).toBeTruthy();
+      expect(content.getByTestId("ai-assistant-composer")).toBeTruthy();
+      expect(content.getByText("Attach grow evidence")).toBeTruthy();
+      expect(content.getByText("Quick questions")).toBeTruthy();
+      expect(content.getByLabelText("Ask GrowPath AI")).toBeTruthy();
+      expect(content.getByLabelText("Send")).toBeTruthy();
+      expect(content.getByText(/Sending a request uses/)).toBeTruthy();
+      expect(scroll.props.keyboardShouldPersistTaps).toBe("handled");
+      expect(scroll.props.keyboardDismissMode).toBe("on-drag");
+      expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+      expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+      expect(mockCreateFacilityTask).not.toHaveBeenCalled();
+    }
+  );
+
+  it("bounds the mobile scroll viewport and wraps long quick questions", async () => {
+    const screen = render(<AiScreen />);
+    await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
+
+    const scroll = screen.getByTestId("ai-assistant-scroll");
+    expect(StyleSheet.flatten(scroll.props.style)).toMatchObject({
+      flex: 1,
+      minHeight: 0
+    });
+    expect(StyleSheet.flatten(scroll.props.contentContainerStyle)).toMatchObject({
+      padding: 16,
+      paddingBottom: 24
+    });
+    for (const question of screen.getAllByLabelText(/^Use quick question:/)) {
+      expect(StyleSheet.flatten(question.props.style)).toMatchObject({
+        maxWidth: "100%",
+        flexShrink: 1
+      });
+    }
+  });
+
+  it("keeps a long reply and the reusable composer inside the mobile scroll area", async () => {
+    const reply = "Recorded observations remain available for review. ".repeat(80).trim();
+    mockAskPersonalAssistant.mockResolvedValue({
+      success: true,
+      reply,
+      actions: [],
+      referencedData: [],
+      proposedWrites: []
+    });
+    const screen = render(<AiScreen />);
+    await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review my grow");
+    fireEvent.press(screen.getByLabelText("Send"));
+
+    await waitFor(() => expect(screen.getByText(reply)).toBeTruthy());
+    const content = within(screen.getByTestId("ai-assistant-scroll"));
+    expect(content.getByText(reply)).toBeTruthy();
+    expect(content.getByLabelText("Ask GrowPath AI")).toBeTruthy();
+    expect(content.getByLabelText("Send")).toBeTruthy();
+    fireEvent.changeText(content.getByLabelText("Ask GrowPath AI"), "Follow-up draft");
+    expect(content.getByLabelText("Send").props.accessibilityState).toEqual({
+      disabled: false,
+      busy: false
+    });
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+    expect(mockCreatePersonalTask).not.toHaveBeenCalled();
   });
 
   it("answers VPD commands and context-aware task prompts", async () => {
@@ -625,6 +903,8 @@ describe("personal AI screen", () => {
       expect(mockCreatePersonalTask).toHaveBeenCalledWith({
         growId: "grow-1",
         linkedGrowId: "grow-1",
+        plantId: undefined,
+        linkedPlantId: undefined,
         title: "Check humidity pockets after lights out",
         description: "Inspect dense canopy and corners before the next dark cycle.",
         priority: "high",
@@ -727,6 +1007,235 @@ describe("personal AI screen", () => {
       ).toBeTruthy()
     );
     expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+  });
+
+  it("reviews full journal details, corrects the date, and retains edits after a failed save", async () => {
+    mockListPersonalPlants.mockResolvedValue([
+      { id: "plant-1", growId: "grow-1", name: "Selected male" }
+    ]);
+    mockAskPersonalAssistant.mockResolvedValue({
+      success: true,
+      reply: "Review this journal draft",
+      proposedWrites: [
+        {
+          type: "draft_log",
+          payload: {
+            title: "AI grow summary",
+            notes: "Uncorrected notes",
+            date: "2026-12-30"
+          }
+        }
+      ]
+    });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    fireEvent.changeText(
+      screen.getByLabelText("Ask GrowPath AI"),
+      "Prepare a journal draft"
+    );
+    fireEvent.press(screen.getByLabelText("Send"));
+    await screen.findByLabelText("AI draft details");
+    fireEvent.changeText(
+      screen.getByLabelText("AI draft details"),
+      "Corrected recorded observation"
+    );
+    fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
+    fireEvent.press(await screen.findByLabelText("Run tool for Selected male"));
+    expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    mockCreatePersonalLog.mockResolvedValueOnce(null);
+    fireEvent.press(screen.getByLabelText("Confirm draft_log"));
+    await screen.findByText("Unable to create AI drafted log.");
+    expect(screen.getByLabelText("AI draft details").props.value).toBe(
+      "Corrected recorded observation"
+    );
+    fireEvent.press(screen.getByLabelText("Confirm draft_log"));
+    await screen.findByText("AI drafted log saved.");
+    expect(mockCreatePersonalLog).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        growId: "grow-1",
+        plantId: "plant-1",
+        linkedPlantId: "plant-1",
+        date: "2026-11-30",
+        notes: "Corrected recorded observation"
+      })
+    );
+    expect(mockCreatePersonalLog.mock.calls[0][0].clientSaveKey).toBe(
+      mockCreatePersonalLog.mock.calls[1][0].clientSaveKey
+    );
+    expect(screen.queryByLabelText("Confirm draft_log")).toBeNull();
+  });
+
+  it("carries edited Assistant notes and source dates into the existing feeding planner without saving", async () => {
+    const {
+      getFeedingScheduleDraft
+    } = require("@/features/personal/tools/feedingScheduleDraft");
+    mockAskPersonalAssistant.mockResolvedValue({
+      success: true,
+      reply: "Estimated feeding plan",
+      intent: "feeding",
+      actions: [
+        {
+          label: "Open tools",
+          href: "/home/personal/tools"
+        }
+      ],
+      proposedWrites: [
+        { type: "draft_log", payload: { title: "Plan", notes: "Original" } }
+      ]
+    });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    fireEvent.changeText(
+      screen.getByLabelText("Ask GrowPath AI"),
+      "Review my feeding schedule"
+    );
+    fireEvent.press(screen.getByLabelText("Send"));
+    await screen.findByLabelText("AI draft details");
+    fireEvent.changeText(
+      screen.getByLabelText("AI draft details"),
+      "Reviewed plan with corrected flowering window"
+    );
+    fireEvent.changeText(
+      screen.getByLabelText("AI draft title"),
+      "Reviewed schedule title"
+    );
+    fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
+    fireEvent.press(screen.getByLabelText("Review feeding schedule"));
+    const href = mockRouterPush.mock.calls.at(-1)[0];
+    expect(href.pathname).toBe("/home/personal/tools/feeding-schedule");
+    const carried = getFeedingScheduleDraft(
+      href.params.assistantDraftId,
+      "grow-1",
+      "account"
+    );
+    expect(carried.notes).toBe("Reviewed plan with corrected flowering window");
+    expect(carried.title).toBe("Reviewed schedule title");
+    expect(carried.journalDate).toBe("2026-11-30");
+    expect(carried.recordedDates[0].label).toContain("not proof of feeding");
+    expect(JSON.stringify(href)).not.toContain("corrected flowering");
+    expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+  });
+
+  it("requires a chosen journal date and does not replace missing dates with today", async () => {
+    mockAskPersonalAssistant.mockResolvedValue({
+      success: true,
+      reply: "Review",
+      proposedWrites: [
+        { type: "draft_log", payload: { title: "Plan", notes: "No recorded date" } }
+      ]
+    });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Draft a log");
+    fireEvent.press(screen.getByLabelText("Send"));
+    fireEvent.press(await screen.findByLabelText("Confirm draft_log"));
+    await screen.findByText("Choose the journal entry date before saving.");
+    expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+  });
+
+  it.each(["lookup", "conflict"])(
+    "recovers an earlier Assistant journal save after a lost response and edited retry via %s",
+    async (path) => {
+      const logId = "aaaaaaaaaaaaaaaaaaaaaaaa";
+      mockCreatePersonalLog.mockRejectedValueOnce(new Error("Response lost"));
+      if (path === "lookup")
+        mockCheckJournalSave.mockResolvedValue({ status: "saved", logId });
+      else
+        mockCreatePersonalLog.mockRejectedValueOnce(
+          Object.assign(new Error("An earlier version was saved"), {
+            code: "PERSONAL_LOG_SAVE_CONFLICT",
+            data: { logId }
+          })
+        );
+      mockAskPersonalAssistant.mockResolvedValue({
+        success: true,
+        reply: "Review the journal",
+        proposedWrites: [
+          {
+            type: "draft_log",
+            payload: { title: "Plan", notes: "Version one", date: "2026-11-29" }
+          }
+        ]
+      });
+      const screen = render(<AiScreen />);
+      await screen.findByText("Context Loaded");
+      fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Prepare a log");
+      fireEvent.press(screen.getByLabelText("Send"));
+      fireEvent.press(await screen.findByLabelText("Confirm draft_log"));
+      await screen.findByLabelText("Check earlier save");
+      fireEvent.changeText(
+        screen.getByLabelText("AI draft details"),
+        "Version two retained for review"
+      );
+      fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
+      fireEvent.press(screen.getByLabelText("Confirm draft_log"));
+      fireEvent.press(await screen.findByLabelText("Open saved entry"));
+      expect(mockRouterPush).toHaveBeenLastCalledWith(`/home/personal/logs/${logId}`);
+      expect(screen.getByLabelText("AI draft details").props.value).toBe(
+        "Version two retained for review"
+      );
+      expect(screen.getByLabelText("AI journal entry date").props.value).toBe(
+        "2026-11-30"
+      );
+      expect(mockCreatePersonalLog).toHaveBeenCalledTimes(path === "lookup" ? 1 : 2);
+      expect(mockCheckJournalSave).toHaveBeenCalledWith(
+        "grow-1",
+        mockCreatePersonalLog.mock.calls[0][0].clientSaveKey
+      );
+      if (path === "conflict")
+        expect(mockCreatePersonalLog.mock.calls[1][0].clientSaveKey).toBe(
+          mockCreatePersonalLog.mock.calls[0][0].clientSaveKey
+        );
+    }
+  );
+
+  it("carries the reviewed fields into the planner after the journal draft was saved", async () => {
+    const {
+      getFeedingScheduleDraft
+    } = require("@/features/personal/tools/feedingScheduleDraft");
+    mockListPersonalPlants.mockResolvedValue([
+      { id: "plant-1", growId: "grow-1", name: "Selected male" }
+    ]);
+    mockAskPersonalAssistant.mockResolvedValue({
+      success: true,
+      intent: "feeding",
+      reply: "Original unreviewed answer",
+      actions: [{ label: "Open tools", href: "/home/personal/tools" }],
+      proposedWrites: [
+        {
+          type: "draft_log",
+          payload: { title: "Original", notes: "Original", date: "2026-12-30" }
+        }
+      ]
+    });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review feeding");
+    fireEvent.press(screen.getByLabelText("Send"));
+    await screen.findByLabelText("AI draft details");
+    fireEvent.changeText(screen.getByLabelText("AI draft title"), "Reviewed title");
+    fireEvent.changeText(
+      screen.getByLabelText("AI draft details"),
+      "Reviewed saved plan"
+    );
+    fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
+    fireEvent.press(await screen.findByLabelText("Run tool for Selected male"));
+    fireEvent.press(screen.getByLabelText("Confirm draft_log"));
+    await screen.findByText("AI drafted log saved.");
+    expect(screen.queryByLabelText("AI draft details")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Review feeding schedule"));
+    const href = mockRouterPush.mock.calls.at(-1)[0];
+    expect(
+      getFeedingScheduleDraft(href.params.assistantDraftId, "grow-1", "account")
+    ).toMatchObject({
+      title: "Reviewed title",
+      notes: "Reviewed saved plan",
+      journalDate: "2026-11-30",
+      plantId: "plant-1"
+    });
+    expect(href.params.plantId).toBe("plant-1");
+    expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1);
   });
 
   it("loads the Facility inspection-readiness preset and its evidence context", async () => {

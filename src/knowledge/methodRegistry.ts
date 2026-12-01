@@ -666,6 +666,8 @@ export const methodRegistry: GrowPathMethod[] = [
     ],
     [
       "Compost, biology, mineralization and long-term availability remain uncertain without testing.",
+      "Feeding plans preserve reviewed Assistant notes and distinguish saved record dates from owner-selected estimates. Never infer a feeding event or flowering start from a journal date; unknown dates stay blank and review due dates have no automatic tomorrow default.",
+      "Confirm the current feeding-plan snapshot before saving a planning note or review task. Both support Whole grow or an optional named plant from that grow; other targets retain their required associations. Changed calculator inputs require a fresh calculation.",
       "Official labels support guaranteed analysis and use rates, not superiority, uptake or crop response.",
       "Do not coerce missing batch quantity, analysis, cost, shrinkage, margin, lot or inventory values to zero.",
       "Calculate blended label analysis only from complete values expressed in compatible quantity units; inventory review never decrements stock.",

@@ -9,13 +9,34 @@ import { getThemePalette } from "@/theme/appTheme";
 const mockGenerateSchedule = jest.fn();
 const mockSaveToolRunAndCreateLog = jest.fn();
 const mockSaveToolRunAndCreateTask = jest.fn();
+const mockSaveToolRunResult = jest.fn();
+const mockCheckJournalSave = jest.fn();
+const mockRouterPush = jest.fn();
+jest.mock("@/api/logs", () => ({
+  checkJournalSave: (...args: any[]) => mockCheckJournalSave(...args)
+}));
+jest.mock("@/auth/AuthContext", () => ({
+  useOptionalAuth: () => ({ user: { id: "account" } })
+}));
+let mockSearchParams: Record<string, string> = { growId: "grow-1" };
+
+jest.mock("@/components/forms/CalendarDateField", () => {
+  const { TextInput } = require("react-native");
+  return ({ value, onChange, accessibilityLabel }: any) => (
+    <TextInput
+      accessibilityLabel={accessibilityLabel}
+      value={value}
+      onChangeText={onChange}
+    />
+  );
+});
 
 jest.mock("expo-router", () => ({
-  useLocalSearchParams: () => ({ growId: "grow-1" }),
+  useLocalSearchParams: () => mockSearchParams,
   useRouter: () => ({
     back: jest.fn(),
     canGoBack: jest.fn(() => true),
-    push: jest.fn(),
+    push: mockRouterPush,
     replace: jest.fn()
   })
 }));
@@ -106,6 +127,7 @@ jest.mock("@/features/personal/tools/ToolResultSurface", () => {
 });
 
 jest.mock("@/features/personal/tools/saveToolRunAndOpenJournal", () => ({
+  saveToolRunResult: (...args: any[]) => mockSaveToolRunResult(...args),
   saveToolRunAndCreateLog: (...args: any[]) => mockSaveToolRunAndCreateLog(...args),
   saveToolRunAndCreateTask: (...args: any[]) => mockSaveToolRunAndCreateTask(...args)
 }));
@@ -113,6 +135,9 @@ jest.mock("@/features/personal/tools/saveToolRunAndOpenJournal", () => ({
 describe("FeedingScheduleToolScreen", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    mockSearchParams = { growId: "grow-1" };
+    mockSaveToolRunResult.mockResolvedValue({ ok: true, toolRunId: "reviewed-run" });
+    mockCheckJournalSave.mockResolvedValue({ status: "unconfirmed" });
     mockGenerateSchedule.mockResolvedValue({
       data: {
         schedule: {
@@ -187,6 +212,7 @@ describe("FeedingScheduleToolScreen", () => {
           toolKey: "feeding-schedule",
           title: "Review generated feeding schedule",
           priority: "medium",
+          dueDate: undefined,
           allDay: true,
           calendarType: "feeding_schedule_review",
           sourceStage: "feeding_schedule_review",
@@ -198,5 +224,147 @@ describe("FeedingScheduleToolScreen", () => {
         })
       )
     );
+  });
+
+  it("carries the Assistant draft, keeps record dates separate, and saves corrected dates as a plan", async () => {
+    const {
+      putFeedingScheduleDraft
+    } = require("@/features/personal/tools/feedingScheduleDraft");
+    mockSearchParams.assistantDraftId = putFeedingScheduleDraft(
+      {
+        growId: "grow-1",
+        question: "Review my feeding plan",
+        notes: "Tentative feeding draft",
+        references: [],
+        recordedDates: [
+          { label: "Recorded grow start", date: "2026-09-01", sourceId: "grow-1" }
+        ]
+      },
+      "account"
+    );
+    const screen = render(<FeedingScheduleToolScreen />);
+    expect(screen.getByLabelText("Reviewed feeding plan").props.value).toBe(
+      "Tentative feeding draft"
+    );
+    expect(screen.getByLabelText("Planned flowering start").props.value).toBe("");
+    fireEvent.changeText(
+      screen.getByLabelText("Reviewed feeding plan"),
+      "Owner corrected plan"
+    );
+    fireEvent.changeText(
+      screen.getByLabelText("Feeding journal entry date"),
+      "2026-11-28"
+    );
+    fireEvent.changeText(
+      screen.getByLabelText("Next planned feeding date"),
+      "2026-12-03"
+    );
+    fireEvent.changeText(screen.getByLabelText("Planned flowering start"), "2026-11-02");
+    fireEvent.changeText(screen.getByLabelText("Planned flowering end"), "2026-12-28");
+    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    await screen.findByText("Save to Grow Log");
+    expect(mockSaveToolRunAndCreateLog).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("Save to Grow Log"));
+    await waitFor(() =>
+      expect(mockSaveToolRunAndCreateLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          growId: "grow-1",
+          date: "2026-11-28",
+          type: "note",
+          notes: expect.stringContaining("Owner corrected plan"),
+          input: expect.objectContaining({
+            reviewedDraft: expect.objectContaining({
+              plannedFloweringStart: "2026-11-02",
+              plannedFloweringEnd: "2026-12-28",
+              nextPlannedFeedDate: "2026-12-03"
+            })
+          })
+        })
+      )
+    );
+    expect(mockSaveToolRunAndCreateLog.mock.calls[0][0].toolRunId).toBe("reviewed-run");
+  });
+
+  it("saves the chosen review due date and preserves corrected notes", async () => {
+    const screen = render(<FeedingScheduleToolScreen />);
+    fireEvent.changeText(screen.getByLabelText("Feeding review due date"), "2026-12-04");
+    fireEvent.changeText(
+      screen.getByLabelText("Reviewed feeding plan"),
+      "Check dryback before feeding"
+    );
+    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    await screen.findByText("Create Feeding Review Task");
+    fireEvent.press(screen.getByText("Create Feeding Review Task"));
+    await waitFor(() =>
+      expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dueDate: "2026-12-04",
+          description: expect.stringContaining("Check dryback before feeding")
+        })
+      )
+    );
+  });
+
+  it.each(["lookup", "conflict"])(
+    "recovers an earlier feeding-plan log after a lost response and edited retry via %s",
+    async (path) => {
+      const logId = "bbbbbbbbbbbbbbbbbbbbbbbb";
+      mockSaveToolRunAndCreateLog.mockRejectedValueOnce(new Error("Response lost"));
+      if (path === "lookup")
+        mockCheckJournalSave.mockResolvedValue({ status: "saved", logId });
+      else
+        mockSaveToolRunAndCreateLog.mockRejectedValueOnce(
+          Object.assign(new Error("An earlier version was saved"), {
+            code: "PERSONAL_LOG_SAVE_CONFLICT",
+            data: { logId }
+          })
+        );
+      const screen = render(<FeedingScheduleToolScreen />);
+      fireEvent.changeText(
+        screen.getByLabelText("Feeding journal entry date"),
+        "2026-11-29"
+      );
+      fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+      fireEvent.press(await screen.findByText("Save to Grow Log"));
+      await screen.findByLabelText("Check earlier save");
+      fireEvent.changeText(
+        screen.getByLabelText("Reviewed feeding plan"),
+        "Edited after uncertain save"
+      );
+      fireEvent.changeText(
+        screen.getByLabelText("Feeding journal entry date"),
+        "2026-11-30"
+      );
+      fireEvent.press(screen.getByText("Save to Grow Log"));
+      fireEvent.press(await screen.findByLabelText("Open saved entry"));
+      expect(mockRouterPush).toHaveBeenLastCalledWith(`/home/personal/logs/${logId}`);
+      expect(screen.getByLabelText("Reviewed feeding plan").props.value).toBe(
+        "Edited after uncertain save"
+      );
+      expect(screen.getByLabelText("Feeding journal entry date").props.value).toBe(
+        "2026-11-30"
+      );
+      expect(mockSaveToolRunAndCreateLog).toHaveBeenCalledTimes(
+        path === "lookup" ? 1 : 2
+      );
+      expect(mockSaveToolRunResult).toHaveBeenCalledTimes(path === "lookup" ? 1 : 2);
+      expect(mockCheckJournalSave).toHaveBeenCalledWith(
+        "grow-1",
+        mockSaveToolRunAndCreateLog.mock.calls[0][0].clientSaveKey
+      );
+      if (path === "conflict")
+        expect(mockSaveToolRunAndCreateLog.mock.calls[1][0].clientSaveKey).toBe(
+          mockSaveToolRunAndCreateLog.mock.calls[0][0].clientSaveKey
+        );
+    }
+  );
+
+  it("requires regeneration after changing calculation inputs", async () => {
+    const screen = render(<FeedingScheduleToolScreen />);
+    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    await screen.findByText("Create Feeding Review Task");
+    fireEvent.changeText(screen.getByLabelText("Feeding current stage"), "flower");
+    fireEvent.press(screen.getByText("Create Feeding Review Task"));
+    expect(mockSaveToolRunAndCreateTask).not.toHaveBeenCalled();
   });
 });
