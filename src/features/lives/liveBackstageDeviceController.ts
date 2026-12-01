@@ -86,7 +86,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     if (view?.role === "producer") view = null; // Do not retain another guest's roster after uncertain operator access.
     stopDevices();
   }
-  function accept(next: ConnectedBackstageView, requestedAt: number) {
+  function accept(next: ConnectedBackstageView, requestedAt: number, preparingGuest = false) {
     if (!next || next.sessionId !== sessionId || !Number.isSafeInteger(next.revision) || next.revision < 0 ||
         !["host", "guest", "producer"].includes(next.role) || !Array.isArray(next.guests) ||
         next.guests.length > (next.role === "guest" ? 1 : 100) ||
@@ -112,11 +112,15 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
           (guest.hostSpeaking !== undefined && (typeof guest.hostSpeaking !== "boolean" || guest.talkbackListening !== true || next.role === "producer")) ||
           typeof guest.microphone !== "boolean" || typeof guest.camera !== "boolean") ||
         (view && next.revision < view.revision)) throw new Error("Stale guest view");
+    // A delayed, positive read of the same guest revision can yield an earlier
+    // conservative deadline without invalidating the room's earlier confirmation.
+    const previousDeadline = preparingGuest && view?.role === "guest" && next.role === "guest" &&
+      next.revision === view.revision ? deadline : 0;
     view = next;
     if (timer) clearTimeout(timer);
     const lease = next.connectionLeaseMs;
     deadline = typeof lease === "number" && Number.isFinite(lease) && lease > 0 && lease <= 5000
-      ? requestedAt + lease : 0;
+      ? Math.max(previousDeadline, requestedAt + lease) : 0;
     if (next.closed || next.connectionPending || !next.mediaConfirmed || deadline <= clock()) {
       uncertain(); return;
     }
@@ -146,11 +150,11 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     try {
       const next = await dependencies.read();
       if (closed || sequence !== readSequence) return;
-      if (busy && (next.role !== "guest" || next.revision !== preparingGuestRevision)) {
+      if (busy && (clock() >= deadline || next.role !== "guest" || next.revision !== preparingGuestRevision)) {
         uncertain();
         return;
       }
-      accept(next, requestedAt);
+      accept(next, requestedAt, busy);
     } catch { if (!closed && sequence === readSequence) uncertain(); }
     finally { reading = false; }
   }
@@ -218,7 +222,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
             const requestedAt = clock();
             const fresh = await dependencies.read();
             if (!valid() || fresh.role !== "guest" || fresh.revision !== input.expectedRevision) throw new Error("Guest access changed");
-            accept(fresh, requestedAt);
+            accept(fresh, requestedAt, true);
             if (!valid() || status !== "ready") throw new Error("Guest connection expired");
             if (deadline - clock() >= 4000) {
               preparingGuestRevision = fresh.revision;
