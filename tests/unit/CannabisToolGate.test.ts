@@ -39,6 +39,12 @@ describe("cannabis tool gate", () => {
     ).toBe(true);
   });
 
+  it("keeps the plant genetics catalog available when cannabis is hidden", () => {
+    const path = "/home/personal/tools/plant-genetics";
+    expect(isCannabisToolPath(path)).toBe(false);
+    expect(canOpenCannabisTool(path, { crops: ["Vegetables"] }, "hide")).toBe(true);
+  });
+
   it("allows cannabis tools when the account explicitly enables cannabis content", () => {
     expect(
       canOpenCannabisTool("/home/personal/tools/harvest-readiness", {}, "show")
@@ -69,7 +75,8 @@ describe("cannabis tool gate", () => {
   it("still gates legacy harvest aliases and genetics routes", () => {
     for (const pathname of [
       "/home/personal/tools/harvest-estimator",
-      "/home/personal/tools/genetics-inventory"
+      "/home/personal/tools/genetics-inventory",
+      "/home/personal/tools/cannabis-genetics"
     ]) {
       expect(canOpenCannabisTool(pathname, { crops: ["Vegetables"] })).toBe(false);
     }

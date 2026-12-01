@@ -17,6 +17,7 @@ const CANNABIS_TOOL_PATHS = new Set([
   "/home/personal/tools/dry-cure-guard",
   "/home/personal/tools/clone-rooting",
   "/home/personal/tools/genetics-inventory",
+  "/home/personal/tools/cannabis-genetics",
   "/home/personal/tools/harvest-estimator",
   "/home/personal/tools/harvest-readiness"
 ]);
@@ -197,6 +198,8 @@ export default function ToolsLayout() {
       <Stack.Screen name="stress-test" options={{ title: "Stress Testing" }} />
       <Stack.Screen name="pheno-hunt" options={{ title: "Pheno Hunting" }} />
       <Stack.Screen name="genetics-inventory" options={{ title: "Genetics Notes" }} />
+      <Stack.Screen name="cannabis-genetics" options={{ headerShown: false }} />
+      <Stack.Screen name="plant-genetics" options={{ headerShown: false }} />
       <Stack.Screen name="tissue-culture" options={{ title: "Tissue Culture" }} />
       <Stack.Screen name="dry-cure-guard" options={{ title: "Dry / Cure Guard" }} />
       <Stack.Screen name="clone-rooting" options={{ title: "Clone Rooting" }} />

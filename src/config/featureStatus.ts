@@ -513,6 +513,28 @@ export const personalToolFeatures: readonly FeatureDefinition[] = [
       "Approved beta pheno selection workflow wired to plant/grow context and ToolRun persistence."
   },
   {
+    key: "tools.cannabis_genetics_catalog",
+    title: "Cannabis Genetics Catalog and Cross Planner",
+    description:
+      "Save pack labels and provenance, compare your saved parents, and follow proposed or recorded crosses and linked offspring.",
+    area: "genetics",
+    status: "beta",
+    href: "/home/personal/tools/cannabis-genetics",
+    hubVisible: true,
+    freePlanAccess: true,
+    acceptsGrowContext: false,
+    experience: {
+      mode: "library",
+      aiCredits: "never",
+      grow: "optional",
+      audience: "cannabis_context",
+      inputSummary: "A pack label; optional provenance and observations",
+      outputSummary: "Private seed library, parent comparisons and cross flowcharts"
+    },
+    internalNote:
+      "Manual owner-scoped catalog. No paid AI calls; structured cannabis visibility gate applies."
+  },
+  {
     key: "tools.genetics_inventory",
     title: "Genetics Notes",
     description:
