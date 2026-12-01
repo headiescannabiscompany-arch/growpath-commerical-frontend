@@ -3,6 +3,7 @@ import type { BackstageCommand, BackstageView } from "./LiveBackstagePanel";
 export type ConnectedBackstageView = BackstageView & {
   connectionPending: boolean;
   connectionLeaseMs: number;
+  connectionLeaseReadMs?: number;
 };
 type Kind = "audio" | "video";
 export type DeviceTrack = {
@@ -36,6 +37,12 @@ export class OpenQueueNotSentError extends Error {
   }
 }
 
+export class GuestDeviceStartNotSentError extends Error {
+  constructor() {
+    super("The guest connection expired before starting a device");
+  }
+}
+
 // Explicit instance per identity+Live. Does nothing at import/construction.
 // The host's OBS devices and ordinary viewer player never enter this controller.
 export function createBackstageDeviceController(sessionId: string, dependencies: BackstageDeviceDependencies) {
@@ -50,6 +57,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
   let view: ConnectedBackstageView | null = null;
   let status: BackstageClientState["status"] = "checking";
   let deadline = 0;
+  let leaseExpired = false;
   const tracks = new Map<Kind, DeviceTrack>();
   const sources = new Map<Kind, Source>();
   let talkbackTarget: string | undefined;
@@ -78,10 +86,11 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     dependencies.stopPendingSources?.();
     notify();
   }
-  function uncertain() {
+  function uncertain(expired = false) {
     if (closed) return;
     if (timer) clearTimeout(timer);
     deadline = 0;
+    leaseExpired = expired;
     status = "uncertain";
     if (view?.role === "producer") view = null; // Do not retain another guest's roster after uncertain operator access.
     stopDevices();
@@ -114,16 +123,23 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
         (view && next.revision < view.revision)) throw new Error("Stale guest view");
     // A delayed, positive read of the same guest revision can yield an earlier
     // conservative deadline without invalidating the room's earlier confirmation.
-    const previousDeadline = preparingGuest && view?.role === "guest" && next.role === "guest" &&
-      next.revision === view.revision ? deadline : 0;
+    const sameGuestPreparation = preparingGuest && view?.role === "guest" && next.role === "guest" &&
+      next.revision === view.revision;
+    const previousDeadline = sameGuestPreparation ? deadline : 0;
     view = next;
     if (timer) clearTimeout(timer);
     const lease = next.connectionLeaseMs;
+    const readMs = next.connectionLeaseReadMs;
+    // The remaining lease was sampled after this observed portion of the
+    // request. Never credit time outside the locally measured round trip.
+    const readCredit = sameGuestPreparation && typeof readMs === "number" && Number.isSafeInteger(readMs) &&
+      readMs >= 0 && readMs <= 4000 && readMs <= clock() - requestedAt ? readMs : 0;
     deadline = typeof lease === "number" && Number.isFinite(lease) && lease > 0 && lease <= 5000
-      ? Math.max(previousDeadline, requestedAt + lease) : 0;
+      ? Math.max(previousDeadline, requestedAt + readCredit + lease) : 0;
     if (next.closed || next.connectionPending || !next.mediaConfirmed || deadline <= clock()) {
       uncertain(); return;
     }
+    leaseExpired = false;
     status = "ready";
     if (talkbackTarget && next.role !== "host") stopDevices();
     if (next.role === "guest") {
@@ -139,7 +155,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
       if (tracks.has("audio") && talkbackTarget !== next.hostTalkback.targetId) stopDevices();
     }
     else stopDevices();
-    timer = setTimeout(uncertain, Math.max(0, deadline - clock()));
+    timer = setTimeout(() => uncertain(true), Math.max(0, deadline - clock()));
     notify();
   }
   async function refresh() {
@@ -165,6 +181,15 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
       if (!closed && !busy && openingCurrentQueue) {
         if (status === "ready") uncertain();
         throw new OpenQueueNotSentError();
+      }
+      // The user can click a previously enabled button before React renders
+      // the expired lease. Other uncertainty does not take this recovery path.
+      if (!closed && !busy && (status === "ready" || leaseExpired) && view?.role === "guest" && !view.closed &&
+          input.expectedRevision === view.revision && input.enabled === true &&
+          (input.action === "microphone" || input.action === "camera") &&
+          ["waiting", "preview", "stage"].includes(view.guests[0]?.position ?? "")) {
+        if (status === "ready") uncertain(true);
+        throw new GuestDeviceStartNotSentError();
       }
       throw new Error("Refresh the guest studio first");
     }

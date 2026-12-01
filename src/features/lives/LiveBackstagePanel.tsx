@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useAppTheme } from "@/theme/appTheme";
-import { OpenQueueNotSentError } from "./liveBackstageDeviceController";
+import { GuestDeviceStartNotSentError, OpenQueueNotSentError } from "./liveBackstageDeviceController";
 
 // R11 local preparation. No app route, network transport or device acquisition.
 // An authenticated adapter must supply server views and enforce media isolation.
@@ -116,6 +116,10 @@ export function LiveBackstagePanel({
       if (currentScope.current === scope && sequence === operation.current) {
         if (failure instanceof OpenQueueNotSentError) {
           setError("Open Queue stopped before it was sent. Check the guest connection and try again.");
+          return;
+        }
+        if (failure instanceof GuestDeviceStartNotSentError) {
+          setError("The guest connection expired before the device could start. Refresh the connection and try again.");
           return;
         }
         setUncertainRevision(view.revision);
