@@ -15,6 +15,8 @@ import GeneticsCrossFlow from "./GeneticsCrossFlow";
 import {
   ENTRY_KIND,
   displayCatalogDate,
+  isFuturePlan,
+  parentLabel,
   newEntry,
   libraryEntryLabel,
   recordLabel,
@@ -23,6 +25,7 @@ import {
   type GeneticsCatalog,
   type GeneticsDraft,
   type GeneticsEntryType,
+  type GeneticsParent,
   type GeneticsPayload,
   type GeneticsRecord
 } from "./catalogContract";
@@ -235,6 +238,59 @@ function LibraryChoice({
   );
 }
 
+function PlanParentField({
+  parent,
+  label,
+  records,
+  onChange
+}: {
+  parent: GeneticsParent;
+  label: string;
+  records: GeneticsRecord[];
+  onChange: (parent: GeneticsParent) => void;
+}) {
+  return (
+    <View style={{ gap: 8 }}>
+      <Choice
+        label={`${label} source`}
+        value={parent.referenceKind || "library"}
+        items={[
+          { value: "library", label: "Choose an existing seed record" },
+          { value: "missing", label: "Not in seed library" },
+          { value: "ambiguous", label: "Identity unconfirmed" },
+          { value: "future", label: "Future cross — not yet recorded" }
+        ]}
+        onChange={(value) =>
+          onChange(
+            value === "library"
+              ? { role: parent.role, recordId: "" }
+              : {
+                  role: parent.role,
+                  referenceKind: value as GeneticsParent["referenceKind"],
+                  referenceLabel: parent.referenceLabel || ""
+                }
+          )
+        }
+      />
+      {parent.referenceKind ? (
+        <Field
+          label={`${label} reference label`}
+          value={parent.referenceLabel}
+          maxLength={240}
+          onChange={(referenceLabel) => onChange({ ...parent, referenceLabel })}
+        />
+      ) : (
+        <LibraryChoice
+          label={label}
+          records={records}
+          selectedId={parent.recordId}
+          onSelect={(recordId) => onChange({ role: parent.role, recordId })}
+        />
+      )}
+    </View>
+  );
+}
+
 export default function GeneticsCatalogScreen({
   catalog,
   title,
@@ -253,6 +309,7 @@ export default function GeneticsCatalogScreen({
   const [selected, setSelected] = useState<GeneticsRecord | null>(null);
   const [draft, setDraft] = useState<GeneticsDraft | null>(null);
   const [editing, setEditing] = useState<GeneticsRecord | null>(null);
+  const [editablePlanParents, setEditablePlanParents] = useState<boolean[]>([]);
   const [details, setDetails] = useState(false);
   const [seedParent, setSeedParent] = useState("");
   const [pollenParent, setPollenParent] = useState("");
@@ -328,6 +385,11 @@ export default function GeneticsCatalogScreen({
   const body = { color: palette.textSoft, lineHeight: 21 };
   const heading = { color: palette.text, fontSize: 20, fontWeight: "700" } as const;
   function start(next: GeneticsDraft, prior: GeneticsRecord | null = null) {
+    setEditablePlanParents(
+      catalog === "cannabis" && next.payload.kind === "genetics_cross_plan"
+        ? (next.payload.parents || []).map((parent) => !parent.recordId)
+        : []
+    );
     setDraft(JSON.parse(JSON.stringify(next)));
     setEditing(prior);
     setSelected(null);
@@ -374,7 +436,9 @@ export default function GeneticsCatalogScreen({
       setSelected(saved);
       setDraft(null);
       setEditing(null);
-      setNotice("Saved to your library.");
+      setNotice(
+        isFuturePlan(saved) ? "Saved to Future plans." : "Saved to your library."
+      );
     } catch (failure: any) {
       if (alive.current)
         setError(
@@ -419,7 +483,24 @@ export default function GeneticsCatalogScreen({
       }
     });
   }
+  function futurePlanDraft() {
+    start({
+      title: "",
+      payload: {
+        kind: "genetics_cross_plan",
+        catalog,
+        schemaVersion: 1,
+        state: "proposed",
+        parents: [
+          { role: "seed_parent", referenceLabel: "", referenceKind: "missing" },
+          { role: "pollen_parent", referenceLabel: "", referenceKind: "missing" }
+        ],
+        traitGoals: ""
+      }
+    });
+  }
   function recordCross(plan: GeneticsRecord) {
+    if (isFuturePlan(plan)) return;
     start({
       title: plan.title,
       payload: {
@@ -703,8 +784,23 @@ export default function GeneticsCatalogScreen({
                       <View key={index} style={{ gap: 8 }}>
                         <Text style={body}>
                           {index === 0 ? "Seed" : "Pollen"} parent:{" "}
-                          {recordLabel(records, parent.recordId)}
+                          {parentLabel(records, parent)}
                         </Text>
+                        {editablePlanParents[index] &&
+                        p.kind === "genetics_cross_plan" ? (
+                          <PlanParentField
+                            parent={parent}
+                            label={`${index === 0 ? "Seed" : "Pollen"} parent`}
+                            records={records}
+                            onChange={(next) =>
+                              patch({
+                                parents: p.parents?.map((value, i) =>
+                                  i === index ? next : value
+                                )
+                              })
+                            }
+                          />
+                        ) : null}
                         {p.kind === "genetics_cross_event" ? (
                           <Field
                             label={`${index === 0 ? "Seed" : "Pollen"} parent actual plant tag or sample`}
@@ -733,6 +829,12 @@ export default function GeneticsCatalogScreen({
                           This saves a proposal. Goals are intentions; offspring outcomes
                           are not guaranteed.
                         </Text>
+                        {catalog === "cannabis" ? (
+                          <Text style={body}>
+                            Missing or future parents stay on this plan only. They do not
+                            add seeds to your library or record a completed cross.
+                          </Text>
+                        ) : null}
                       </>
                     ) : (
                       <>
@@ -750,7 +852,9 @@ export default function GeneticsCatalogScreen({
                           label="Offspring"
                           records={records}
                           exclude={[
-                            ...(p.parents || []).map((parent) => parent.recordId),
+                            ...(p.parents || []).flatMap((parent) =>
+                              parent.recordId ? [parent.recordId] : []
+                            ),
                             ...(p.offspringRecordIds || [])
                           ]}
                           onSelect={(id) =>
@@ -1010,7 +1114,16 @@ export default function GeneticsCatalogScreen({
             ) : null}
             {selectedKind === "genetics_cross_plan" ? (
               <>
-                <Action onPress={() => recordCross(selected)}>
+                {isFuturePlan(selected) ? (
+                  <Text style={body}>
+                    Edit this plan to link both parents to existing seed records before
+                    recording a completed cross.
+                  </Text>
+                ) : null}
+                <Action
+                  disabled={isFuturePlan(selected)}
+                  onPress={() => recordCross(selected)}
+                >
                   Record a completed cross from this proposal
                 </Action>
                 {crossRecords
@@ -1140,23 +1253,45 @@ export default function GeneticsCatalogScreen({
         {mode === "crosses" ? (
           <View style={{ gap: 16 }}>
             <Text style={heading}>Saved proposals and recorded crosses</Text>
+            {catalog === "cannabis" ? (
+              <Action disabled={pending || Boolean(draft)} onPress={futurePlanDraft}>
+                Plan a future pairing
+              </Action>
+            ) : null}
             {!loading && !crossRecords.length ? (
               <Text style={body}>
                 No pairings yet. Search your library under Compare parents to create a
                 proposal.
               </Text>
             ) : null}
-            {crossRecords.map((cross) => (
-              <View key={cross.id} style={card}>
-                <GeneticsCrossFlow record={cross} records={records} />
-                <Action
-                  disabled={pending || Boolean(draft)}
-                  onPress={() => {
-                    void open(cross.id);
-                  }}
-                >{`Open ${cross.payload.state === "proposed" ? "proposal" : "recorded cross"}: ${cross.title}`}</Action>
-              </View>
-            ))}
+            {[
+              { title: "Future plans", rows: crossRecords.filter(isFuturePlan) },
+              {
+                title: "Linked proposals and recorded crosses",
+                rows: crossRecords.filter((cross) => !isFuturePlan(cross))
+              }
+            ]
+              .filter((group) => group.rows.length)
+              .map((group) => (
+                <View key={group.title} style={{ gap: 16 }}>
+                  {catalog === "cannabis" ? (
+                    <Text accessibilityRole="header" style={heading}>
+                      {group.title}
+                    </Text>
+                  ) : null}
+                  {group.rows.map((cross) => (
+                    <View key={cross.id} style={card}>
+                      <GeneticsCrossFlow record={cross} records={records} />
+                      <Action
+                        disabled={pending || Boolean(draft)}
+                        onPress={() => {
+                          void open(cross.id);
+                        }}
+                      >{`Open ${isFuturePlan(cross) ? "future plan" : cross.payload.state === "proposed" ? "proposal" : "recorded cross"}: ${cross.title}`}</Action>
+                    </View>
+                  ))}
+                </View>
+              ))}
           </View>
         ) : null}
       </ScrollView>

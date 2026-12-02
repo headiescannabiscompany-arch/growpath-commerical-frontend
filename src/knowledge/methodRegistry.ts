@@ -643,6 +643,7 @@ export const methodRegistry: GrowPathMethod[] = [
       "add sourced claims and subject observations",
       "search saved parents",
       "save proposal",
+      "keep unresolved Cannabis parents on future plans only",
       "record completed cross",
       "link offspring"
     ],
@@ -664,6 +665,7 @@ export const methodRegistry: GrowPathMethod[] = [
       "A label or photo cannot verify genetic identity.",
       "Published claims and trait goals do not guarantee outcomes.",
       "Filter catalog before pagination and authorize every link.",
+      "Unresolved Cannabis parent references are plan-only; they never create owned seeds or authorize a completed cross.",
       "Saving a proposal never records a completed cross or creates offspring."
     ],
     ["cannabis-genetics", "plant-genetics"]

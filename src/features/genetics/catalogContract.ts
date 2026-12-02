@@ -7,7 +7,9 @@ export type GeneticsKind =
   | "genetics_cross_plan"
   | "genetics_cross_event";
 export type GeneticsParent = {
-  recordId: string;
+  recordId?: string;
+  referenceLabel?: string;
+  referenceKind?: "missing" | "ambiguous" | "future";
   role: "seed_parent" | "pollen_parent";
   sampleRef?: string;
   growId?: string | null;
@@ -102,6 +104,25 @@ export function recordLabel(records: GeneticsRecord[], id?: string) {
   const record = records.find((row) => row.id === id);
   return record ? libraryEntryLabel(record, records) : "Unavailable record";
 }
+export function parentReferenceStatus(parent: GeneticsParent) {
+  if (parent.referenceKind === "missing") return "Not in seed library";
+  if (parent.referenceKind === "ambiguous") return "Identity unconfirmed";
+  if (parent.referenceKind === "future") return "Future cross — not yet recorded";
+  return "Unresolved parent";
+}
+export function parentLabel(records: GeneticsRecord[], parent?: GeneticsParent) {
+  if (!parent) return "Unknown parent";
+  return parent.recordId
+    ? recordLabel(records, parent.recordId)
+    : `${parent.referenceLabel?.trim() || "Unnamed parent"} (${parentReferenceStatus(parent)})`;
+}
+export function isFuturePlan(record: GeneticsDraft | GeneticsRecord) {
+  return (
+    record.payload.catalog === "cannabis" &&
+    record.payload.kind === "genetics_cross_plan" &&
+    (record.payload.parents || []).some((parent) => !parent.recordId)
+  );
+}
 export function libraryEntryLabel(record: GeneticsRecord, records: GeneticsRecord[]) {
   const duplicates = records.filter(
     (row) =>
@@ -140,11 +161,14 @@ export function newEntry(
 }
 export function crossFlowText(record: GeneticsRecord, records: GeneticsRecord[]) {
   const parents = record.payload.parents || [];
-  const label =
-    record.payload.kind === "genetics_cross_plan" ? "Proposed pairing" : "Recorded cross";
+  const label = isFuturePlan(record)
+    ? "Future plan"
+    : record.payload.kind === "genetics_cross_plan"
+      ? "Proposed pairing"
+      : "Recorded cross";
   const children =
     record.payload.kind === "genetics_cross_event"
       ? (record.payload.offspringRecordIds || []).map((id) => recordLabel(records, id))
       : [];
-  return `Seed parent: ${recordLabel(records, parents[0]?.recordId)}. Pollen parent: ${recordLabel(records, parents[1]?.recordId)}. ${label}: ${record.title}. ${children.length ? `Linked offspring: ${children.join(", ")}.` : "No offspring linked."}`;
+  return `Seed parent: ${parentLabel(records, parents[0])}. Pollen parent: ${parentLabel(records, parents[1])}. ${label}: ${record.title}. ${children.length ? `Linked offspring: ${children.join(", ")}.` : "No offspring linked."}`;
 }

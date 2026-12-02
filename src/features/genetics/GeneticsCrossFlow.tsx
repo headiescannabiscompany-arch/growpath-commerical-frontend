@@ -4,6 +4,8 @@ import { useAppTheme } from "@/theme/appTheme";
 import {
   crossFlowText,
   displayCatalogDate,
+  isFuturePlan,
+  parentLabel,
   recordLabel,
   type GeneticsRecord
 } from "./catalogContract";
@@ -39,7 +41,7 @@ export default function GeneticsCrossFlow({
               {index === 0 ? "Seed parent" : "Pollen parent"}
             </Text>
             <Text style={{ color: palette.text, fontWeight: "700" }}>
-              {recordLabel(records, parent.recordId)}
+              {parentLabel(records, parent)}
             </Text>
             <Text style={{ color: palette.textMuted }}>
               Parentage:{" "}
@@ -59,7 +61,11 @@ export default function GeneticsCrossFlow({
       </Text>
       <View style={[node, { borderColor: palette.accent }]}>
         <Text style={{ color: palette.accent, fontWeight: "800" }}>
-          {proposed ? "Proposed pairing" : "Recorded cross"}
+          {isFuturePlan(record)
+            ? "Future plan"
+            : proposed
+              ? "Proposed pairing"
+              : "Recorded cross"}
         </Text>
         <Text style={{ color: palette.text }}>{record.title}</Text>
         <Text style={{ color: palette.textSoft }}>
