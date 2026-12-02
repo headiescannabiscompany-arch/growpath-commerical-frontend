@@ -634,6 +634,41 @@ export const methodRegistry: GrowPathMethod[] = [
     ["pheno-hunt", "pheno-matrix", "genetics-inventory"]
   ),
   method(
+    "genetics-catalog",
+    "Genetics Catalog and Cross Planner",
+    ["genetics", "provenance", "cross_planning"],
+    "genetics-catalog-method.md",
+    [
+      "save label",
+      "add sourced claims and subject observations",
+      "search saved parents",
+      "save proposal",
+      "record completed cross",
+      "link offspring"
+    ],
+    [
+      "label",
+      "explicit source attribution",
+      "actual plant or sample for observations",
+      "stable parent references",
+      "user-recorded event date"
+    ],
+    [
+      "private catalog records",
+      "unknowns",
+      "parent comparison",
+      "separate proposed and recorded cross flowcharts",
+      "explicit offspring links"
+    ],
+    [
+      "A label or photo cannot verify genetic identity.",
+      "Published claims and trait goals do not guarantee outcomes.",
+      "Filter catalog before pagination and authorize every link.",
+      "Saving a proposal never records a completed cross or creates offspring."
+    ],
+    ["cannabis-genetics", "plant-genetics"]
+  ),
+  method(
     "stress-testing",
     "Stress Testing and Recovery",
     ["stress", "selection"],

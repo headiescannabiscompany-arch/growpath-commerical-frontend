@@ -133,6 +133,7 @@ const CANNABIS_FOCUSED_TOOL_KEYS = new Set([
   "tools.dry_cure_guard",
   "tools.clone_rooting",
   "tools.genetics_inventory",
+  "tools.cannabis_genetics_catalog",
   "tools.harvest_readiness_ai"
 ]);
 const SOIL_FOCUSED_TOOL_KEYS = new Set([
@@ -473,6 +474,19 @@ export default function ToolsHubScreen() {
             </Pressable>
           </Link>
         </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: palette.accent }]}>Garden and crop genetics</Text>
+        <Text style={{ color: palette.textSoft }}>
+          Save seed lots, add species and grow observations, and plan crosses from your plant library.
+        </Text>
+        <Link
+          href="/home/personal/tools/plant-genetics"
+          style={[styles.utilityText, { color: palette.link, paddingVertical: 12 }]}
+        >
+          Plant Genetics Catalog and Cross Planner
+        </Link>
       </View>
 
       <View style={styles.section}>

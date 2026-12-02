@@ -10,6 +10,7 @@ Before changing a tool, read the relevant method plus `source-reliability-regist
 | ------------------------------ | --------------------------------------------------------------------------------------- |
 | Diagnosis / IPM                | `methods/plant-diagnosis-etgu-method.md`                                                |
 | Pheno / selection              | `methods/pheno-hunting-method.md`, `methods/stress-testing-method.md`                   |
+| Genetics catalogs / cross plans | `methods/genetics-catalog-method.md`, `methods/pheno-hunting-method.md`                |
 | Crop steering                  | `methods/crop-steering-method.md`                                                       |
 | Soil / nutrients / water       | `methods/soil-and-nutrient-method.md`                                                   |
 | Clone / TC                     | `methods/clone-rooting-method.md`, `methods/tissue-culture-method.md`                   |
