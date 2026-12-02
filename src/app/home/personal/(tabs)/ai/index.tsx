@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useRef } from "react";
 import { View, Text, StyleSheet, TextInput, Pressable, ScrollView } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { runTool } from "@/ai/toolRegistry";
@@ -36,6 +36,13 @@ import {
 } from "@/features/sops/standardSopLibrary";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
+import AssistantWriteReview from "@/features/personal/tools/AssistantWriteReview";
+import { useOptionalAuth } from "@/auth/AuthContext";
+import {
+  putFeedingScheduleDraft,
+  recordedFeedingDates,
+  type FeedingScheduleHandoff
+} from "@/features/personal/tools/feedingScheduleDraft";
 
 export const createAiWorkspaceThemeStyles = (palette: ThemePalette) =>
   StyleSheet.create({
@@ -619,6 +626,8 @@ export default function AiScreen({
   facilityId = ""
 }: AiScreenProps = {}) {
   const router = useRouter();
+  const accountId = useOptionalAuth()?.user?.id || "";
+  const draftSequence = useRef(0);
   const { palette } = useAppTheme();
   const styles = useMemo(() => createAiWorkspaceThemeStyles(palette), [palette]);
   const params = useLocalSearchParams<{
@@ -647,6 +656,7 @@ export default function AiScreen({
   const [actions, setActions] = useState<AssistantAction[]>([]);
   const [references, setReferences] = useState<AssistantReference[]>([]);
   const [proposedWrites, setProposedWrites] = useState<AssistantProposedWrite[]>([]);
+  const [reviewedWrites, setReviewedWrites] = useState<AssistantProposedWrite[]>([]);
   const [sopRecommendations, setSopRecommendations] = useState<
     AssistantSopRecommendation[]
   >([]);
@@ -656,6 +666,9 @@ export default function AiScreen({
   const [conversationId, setConversationId] = useState("");
   const [evidenceAssets, setEvidenceAssets] = useState<EvidenceAsset[]>([]);
   const [providerLabel, setProviderLabel] = useState("");
+  const [feedingHandoff, setFeedingHandoff] = useState<FeedingScheduleHandoff | null>(
+    null
+  );
 
   const canSend = useMemo(() => draft.trim().length > 0 && !sending, [draft, sending]);
 
@@ -670,10 +683,12 @@ export default function AiScreen({
     setActions([]);
     setReferences([]);
     setProposedWrites([]);
+    setReviewedWrites([]);
     setSopRecommendations([]);
     setWriteFeedback("");
     setConversationId("");
     setProviderLabel("");
+    setFeedingHandoff(null);
   }, [facilityPreset?.intro, facilityPreset?.key, facilityPreset?.prompt, initialPrompt]);
 
   // Fetch context (grows, logs, tasks) on mount
@@ -934,9 +949,49 @@ export default function AiScreen({
       throw new Error("Personal assistant did not return a reply.");
     }
 
-    setActions(Array.isArray(res.actions) ? res.actions : []);
+    const responseActions = Array.isArray(res.actions) ? res.actions : [];
+    setActions(
+      workspaceType === "personal" &&
+        selectedGrowId &&
+        res.intent === "feeding" &&
+        !evidence.evidenceAssetIds.length
+        ? [
+            ...responseActions.filter(
+              (action) => action.href.split("?")[0] !== "/home/personal/tools"
+            ),
+            {
+              label: "Review feeding schedule",
+              href: `/home/personal/tools/feeding-schedule?growId=${encodeURIComponent(selectedGrowId)}`
+            }
+          ]
+        : responseActions
+    );
     setReferences(Array.isArray(res.referencedData) ? res.referencedData : []);
-    setProposedWrites(Array.isArray(res.proposedWrites) ? res.proposedWrites : []);
+    const nextWrites = Array.isArray(res.proposedWrites)
+      ? res.proposedWrites.map((write) => ({
+          ...write,
+          payload: {
+            ...write.payload,
+            _reviewKey: ++draftSequence.current,
+            growId: selectedGrowId || write.payload?.growId || ""
+          }
+        }))
+      : [];
+    setProposedWrites(nextWrites);
+    setReviewedWrites(nextWrites);
+    setFeedingHandoff(
+      workspaceType === "personal" && selectedGrowId
+        ? {
+            growId: selectedGrowId,
+            growName: selectedGrow?.name,
+            conversationId: res.conversationId || conversationId,
+            question: text,
+            notes: res.reply,
+            references: res.referencedData || [],
+            recordedDates: recordedFeedingDates(selectedGrow, context?.logs || [])
+          }
+        : null
+    );
     setSopRecommendations(
       Array.isArray(res.sopRecommendations) ? res.sopRecommendations : []
     );
@@ -950,6 +1005,7 @@ export default function AiScreen({
     const task: AssistantProposedWrite = {
       type: "create_task",
       payload: {
+        _reviewKey: ++draftSequence.current,
         growId: selectedGrowId || null,
         title: `Review: ${recommendation.title}`,
         description: [
@@ -1022,6 +1078,8 @@ export default function AiScreen({
           : await createPersonalTask({
               growId: String(growId),
               linkedGrowId: String(growId),
+              plantId: payload.plantId || undefined,
+              linkedPlantId: payload.plantId || undefined,
               title: String(payload.title || "AI suggested task"),
               description: String(payload.description || ""),
               priority: payload.priority || "medium",
@@ -1029,7 +1087,8 @@ export default function AiScreen({
               sourceObjectId: payload.sourceObjectId || undefined,
               ...taskMetadata
             });
-      if (!created) throw new Error("Unable to create AI suggested task.");
+      if (!(created?.id || (created as any)?._id))
+        throw new Error("Unable to create AI suggested task.");
       setWriteFeedback("AI suggested task created.");
     } else if (write.type === "draft_log") {
       if (workspaceType !== "personal") {
@@ -1043,20 +1102,65 @@ export default function AiScreen({
         return;
       }
       const created = await createPersonalLog({
+        clientSaveKey: payload.clientSaveKey,
         growId,
+        linkedGrowId: growId,
+        plantId: payload.plantId || undefined,
+        linkedPlantId: payload.plantId || undefined,
         title: String(payload.title || "AI grow summary"),
         notes: String(payload.notes || ""),
         type: String(payload.type || "ai_summary"),
-        date: new Date().toISOString(),
+        date: payload.date,
         tags: ["ai_assistant"]
       });
-      if (!created) throw new Error("Unable to create AI drafted log.");
+      if (!(created?.id || (created as any)?._id))
+        throw new Error("Unable to create AI drafted log.");
       setWriteFeedback("AI drafted log saved.");
     } else {
       setWriteFeedback(`Unsupported AI draft: ${write.type}`);
       return;
     }
-    setProposedWrites((current) => current.filter((item) => item !== write));
+    return true;
+  }
+
+  function openAssistantAction(action: AssistantAction) {
+    if (
+      workspaceType === "personal" &&
+      action.href.split("?")[0] === "/home/personal/tools/feeding-schedule" &&
+      feedingHandoff
+    ) {
+      const writes = reviewedWrites.filter(
+        (write) => write.payload?.growId === feedingHandoff.growId
+      );
+      const reviewed = writes
+        .map((write) => String(write.payload?.notes || write.payload?.description || ""))
+        .filter(Boolean);
+      const plantId = String(
+        writes.find((write) => write.payload?.plantId)?.payload.plantId || ""
+      );
+      const draftId = putFeedingScheduleDraft(
+        {
+          ...feedingHandoff,
+          plantId,
+          title: writes.find((write) => write.type === "draft_log")?.payload.title,
+          journalDate: writes.find((write) => write.type === "draft_log")?.payload.date,
+          reviewDueDate: writes.find((write) => write.type === "create_task")?.payload
+            .dueDate,
+          notes: reviewed.length ? reviewed.join("\n\n") : feedingHandoff.notes
+        },
+        accountId
+      );
+      if (!draftId) {
+        setWriteFeedback("Sign in again before opening this private draft.");
+        return;
+      }
+      router.push({
+        pathname: "/home/personal/tools/feeding-schedule",
+        params: { growId: feedingHandoff.growId, plantId, assistantDraftId: draftId }
+      } as any);
+      return;
+    }
+    router.push(action.href as any);
   }
 
   async function send() {
@@ -1106,15 +1210,18 @@ export default function AiScreen({
       // Keep selected evidence; never automatically repeat an uncertain request.
       setDraft((current) => current || text);
       const hadEvidence = evidenceAssets.length > 0;
-      const creditOutcome = err?.data?.aiCreditsUsed === 0
-        ? "The server reports no AI credit used for this request."
-        : "The request outcome and credit charge could not be confirmed. Check AI usage or contact support before sending it again.";
+      const creditOutcome =
+        err?.data?.aiCreditsUsed === 0
+          ? "The server reports no AI credit used for this request."
+          : "The request outcome and credit charge could not be confirmed. Check AI usage or contact support before sending it again.";
       if (!hadEvidence) {
         setActions((current) => mergeAction(current, buildGrowDraftAction(text)));
       }
-      setProviderLabel(hadEvidence
-        ? "Photo request failed — no AI answer received"
-        : "Limited context answer - API unavailable");
+      setProviderLabel(
+        hadEvidence
+          ? "Photo request failed — no AI answer received"
+          : "Limited context answer - API unavailable"
+      );
       setMessages((m) => [
         ...m,
         {
@@ -1505,7 +1612,7 @@ export default function AiScreen({
                 key={`${action.label}-${action.href}`}
                 accessibilityRole="link"
                 accessibilityLabel={action.label}
-                onPress={() => router.push(action.href as any)}
+                onPress={() => openAssistantAction(action)}
                 style={styles.actionButton}
               >
                 <Text style={styles.actionButtonText}>{action.label}</Text>
@@ -1532,20 +1639,43 @@ export default function AiScreen({
               Drafted actions require confirmation
             </Text>
             {proposedWrites.map((write, index) => (
-              <View key={`${write.type}-${index}`} style={{ marginTop: 8 }}>
-                <Text style={styles.contextText}>
-                  {write.type}:{" "}
-                  {write.payload?.title || write.payload?.notes || "AI draft"}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Confirm ${write.type}`}
-                  onPress={() => confirmWrite(write)}
-                  style={styles.actionButton}
-                >
-                  <Text style={styles.actionButtonText}>Confirm</Text>
-                </Pressable>
-              </View>
+              <AssistantWriteReview
+                key={`${write.type}-${write.payload?._reviewKey ?? index}`}
+                write={write}
+                personal={workspaceType === "personal"}
+                growName={
+                  context?.grows.find(
+                    (grow) => String(grow.id || grow._id) === write.payload?.growId
+                  )?.name
+                }
+                onChange={(updated) => {
+                  setProposedWrites((current) =>
+                    current.map((item) => (item === write ? updated : item))
+                  );
+                  setReviewedWrites((current) =>
+                    current.map((item) =>
+                      item.payload?._reviewKey === write.payload?._reviewKey
+                        ? updated
+                        : item
+                    )
+                  );
+                }}
+                onConfirm={async (reviewed) => {
+                  const saved = await confirmWrite(reviewed);
+                  if (saved) {
+                    setReviewedWrites((current) =>
+                      current.map((item) =>
+                        item.payload?._reviewKey === write.payload?._reviewKey
+                          ? reviewed
+                          : item
+                      )
+                    );
+                    setProposedWrites((current) =>
+                      current.filter((item) => item !== write)
+                    );
+                  }
+                }}
+              />
             ))}
           </View>
         ) : null}

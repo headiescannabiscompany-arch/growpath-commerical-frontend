@@ -62,6 +62,7 @@ type CreateTasksResult =
   | { ok: true; toolRunId: string; taskIds: string[] }
   | { ok: false; error: string };
 type CreateLogArgs = Omit<SaveAndOpenArgs, "router"> & {
+  clientSaveKey?: string;
   title: string;
   notes?: string;
   type?: string;
@@ -354,6 +355,7 @@ export async function saveToolRunAndCreateLog(
   }
 
   const log = await createPersonalLog({
+    ...(args.clientSaveKey ? { clientSaveKey: args.clientSaveKey } : {}),
     growId,
     linkedGrowId: growId,
     plantId: args.plantId,

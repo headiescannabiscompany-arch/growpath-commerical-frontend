@@ -1,8 +1,11 @@
 import React from "react";
-import { render, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Text } from "react-native";
 
-import { useToolPlantContext } from "@/features/personal/tools/ToolPlantContextPicker";
+import {
+  ToolPlantContextPicker,
+  useToolPlantContext
+} from "@/features/personal/tools/ToolPlantContextPicker";
 
 const mockListPersonalPlants = jest.fn();
 
@@ -20,6 +23,18 @@ function ContextProbe({ enabled }: { enabled: boolean }) {
     <Text>{`${context.plants.length}|${context.plantId || "none"}|${
       context.toolRunContext.plantId || "none"
     }`}</Text>
+  );
+}
+
+function PickerProbe() {
+  const context = useToolPlantContext("grow-1", "unavailable-plant");
+  return (
+    <ToolPlantContextPicker
+      {...context}
+      showWhenEmpty
+      onSelect={context.setPlantId}
+      onRetry={context.retry}
+    />
   );
 }
 
@@ -43,11 +58,28 @@ describe("useToolPlantContext workspace isolation", () => {
 
     await waitFor(() =>
       expect(mockListPersonalPlants).toHaveBeenCalledWith({
-        growId: "personal-grow-secret"
+        growId: "personal-grow-secret",
+        throwOnError: true
       })
     );
     expect(
       await screen.findByText("1|personal-plant-secret|personal-plant-secret")
     ).toBeTruthy();
+  });
+
+  it("offers Whole grow and retries a failed plant read without inventing a plant", async () => {
+    mockListPersonalPlants.mockRejectedValueOnce(new Error("offline"));
+    const screen = render(<PickerProbe />);
+    await screen.findByLabelText("Retry plant list");
+    fireEvent.press(screen.getByLabelText("Run tool for whole grow"));
+    expect(
+      screen.getByLabelText("Run tool for whole grow").props.accessibilityState.selected
+    ).toBe(true);
+    fireEvent.press(screen.getByLabelText("Retry plant list"));
+    fireEvent.press(await screen.findByLabelText("Run tool for Private plant"));
+    expect(
+      screen.getByLabelText("Run tool for Private plant").props.accessibilityState
+        .selected
+    ).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -13,13 +13,25 @@ import {
 import ToolResultSurface from "@/features/personal/tools/ToolResultSurface";
 import {
   saveToolRunAndCreateLog,
-  saveToolRunAndCreateTask
+  saveToolRunAndCreateTask,
+  saveToolRunResult
 } from "@/features/personal/tools/saveToolRunAndOpenJournal";
 import { reviewFeedingSchedule } from "@/features/personal/tools/feedingScheduleReview";
 import PersonalFeedPlacement from "@/components/feed/PersonalFeedPlacement";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { askPersonalAssistant } from "@/api/personalAssistant";
+import CalendarDateField from "@/components/forms/CalendarDateField";
+import {
+  calendarDay,
+  getFeedingScheduleDraft,
+  readableDay
+} from "@/features/personal/tools/feedingScheduleDraft";
+import { journalSaveKey } from "@/features/personal/logs/journalSaveReceipt";
+import { useOptionalAuth } from "@/auth/AuthContext";
+import JournalSaveRecovery, {
+  useJournalSaveRecovery
+} from "@/features/personal/logs/JournalSaveRecovery";
 
 function coerceParam(value?: string | string[]) {
   if (typeof value === "string") return value;
@@ -53,14 +65,6 @@ function notesFromSchedule(result: any) {
   );
 }
 
-function resultToolRunId(result: any) {
-  return String(result?.data?.toolRun?.id || result?.data?.toolRun?._id || "").trim();
-}
-
-function dueTomorrow() {
-  return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-}
-
 function feedingReviewTaskMetadata(riskLevel: string) {
   return {
     allDay: true,
@@ -74,13 +78,33 @@ function feedingReviewTaskMetadata(riskLevel: string) {
 }
 
 export default function FeedingScheduleToolScreen() {
-  const { growId: rawGrowId, plantId: rawPlantId } = useLocalSearchParams<{
+  const params = useLocalSearchParams();
+  const accountId = useOptionalAuth()?.user?.id || "";
+  return (
+    <FeedingScheduleForm
+      key={JSON.stringify([accountId, params.growId, params.assistantDraftId])}
+      accountId={accountId}
+    />
+  );
+}
+
+function FeedingScheduleForm({ accountId }: { accountId: string }) {
+  const {
+    growId: rawGrowId,
+    plantId: rawPlantId,
+    assistantDraftId
+  } = useLocalSearchParams<{
     growId?: string | string[];
     plantId?: string | string[];
+    assistantDraftId?: string | string[];
   }>();
   const growId = useMemo(() => coerceParam(rawGrowId), [rawGrowId]);
   const initialPlantId = useMemo(() => coerceParam(rawPlantId), [rawPlantId]);
   const plantContext = useToolPlantContext(growId, initialPlantId);
+  const handoff = useMemo(
+    () => getFeedingScheduleDraft(coerceParam(assistantDraftId), growId, accountId),
+    [assistantDraftId, growId, accountId]
+  );
   const entitlements = useEntitlements();
   const enabled = entitlements.can(CAPABILITY_KEYS.FEEDING_SCHEDULE);
   const { palette } = useAppTheme();
@@ -101,6 +125,89 @@ export default function FeedingScheduleToolScreen() {
   const [running, setRunning] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [prefilling, setPrefilling] = useState(false);
+  const [reviewedNotes, setReviewedNotes] = useState(handoff?.notes || "");
+  const [planTitle, setPlanTitle] = useState(handoff?.title || "");
+  const [logDate, setLogDate] = useState(calendarDay(handoff?.journalDate));
+  const [dueDate, setDueDate] = useState(calendarDay(handoff?.reviewDueDate));
+  const [plannedFeedDate, setPlannedFeedDate] = useState("");
+  const [flowerStart, setFlowerStart] = useState("");
+  const [flowerEnd, setFlowerEnd] = useState("");
+  const [generatedInput, setGeneratedInput] = useState("");
+  const [savedTargets, setSavedTargets] = useState({ log: "", task: "" });
+  const reviewedRun = useRef({ key: "", id: "" });
+  const logKey = useRef<string | undefined>(undefined);
+  const recovery = useJournalSaveRecovery(growId);
+  const savingLog = useRef(false);
+  const [logSaving, setLogSaving] = useState(false);
+  const engineInput = {
+    nutrientData: { productName: productName.trim() },
+    growMedium: medium.trim(),
+    strainType: strainType.trim(),
+    experience: experience.trim(),
+    weeks: Number(weeks),
+    stage: currentStage.trim(),
+    inputEC: optionalNumeric(inputEC),
+    runoffEC: optionalNumeric(runoffEC),
+    inputPH: optionalNumeric(inputPH),
+    runoffPH: optionalNumeric(runoffPH),
+    waterSource: waterSource.trim()
+  };
+  const inputKey = JSON.stringify(engineInput);
+  const stale = Boolean(result && generatedInput !== inputKey);
+  const reviewDraft = {
+    title: planTitle.trim() || `${productName.trim() || "Nutrient"} feeding schedule`,
+    notes: reviewedNotes,
+    journalDate: logDate,
+    reviewDueDate: dueDate || null,
+    nextPlannedFeedDate: plannedFeedDate || null,
+    plannedFloweringStart: flowerStart || null,
+    plannedFloweringEnd: flowerEnd || null,
+    dateBasis: "Owner-reviewed planning dates; not completed feeding events",
+    assistant: handoff
+  };
+  const saveKey = JSON.stringify({
+    inputKey,
+    reviewDraft,
+    plantId: plantContext.plantId
+  });
+  const reviewedOutput = { ...result, reviewedDraft: reviewDraft };
+  const dateSummary = [
+    "Planning record only; no feeding event is recorded.",
+    `Next planned feeding: ${readableDay(plannedFeedDate)} (estimate; check plant response before feeding)`,
+    `Review due: ${readableDay(dueDate)} (owner-selected plan)`,
+    `Planned flowering window: ${readableDay(flowerStart)} to ${readableDay(flowerEnd)} (estimate, not observed dates)`,
+    ...(handoff?.recordedDates || []).map(
+      (item) => `${item.label}: ${readableDay(item.date)} [${item.sourceId}]`
+    ),
+    reviewedNotes
+  ]
+    .filter(Boolean)
+    .join("\n");
+  function checkSave() {
+    if (!growId || !result)
+      throw new Error("Select a grow and generate a schedule before saving.");
+    if (stale)
+      throw new Error("Inputs changed. Generate the schedule again before saving.");
+    if (plantContext.plantId && !plantContext.selectedPlant)
+      throw new Error(
+        "Choose an available plant by name, retry plants, or select Whole grow."
+      );
+    if (flowerStart && flowerEnd && flowerEnd < flowerStart)
+      throw new Error("The planned flowering end must be on or after its start.");
+  }
+  async function ensureReviewedRun() {
+    if (reviewedRun.current.key === saveKey) return reviewedRun.current.id;
+    const saved = await saveToolRunResult({
+      growId,
+      ...plantContext.toolRunContext,
+      toolKey: "feeding-schedule",
+      input: { ...engineInput, reviewedDraft: reviewDraft },
+      output: reviewedOutput
+    });
+    if (!saved.ok) throw new Error(saved.error);
+    reviewedRun.current = { key: saveKey, id: saved.toolRunId };
+    return saved.toolRunId;
+  }
 
   async function prefillFromGrow() {
     if (!growId || prefilling) return;
@@ -144,7 +251,7 @@ export default function FeedingScheduleToolScreen() {
       setWaterSource(String(parsed.waterSource ?? ""));
       setResult(null);
       setFeedback(
-        `AI filled recorded feeding inputs. Review them before running the nutrient engine.${response.missingInformation?.length ? ` Optional missing details: ${response.missingInformation.join(", ")}.` : ""}`
+        `AI suggested feeding inputs from the grow context. Verify them against your records before running the nutrient engine. Dates are not inferred.${response.missingInformation?.length ? ` Optional missing details: ${response.missingInformation.join(", ")}.` : ""}`
       );
     } catch (error: any) {
       setFeedback(error?.message || "AI could not prefill the feeding schedule.");
@@ -203,6 +310,7 @@ export default function FeedingScheduleToolScreen() {
         waterSource: waterSource.trim()
       });
       setResult(response);
+      setGeneratedInput(inputKey);
       if (!rowsFromSchedule(response).length) {
         setFeedback("The feeding endpoint returned no schedule rows.");
       }
@@ -214,7 +322,39 @@ export default function FeedingScheduleToolScreen() {
   }
 
   async function saveLog() {
-    if (!growId || !result) throw new Error("Select a grow before saving.");
+    if (
+      savingLog.current ||
+      recovery.checking ||
+      recovery.state?.logId ||
+      recovery.state?.removed
+    )
+      return;
+    savingLog.current = true;
+    setLogSaving(true);
+    try {
+      if (recovery.state) {
+        const earlier = await recovery.check();
+        if (!earlier || earlier.status === "saved" || earlier.status === "removed")
+          return;
+      }
+      await saveLogRecord();
+      recovery.clear();
+    } catch (failure: any) {
+      if (logKey.current) recovery.failed(logKey.current, failure);
+      setFeedback(
+        failure?.message ||
+          "The journal save could not be confirmed. Your draft is retained."
+      );
+    } finally {
+      savingLog.current = false;
+      setLogSaving(false);
+    }
+  }
+
+  async function saveLogRecord() {
+    checkSave();
+    if (!calendarDay(logDate))
+      throw new Error("Choose a journal entry date before saving this plan.");
     const input = {
       nutrientData: { productName: productName.trim() },
       growMedium: medium.trim(),
@@ -229,16 +369,18 @@ export default function FeedingScheduleToolScreen() {
       waterSource: waterSource.trim()
     };
     const created = await saveToolRunAndCreateLog({
+      toolRunId: await ensureReviewedRun(),
+      clientSaveKey: logKey.current || (logKey.current = journalSaveKey()),
       growId,
       ...plantContext.toolRunContext,
       toolKey: "feeding-schedule",
-      toolRunId: resultToolRunId(result),
-      input,
-      output: result,
-      type: "feed",
-      date: new Date().toISOString().slice(0, 10),
-      title: `${productName.trim() || "Nutrient"} feeding schedule`,
+      input: { ...input, reviewedDraft: reviewDraft },
+      output: reviewedOutput,
+      type: "note",
+      date: logDate,
+      title: reviewDraft.title,
       notes: [
+        dateSummary,
         `Medium: ${medium}`,
         `Stage: ${currentStage}`,
         `Review risk: ${review.riskLevel}`,
@@ -261,7 +403,11 @@ export default function FeedingScheduleToolScreen() {
       tags: ["feeding", "ai_schedule"]
     });
     if (!created.ok) throw new Error(created.error);
-    setFeedback("Saved feeding schedule to grow journal.");
+    setSavedTargets((current) => ({ ...current, log: saveKey }));
+    logKey.current = undefined;
+    setFeedback(
+      `Saved feeding plan to grow journal for ${readableDay(logDate)} (${plantContext.selectedPlant?.name || "Whole grow"}).`
+    );
   }
 
   return (
@@ -283,13 +429,104 @@ export default function FeedingScheduleToolScreen() {
           routeKey="personal_tools_feeding_schedule"
           longContent
         />
-        {growId ? <Text style={styles.context}>Grow context: {growId}</Text> : null}
+        {growId ? (
+          <Text style={styles.context}>Grow: {handoff?.growName || growId}</Text>
+        ) : null}
         <ToolPlantContextPicker
+          showWhenEmpty
           plants={plantContext.plants}
           plantId={plantContext.plantId}
           selectedPlant={plantContext.selectedPlant}
           onSelect={plantContext.setPlantId}
+          loading={plantContext.loading}
+          error={plantContext.error}
+          onRetry={plantContext.retry}
+          description="Save this plan for Whole grow, or select an existing plant by name. A plant link is optional for this journal entry and review task."
         />
+
+        {assistantDraftId && !handoff ? (
+          <Text accessibilityRole="alert" style={styles.context}>
+            This Assistant draft is no longer available in this session. Return to the
+            Assistant and open Feeding Schedule again to carry it forward.
+          </Text>
+        ) : null}
+        <View style={styles.aiCard}>
+          <Text style={styles.aiTitle}>Review before saving</Text>
+          <Text style={styles.aiText}>
+            This is an unsaved plan. A saved plan is not evidence that feeding happened.
+            No feeding or flowering dates are inferred from the journal entry date.
+          </Text>
+          {handoff ? (
+            <Text style={styles.aiText}>
+              From your Assistant conversation: {handoff.question}
+            </Text>
+          ) : null}
+          {(handoff?.recordedDates || []).map((item, index) => (
+            <Text key={index} style={styles.aiText}>
+              {item.label}: {readableDay(item.date)}
+            </Text>
+          ))}
+          {(handoff?.references || []).map((item, index) => (
+            <Text key={`ref-${index}`} style={styles.aiText}>
+              Assistant reference: {item.title}. Check the source record before accepting
+              a date.
+            </Text>
+          ))}
+          <Text style={styles.label}>Reviewed plan and corrections</Text>
+          <TextInput
+            accessibilityLabel="Feeding plan title"
+            style={styles.input}
+            value={planTitle}
+            placeholder={`${productName.trim() || "Nutrient"} feeding schedule`}
+            onChangeText={setPlanTitle}
+          />
+          <TextInput
+            accessibilityLabel="Reviewed feeding plan"
+            multiline
+            style={styles.input}
+            value={reviewedNotes}
+            onChangeText={setReviewedNotes}
+          />
+          <CalendarDateField
+            label="Journal entry date (required to save a log)"
+            accessibilityLabel="Feeding journal entry date"
+            value={logDate}
+            onChange={setLogDate}
+          />
+          <CalendarDateField
+            label="Review task due date (optional)"
+            accessibilityLabel="Feeding review due date"
+            value={dueDate}
+            onChange={setDueDate}
+            optional
+          />
+          <CalendarDateField
+            label="Next planned feeding (estimate, optional)"
+            accessibilityLabel="Next planned feeding date"
+            value={plannedFeedDate}
+            onChange={setPlannedFeedDate}
+            optional
+          />
+          <CalendarDateField
+            label="Planned flowering start (estimate, optional)"
+            accessibilityLabel="Planned flowering start"
+            value={flowerStart}
+            onChange={setFlowerStart}
+            optional
+          />
+          <CalendarDateField
+            label="Planned flowering end (estimate, optional)"
+            accessibilityLabel="Planned flowering end"
+            value={flowerEnd}
+            onChange={setFlowerEnd}
+            optional
+          />
+          <Text style={styles.aiText}>
+            Correct the planned window above. Saving retains these dates and your reviewed
+            notes; it does not change recorded stage dates for the grow. Choose Save to
+            Grow Log or Create Feeding Review Task below to confirm that action.
+          </Text>
+        </View>
 
         <View style={styles.aiCard}>
           <Text accessibilityRole="header" aria-level={2} style={styles.aiTitle}>
@@ -429,7 +666,15 @@ export default function FeedingScheduleToolScreen() {
               ? "/home/facility/ai-ask"
               : "/home/personal/ai"
           }
-          status={result ? "RULE REVIEW" : "READY"}
+          status={
+            stale
+              ? "INPUTS CHANGED — GENERATE AGAIN"
+              : result
+                ? savedTargets.log === saveKey || savedTargets.task === saveKey
+                  ? "SAVED REVIEW"
+                  : "UNSAVED RULE REVIEW"
+                : "READY"
+          }
           summary={notes || "Run the endpoint to generate a schedule."}
           metrics={[
             { key: "weeks", label: "Requested weeks", value: weeks || "0" },
@@ -468,6 +713,13 @@ export default function FeedingScheduleToolScreen() {
                     key: "save-log",
                     label: "Save to Grow Log",
                     onPress: saveLog,
+                    disabled:
+                      stale ||
+                      logSaving ||
+                      recovery.checking ||
+                      Boolean(recovery.state?.logId || recovery.state?.removed) ||
+                      savedTargets.log === saveKey ||
+                      Boolean(assistantDraftId && !handoff),
                     pendingLabel: "Saving..."
                   },
                   {
@@ -476,11 +728,12 @@ export default function FeedingScheduleToolScreen() {
                     variant: "secondary",
                     pendingLabel: "Creating...",
                     onPress: async () => {
+                      checkSave();
                       const taskResult = await saveToolRunAndCreateTask({
+                        toolRunId: await ensureReviewedRun(),
                         growId,
                         ...plantContext.toolRunContext,
                         toolKey: "feeding-schedule",
-                        toolRunId: resultToolRunId(result),
                         input: {
                           nutrientData: { productName: productName.trim() },
                           growMedium: medium.trim(),
@@ -492,11 +745,13 @@ export default function FeedingScheduleToolScreen() {
                           runoffEC: optionalNumeric(runoffEC),
                           inputPH: optionalNumeric(inputPH),
                           runoffPH: optionalNumeric(runoffPH),
-                          waterSource: waterSource.trim()
+                          waterSource: waterSource.trim(),
+                          reviewedDraft: reviewDraft
                         },
-                        output: result,
+                        output: reviewedOutput,
                         title: "Review generated feeding schedule",
                         description: [
+                          dateSummary,
                           `Product: ${productName.trim() || "Unspecified"}`,
                           `Medium: ${medium}`,
                           `Stage: ${currentStage}`,
@@ -508,18 +763,34 @@ export default function FeedingScheduleToolScreen() {
                           .filter(Boolean)
                           .join("\n"),
                         priority: "medium",
-                        dueDate: dueTomorrow(),
+                        dueDate: dueDate || undefined,
                         ...feedingReviewTaskMetadata(review.riskLevel)
                       });
                       if (!taskResult.ok) throw new Error(taskResult.error);
-                      setFeedback("Created feeding review task.");
-                    }
+                      setSavedTargets((current) => ({ ...current, task: saveKey }));
+                      setFeedback(
+                        `Created feeding review task (${plantContext.selectedPlant?.name || "Whole grow"}); due ${readableDay(dueDate)}.`
+                      );
+                    },
+                    disabled:
+                      stale ||
+                      savedTargets.task === saveKey ||
+                      Boolean(assistantDraftId && !handoff)
                   }
                 ]
               : []
           }
           feedback={feedback}
           contextMessage={!growId ? "Select a grow to save this schedule." : undefined}
+        />
+        <JournalSaveRecovery
+          recovery={recovery}
+          busy={logSaving}
+          onStartSeparate={() => {
+            logKey.current = undefined;
+            recovery.clear();
+            setFeedback("");
+          }}
         />
 
         <PersonalFeedPlacement
