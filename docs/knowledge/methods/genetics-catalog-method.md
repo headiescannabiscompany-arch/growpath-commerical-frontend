@@ -29,6 +29,18 @@ only by selecting existing authorized entries; no offspring are inferred or
 created automatically. The flowchart and text equivalent distinguish parents,
 proposed/recorded state and actual linked offspring. Goals do not guarantee traits.
 
+Personal Cannabis proposals may also retain a parent as an inline reference label
+with an explicit missing, ambiguous or future-cross status. Such references live
+only on the proposed pairing, in the separate Future plans group. They never
+create catalog entries, owned seed stock, parent-picker choices, actual plant
+associations or offspring. Preserve the user's exact parent order and grouping;
+do not resolve aliases or nested crosses by inference. Each slot holds either
+one authorized saved record ID or one labeled reference, never both. Replacing
+a reference requires explicit selection and a revision-checked save. Both parent
+slots must be linked before recording a completed cross from the proposal; actual
+plant/sample and event-date requirements still apply. Plant catalog behavior is
+unchanged and does not accept these inline references.
+
 Writes require an explicit Save action and server-validated payload. Edits carry
 the saved revision and reject concurrent changes without silently overwriting.
 Keep failed drafts available. Reopen by stable ID; an unconfirmed save must not
