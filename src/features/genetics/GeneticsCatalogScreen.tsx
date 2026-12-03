@@ -41,25 +41,29 @@ export type GeneticsCatalogScreenProps = {
 function Action({
   children,
   onPress,
-  disabled = false
+  disabled = false,
+  selected
 }: {
   children: string;
   onPress: () => void;
   disabled?: boolean;
+  selected?: boolean;
 }) {
   const { palette } = useAppTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={children}
+      aria-pressed={selected}
+      accessibilityState={{ disabled, ...(selected === undefined ? {} : { selected }) }}
       disabled={disabled}
       onPress={onPress}
       style={{
-        borderWidth: 1,
+        borderWidth: selected ? 2 : 1,
         borderColor: palette.accent,
         backgroundColor: palette.surface,
         borderRadius: 9,
-        padding: 12,
+        padding: selected ? 11 : 12,
         opacity: disabled ? 0.5 : 1,
         minHeight: 44
       }}
@@ -301,11 +305,14 @@ export default function GeneticsCatalogScreen({
   const { palette } = useAppTheme();
   const [records, setRecords] = useState<GeneticsRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [mode, setMode] = useState<"library" | "compare" | "crosses">("library");
   const [search, setSearch] = useState("");
+  const [crossSearch, setCrossSearch] = useState("");
+  const [crossView, setCrossView] = useState<"list" | "flowcharts">("list");
   const [selected, setSelected] = useState<GeneticsRecord | null>(null);
   const [draft, setDraft] = useState<GeneticsDraft | null>(null);
   const [editing, setEditing] = useState<GeneticsRecord | null>(null);
@@ -318,17 +325,41 @@ export default function GeneticsCatalogScreen({
   const [linkError, setLinkError] = useState("");
   const [linkRetry, setLinkRetry] = useState(0);
   const alive = useRef(true);
+  const scrollRef = useRef<ScrollView>(null);
+  const detailRef = useRef<View>(null);
+  const detailTop = useRef(0);
+  const revealSelected = useCallback(() => {
+    // Web may scroll the page as well as the inner ScrollView.
+    const element = detailRef.current as
+      | (View & {
+          scrollIntoView?: (options: { block: "start"; behavior: "smooth" }) => void;
+        })
+      | null;
+    if (element?.scrollIntoView) {
+      element.scrollIntoView({ block: "start", behavior: "smooth" });
+    } else {
+      scrollRef.current?.scrollTo({ y: detailTop.current, animated: true });
+    }
+  }, []);
+  useEffect(() => {
+    if (!selected || draft) return;
+    const frame = requestAnimationFrame(revealSelected);
+    return () => cancelAnimationFrame(frame);
+  }, [selected, draft, revealSelected]);
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const rows = await listGeneticsCatalog(catalog);
       if (alive.current) {
         setRecords(rows);
+        setLoadFailed(false);
         setError("");
       }
     } catch (_) {
-      if (alive.current)
+      if (alive.current) {
+        setLoadFailed(true);
         setError("The library could not load. Your draft is still here. Retry loading.");
+      }
     } finally {
       if (alive.current) setLoading(false);
     }
@@ -370,9 +401,22 @@ export default function GeneticsCatalogScreen({
     };
   }, [needsLinks, draft?.growId, linkRetry]);
   const library = useMemo(() => searchLibrary(records, search), [records, search]);
+  const libraryTotal = records.filter((row) => row.payload.kind === ENTRY_KIND).length;
   const crossRecords = records.filter((row) =>
     ["genetics_cross_plan", "genetics_cross_event"].includes(row.payload.kind)
   );
+  const crossTerms = crossSearch.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const matchingCrosses = crossRecords.filter((cross) => {
+    if (!crossTerms.length) return true;
+    const text = [
+      cross.title,
+      ...(cross.payload.parents || []).map((parent) => parentLabel(records, parent))
+    ]
+      .join(" ")
+      .toLocaleLowerCase();
+    return crossTerms.every((term) => text.includes(term));
+  });
+  const countsReady = !loading && !loadFailed;
   const card = {
     padding: 16,
     borderWidth: 1,
@@ -520,6 +564,7 @@ export default function GeneticsCatalogScreen({
   return (
     <ScreenBoundary title={title} showBack backFallbackHref="/home/personal/tools">
       <ScrollView
+        ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           padding: 16,
@@ -547,6 +592,7 @@ export default function GeneticsCatalogScreen({
           ).map(([value, label]) => (
             <Action
               key={value}
+              selected={mode === value}
               disabled={pending || Boolean(draft)}
               onPress={() => {
                 setMode(value);
@@ -569,6 +615,11 @@ export default function GeneticsCatalogScreen({
           </Text>
         ) : null}
         {loading ? <Text style={body}>Loading saved records…</Text> : null}
+        {loadFailed && !loading && records.length > 0 ? (
+          <Text style={body}>
+            Showing previously loaded records. Refresh library to retry.
+          </Text>
+        ) : null}
         <Action
           disabled={loading || pending}
           onPress={() => {
@@ -981,8 +1032,19 @@ export default function GeneticsCatalogScreen({
         ) : null}
 
         {!draft && selected ? (
-          <View style={card}>
-            <Text accessibilityRole="header" style={heading}>
+          <View
+            key={selected.id}
+            ref={detailRef}
+            style={card}
+            onLayout={({ nativeEvent }) => {
+              detailTop.current = Math.max(0, nativeEvent.layout.y - 12);
+            }}
+          >
+            <Text
+              accessibilityRole="header"
+              accessibilityLiveRegion="polite"
+              style={heading}
+            >
               Saved record
             </Text>
             {selectedKind === ENTRY_KIND ? (
@@ -1167,9 +1229,19 @@ export default function GeneticsCatalogScreen({
               onChange={setSearch}
               maxLength={240}
             />
-            {!loading && !library.length ? (
+            {search ? (
+              <Action onPress={() => setSearch("")}>Clear seed search</Action>
+            ) : null}
+            {countsReady ? (
+              <Text accessibilityLiveRegion="polite" style={body}>
+                {search.trim()
+                  ? `${library.length} of ${libraryTotal} seed library entries`
+                  : `${libraryTotal} seed library ${libraryTotal === 1 ? "entry" : "entries"}`}
+              </Text>
+            ) : null}
+            {countsReady && !library.length ? (
               <Text style={body}>
-                {search
+                {search.trim()
                   ? "No matching records. Try another label, breeder or cultivar."
                   : "No entries yet. Start with the label on one pack or seed lot."}
               </Text>
@@ -1258,38 +1330,111 @@ export default function GeneticsCatalogScreen({
                 Plan a future pairing
               </Action>
             ) : null}
-            {!loading && !crossRecords.length ? (
+            <Field
+              label="Search crosses by title or parent"
+              value={crossSearch}
+              onChange={setCrossSearch}
+              maxLength={240}
+            />
+            {crossSearch ? (
+              <Action onPress={() => setCrossSearch("")}>Clear cross search</Action>
+            ) : null}
+            <View style={row}>
+              <Action
+                selected={crossView === "list"}
+                onPress={() => setCrossView("list")}
+              >
+                List view
+              </Action>
+              <Action
+                selected={crossView === "flowcharts"}
+                onPress={() => setCrossView("flowcharts")}
+              >
+                Flowchart view
+              </Action>
+            </View>
+            <Text style={body}>
+              Open a pairing for its full flowchart and details, or choose Flowchart view
+              to see parents → pairing → linked offspring for all matches.
+            </Text>
+            {countsReady ? (
+              <Text accessibilityLiveRegion="polite" style={body}>
+                {crossTerms.length
+                  ? `${matchingCrosses.length} of ${crossRecords.length} pairings`
+                  : `${crossRecords.length} saved ${crossRecords.length === 1 ? "pairing" : "pairings"}`}
+              </Text>
+            ) : null}
+            {countsReady && !matchingCrosses.length ? (
               <Text style={body}>
-                No pairings yet. Search your library under Compare parents to create a
-                proposal.
+                {crossTerms.length
+                  ? "No matching pairings. Try another title or parent, or clear the search."
+                  : "No pairings yet. Search your library under Compare parents to create a proposal."}
               </Text>
             ) : null}
             {[
               { title: "Future plans", rows: crossRecords.filter(isFuturePlan) },
               {
-                title: "Linked proposals and recorded crosses",
-                rows: crossRecords.filter((cross) => !isFuturePlan(cross))
+                title: "Linked proposals",
+                rows: crossRecords.filter(
+                  (cross) =>
+                    cross.payload.kind === "genetics_cross_plan" && !isFuturePlan(cross)
+                )
+              },
+              {
+                title: "Recorded crosses",
+                rows: crossRecords.filter(
+                  (cross) => cross.payload.kind === "genetics_cross_event"
+                )
               }
             ]
-              .filter((group) => group.rows.length)
+              .filter(
+                (group) =>
+                  group.rows.length ||
+                  (countsReady &&
+                    (catalog === "cannabis" || group.title !== "Future plans"))
+              )
               .map((group) => (
                 <View key={group.title} style={{ gap: 16 }}>
-                  {catalog === "cannabis" ? (
-                    <Text accessibilityRole="header" style={heading}>
-                      {group.title}
-                    </Text>
-                  ) : null}
-                  {group.rows.map((cross) => (
-                    <View key={cross.id} style={card}>
-                      <GeneticsCrossFlow record={cross} records={records} />
-                      <Action
-                        disabled={pending || Boolean(draft)}
-                        onPress={() => {
-                          void open(cross.id);
-                        }}
-                      >{`Open ${isFuturePlan(cross) ? "future plan" : cross.payload.state === "proposed" ? "proposal" : "recorded cross"}: ${cross.title}`}</Action>
-                    </View>
-                  ))}
+                  <Text accessibilityRole="header" style={heading}>
+                    {group.title}
+                    {countsReady
+                      ? ` (${crossTerms.length ? `${group.rows.filter((cross) => matchingCrosses.includes(cross)).length} of ` : ""}${group.rows.length})`
+                      : ""}
+                  </Text>
+                  {group.rows
+                    .filter((cross) => matchingCrosses.includes(cross))
+                    .map((cross) => (
+                      <View key={cross.id} style={card}>
+                        {crossView === "flowcharts" ? (
+                          <GeneticsCrossFlow record={cross} records={records} />
+                        ) : (
+                          <View style={{ gap: 5 }}>
+                            <Text style={heading}>{cross.title}</Text>
+                            <Text style={body}>
+                              {isFuturePlan(cross)
+                                ? "Future plan · Proposed, parents unresolved"
+                                : cross.payload.kind === "genetics_cross_plan"
+                                  ? "Proposed pairing · Parents linked"
+                                  : `Recorded cross · ${displayCatalogDate(cross.payload.occurredAt)}`}
+                            </Text>
+                            <Text style={body}>
+                              Seed parent:{" "}
+                              {parentLabel(records, cross.payload.parents?.[0])}
+                            </Text>
+                            <Text style={body}>
+                              Pollen parent:{" "}
+                              {parentLabel(records, cross.payload.parents?.[1])}
+                            </Text>
+                          </View>
+                        )}
+                        <Action
+                          disabled={pending || Boolean(draft)}
+                          onPress={() => {
+                            void open(cross.id);
+                          }}
+                        >{`Open ${isFuturePlan(cross) ? "future plan" : cross.payload.state === "proposed" ? "proposal" : "recorded cross"}: ${cross.title}`}</Action>
+                      </View>
+                    ))}
                 </View>
               ))}
           </View>
