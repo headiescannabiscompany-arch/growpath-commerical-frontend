@@ -13,6 +13,11 @@ The workflow must keep four lanes distinct:
 
 ## Required batch evidence
 
+Personal batches can explicitly select an owned Cannabis catalog entry. Save its
+stable ID separately from typed source-line text and resolve it again when reopening
+the run. A missing or unauthorized entry is unavailable. Typing a reference never
+creates an owned record link.
+
 Every calculation requires:
 
 - project and batch identifiers;

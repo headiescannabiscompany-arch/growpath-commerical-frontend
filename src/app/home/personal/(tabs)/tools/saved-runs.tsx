@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getGeneticsRecord } from "@/api/geneticsCatalog";
 import { useFocusEffect } from "@react-navigation/native";
 import { Link, useLocalSearchParams } from "expo-router";
 import {
@@ -334,6 +335,34 @@ function isCloneRootingRun(run: ToolRun | null) {
     .toLowerCase()
     .replaceAll("-", "_");
   return type === "clone_rooting";
+}
+
+function SavedTissueCultureGenetics({ id, color }: { id: string; color: string }) {
+  const [label, setLabel] = useState("");
+  useEffect(() => {
+    let active = true;
+    getGeneticsRecord("cannabis", id).then(
+      (record) => {
+        if (active)
+          setLabel(
+            record.payload.kind === "genetics_catalog_entry"
+              ? record.title
+              : "Genetics record unavailable"
+          );
+      },
+      () => {
+        if (active) setLabel("Genetics record unavailable");
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [id]);
+  return (
+    <Text style={{ color }}>
+      {label ? `Linked genetics: ${label}` : "Loading linked genetics…"}
+    </Text>
+  );
 }
 
 function isTissueCultureRun(run: ToolRun | null) {
@@ -3011,6 +3040,15 @@ export default function SavedToolRunsScreen({
                 ? "Opened from source link"
                 : "Selected result"}
             </Text>
+            {workspaceType === "personal" &&
+            isTissueCultureRun(selectedRun) &&
+            typeof selectedRun.inputs?.linkedGeneticsRecordId === "string" ? (
+              <SavedTissueCultureGenetics
+                key={`${selectedRunId}:${selectedRun.inputs.linkedGeneticsRecordId}`}
+                id={selectedRun.inputs.linkedGeneticsRecordId}
+                color={palette.text}
+              />
+            ) : null}
             <ToolResultSurface
               title={`${runTitle(selectedRun)} result`}
               status={selectedRun.status || "completed"}

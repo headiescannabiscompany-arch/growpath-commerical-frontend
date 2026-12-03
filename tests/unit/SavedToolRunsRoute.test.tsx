@@ -2675,6 +2675,13 @@ describe("SavedToolRunsRoute", () => {
   });
 
   it("keeps saved Tissue Culture evidence, release blockers, and media limits visible", async () => {
+    const getGeneticsRecord = jest
+      .spyOn(require("@/api/geneticsCatalog"), "getGeneticsRecord")
+      .mockResolvedValueOnce({
+        id: "synthetic-entry",
+        title: "Synthetic owned entry",
+        payload: { kind: "genetics_catalog_entry" }
+      });
     const tissueCultureRun = {
       id: "run-1",
       _id: "run-1",
@@ -2683,6 +2690,7 @@ describe("SavedToolRunsRoute", () => {
       inputs: {
         projectName: "MAC1 TC",
         batchNumber: "TC-042",
+        linkedGeneticsRecordId: "synthetic-entry",
         workflowLane: "production",
         stage: "initiation"
       },
@@ -2744,6 +2752,11 @@ describe("SavedToolRunsRoute", () => {
       screen.getByText("Evidence status: partial_measured_batch_review")
     ).toBeTruthy();
     expect(screen.getByText("Release review: blocked")).toBeTruthy();
+    expect(
+      await screen.findByText("Linked genetics: Synthetic owned entry")
+    ).toBeTruthy();
+    expect(getGeneticsRecord).toHaveBeenCalledWith("cannabis", "synthetic-entry");
+    getGeneticsRecord.mockRestore();
     expect(screen.getByText("Lane / stage: production / initiation")).toBeTruthy();
     expect(screen.getByText("Contaminated vessels: 3/12 (25%)")).toBeTruthy();
     expect(screen.getByText("Fungal-like appearance: 1/12 (8.3%)")).toBeTruthy();
