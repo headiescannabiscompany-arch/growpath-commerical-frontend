@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "November 24, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 3, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,22 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "genetics-catalogs-cross-planning",
+        title: "Search your seed library and plan crosses",
+        date: "December 3, 2026",
+        dateLabel: "Released",
+        summary:
+          "Personal Tools on the website has separate Plant Genetics and Cannabis Genetics catalogs. Search your saved seed library to choose parents, save proposed pairings, and record completed crosses separately. Crosses shows totals and lets you search by title or parent and switch between List and Flowchart views. Flowcharts and their text descriptions show linked offspring when available. In Cannabis Genetics, Future plans keeps pairings with unresolved parents separate from linked proposals and the seed library."
+      },
+      {
+        id: "assistant-feeding-schedule-review",
+        title: "Review and save a feeding plan from Assistant",
+        date: "December 2, 2026",
+        dateLabel: "Released",
+        summary:
+          "In Personal Assistant on the website, open a text feeding-schedule reply in the Feeding Schedule planner. Review the details, edit dates, and optionally choose a plant before saving a planning note or a review task. Flowering estimates are labeled, and unknown feeding dates can stay blank. Your draft stays available if a save can’t be confirmed."
+      },
       {
         id: "assistant-soil-water-lab-reports",
         title: "Clearer soil and irrigation-water lab reports",

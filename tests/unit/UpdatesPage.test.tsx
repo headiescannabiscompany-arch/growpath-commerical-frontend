@@ -50,8 +50,10 @@ describe("public Updates page", () => {
       }
     }
   );
-  it("November catch-up keeps new histories reachable and excludes private release data", () => {
+  it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "genetics-catalogs-cross-planning",
+      "assistant-feeding-schedule-review",
       "assistant-soil-water-lab-reports",
       "mobile-grow-tools-and-run-comparison",
       "mobile-plan-review-and-grow-setup",
@@ -76,7 +78,10 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("November 24, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 3, 2026");
+    const [genetics, assistant] = recentPublicReleases(new Date(2026, 11, 3, 12));
+    expect(genetics.id).toBe("genetics-catalogs-cross-planning");
+    expect(assistant.id).toBe("assistant-feeding-schedule-review");
     const now = new Date(2026, 10, 14, 12);
     const [mobileNote, growNote] = recentPublicReleases(now);
     expect(mobileNote.id).toBe("mobile-plan-review-and-grow-setup");
@@ -108,15 +113,19 @@ describe("public Updates page", () => {
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.find(e => e.id === "course-documents-delivery-check")?.dateLabel).toBe("Verified");
   });
 
-  it("November catch-up exposes AI and Plant ID histories without marking accuracy complete", () => {
+  it("shows the Assistant and Genetics releases in their existing partial milestones", () => {
     const screen = render(<UpdatesPage />);
-    for (const [tab, id] of [["AI Assistant", "assistant"], ["Plant ID", "plant-id"]]) {
+    for (const [tab, id, latestId] of [
+      ["AI Assistant", "assistant", "assistant-feeding-schedule-review"],
+      ["Plant ID", "plant-id", "genetics-catalogs-cross-planning"]
+    ]) {
       fireEvent.press(screen.getByRole("tab", { name: tab }));
       fireEvent.press(screen.getByRole("button", { name: `Show ${tab} detailed history` }));
       const group = PUBLIC_UPDATE_GROUPS.find(g => g.id === id)!;
       expect(group.status).toBe("partial");
       const note = updateGroupSections(group)[0].entries[0];
-      expect(screen.getByText(note.title)).toBeTruthy();
+      expect(note.id).toBe(latestId);
+      expect(screen.getAllByText(note.title).length).toBeGreaterThan(0);
     }
   });
 
@@ -157,7 +166,8 @@ describe("public Updates page", () => {
     expect(notes[0].summary).not.toMatch(/84\/100|qa\.invalid|dep-|srv-|4c98ea81/);
     expect(group.status).toBe("partial");
     expect(group.entryIds.filter((id) => id === notes[0].id)).toHaveLength(1);
-    expect(group.next).toContain("verified usage proof and genuine outside endorsements");
+    expect(group.next).toContain("verify usage counts");
+    expect(group.next).toContain("gather genuine outside endorsements");
     expect(latestGroupRelease(group, new Date("2026-10-14T20:00:00Z"))).toBe(
       "October 14, 2026"
     );
@@ -605,9 +615,9 @@ describe("public Updates page", () => {
     const later = PUBLIC_UPDATE_SECTIONS.find(
       (section) => section.id === "lives-planned"
     );
-    expect(
-      later?.entries.find((entry) => entry.id === "live-native-backstage")?.summary
-    ).toContain("does not replace OBS");
+    const backstage = later?.entries.find((entry) => entry.id === "live-native-backstage");
+    expect(backstage?.summary).toContain("unavailable to customers");
+    expect(backstage?.summary).toContain("physical-device and six-person checks are still pending");
     const tips = later?.entries.find(
       (entry) => entry.id === "live-creator-tips"
     )?.summary;
@@ -809,10 +819,16 @@ describe("public Updates page", () => {
     expect(PUBLIC_UPDATE_SECTIONS[1].entries.map((entry) => entry.id)).toEqual([
       "course-gifting",
       "recovery-release",
-      "admin-passkey-protection",
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "genetics-catalogs-cross-planning",
+      "assistant-feeding-schedule-review",
+      "assistant-soil-water-lab-reports",
+      "private-course-draft-files",
+      "private-field-study-and-saved-run-locations",
+      "admin-passkey-protection",
+      "website-grower-start-and-facility-hardware",
       "mobile-grow-tools-and-run-comparison",
       "mobile-plan-review-and-grow-setup",
       "mobile-grow-plans-and-automation",
@@ -1022,14 +1038,17 @@ describe("public Updates page", () => {
 
   it("identifies the next task without claiming unfinished security work is live", () => {
     const underway = PUBLIC_UPDATE_SECTIONS[1].entries;
-    expect(underway[0].summary).toMatch(
-      /passed automated checks and staging verification/
+    const courseGifting = underway.find((entry) => entry.id === "course-gifting");
+    expect(courseGifting?.summary).toContain("disabled production controls");
+    expect(courseGifting?.summary).toContain("not available to customers yet");
+    const recovery = underway.find((entry) => entry.id === "recovery-release");
+    expect(recovery?.summary).toContain("passed automated checks and staging verification");
+    expect(recovery?.summary).toContain("remain unfinished");
+    const adminCheck = PUBLIC_UPDATE_SECTIONS[0].entries.find(
+      (entry) => entry.id === "admin-passkey-protection"
     );
-    expect(underway[0].summary).toMatch(/remain unfinished/);
-    expect(underway[0].summary).toMatch(/Staging success is not a live release/);
-    expect(
-      underway.find((entry) => entry.id === "admin-passkey-protection")?.summary
-    ).toMatch(/two-person access acceptance are not yet complete/);
+    expect(adminCheck?.dateLabel).toBe("Status confirmed");
+    expect(adminCheck?.summary).toContain("limited to account identity");
     expect(
       underway.find((entry) => entry.id === "final-web-acceptance")?.summary
     ).toMatch(/broader review and final operational checks remain in progress/);

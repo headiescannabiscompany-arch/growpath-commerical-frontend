@@ -93,9 +93,14 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Assistant photos and mobile recovery",
     status: "partial",
     scope: "Photo-request reliability, recoverable drafts, mobile scrolling and relevant answers.",
-    live: "Mobile scrolling reaches Send. Failed requests retain the question and photos and explain uncertain credit outcomes. Ordinary photo answers use bounded image handling and clearer evidence instructions, without unrelated task or grow-builder shortcuts. Personal Assistant can read pasted lab results and report photos, preserve separate report sections, and ask for a clearer view of cropped readings.",
+    live: "Mobile scrolling reaches Send. Failed requests retain the question and photos and explain uncertain credit outcomes. Ordinary photo answers use bounded image handling and clearer evidence instructions, without unrelated task or grow-builder shortcuts. Personal Assistant can read pasted lab results and report photos, preserve separate report sections, and ask for a clearer view of cropped readings. Text replies about feeding schedules can open in the planner for review before saving a note or task.",
     next: "Verify remaining live answer-quality and memory-recovery examples within an agreed request limit. Local safeguards do not establish physical-device behavior or universal image accuracy.",
-    entryIds: ["assistant-soil-water-lab-reports", "assistant-photo-privacy", "assistant-photo-recovery"]
+    entryIds: [
+      "assistant-feeding-schedule-review",
+      "assistant-soil-water-lab-reports",
+      "assistant-photo-privacy",
+      "assistant-photo-recovery"
+    ]
   },
   {
     id: "plant-id",
@@ -103,9 +108,9 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Plant identification and reference coverage",
     status: "partial",
     scope: "Photo-first tentative identification, alternatives, result recovery and reviewed botanical context.",
-    live: "Photo-first identification preserves supported candidates and alternatives, saved-result provenance and a separately selected vision-model connection. Reviewed botanical records distinguish source information from visual hypotheses and user claims.",
+    live: "Photo-first identification preserves supported candidates and alternatives, saved-result provenance and a separately selected vision-model connection. Reviewed botanical records distinguish source information from visual hypotheses and user claims. Separate Plant Genetics and Cannabis Genetics catalogs support searchable seed libraries, proposed pairings, and recorded crosses with linked offspring in flowcharts.",
     next: "Extend reviewed reference coverage and independent accuracy evidence. A tentative candidate is not confirmed cultivar identity; development comparisons do not establish a universal accuracy score.",
-    entryIds: ["pink-magic-family-tree", "plant-id-candidates-references"]
+    entryIds: ["genetics-catalogs-cross-planning", "pink-magic-family-tree", "plant-id-candidates-references"]
   },
   {
     id: "shopping",
