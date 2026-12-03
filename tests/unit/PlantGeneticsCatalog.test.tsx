@@ -155,6 +155,7 @@ it("searches saved parents, reloads a proposal, then separately records a cross 
   screen = render(<PlantGeneticsCatalogRoute />);
   await screen.findByLabelText("Open Patio tomato A");
   fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
   expect(screen.getByTestId(`cross-flow-${plan.id}`)).toBeTruthy();
   expect(screen.getByText("Proposed pairing")).toBeTruthy();
   expect(screen.getByText("None. A proposal does not record a completed cross or offspring.")).toBeTruthy();
@@ -177,6 +178,7 @@ it("searches saved parents, reloads a proposal, then separately records a cross 
   screen = render(<PlantGeneticsCatalogRoute />);
   await screen.findByLabelText("Open Patio tomato A");
   fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
   expect(screen.getByTestId(`cross-flow-${event.id}`)).toBeTruthy();
   expect(screen.getByText(`Recorded date: ${displayCatalogDate("2026-08-28")}`)).toBeTruthy();
   expect(screen.getByText(/Seed parent: Patio tomato A\. Pollen parent: Patio tomato B\. Recorded cross:/)).toBeTruthy();

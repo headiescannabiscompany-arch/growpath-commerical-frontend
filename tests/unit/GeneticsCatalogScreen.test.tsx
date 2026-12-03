@@ -67,6 +67,206 @@ const mount = () =>
       title="Cannabis Genetics Catalog and Cross Planner"
     />
   );
+
+const browseFixtures = (): GeneticsRecord[] => {
+  const a = pack("browse-a", "Garden Alpha");
+  a.payload.species = "Tomato";
+  a.payload.breeder = "Synthetic breeder";
+  a.payload.sourceName = "North drawer";
+  const b = pack("browse-b", "Garden Beta");
+  const proposal: GeneticsRecord = {
+    id: "browse-proposal",
+    title: "Summer pairing",
+    payload: {
+      kind: "genetics_cross_plan",
+      catalog: "cannabis",
+      schemaVersion: 1,
+      revision: 2,
+      state: "proposed",
+      parents: [
+        { role: "seed_parent", recordId: a.id },
+        { role: "pollen_parent", recordId: b.id }
+      ]
+    }
+  };
+  return [
+    a,
+    b,
+    proposal,
+    {
+      id: "browse-future",
+      title: "Later pairing",
+      payload: {
+        ...proposal.payload,
+        parents: [
+          {
+            role: "seed_parent",
+            referenceLabel: "Uncertain Gamma",
+            referenceKind: "ambiguous"
+          },
+          {
+            role: "pollen_parent",
+            referenceLabel: "(Future Delta × Epsilon)",
+            referenceKind: "future"
+          }
+        ]
+      }
+    },
+    {
+      id: "browse-event",
+      title: "Recorded summer",
+      payload: {
+        ...proposal.payload,
+        kind: "genetics_cross_event",
+        state: "recorded",
+        occurredAt: "2026-12-01",
+        planId: proposal.id,
+        offspringRecordIds: [],
+        parents: proposal.payload.parents!.map((p) => ({
+          ...p,
+          sampleRef: "Synthetic sample"
+        }))
+      }
+    },
+    {
+      id: "browse-claim",
+      title: "A claim is not stock",
+      payload: {
+        kind: "genetics_catalog_claim",
+        catalog: "cannabis",
+        schemaVersion: 1,
+        subjectRecordId: a.id,
+        trait: "Synthetic",
+        value: "Unverified"
+      }
+    }
+  ];
+};
+
+test("library counts only saved entries and preserves all existing search fields", async () => {
+  mockRows = browseFixtures();
+  const screen = mount();
+  await screen.findByText("2 seed library entries");
+  expect(screen.getByLabelText("Seed library").props.accessibilityState.selected).toBe(
+    true
+  );
+  for (const query of ["Alpha", "Tomato", "Synthetic breeder", "North drawer"]) {
+    fireEvent.changeText(screen.getByLabelText("Search your seed library"), query);
+    expect(screen.getByText("1 of 2 seed library entries")).toBeTruthy();
+    expect(screen.getByLabelText("Open Garden Alpha")).toBeTruthy();
+  }
+  fireEvent.changeText(screen.getByLabelText("Search your seed library"), "no match");
+  expect(screen.getByText("0 of 2 seed library entries")).toBeTruthy();
+  expect(screen.getByText(/No matching records/)).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Clear seed search"));
+  expect(screen.getByText("2 seed library entries")).toBeTruthy();
+  expect(saveGeneticsRecord).not.toHaveBeenCalled();
+});
+
+test("compact crosses search titles and ordered parent labels with counted groups and one-click charts", async () => {
+  mockRows = browseFixtures();
+  const original = copy(mockRows);
+  const screen = mount();
+  await screen.findByText("2 seed library entries");
+  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  expect(
+    screen.getByLabelText("Crosses and flowcharts").props.accessibilityState.selected
+  ).toBe(true);
+  expect(screen.getByLabelText("List view").props.accessibilityState.selected).toBe(true);
+  expect(screen.getByText("3 saved pairings")).toBeTruthy();
+  for (const title of [
+    "Future plans (1)",
+    "Linked proposals (1)",
+    "Recorded crosses (1)"
+  ])
+    expect(screen.getByText(title)).toBeTruthy();
+  expect(screen.queryByTestId("cross-flow-browse-future")).toBeNull();
+  expect(
+    screen.getByText("Seed parent: Uncertain Gamma (Identity unconfirmed)")
+  ).toBeTruthy();
+  for (const [query, count] of [
+    ["SUMMER", 2],
+    ["garden alpha", 2],
+    ["epsilon", 1],
+    ["later gamma", 1]
+  ] as const) {
+    fireEvent.changeText(
+      screen.getByLabelText("Search crosses by title or parent"),
+      query
+    );
+    expect(screen.getByText(`${count} of 3 pairings`)).toBeTruthy();
+  }
+  expect(screen.getByText("Future plans (1 of 1)")).toBeTruthy();
+  expect(screen.getByText("Linked proposals (0 of 1)")).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
+  expect(screen.getByTestId("cross-flow-browse-future")).toBeTruthy();
+  expect(screen.getByLabelText("Flowchart view").props.accessibilityState.selected).toBe(
+    true
+  );
+  fireEvent.press(screen.getByLabelText("List view"));
+  fireEvent.press(screen.getByLabelText("Open future plan: Later pairing"));
+  await screen.findByLabelText("Edit this record");
+  expect(screen.getByTestId("cross-flow-browse-future")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Record a completed cross from this proposal").props
+      .accessibilityState.disabled
+  ).toBe(true);
+  fireEvent.press(screen.getByLabelText("Close record"));
+  fireEvent.changeText(
+    screen.getByLabelText("Search crosses by title or parent"),
+    "no match"
+  );
+  expect(screen.getByText("0 of 3 pairings")).toBeTruthy();
+  expect(screen.getByText(/No matching pairings/)).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Clear cross search"));
+  expect(screen.getByText("3 saved pairings")).toBeTruthy();
+  expect(mockRows).toEqual(original);
+  expect(saveGeneticsRecord).not.toHaveBeenCalled();
+});
+
+test("loading and failed reads never imply empty stock or pairings, and retry can prove empty", async () => {
+  let rejectRead!: (reason: Error) => void;
+  (listGeneticsCatalog as jest.Mock).mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        rejectRead = reject;
+      })
+  );
+  const screen = mount();
+  expect(screen.getByText("Loading saved records…")).toBeTruthy();
+  expect(screen.queryByText("0 seed library entries")).toBeNull();
+  expect(screen.queryByText(/No entries yet/)).toBeNull();
+  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  expect(screen.queryByText(/No pairings yet/)).toBeNull();
+  rejectRead(new Error("Synthetic read failure"));
+  await screen.findByText(
+    "The library could not load. Your draft is still here. Retry loading."
+  );
+  expect(screen.queryByText(/No pairings yet/)).toBeNull();
+  expect(screen.queryByText("0 saved pairings")).toBeNull();
+  fireEvent.press(screen.getByLabelText("Seed library"));
+  expect(screen.queryByText(/No entries yet/)).toBeNull();
+  fireEvent.press(screen.getByLabelText("Refresh library"));
+  await screen.findByText("0 seed library entries");
+  expect(screen.getByText(/No entries yet/)).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  expect(screen.getByText("0 saved pairings")).toBeTruthy();
+  expect(screen.getByText(/No pairings yet.*Compare parents/)).toBeTruthy();
+});
+
+test("failed refresh retains labeled old results without presenting current counts", async () => {
+  mockRows = browseFixtures();
+  const screen = mount();
+  await screen.findByText("2 seed library entries");
+  (listGeneticsCatalog as jest.Mock).mockRejectedValueOnce(
+    new Error("Synthetic offline")
+  );
+  fireEvent.press(screen.getByLabelText("Refresh library"));
+  await screen.findByText("Showing previously loaded records. Refresh library to retry.");
+  expect(screen.getByLabelText("Open Garden Alpha")).toBeTruthy();
+  expect(screen.queryByText("2 seed library entries")).toBeNull();
+  expect(screen.queryByText(/No entries yet/)).toBeNull();
+});
 beforeEach(() => {
   mockRows = [];
   (listGeneticsCatalog as jest.Mock).mockImplementation(async () => copy(mockRows));
@@ -88,6 +288,202 @@ beforeEach(() => {
       return copy(saved);
     }
   );
+});
+
+test("future plans save with empty stock and reopen separately with accessible missing statuses", async () => {
+  let screen = mount();
+  await waitFor(() => expect(listGeneticsCatalog).toHaveBeenCalledWith("cannabis"));
+  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
+  fireEvent.press(screen.getByLabelText("Plan a future pairing"));
+  fireEvent.changeText(screen.getByLabelText("Record title"), "Synthetic future pairing");
+  fireEvent.changeText(screen.getByLabelText("Seed parent reference label"), "Missing A");
+  fireEvent(screen.getByLabelText("Pollen parent source"), "valueChange", "future");
+  fireEvent.changeText(
+    screen.getByLabelText("Pollen parent reference label"),
+    "(Future B × Future C)"
+  );
+  fireEvent.changeText(
+    screen.getByLabelText("Trait goals"),
+    "Unconfirmed synthetic goal"
+  );
+  fireEvent.press(screen.getByLabelText("Save proposed pairing"));
+  await waitFor(() => expect(screen.getByText("Saved to Future plans.")).toBeTruthy());
+  expect(mockRows).toHaveLength(1);
+  expect(mockRows[0].payload.parents).toEqual([
+    { role: "seed_parent", referenceLabel: "Missing A", referenceKind: "missing" },
+    {
+      role: "pollen_parent",
+      referenceLabel: "(Future B × Future C)",
+      referenceKind: "future"
+    }
+  ]);
+  const saved = copy(mockRows[0]);
+  screen.unmount();
+  screen = mount();
+  await waitFor(() =>
+    expect(
+      screen.getByText("No entries yet. Start with the label on one pack or seed lot.")
+    ).toBeTruthy()
+  );
+  expect(screen.queryByLabelText("Open Missing A")).toBeNull();
+  fireEvent.press(screen.getByLabelText("Compare parents"));
+  fireEvent.changeText(screen.getByLabelText("Search seed parent"), "Missing A");
+  expect(screen.queryByLabelText("Select seed parent: Missing A")).toBeNull();
+  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
+  expect(screen.getByText("Future plans (1)")).toBeTruthy();
+  expect(screen.getByLabelText(crossFlowText(saved, mockRows))).toBeTruthy();
+  expect(crossFlowText(saved, mockRows)).toContain("Missing A (Not in seed library)");
+  expect(crossFlowText(saved, mockRows)).toContain("Future cross — not yet recorded");
+  fireEvent.press(screen.getByLabelText("Open future plan: Synthetic future pairing"));
+  await waitFor(() => expect(screen.getByLabelText("Edit this record")).toBeTruthy());
+  expect(
+    screen.getByLabelText("Record a completed cross from this proposal").props
+      .accessibilityState.disabled
+  ).toBe(true);
+  expect(mockRows.filter((r) => r.payload.kind === "genetics_cross_event")).toHaveLength(
+    0
+  );
+});
+
+test("future plan edit links only the selected slot and preserves remaining reference through reopen", async () => {
+  const saved: GeneticsRecord = {
+    id: "future-plan",
+    title: "Synthetic partial future",
+    payload: {
+      kind: "genetics_cross_plan",
+      catalog: "cannabis",
+      schemaVersion: 1,
+      revision: 3,
+      state: "proposed",
+      traitGoals: "Preserve this goal",
+      notes: "Preserve source context",
+      parents: [
+        {
+          role: "seed_parent",
+          referenceLabel: "Uncertain A",
+          referenceKind: "ambiguous"
+        },
+        { role: "pollen_parent", referenceLabel: "Future B", referenceKind: "future" }
+      ]
+    }
+  };
+  mockRows = [saved, pack("arrived-a", "Synthetic arrived pack")];
+  let screen = mount();
+  await waitFor(() =>
+    expect(screen.getByLabelText("Open Synthetic arrived pack")).toBeTruthy()
+  );
+  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
+  fireEvent.press(screen.getByLabelText("Open future plan: Synthetic partial future"));
+  await waitFor(() => expect(screen.getByLabelText("Edit this record")).toBeTruthy());
+  fireEvent.press(screen.getByLabelText("Edit this record"));
+  fireEvent(screen.getByLabelText("Seed parent source"), "valueChange", "library");
+  fireEvent.changeText(screen.getByLabelText("Search seed parent"), "arrived");
+  fireEvent.press(screen.getByLabelText("Select seed parent: Synthetic arrived pack"));
+  fireEvent.press(screen.getByLabelText("Save proposed pairing"));
+  await waitFor(() => expect(screen.getByText("Saved to Future plans.")).toBeTruthy());
+  expect(saveGeneticsRecord).toHaveBeenLastCalledWith(
+    "cannabis",
+    expect.objectContaining({
+      title: saved.title,
+      payload: expect.objectContaining({
+        traitGoals: saved.payload.traitGoals,
+        notes: saved.payload.notes,
+        parents: [
+          { role: "seed_parent", recordId: "arrived-a" },
+          saved.payload.parents![1]
+        ]
+      })
+    }),
+    expect.objectContaining({
+      id: saved.id,
+      payload: expect.objectContaining({ revision: 3 })
+    })
+  );
+  expect(
+    mockRows.filter((r) => r.payload.kind === "genetics_catalog_entry")
+  ).toHaveLength(1);
+  const changed = copy(mockRows.find((r) => r.id === saved.id)!);
+  expect(changed.payload.revision).toBe(4);
+  screen.unmount();
+  screen = mount();
+  await waitFor(() =>
+    expect(screen.getByLabelText("Open Synthetic arrived pack")).toBeTruthy()
+  );
+  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
+  expect(screen.getByLabelText(crossFlowText(changed, mockRows))).toBeTruthy();
+  expect(crossFlowText(changed, mockRows)).toContain("Synthetic arrived pack");
+  expect(crossFlowText(changed, mockRows)).toContain(
+    "Future B (Future cross — not yet recorded)"
+  );
+});
+
+test("Plant catalog keeps its existing linked-parent workflow without future-plan controls", async () => {
+  const screen = render(<GeneticsCatalogScreen catalog="plant" title="Plant catalog" />);
+  await waitFor(() => expect(listGeneticsCatalog).toHaveBeenCalledWith("plant"));
+  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
+  expect(screen.queryByLabelText("Plan a future pairing")).toBeNull();
+  fireEvent.press(screen.getByLabelText("Compare parents"));
+  expect(screen.getByLabelText("Create proposed pairing")).toBeTruthy();
+  expect(screen.queryByLabelText("Seed parent source")).toBeNull();
+});
+
+test("linked proposal parents stay display-only with recorded events preserved", async () => {
+  const plan: GeneticsRecord = {
+    id: "linked-plan",
+    title: "Synthetic linked plan",
+    payload: {
+      kind: "genetics_cross_plan",
+      catalog: "cannabis",
+      schemaVersion: 1,
+      revision: 1,
+      state: "proposed",
+      traitGoals: "Existing goal",
+      parents: [
+        { role: "seed_parent", recordId: "a" },
+        { role: "pollen_parent", recordId: "b" }
+      ]
+    }
+  };
+  const event: GeneticsRecord = {
+    id: "recorded",
+    title: "Synthetic recorded cross",
+    payload: {
+      kind: "genetics_cross_event",
+      catalog: "cannabis",
+      schemaVersion: 1,
+      revision: 1,
+      state: "recorded",
+      planId: plan.id,
+      occurredAt: "2026-12-01",
+      parents: plan.payload.parents!.map((p) => ({
+        ...p,
+        sampleRef: `${p.recordId}-actual`
+      })),
+      offspringRecordIds: []
+    }
+  };
+  mockRows = [pack("a", "Existing A"), pack("b", "Existing B"), plan, event];
+  const screen = mount();
+  await waitFor(() => expect(screen.getByLabelText("Open Existing A")).toBeTruthy());
+  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
+  fireEvent.press(screen.getByLabelText("Open proposal: Synthetic linked plan"));
+  await waitFor(() => expect(screen.getByLabelText("Edit this record")).toBeTruthy());
+  fireEvent.press(screen.getByLabelText("Edit this record"));
+  expect(screen.queryByLabelText("Seed parent source")).toBeNull();
+  expect(screen.queryByLabelText("Pollen parent source")).toBeNull();
+  fireEvent.changeText(screen.getByLabelText("Trait goals"), "Reviewed existing goal");
+  fireEvent.press(screen.getByLabelText("Save proposed pairing"));
+  await waitFor(() => expect(screen.getByText("Saved to your library.")).toBeTruthy());
+  expect(mockRows.find((r) => r.id === plan.id)!.payload.parents).toEqual(
+    plan.payload.parents
+  );
+  expect(mockRows.find((r) => r.id === event.id)).toEqual(event);
 });
 test("save only a pack label, add provenance later and reopen the same record", async () => {
   const screen = mount();
@@ -142,6 +538,7 @@ test("search saved parents, save a proposal, record an event and reopen its offs
   screen = mount();
   await waitFor(() => expect(screen.getByLabelText("Open Parent A")).toBeTruthy());
   fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
   expect(screen.getByTestId(`cross-flow-${proposal.id}`)).toBeTruthy();
   fireEvent.press(screen.getByLabelText("Open proposal: Parent A × Parent B"));
   await waitFor(() =>
@@ -175,6 +572,7 @@ test("search saved parents, save a proposal, record an event and reopen its offs
   screen = mount();
   await waitFor(() => expect(screen.getByLabelText("Open Parent A")).toBeTruthy());
   fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  fireEvent.press(screen.getByLabelText("Flowchart view"));
   expect(screen.getByLabelText(crossFlowText(event, mockRows))).toBeTruthy();
   expect(screen.getByTestId(`cross-flow-${proposal.id}`)).toBeTruthy();
   expect(screen.getByTestId(`cross-flow-${event.id}`)).toBeTruthy();
