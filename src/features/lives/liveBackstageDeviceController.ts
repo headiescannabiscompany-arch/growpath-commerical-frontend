@@ -57,6 +57,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
   let epoch = 0;
   let busy = false;
   let preparingGuestRevision: number | null = null;
+  let guestActivationPending = false;
   let reading = false;
   let readSequence = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -88,6 +89,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     // Synchronous local off, including before an unfinished permission prompt
     // returns. This doesn't claim remote receivers have stopped playing buffers.
     epoch += 1;
+    guestActivationPending = false;
     stopKind("audio"); stopKind("video");
     dependencies.stopPendingSources?.();
     notify();
@@ -169,8 +171,12 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     timer = setTimeout(() => uncertain(true), Math.max(0, deadline - clock()));
     notify();
   }
-  async function refresh() {
+  async function refresh({ background = false }: { background?: boolean } = {}) {
     if (closed || (busy && preparingGuestRevision === null) || reading) return;
+    // The last authenticated room check is still valid. An interval read can
+    // queue behind this first muted activation and cancel its own publisher.
+    if (background && guestActivationPending && tracks.size === 0 && sources.size === 0 &&
+        status === "ready" && view?.role === "guest" && view.revision === preparingGuestRevision && clock() < deadline) return;
     reading = true;
     const sequence = ++readSequence;
     const requestedAt = clock();
@@ -252,7 +258,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
         acquired = stream.getTracks();
         for (const track of acquired) track.enabled = false;
         if (!valid() || acquired.length !== 1 || acquired[0].kind !== kind || acquired[0].readyState !== "live") throw new Error("Device unavailable");
-        const confirmGuestRoom = async () => {
+        const confirmGuestRoom = async (beforeActivation = false) => {
           // Discard a background read started before this check. It cannot
           // replace a newer room decision after the publisher starts.
           preparingGuestRevision = null;
@@ -269,6 +275,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
             if (!valid() || status !== "ready") throw new Error("Guest connection expired");
             if (deadline - clock() >= 4000) {
               preparingGuestRevision = fresh.revision;
+              guestActivationPending = beforeActivation;
               return;
             }
             await new Promise<void>(resolve => setTimeout(resolve, 250));
@@ -277,10 +284,11 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
         };
         if (!talkback) await confirmGuestRoom();
         try {
-          source = await dependencies.openSource(kind, acquired[0], talkback ? undefined : confirmGuestRoom);
+          source = await dependencies.openSource(kind, acquired[0], talkback ? undefined : () => confirmGuestRoom(true));
         } finally {
           // A read started during negotiation must not override the command reply.
           preparingGuestRevision = null;
+          guestActivationPending = false;
           readSequence += 1;
         }
         if (!valid()) throw new Error("Device request ended");

@@ -36,7 +36,7 @@ export function LiveBackstageConnectedPanel({ identityKey, sessionId, transport,
     } });
     controller.current = client;
     void client.refresh(); // Read only; never opens devices or joins a queue.
-    const poll = setInterval(() => void client.refresh(), 2000);
+    const poll = setInterval(() => void client.refresh({ background: true }), 2000);
     return () => {
       active = false;
       clearInterval(poll);
