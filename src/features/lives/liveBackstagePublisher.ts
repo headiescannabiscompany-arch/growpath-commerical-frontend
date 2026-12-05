@@ -1,6 +1,6 @@
 import { createBackstagePeerEndpoint } from "./liveBackstagePeerEndpoint";
 import { createBackstageSignalingClient } from "./liveBackstageSignalingClient";
-import type { DeviceTrack } from "./liveBackstageDeviceController";
+import type { BackstageActivationGuard, DeviceTrack } from "./liveBackstageDeviceController";
 
 type Kind = "audio" | "video";
 type Handle = { peerId: string; liveId: string; kind: Kind; connected: boolean };
@@ -109,7 +109,7 @@ export function createBackstagePublisher({ liveId, transport, createPeerConnecti
     return value?.liveId === liveId && value.kind === kind && typeof value.connected === "boolean" &&
       typeof value.peerId === "string" && /^[a-f0-9]{64}$/.test(value.peerId) && (!peerId || value.peerId === peerId);
   }
-  async function openSource(kind: Kind, track: DeviceTrack, beforeActivate?: () => Promise<void>) {
+  async function openSource(kind: Kind, track: DeviceTrack, beforeActivate?: () => Promise<void>, activation?: BackstageActivationGuard) {
     if (stopped || !["audio", "video"].includes(kind) || track.kind !== kind || track.enabled ||
         track.readyState !== "live" || entries.has(kind)) throw unavailable();
     let reject!: (error: Error) => void;
@@ -161,9 +161,15 @@ export function createBackstagePublisher({ liveId, transport, createPeerConnecti
         current();
       }
       startNextPhase();
+      activation?.started(deadline);
       const activated = await transport.activateSource({ endpointId, peerId: prepared.peerId });
       current();
       if (!exact(activated, kind, prepared.peerId) || !activated.connected || !endpoint.sourceReady(prepared.peerId, kind)) throw unavailable();
+      if (activation) {
+        await activation.confirm();
+        current();
+        if (!endpoint.sourceReady(prepared.peerId, kind)) throw unavailable();
+      }
       entry.ready = true;
       return {
         close: () => close(entry),
