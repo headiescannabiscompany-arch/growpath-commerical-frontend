@@ -65,6 +65,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
   let status: BackstageClientState["status"] = "checking";
   let deadline = 0;
   let leaseExpired = false;
+  let mutedRoomRead: { epoch: number; revision: number; guestId?: string; track: DeviceTrack; until: number } | undefined;
   const tracks = new Map<Kind, DeviceTrack>();
   const sources = new Map<Kind, Source>();
   let talkbackTarget: string | undefined;
@@ -89,6 +90,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     // Synchronous local off, including before an unfinished permission prompt
     // returns. This doesn't claim remote receivers have stopped playing buffers.
     epoch += 1;
+    mutedRoomRead = undefined;
     guestActivationPending = false;
     stopKind("audio"); stopKind("video");
     dependencies.stopPendingSources?.();
@@ -103,8 +105,30 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     if (view?.role === "producer") view = null; // Do not retain another guest's roster after uncertain operator access.
     stopDevices();
   }
+  function waitingWithDevicesOff(room: ConnectedBackstageView | null) {
+    const own = room?.guests?.[0];
+    return room?.role === "guest" && room.closed === false && room.mediaConfirmed === true &&
+      room.connectionPending === false && Array.isArray(room.guests) && room.guests.length === 1 && own?.position === "waiting" &&
+      own.connection === "off" && own.microphone === false && own.camera === false;
+  }
+  function ownsMutedRoomRead(read: NonNullable<typeof mutedRoomRead>) {
+    return !closed && busy && epoch === read.epoch && clock() < read.until &&
+      tracks.size === 0 && sources.size === 0 && !read.track.enabled && read.track.readyState === "live" &&
+      waitingWithDevicesOff(view) && view?.revision === read.revision && view.guests[0].userId === read.guestId;
+  }
+  function expireLease() {
+    const read = mutedRoomRead;
+    if (!read || !ownsMutedRoomRead(read)) { uncertain(true); return; }
+    // An already pending read may return fresh proof for the first muted source.
+    // During the gap all room commands stay disabled and the old lease is gone.
+    deadline = 0;
+    leaseExpired = true;
+    status = "checking";
+    timer = setTimeout(() => uncertain(true), Math.max(0, read.until - clock()));
+    notify();
+  }
   function accept(next: ConnectedBackstageView, requestedAt: number,
-    source: "command" | "refresh" | "guestPreparation" = "command") {
+    source: "command" | "refresh" | "guestPreparation" = "command", requireFreshActivation = false) {
     if (!next || next.sessionId !== sessionId || !Number.isSafeInteger(next.revision) || next.revision < 0 ||
         !["host", "guest", "producer"].includes(next.role) || !Array.isArray(next.guests) ||
         next.guests.length > (next.role === "guest" ? 1 : 100) ||
@@ -135,8 +159,6 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     const sameGuestPreparation = source === "guestPreparation" && view?.role === "guest" && next.role === "guest" &&
       next.revision === view.revision;
     const previousDeadline = sameGuestPreparation ? deadline : 0;
-    view = next;
-    if (timer) clearTimeout(timer);
     const lease = next.connectionLeaseMs;
     const readMs = next.connectionLeaseReadMs;
     const guestPosition = next.guests[0]?.position;
@@ -147,8 +169,14 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
     const readCredit = (sameGuestPreparation || preJoinRefresh) &&
       typeof readMs === "number" && Number.isSafeInteger(readMs) &&
       readMs >= 0 && readMs <= 4000 && readMs <= clock() - requestedAt ? readMs : 0;
-    deadline = typeof lease === "number" && Number.isFinite(lease) && lease > 0 && lease <= 5000
-      ? Math.max(previousDeadline, requestedAt + readCredit + lease) : 0;
+    const replyDeadline = typeof lease === "number" && Number.isFinite(lease) && lease > 0 && lease <= 5000
+      ? requestedAt + readCredit + lease : undefined;
+    if (requireFreshActivation && (replyDeadline === undefined || replyDeadline - clock() < 4000)) {
+      throw new Error("Fresh guest authorization unavailable");
+    }
+    view = next;
+    if (timer) clearTimeout(timer);
+    deadline = replyDeadline === undefined ? 0 : Math.max(previousDeadline, replyDeadline);
     if (next.closed || next.connectionPending || !next.mediaConfirmed || deadline <= clock()) {
       uncertain(); return;
     }
@@ -168,7 +196,7 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
       if (tracks.has("audio") && talkbackTarget !== next.hostTalkback.targetId) stopDevices();
     }
     else stopDevices();
-    timer = setTimeout(() => uncertain(true), Math.max(0, deadline - clock()));
+    timer = setTimeout(expireLease, Math.max(0, deadline - clock()));
     notify();
   }
   async function refresh({ background = false }: { background?: boolean } = {}) {
@@ -265,18 +293,32 @@ export function createBackstageDeviceController(sessionId: string, dependencies:
           readSequence += 1;
           // A read can return the same five-second acknowledgment with less
           // time left. Give the room reconciler a chance to issue a new one
-          // before registration or activation. The existing expiry timer
-          // keeps running and can cancel this attempt at any point.
+          // before registration or activation. A final read for the first muted
+          // source can finish within the publisher’s existing five-second phase.
+          const activationCheckEndsAt = beforeActivation ? clock() + 5000 : 0;
           for (let read = 0; read < 12 && valid(); read++) {
             const requestedAt = clock();
-            const fresh = await dependencies.read();
-            if (!valid() || fresh.role !== "guest" || fresh.revision !== input.expectedRevision) throw new Error("Guest access changed");
-            accept(fresh, requestedAt, "guestPreparation");
-            if (!valid() || status !== "ready") throw new Error("Guest connection expired");
-            if (deadline - clock() >= 4000) {
-              preparingGuestRevision = fresh.revision;
-              guestActivationPending = beforeActivation;
-              return;
+            if (beforeActivation && (requestedAt >= deadline || requestedAt >= activationCheckEndsAt)) break;
+            const pending = beforeActivation && waitingWithDevicesOff(view) && tracks.size === 0 && sources.size === 0
+              ? { epoch: attempt, revision: input.expectedRevision, guestId: view?.guests[0]?.userId,
+                track: acquired[0], until: activationCheckEndsAt } : undefined;
+            mutedRoomRead = pending;
+            try {
+              const fresh = await dependencies.read();
+              const oldLeaseCurrent = valid();
+              const mayReplaceExpired = !oldLeaseCurrent && pending && mutedRoomRead === pending &&
+                ownsMutedRoomRead(pending) && waitingWithDevicesOff(fresh) && fresh.guests[0].userId === pending.guestId;
+              if ((!oldLeaseCurrent && !mayReplaceExpired) || (beforeActivation && clock() >= activationCheckEndsAt) ||
+                  fresh.role !== "guest" || fresh.revision !== input.expectedRevision) throw new Error("Guest access changed");
+              accept(fresh, requestedAt, "guestPreparation", Boolean(mayReplaceExpired));
+              if (!valid() || status !== "ready") throw new Error("Guest connection expired");
+              if (deadline - clock() >= 4000) {
+                preparingGuestRevision = fresh.revision;
+                guestActivationPending = beforeActivation;
+                return;
+              }
+            } finally {
+              if (mutedRoomRead === pending) mutedRoomRead = undefined;
             }
             await new Promise<void>(resolve => setTimeout(resolve, 250));
           }
