@@ -39,6 +39,7 @@ import ToolResultSurface, {
   type ToolResultMetric,
   type ToolResultNotice
 } from "@/features/personal/tools/ToolResultSurface";
+import SoilMixResult from "@/features/personal/tools/SoilMixResult";
 import ResultQuestionCard from "@/features/personal/tools/ResultQuestionCard";
 import { askPersonalAssistant } from "@/api/personalAssistant";
 import { getEvidenceSourceMetadata, type EvidenceSourceMetadata } from "@/api/evidence";
@@ -3020,7 +3021,12 @@ export default function SavedToolRunsScreen({
               outputs={displayOutputsFor(selectedRun)}
               notices={noticesFor(selectedRun)}
               details={
-                isSpeciesCropRun(selectedRun) ? (
+                String(selectedRun.toolType || selectedRun.toolName || "").replaceAll(
+                  "-",
+                  "_"
+                ) === "soil_builder" ? (
+                  <SoilMixResult outputs={displayOutputsFor(selectedRun)} />
+                ) : isSpeciesCropRun(selectedRun) ? (
                   <PlantIdentificationResultDetails
                     outputs={displayOutputsFor(selectedRun)}
                   />

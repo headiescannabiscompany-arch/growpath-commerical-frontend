@@ -1,3 +1,4 @@
+import { withSoilDeadline } from "./soilCalculationDeadline";
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -1326,7 +1327,10 @@ export default function BackendCalculatorToolScreen({
         ...(commercialAccountId ? { commercialAccountId } : {}),
         ...(workspaceType === "facility" && facilityId ? { facilityId } : {})
       };
-      const response = await runCalculator<Record<string, any>>(tool, submittedPayload);
+      const request = runCalculator<Record<string, any>>(tool, submittedPayload);
+      const response = await (tool === "soil-builder"
+        ? withSoilDeadline(request)
+        : request);
       if (!requestIsCurrent()) return;
       setOutputs(response.outputs);
       setToolRun(response.toolRun);
@@ -1357,7 +1361,10 @@ export default function BackendCalculatorToolScreen({
             response.toolRun?.linkedModuleRecordId || ""
           ).trim();
           if (linkedModuleRecordId) {
-            const existingRecord = await getGrowpathModuleRecord(linkedModuleRecordId);
+            const readRecord = getGrowpathModuleRecord(linkedModuleRecordId);
+            const existingRecord = await (tool === "soil-builder"
+              ? withSoilDeadline(readRecord, true)
+              : readRecord);
             if (!requestIsCurrent()) return;
             setModuleRecord(existingRecord);
             setFeedback(
@@ -1366,7 +1373,10 @@ export default function BackendCalculatorToolScreen({
                 : "Calculated and saved. The backend created the module record, but it could not be reloaded yet. Open Saved Runs before calculating again."
             );
           } else {
-            const createdRecord = await createGrowpathModuleRecord(modulePayload);
+            const saveRecord = createGrowpathModuleRecord(modulePayload);
+            const createdRecord = await (tool === "soil-builder"
+              ? withSoilDeadline(saveRecord, true)
+              : saveRecord);
             if (!requestIsCurrent()) return;
             setModuleRecord(createdRecord);
             setFeedback("Calculated and saved as a ToolRun and module record.");
@@ -1815,8 +1825,8 @@ export default function BackendCalculatorToolScreen({
             </Pressable>
             {isCropIdentification && prefilling ? (
               <Text accessibilityLiveRegion="polite" style={styles.guidanceText}>
-                Photo identification can take a few minutes. Keep this page open while
-                we wait for the result; no second analysis will start automatically.
+                Photo identification can take a few minutes. Keep this page open while we
+                wait for the result; no second analysis will start automatically.
               </Text>
             ) : null}
             {immediateAiResult ? (

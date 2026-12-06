@@ -729,6 +729,7 @@ export const methodRegistry: GrowPathMethod[] = [
     ],
     [
       "Compost, biology, mineralization and long-term availability remain uncertain without testing.",
+      "Soil bulk percentages include biochar and must total 100%. Scale each entered amendment rate to the bulk batch, keep weight and volume distinct, and disclose missing premix splits or mineral rates. Rounded measuring amounts never replace exact saved quantities. A timed-out write requires checking Saved Runs before retrying.",
       "Feeding plans preserve reviewed Assistant notes and distinguish saved record dates from owner-selected estimates. Never infer a feeding event or flowering start from a journal date; unknown dates stay blank and review due dates have no automatic tomorrow default.",
       "Confirm the current feeding-plan snapshot before saving a planning note or review task. Both support Whole grow or an optional named plant from that grow; other targets retain their required associations. Changed calculator inputs require a fresh calculation.",
       "Official labels support guaranteed analysis and use rates, not superiority, uptake or crop response.",

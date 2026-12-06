@@ -2783,3 +2783,41 @@ describe("SavedToolRunsRoute", () => {
     expect(screen.getByText("Legacy saved warning remains available.")).toBeTruthy();
   });
 });
+
+describe("saved Soil batch measurements", () => {
+  it("reopens the ingredient amounts from the stored calculation", async () => {
+    mockLoadPendingHarvestDeletion.mockResolvedValue(null);
+    mockSearchParams = { toolRunId: "soil-run" };
+    mockEntitlementMode = "personal";
+    mockEntitlementPlan = "pro";
+    const saved = {
+      id: "soil-run",
+      toolType: "soil_builder",
+      status: "completed",
+      outputs: {
+        quantityVersion: 1,
+        totalVolume: 30,
+        volumeUnit: "gallons",
+        bulkTotal: 30,
+        ingredientBreakdown: [
+          { name: "Coco", amount: 10, unit: "gallons", quantityType: "volume" }
+        ],
+        amendmentBreakdown: [
+          {
+            name: "Synthetic amendment",
+            amount: 0.5,
+            unit: "cup",
+            quantityType: "volume"
+          }
+        ]
+      }
+    };
+    mockGetToolRun.mockResolvedValue(saved);
+    mockListToolRuns.mockResolvedValue([saved]);
+    const screen = render(<SavedToolRunsRoute />);
+    await waitFor(() => expect(screen.getByText("Measure for this batch")).toBeTruthy());
+    expect(screen.getByText("Coco")).toBeTruthy();
+    expect(screen.getByText("10 gallons · volume")).toBeTruthy();
+    expect(screen.getByText("Approx. ½ cup (nearest ¼ tsp)")).toBeTruthy();
+  });
+});
