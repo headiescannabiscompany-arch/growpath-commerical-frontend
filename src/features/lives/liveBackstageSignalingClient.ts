@@ -2,7 +2,7 @@ import type { BackstagePeerCommand, BackstagePeerPurpose, BackstagePeerReply } f
 
 type Registration = { endpointId: string; liveId: string; purpose: BackstagePeerPurpose; leaseMs: number };
 type Poll = Registration & { command: BackstagePeerCommand | null };
-type PublisherAnswerPoll = { phase: "follow-up" } | { phase: "recheck"; idleAt: number };
+type PublisherReplyPoll = { phase: "follow-up" } | { phase: "recheck"; idleAt: number };
 type SignalTransport = {
   register: (purpose: BackstagePeerPurpose) => Promise<Registration>;
   poll: (endpointId: string) => Promise<Poll>;
@@ -11,7 +11,7 @@ type SignalTransport = {
 };
 
 const idlePollMs = 250;
-const answerRecheckMs = 50;
+const publisherRecheckMs = 50;
 
 // An explicit account-and-Live-bound transport is required; no default fetch,
 // credentials, background startup or browser storage. Never replace this client
@@ -50,7 +50,7 @@ export function createBackstageSignalingClient({ liveId, purpose, transport, end
     if (now() >= deadline) throw new Error("Private signaling lease expired");
     clearTimeout(lease); lease = setTimeout(stop, deadline - now());
   }
-  async function poll(epoch: number, id: string, publisherAnswerPoll?: PublisherAnswerPoll) {
+  async function poll(epoch: number, id: string, publisherReplyPoll?: PublisherReplyPoll) {
     const sentAt = now();
     try {
       const result = await transport.poll(id);
@@ -58,7 +58,7 @@ export function createBackstageSignalingClient({ liveId, purpose, transport, end
       if (!valid(result, id) || now() >= deadline) throw new Error("Private signaling scope expired");
       arm(sentAt, result.leaseMs);
       let delay = idlePollMs;
-      let nextAnswerPoll: PublisherAnswerPoll | undefined;
+      let nextPublisherReplyPoll: PublisherReplyPoll | undefined;
       if (result.command) {
         // Account binding lives in the supplied transport; endpoint also checks
         // Live/purpose/operation before touching the browser PeerConnection.
@@ -70,19 +70,24 @@ export function createBackstageSignalingClient({ liveId, purpose, transport, end
         if (stopped || generation !== epoch) return;
         if (ack?.accepted !== true || now() >= deadline) throw new Error("Private signaling reply uncertain");
         delay = 0;
-        if (purpose === "publisher" && command.purpose === purpose && command.action === "applyAnswer" &&
-            reply.applied === true && reply.peerId === command.peerId && reply.operationId === command.operationId) {
-          nextAnswerPoll = { phase: "follow-up" };
+        const offered = command.action === "offer" && command.liveId === liveId &&
+          reply.description?.type === "offer" && typeof reply.description.sdp === "string" &&
+          reply.description.sdp.length > 0 && typeof reply.trackMid === "string" &&
+          /^[A-Za-z0-9_-]{1,128}$/.test(reply.trackMid);
+        const applied = command.action === "applyAnswer" && reply.applied === true;
+        if (purpose === "publisher" && command.purpose === purpose && (offered || applied) &&
+            reply.peerId === command.peerId && reply.operationId === command.operationId) {
+          nextPublisherReplyPoll = { phase: "follow-up" };
         }
-      } else if (publisherAnswerPoll?.phase === "follow-up") {
-        // The server may still be authorizing CONNECTED after accepting ANSWER.
-        // Recheck once and retain the original idle target if it remains empty.
-        delay = answerRecheckMs;
-        nextAnswerPoll = { phase: "recheck", idleAt: now() + idlePollMs };
-      } else if (publisherAnswerPoll?.phase === "recheck") {
-        delay = Math.max(0, publisherAnswerPoll.idleAt - now());
+      } else if (publisherReplyPoll?.phase === "follow-up") {
+        // ANSWER or CONNECTED may still be getting ready after the prior reply.
+        // Recheck once and resume the original idle schedule if it remains empty.
+        delay = publisherRecheckMs;
+        nextPublisherReplyPoll = { phase: "recheck", idleAt: now() + idlePollMs };
+      } else if (publisherReplyPoll?.phase === "recheck") {
+        delay = Math.max(0, publisherReplyPoll.idleAt - now());
       }
-      timer = setTimeout(() => { void poll(epoch, id, nextAnswerPoll); }, delay);
+      timer = setTimeout(() => { void poll(epoch, id, nextPublisherReplyPoll); }, delay);
     } catch { if (generation === epoch) stop(); }
   }
   return {
