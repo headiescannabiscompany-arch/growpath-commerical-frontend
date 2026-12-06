@@ -1,6 +1,6 @@
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import {
@@ -28,7 +28,8 @@ import {
   emptyLessonMediaDraft,
   lessonMediaDraftFromLesson,
   lessonMediaPublishIssues,
-  prepareLessonMediaSubmission
+  prepareLessonMediaSubmission,
+  sameLessonMediaSource
 } from "@/features/learning/lessonMedia";
 import { type ThemePalette, useAppTheme } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
@@ -202,6 +203,8 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
   const [lessonMediaDraft, setLessonMediaDraft] = useState(() => emptyLessonMediaDraft());
   const [lessonVideoFile, setLessonVideoFile] = useState<any>(null);
   const [lessonVideoAssetId, setLessonVideoAssetId] = useState("");
+  const addingLessonRef = useRef(false);
+  const lessonVideoPickRef = useRef(0);
   const [editingLessonId, setEditingLessonId] = useState("");
   const [deleteLessonId, setDeleteLessonId] = useState("");
   const [lessonDocumentUrls, setLessonDocumentUrls] = useState("");
@@ -325,20 +328,22 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
   }
 
   async function addLesson() {
-    if (!courseId || !lessonTitle.trim()) return;
+    if (courseBusy || addingLessonRef.current || !courseId || !lessonTitle.trim()) return;
+    addingLessonRef.current = true;
+    lessonVideoPickRef.current += 1;
     setAddingLesson(true);
     setMessage("");
     setError(null);
     try {
-      const previewMedia = lessonVideoFile
+      const pendingVideo =
+        lessonMediaDraft.sourceType === "growpath_upload" ? lessonVideoFile : null;
+      const previewMedia = pendingVideo
         ? null
         : prepareLessonMediaSubmission(lessonMediaDraft, lessonMediaDraft.originalUrl);
       if (previewMedia?.errors.length) {
         throw new Error(previewMedia.errors.join(" "));
       }
-      const uploadedVideo = lessonVideoFile
-        ? await uploadCourseMedia(lessonVideoFile)
-        : null;
+      const uploadedVideo = pendingVideo ? await uploadCourseMedia(pendingVideo) : null;
       const preparedMedia = uploadedVideo
         ? prepareLessonMediaSubmission(
             {
@@ -360,6 +365,8 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
       ) {
         throw new Error("Task due offset must be a whole number of zero days or more.");
       }
+      const videoAssetId =
+        !pendingVideo && preparedMedia?.mediaSource ? lessonVideoAssetId : "";
       const lessonPayload = {
         title: lessonTitle.trim(),
         body: lessonBody.trim(),
@@ -368,9 +375,7 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
         externalVideoUrl:
           preparedMedia?.externalVideoUrl || (editingLessonId ? "" : undefined),
         mediaSource: preparedMedia?.mediaSource || (editingLessonId ? null : undefined),
-        videoAssetId: editingLessonId
-          ? lessonVideoAssetId
-          : lessonVideoAssetId || undefined,
+        videoAssetId: editingLessonId ? videoAssetId : videoAssetId || undefined,
         documentUrls: splitIds(lessonDocumentUrls),
         relatedProductIds: splitIds(lessonRelatedProductIds),
         relatedLiveIds: splitIds(lessonRelatedLiveIds),
@@ -419,13 +424,17 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
     } catch (err) {
       setError(err);
     } finally {
+      addingLessonRef.current = false;
       setAddingLesson(false);
     }
   }
 
   async function pickLessonVideo() {
+    if (courseBusy || addingLessonRef.current) return;
+    const pick = ++lessonVideoPickRef.current;
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (pick !== lessonVideoPickRef.current) return;
       if (!permission.granted) {
         throw new Error("Photo-library permission is required to upload a lesson video.");
       }
@@ -433,24 +442,18 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
         mediaTypes: ImagePicker.MediaTypeOptions.Videos,
         quality: 1
       });
-      if (!result.canceled && result.assets?.[0]) {
+      if (pick === lessonVideoPickRef.current && !result.canceled && result.assets?.[0]) {
         setLessonVideoFile(result.assets[0]);
         setLessonVideoAssetId("");
-        setLessonMediaDraft((current) => ({
-          ...current,
-          sourceType: "growpath_upload",
-          originalUrl: "",
-          availabilityStatus: "unchecked",
-          lastCheckedAt: "",
-          allowEmbed: false
-        }));
+        setLessonMediaDraft(emptyLessonMediaDraft("growpath_upload"));
       }
     } catch (err) {
-      setError(err);
+      if (pick === lessonVideoPickRef.current) setError(err);
     }
   }
 
   function editLesson(lesson: any) {
+    lessonVideoPickRef.current += 1;
     setEditingLessonId(cleanId(lesson.id || lesson._id));
     setDeleteLessonId("");
     setLessonTitle(lesson.title || "");
@@ -473,6 +476,7 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
   }
 
   function cancelLessonEdit() {
+    lessonVideoPickRef.current += 1;
     setEditingLessonId("");
     setDeleteLessonId("");
     setLessonTitle("");
@@ -1195,11 +1199,24 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
             />
             <LessonMediaSourceEditor
               value={lessonMediaDraft}
-              onChange={setLessonMediaDraft}
+              onChange={(next, options) => {
+                if (courseBusy || addingLessonRef.current) return;
+                if (
+                  !options?.preserveSelection &&
+                  !sameLessonMediaSource(lessonMediaDraft, next)
+                ) {
+                  lessonVideoPickRef.current += 1;
+                  setLessonVideoFile(null);
+                  setLessonVideoAssetId("");
+                }
+                setLessonMediaDraft(next);
+              }}
               disabled={courseBusy}
               onPickUpload={pickLessonVideo}
               pendingUploadName={lessonVideoFile?.fileName || lessonVideoFile?.name || ""}
               onRemove={() => {
+                if (courseBusy || addingLessonRef.current) return;
+                lessonVideoPickRef.current += 1;
                 setLessonVideoFile(null);
                 setLessonVideoAssetId("");
                 setLessonMediaDraft(emptyLessonMediaDraft());
@@ -1209,6 +1226,8 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
               selectedId={lessonVideoAssetId}
               disabled={courseBusy}
               onSelect={(video) => {
+                if (courseBusy || addingLessonRef.current) return;
+                lessonVideoPickRef.current += 1;
                 setLessonVideoFile(null);
                 setLessonVideoAssetId(video?.id || "");
                 setLessonMediaDraft(
