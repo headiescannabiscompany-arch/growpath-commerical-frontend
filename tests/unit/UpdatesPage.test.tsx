@@ -52,6 +52,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "commercial-lesson-video-removal",
       "genetics-catalogs-cross-planning",
       "assistant-feeding-schedule-review",
       "assistant-soil-water-lab-reports",
@@ -78,7 +79,14 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 3, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 6, 2026");
+    const releasedDay = new Date(2026, 11, 6, 12);
+    const [removeVideo] = recentPublicReleases(releasedDay);
+    expect(removeVideo.id).toBe("commercial-lesson-video-removal");
+    expect(removeVideo.summary).toContain("the video and its availability note stay cleared");
+    const courses = PUBLIC_UPDATE_GROUPS.find(group => group.id === "courses")!;
+    expect(updateGroupSections(courses)[0].entries[0]).toBe(removeVideo);
+    expect(latestGroupRelease(courses, releasedDay)).toBe("December 6, 2026");
     const [genetics, assistant] = recentPublicReleases(new Date(2026, 11, 3, 12));
     expect(genetics.id).toBe("genetics-catalogs-cross-planning");
     expect(assistant.id).toBe("assistant-feeding-schedule-review");
@@ -822,6 +830,7 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "commercial-lesson-video-removal",
       "genetics-catalogs-cross-planning",
       "assistant-feeding-schedule-review",
       "assistant-soil-water-lab-reports",

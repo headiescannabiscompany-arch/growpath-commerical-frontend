@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 3, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 6, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "commercial-lesson-video-removal",
+        title: "Removed Commercial lesson videos stay removed",
+        date: "December 6, 2026",
+        dateLabel: "Released",
+        summary:
+          "When you remove a video from a Commercial course lesson and save, the video and its availability note stay cleared when you reopen the draft. Your lesson text stays intact."
+      },
       {
         id: "genetics-catalogs-cross-planning",
         title: "Search your seed library and plan crosses",

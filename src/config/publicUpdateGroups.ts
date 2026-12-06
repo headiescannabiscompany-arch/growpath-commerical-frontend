@@ -75,6 +75,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     entryIds: [
       "private-course-draft-files",
       "course-media-playback-recovery",
+      "commercial-lesson-video-removal",
       "course-lesson-authoring-guards",
       "course-analytics-readiness",
       "commercial-course-list-readiness",
