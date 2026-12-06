@@ -52,6 +52,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "nutrient-mix-kitchen-measures",
       "commercial-lesson-video-removal",
       "genetics-catalogs-cross-planning",
       "assistant-feeding-schedule-review",
@@ -81,7 +82,21 @@ describe("public Updates page", () => {
     }
     expect(PUBLIC_UPDATES_REVIEWED).toBe("December 6, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
-    const [removeVideo] = recentPublicReleases(releasedDay);
+    const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
+    expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
+    expect(nutrient.dateLabel).toBe("Released");
+    expect(nutrient.date).toBe("December 6, 2026");
+    expect(nutrient.summary).toContain("approximate cup and spoon measures");
+    expect(nutrient.summary).toContain("compare rounded kitchen measures with weighed totals");
+    expect(nutrient.summary).toContain("reopen a saved calculation");
+    const appReview = PUBLIC_UPDATE_GROUPS.find(group => group.id === "app-review")!;
+    expect(appReview.status).toBe("progress");
+    expect(appReview.live).toContain("Nutrient Mix Builder on the website");
+    expect(appReview.next).not.toContain("Nutrient");
+    expect(appReview.next).toContain("Soil Mix");
+    expect(appReview.next).toContain("app-store releases follow final acceptance");
+    expect(updateGroupSections(appReview)[0].entries[0]).toBe(nutrient);
+    expect(latestGroupRelease(appReview, releasedDay)).toBe("December 6, 2026");
     expect(removeVideo.id).toBe("commercial-lesson-video-removal");
     expect(removeVideo.summary).toContain("the video and its availability note stay cleared");
     const courses = PUBLIC_UPDATE_GROUPS.find(group => group.id === "courses")!;
@@ -184,38 +199,45 @@ describe("public Updates page", () => {
     );
   });
 
-  it("keeps the full payment plan separate from released billing and its release age", () => {
-    const group = PUBLIC_UPDATE_GROUPS.find((entry) => entry.id === "payment-roadmap")!;
-    expect(group.status).toBe("planned");
-    expect(latestGroupRelease(group, new Date("2026-10-13T16:00:00Z"))).toBeNull();
-    expect(group.entryIds).toEqual(["payment-continuity-plan"]);
-    const sections = updateGroupSections(group);
-    expect(sections.map((section) => section.id)).toEqual(["planned"]);
-    const note = sections[0].entries[0];
-    expect(note.dateLabel).toBe("Plan reviewed");
-    for (const phrase of [
-      "subscriptions",
-      "subscription gifts",
-      "complimentary access",
-      "courses",
-      "storefront product sales",
-      "protected downloads",
-      "seller commissions",
-      "inventory reservations",
-      "refunds",
-      "disputes",
-      "purchase history",
-      "No replacement is live",
-      "Creator tips and course gifting remain separate"
-    ]) {
-      expect(note.summary).toContain(phrase);
+  it("removes the provider-switch roadmap while preserving existing commerce scopes", () => {
+    const ids = PUBLIC_UPDATE_SECTIONS.flatMap(section => section.entries.map(entry => entry.id));
+    expect(ids).not.toContain("payment-continuity-plan");
+    expect(PUBLIC_UPDATE_GROUPS.map(group => group.id)).not.toContain("payment-roadmap");
+    const screen = render(<UpdatesPage />);
+    expect(screen.queryByRole("tab", { name: "Payment roadmap" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Billing & checkout" })).toBeTruthy();
+    expect(ids).toEqual(expect.arrayContaining([
+      "subscription-checkout", "facility-billing", "commerce-checkout",
+      "commerce-refunds-sellers", "course-gifting", "live-creator-tips"
+    ]));
+    expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "billing")?.status).toBe("complete");
+  });
+
+  it("keeps the added product work out of released notes and release ages", () => {
+    const expected = [
+      ["offline-journal-drafts", "journals", "testing"],
+      ["tissue-culture-owned-genetics", "plant-id", "testing"],
+      ["public-founder-company-information", "public-website", "testing"],
+      ["account-deletion-follow-up", "admin", "testing"]
+    ];
+    const released = PUBLIC_UPDATE_SECTIONS[0].entries.map(entry => entry.id);
+    const recent = recentPublicReleases(new Date(2026, 11, 5, 12)).map(entry => entry.id);
+    for (const [id, groupId, sectionId] of expected) {
+      const section = PUBLIC_UPDATE_SECTIONS.find(item => item.id === sectionId)!;
+      const note = section.entries.find(item => item.id === id)!;
+      expect(note.date).toBe("December 5, 2026");
+      expect(note.dateLabel).not.toBe("Released");
+      expect(note.summary).toMatch(/not released|not published/);
+      expect(note.summary).not.toMatch(/staging|QA|Pro access|Metrc|compliance|Stripe|authorized|permission|commit|Cloudflare/i);
+      expect(PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(id)).map(group => group.id)).toEqual([groupId]);
+      expect(released).not.toContain(id);
+      expect(recent).not.toContain(id);
     }
-    expect(PUBLIC_UPDATE_GROUPS.find((entry) => entry.id === "billing")?.status).toBe(
-      "complete"
-    );
-    expect(note.summary).not.toMatch(
-      /Interactive Framework Builders|Dart Bank|Stearns|North Bay|November 11/
-    );
+    expect(recent).toEqual(["genetics-catalogs-cross-planning", "assistant-feeding-schedule-review", "assistant-soil-water-lab-reports"]);
+    expect(latestGroupRelease(PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")!, new Date(2026, 11, 5, 12))).toBe("November 15, 2026");
+    expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "shopping")?.next).not.toContain("campaign-copy consistency");
+    expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "shopping")?.live).toContain("matches its saved trial prices");
+    expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "app-review")?.next).toContain("app-store releases follow final acceptance");
   });
   it("closes the scoped inventory rollout while retaining evidence limits", () => {
     const group = PUBLIC_UPDATE_GROUPS.find((entry) => entry.id === "inventory");
@@ -403,7 +425,7 @@ describe("public Updates page", () => {
   it("groups the audit delta without claiming missing customer proof is complete", () => {
     const group = PUBLIC_UPDATE_GROUPS.find((entry) => entry.id === "public-website");
     expect(group?.status).toBe("partial");
-    expect(group?.live).toContain("homepage includes Jay's supplied portrait");
+    expect(group?.live).toContain("founder portrait and story");
     expect(group?.entryIds.filter((id) => id === "public-website-audit")).toHaveLength(1);
     const note = PUBLIC_UPDATE_SECTIONS[0].entries.find(
       (entry) => entry.id === "public-website-audit"
@@ -736,7 +758,7 @@ describe("public Updates page", () => {
       PUBLIC_UPDATE_GROUPS.filter((group) => group.status === "complete").map(
         (group) => group.id
       )
-    ).toEqual(["inventory", "feedback", "journals", "billing", "hosted-live"]);
+    ).toEqual(["inventory", "feedback", "billing", "hosted-live"]);
     for (const id of ["courses", "shopping", "admin", "public-website"]) {
       expect(PUBLIC_UPDATE_GROUPS.find((group) => group.id === id)?.status).toBe(
         "partial"
@@ -758,8 +780,8 @@ describe("public Updates page", () => {
       (entry) => entry.id === "course-media-playback-recovery"
     )!;
     expect(courses.status).toBe("partial");
-    expect(courses.live).toContain("separate-learner staging check");
-    expect(courses.next).toContain("bounded protected-document delivery are complete");
+    expect(courses.live).toContain("Course-to-discussion returns");
+    expect(courses.live).toContain("bounded protected-document delivery have been verified");
     expect(courses.next).not.toContain("discussion handoffs");
     expect(receipt.summary).toContain("synthetic staging records");
     expect(receipt.summary).toContain("unpublished and archived");
@@ -779,11 +801,11 @@ describe("public Updates page", () => {
     expect(courses.status).toBe("partial");
     expect(courses.live).toContain("Creator tools");
     expect(courses.live).toContain("private drafts separate from reviewed publication");
-    expect(courses.next).toContain("Free and paid-Pro creator-profile checks");
-    expect(courses.next).toContain("accounts confirmed to have no prior videos");
-    expect(courses.next).toContain("native devices");
+    expect(courses.next).toContain("general public document availability");
+    expect(courses.next).toContain("mobile and sharing flows");
+    expect(courses.next).not.toContain("accounts confirmed to have no prior videos");
     expect(courses.next).not.toContain("Ordinary Free/Pro hosted creator-profile checks");
-    expect(courses.next).toContain("recorded LinkedIn/Bluesky composers");
+    expect(courses.next).toContain("Course gifting is tracked separately");
     expect(note.date).toBe("October 9, 2026");
     expect(note.summary).toContain("No separate creator signup is required");
     expect(note.summary).toContain("optional setup for eligible paid sales");
@@ -818,18 +840,71 @@ describe("public Updates page", () => {
     });
   });
 
+  it("maps current TODO work to unreleased status without reopening verified releases", () => {
+    const expected = [
+  [
+    "soil-mix-calculation-follow-up",
+    "app-review"
+  ],
+  [
+    "product-label-clearing",
+    "shopping"
+  ],
+  [
+    "course-media-replacement-detachment",
+    "courses"
+  ],
+  [
+    "timeline-calendar-date-exports",
+    "journals"
+  ],
+  [
+    "facility-records-manual-exports",
+    "app-review"
+  ]
+];
+    const testing = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!;
+    const released = PUBLIC_UPDATE_SECTIONS[0].entries;
+    for (const [id, groupId] of expected) {
+      const note = testing.entries.find(entry => entry.id === id)!;
+      expect(note.date).toBe("December 6, 2026");
+      expect(note.dateLabel).toBe("Development reviewed");
+      expect(note.summary).toContain("not released");
+      expect(note.summary).not.toMatch(/staging|QA|Pro access|Metrc|compliance|Stripe|operator|retention|commit|Cloudflare/i);
+      expect(released.some(entry => entry.id === id)).toBe(false);
+      expect(PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(id)).map(group => group.id)).toEqual([groupId]);
+    }
+    expect(testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary).toContain("investigating reports");
+    expect(testing.entries.some(entry => entry.id === "nutrient-mix-kitchen-measures")).toBe(false);
+    expect(testing.entries.find(entry => entry.id === "facility-records-manual-exports")?.summary).toContain("do not provide direct external-system submission");
+    expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")?.status).toBe("partial");
+    expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "courses")?.live).toContain("stay cleared after saving and reopening");
+    expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "future-lives")?.status).toBe("progress");
+    expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "future-lives")?.next).toContain("microphone-only and camera-on");
+    expect(recentPublicReleases(new Date(2026, 11, 6, 12)).map(entry => entry.id)).toEqual(["nutrient-mix-kitchen-measures", "commercial-lesson-video-removal", "genetics-catalogs-cross-planning"]);
+  });
+
   it("includes the remaining public work without presenting it as released", () => {
     expect(PUBLIC_UPDATE_SECTIONS[2].entries.map((entry) => entry.id)).toEqual([
-      "payment-continuity-plan",
       "timeline-improvements",
       "store-discovery-review"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[1].entries.map((entry) => entry.id)).toEqual([
+      "soil-mix-calculation-follow-up",
+      "product-label-clearing",
+      "course-media-replacement-detachment",
+      "timeline-calendar-date-exports",
+      "facility-records-manual-exports",
+      "offline-journal-drafts",
+      "tissue-culture-owned-genetics",
+      "public-founder-company-information",
+      "account-deletion-follow-up",
       "course-gifting",
       "recovery-release",
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "nutrient-mix-kitchen-measures",
       "commercial-lesson-video-removal",
       "genetics-catalogs-cross-planning",
       "assistant-feeding-schedule-review",

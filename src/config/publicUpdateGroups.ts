@@ -52,9 +52,10 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     status: "partial",
     scope:
       "Grower-focused public pages, exact plan allowances and direct signup from Pricing and the demo.",
-    live: "Home highlights Personal growers with Start here. Facility pages distinguish read-only telemetry from history imports and explain provider setup requirements. Grow-journal explanations connect each run's records to the next. The homepage includes Jay's supplied portrait and founder story. Exact plan limits, a conditional comparison with separate journal costs, larger public-page tap targets, three sourced comparisons and a grow-journal guide are live. Explore Free, Pro, Commercial and Facility highlights and labeled screenshots without signing up, then try the sample journal. Five guided stories show a plant journal, saved observations, seller presentation, a course preview and a Facility task, with clear evidence limits. Pricing links directly to the synthetic history answer and comparison. Facility pages distinguish daily room work from required compliance records; registration fields are larger on narrow screens. The homepage now names AI help above its journal headline. Home and Pricing put no-card and eligible-checkout details beside signup, and the homepage links to dated public observations, courses and Forum discussions. Public posts are not customer reviews or verified growing results. Approved feedback can appear separately. Updates counts days since each milestone's latest release, not its planning date. Plan prices stay unchanged.",
-    next: "Collect grower stories and a real grow timeline with permission, verify usage counts, and gather genuine outside endorsements. Demo records remain labeled synthetic, not customer outcome evidence; the diagnosis input example remains separate from the shown history answer. Advertising concepts remain unpublished drafts; no paid campaign or expanded tracking has launched.",
+    live: "Public pages explain plan limits, signup, sample journals and Facility features. The founder portrait and story are included. Guided examples remain labeled synthetic.",
+    next: "Clarify founder and company information, collect permissioned grow stories and a real timeline, verify usage counts, and gather genuine outside endorsements. Samples are not customer outcome evidence. Advertising concepts remain unpublished drafts; no paid campaign or expanded tracking has launched.",
     entryIds: [
+      "public-founder-company-information",
       "website-grower-start-and-facility-hardware",
       "website-plan-signup",
       "public-guided-story-walkthroughs",
@@ -70,9 +71,10 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Course authoring and learning",
     status: "partial",
     scope: "Reliable course discovery, authoring, lesson media and learner journeys.",
-    live: "Course discovery and sign-in returns, saved lesson editing safeguards, video switching and Retry, course-list recovery, analytics and builder navigation are live. Verified signup retains the course across browsers; choosing Pro offers a separate course return without activating paid access. Personal More groups existing courses, videos and Live Studio as Creator tools, without a separate signup or new permissions; eligible seller-payout setup stays separate. Personal creator profiles keep private drafts separate from reviewed publication, with withdrawal and clean sharing links. The course-to-discussion handoff passed a separate-learner staging check, including reload and test-course cleanup; discussion access rules are unchanged.",
-    next: "Free and paid-Pro creator-profile checks, the recorded LinkedIn/Bluesky composers and bounded protected-document delivery are complete. General public document activation, accounts confirmed to have no prior videos, native devices and posted-recipient checks remain separate. Course gifting has its own launch review.",
+    live: "Course discovery, authoring, media recovery and learner returns are live. Creator tools keep private drafts separate from reviewed publication. Course-to-discussion returns and bounded protected-document delivery have been verified. Choosing Pro offers a separate course return without activating paid access. Removed Commercial lesson videos and their availability notes stay cleared after saving and reopening.",
+    next: "Finish video replacement and library detachment, general public document availability, and remaining mobile and sharing flows. Course gifting is tracked separately.",
     entryIds: [
+      "course-media-replacement-detachment",
       "private-course-draft-files",
       "course-media-playback-recovery",
       "commercial-lesson-video-removal",
@@ -91,11 +93,11 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
   {
     id: "assistant",
     tab: "AI Assistant",
-    title: "Assistant photos and mobile recovery",
+    title: "Assistant answers and reviewed plans",
     status: "partial",
-    scope: "Photo-request reliability, recoverable drafts, mobile scrolling and relevant answers.",
-    live: "Mobile scrolling reaches Send. Failed requests retain the question and photos and explain uncertain credit outcomes. Ordinary photo answers use bounded image handling and clearer evidence instructions, without unrelated task or grow-builder shortcuts. Personal Assistant can read pasted lab results and report photos, preserve separate report sections, and ask for a clearer view of cropped readings. Text replies about feeding schedules can open in the planner for review before saving a note or task.",
-    next: "Verify remaining live answer-quality and memory-recovery examples within an agreed request limit. Local safeguards do not establish physical-device behavior or universal image accuracy.",
+    scope: "Photo and report replies, recoverable drafts, and reviewed feeding plans.",
+    live: "Photo requests keep recoverable drafts, and mobile scrolling reaches Send. Lab-report replies preserve report sections; text feeding-schedule replies can open in the planner for review before saving a note or task.",
+    next: "Improve photo-answer reliability and memory recovery, and compare report answers with independently measured samples. Identification and report interpretation remain subject to uncertainty.",
     entryIds: [
       "assistant-feeding-schedule-review",
       "assistant-soil-water-lab-reports",
@@ -106,12 +108,12 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
   {
     id: "plant-id",
     tab: "Plant ID",
-    title: "Plant identification and reference coverage",
+    title: "Plant identification and genetics records",
     status: "partial",
-    scope: "Photo-first tentative identification, alternatives, result recovery and reviewed botanical context.",
-    live: "Photo-first identification preserves supported candidates and alternatives, saved-result provenance and a separately selected vision-model connection. Reviewed botanical records distinguish source information from visual hypotheses and user claims. Separate Plant Genetics and Cannabis Genetics catalogs support searchable seed libraries, proposed pairings, and recorded crosses with linked offspring in flowcharts.",
-    next: "Extend reviewed reference coverage and independent accuracy evidence. A tentative candidate is not confirmed cultivar identity; development comparisons do not establish a universal accuracy score.",
-    entryIds: ["genetics-catalogs-cross-planning", "pink-magic-family-tree", "plant-id-candidates-references"]
+    scope: "Tentative plant identification, source-bound references, seed libraries and cross planning.",
+    live: "Plant ID keeps tentative candidates, alternatives and saved-result context. Plant Genetics and Cannabis Genetics provide searchable libraries, proposed pairings and recorded crosses with linked offspring.",
+    next: "Extend reviewed references and independent identification evidence. Finish linking Tissue Culture records to owned genetics entries and checking that saved choices reopen correctly. A tentative candidate is not confirmed cultivar identity.",
+    entryIds: ["tissue-culture-owned-genetics", "genetics-catalogs-cross-planning", "pink-magic-family-tree", "plant-id-candidates-references"]
   },
   {
     id: "shopping",
@@ -120,9 +122,10 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     status: "partial",
     scope:
       "Finding products, returning to stores and using the existing Commercial tools.",
-    live: "Product browsing controls, searchable catalogs, full-store links, safer editing and checkout requests are live. Verified signup retains the product across browsers without starting a purchase or recording interest. Seller offers, orders-related summaries, dashboards, analytics, tasks and saved-record pages have clearer loading and recovery. Published products carry their saved details into campaign review without automatic publication. Campaign owners can unpublish while retaining records and analytics, and scheduling follows the displayed timezone. Payout-status failures no longer mislabel a seller as disconnected. Collection details have one clear page heading; saved-edit, archive and product-link checks are grouped in the collection update.",
-    next: "Finish the remaining shopper and seller journey review and campaign-copy consistency. Further design changes will be reviewed separately; existing artwork, prices and purchase rules stay unchanged.",
+    live: "Browsing, product editing and checkout recovery are live. Verified signup retains the product across browsers. Campaign owners can unpublish while retaining records and analytics, and scheduling follows the displayed timezone. The reviewed campaign copy now matches its saved trial prices.",
+    next: "Release the reviewed product-label clearing improvements, then finish the remaining shopper and seller setup, publication and fulfillment paths. Larger design changes remain separate.",
     entryIds: [
+      "product-label-clearing",
       "business-receipt-upload-readiness",
       "commercial-brand-profile-readiness",
       "commercial-setup-readiness",
@@ -156,12 +159,14 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     id: "journals",
     tab: "Grows & journals",
     title: "Grow journals and visual timeline fixes",
-    status: "complete",
+    status: "partial",
     scope:
-      "The released Personal Home, grow navigation, journal photo, timeline sharing and Personal web export improvements.",
+      "Released Personal Home, grow navigation, journal photo and timeline improvements, plus offline drafts and remaining export work.",
     live: "Larger journal-photo handling, adding photos to older entries, clearer grow limits, duplicate-looking timeline cleanup, visual multi-point/photo sharing, Personal web PDFs with saved photos, portable HTML downloads, phone headings and safe return paths are live. Personal Home on the website brings grow setup and active-grow shortcuts above the feed and gives you a way to retry or sign in again when needed.",
-    next: "Separate follow-ups remain for reported date mismatches, longer timelines, native PDF checks, Commercial exports and additional sharing destinations. They do not reopen the completed fixes above.",
+    next: "Calendar-date export corrections and offline text drafts, photo drafts and queued text sending are in progress and not released. Other reported date mismatches, longer timelines, native PDF checks, Commercial exports and additional sharing destinations remain separate follow-ups. The completed fixes above stay live.",
     entryIds: [
+      "timeline-calendar-date-exports",
+      "offline-journal-drafts",
       "mobile-grow-tools-and-run-comparison",
       "mobile-grow-plans-and-automation",
       "mobile-grow-recovery-and-forum-reporting",
@@ -197,26 +202,16 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     ]
   },
   {
-    id: "payment-roadmap",
-    tab: "Payment roadmap",
-    title: "Payment continuity for buyers and sellers",
-    status: "planned",
-    scope:
-      "A deferred alternative-provider review covering the existing subscription and seller workflows.",
-    live: "Stripe remains the current provider; existing billing and checkout retain their recorded releases.",
-    next: "Replacement-provider work is deferred unless a suitable materially cheaper option is selected. Any future migration requires supported categories, fees, seller settlement and preservation of existing purchases and history. Creator tips and course gifting remain separately reviewed additions.",
-    entryIds: ["payment-continuity-plan"]
-  },
-  {
     id: "admin",
     tab: "Admin & recovery",
     title: "Admin safety and recovery",
     status: "partial",
     scope:
       "Account-management, complimentary access, private case controls and stronger recovery protection.",
-    live: "Account-management and complimentary-access controls, private case-management tools and passkey setup are available. Complimentary Facility invitations now check the verified recipient before workspace ownership and offer clearer account-switching recovery. Ownership requirements are unchanged. Individual invitations still require confirmation. A live test verified independent approval, an identity-only local export and account restoration.",
-    next: "Production recovery integration and verification remain open.",
+    live: "Account-management, complimentary-access and private case controls are live. Independent approval, a scoped account-identity export and account restoration have been verified.",
+    next: "Finish account-deletion changes and matching customer notices, recovery integration and backup verification. These improvements remain in progress.",
     entryIds: [
+      "account-deletion-follow-up",
       "account-admin-controls",
       "admin-case-management",
       "recovery-release",
@@ -244,11 +239,13 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     tab: "App review",
     title: "Final all-role app review",
     status: "progress",
-    scope:
-      "One gap-based review across visitors, personal users, sellers, Facility roles and Admin.",
-    live: "Finished corrections are grouped in their own milestones. Grow-interest choices now report their checked state and support Space-key selection. Existing passed tests are reused rather than treating every feature as unfinished again.",
-    next: "Finish the genuinely uncovered journeys, responsive and accessibility checks, role boundaries and final owner walkthrough. This is not a claim that the whole app is complete.",
+    scope: "Remaining product work and final checks across personal, seller, Facility and Admin journeys.",
+    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection.",
+    next: "Finish product work first, including Soil Mix calculator improvements, Facility records and manual file exports. Then complete the remaining navigation, accessibility, sharing and role checks; app-store releases follow final acceptance.",
     entryIds: [
+      "nutrient-mix-kitchen-measures",
+      "soil-mix-calculation-follow-up",
+      "facility-records-manual-exports",
       "private-field-study-and-saved-run-locations",
       "facility-dashboard-readiness",
       "video-library-readiness",
@@ -262,8 +259,8 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Gift a course",
     status: "progress",
     scope: "Buying a course for another person, separate from subscription gifts.",
-    live: "Course gifts are unavailable to customers. Staging checks covered purchase, invitation, claim, refund and renewal with test data. Production gifting is off.",
-    next: "Finish applicable seller, policy and data-disposition requirements, a legitimate positive support case and reviewed production activation. Preserve completed acceptance; existing subscription gifts remain separate.",
+    live: "Course gifting is in development and unavailable to customers. The planned flow covers purchase, invitation, claim, refund and renewal.",
+    next: "Finish the remaining seller, customer-rights, record-handling and support requirements before a reviewed launch. Existing subscription gifts remain separate.",
     entryIds: ["course-gifting"]
   },
   {
@@ -271,9 +268,9 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     tab: "Future Lives",
     title: "In-app guests and creator tools",
     status: "progress",
-    scope: "Guest/backstage development and separately deferred creator tools.",
-    live: "Backstage is still in development and unavailable to customers. Private rehearsals with generated media verified talkback shutdown, guest playback after admission, and cleanup for the playback rehearsal. Existing Live hosting and replay are available.",
-    next: "Finish staging verification, the remaining provider cleanup, and checks on physical devices, in six-person sessions, and with OBS and XSplit. Broader creator tools and tips remain planned. Tips require provider eligibility and reviewed terms.",
+    scope: "Guest/backstage development and planned creator tools.",
+    live: "Backstage is in development and unavailable to customers. Existing Live hosting and replay remain available.",
+    next: "Finish microphone-only and camera-on guest playback and session cleanup before release, then the remaining device and group-session checks. Creator presentation, audience tools and tips remain planned; tips have separate eligibility requirements.",
     entryIds: [
       "live-native-backstage",
       "live-host-safety",

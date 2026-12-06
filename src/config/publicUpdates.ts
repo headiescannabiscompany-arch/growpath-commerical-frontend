@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "nutrient-mix-kitchen-measures",
+        title: "Nutrient recipe weights and kitchen measures",
+        date: "December 6, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, Nutrient Mix Builder supports pound-based dry batches, including two-pound mixes, with ingredient weights and approximate cup and spoon measures where density is available. Results label estimated densities and compare rounded kitchen measures with weighed totals. Copy the recipe or reopen a saved calculation to review its amounts."
+      },
+      {
         id: "commercial-lesson-video-removal",
         title: "Removed Commercial lesson videos stay removed",
         date: "December 6, 2026",
@@ -704,6 +712,78 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No additional updates are currently listed as in testing.",
     entries: [
       {
+        id: "soil-mix-calculation-follow-up",
+        title: "Soil Mix calculation completion and ingredient amounts",
+        date: "December 6, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "We are investigating reports that Soil Mix calculations do not finish or omit ingredient amounts. Work is in progress on clear amounts and units for each ingredient, batch totals and actionable input errors. This work is not released."
+      },
+      {
+        id: "product-label-clearing",
+        title: "Keep cleared product-label fields empty",
+        date: "December 6, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "Improvements in testing keep cleared product-label fields empty after saving and reopening, while preserving other product details. This update is not released."
+      },
+      {
+        id: "course-media-replacement-detachment",
+        title: "Replace and detach course videos reliably",
+        date: "December 6, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "Work in progress keeps video choices and review notes aligned when replacing a lesson video, and checks that detaching a library video preserves the reusable library item. These additional changes are not released. The December 6 Remove Video fix is already live."
+      },
+      {
+        id: "timeline-calendar-date-exports",
+        title: "Keep saved calendar dates in timeline exports",
+        date: "December 6, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "A fix is in testing to preserve saved calendar dates in timeline HTML downloads and shared text. This update is not released; broader export and sharing checks remain separate."
+      },
+      {
+        id: "facility-records-manual-exports",
+        title: "Facility records and manual file exports",
+        date: "December 6, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "Work in testing covers manual CSV downloads, editable waste records and separate plant labels. Broader dated movement records remain planned, and supported file formats remain under review. These changes are not released and do not provide direct external-system submission."
+      },
+      {
+        id: "offline-journal-drafts",
+        title: "Keep journal drafts when you are offline",
+        date: "December 5, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "Work in testing includes keeping Personal Journal text and photo drafts on the device and sending queued text after reconnection. These offline features are not released."
+      },
+      {
+        id: "tissue-culture-owned-genetics",
+        title: "Link Tissue Culture records to your genetics library",
+        date: "December 5, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "Work is underway to link a Tissue Culture record to a genetics entry from your own library and keep that choice when reopening the record. This improvement is not released."
+      },
+      {
+        id: "public-founder-company-information",
+        title: "Clearer founder and company information",
+        date: "December 5, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "A clarification to founder information is prepared. Company details are being checked for consistent wording across public pages. These changes are not published yet."
+      },
+      {
+        id: "account-deletion-follow-up",
+        title: "Clearer account-deletion handling and notices",
+        date: "December 5, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "Account-deletion changes are being reviewed so requests, retained records and customer notices stay consistent. This update is not released; existing legal holds and required records remain protected."
+      },
+      {
         id: "course-gifting",
         title: "Gift a course",
         date: "October 30, 2026",
@@ -722,10 +802,10 @@ export const PUBLIC_UPDATE_SECTIONS = [
       {
         id: "final-web-acceptance",
         title: "Final web and operational checks",
-        date: "September 22, 2026",
+        date: "December 5, 2026",
         dateLabel: "Progress reviewed",
         summary:
-          "Saved-video automated regression checks are complete. The full-app journey review covers visitors, personal customers, sellers, facility roles, and administrators: discovery, actions, return paths, mobile layouts, accessibility, permissions, sharing and exports. Focused shopping navigation fixes are listed as released separately; this broader review and final operational checks remain in progress."
+          "Remaining product work comes first, followed by final checks for navigation, accessibility, permissions, sharing and exports across the app. The broader review and final operational checks remain in progress. App-store releases follow that work."
       }
     ]
   },
@@ -735,14 +815,6 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Planned work, not a promise of a release date. Priorities may change.",
     emptyMessage: "No planned updates are currently listed.",
     entries: [
-      {
-        id: "payment-continuity-plan",
-        title: "Preserve subscriptions and the full seller sales workflow",
-        date: "October 30, 2026",
-        dateLabel: "Plan reviewed",
-        summary:
-          "Stripe remains the current payment provider. Replacement-provider work is deferred unless a suitable materially cheaper option is selected. Any future change must preserve subscriptions, paid subscription gifts, complimentary access, courses, storefront product sales, protected downloads, seller commissions, orders, inventory reservations, refunds, disputes and purchase history. Product orders and downloadable offers remain separate workflows. No replacement is live, and this plan changes no fees or payout timing. Creator tips and course gifting remain separate from this deferred plan; no customer wallet is planned."
-      },
       {
         id: "timeline-improvements",
         title: "Timeline and journal follow-up checks",
