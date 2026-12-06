@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Picker } from "@react-native-picker/picker";
@@ -11,6 +11,9 @@ import {
   useToolPlantContext
 } from "@/features/personal/tools/ToolPlantContextPicker";
 import ToolResultSurface from "@/features/personal/tools/ToolResultSurface";
+import { DRY_NUTRIENT_SAFETY } from "@/features/personal/tools/dryNutrientSafety";
+import NutrientDryBatchResult from "@/features/personal/tools/NutrientDryBatchResult";
+import { nutrientDryBatchSummary } from "@/features/personal/tools/nutrientDryBatchSummary";
 import MixBuilderScienceBasis from "@/features/personal/tools/MixBuilderScienceBasis";
 import { runCalculator, saveToolRunToLog, type ToolRun } from "@/api/toolRuns";
 import {
@@ -43,7 +46,7 @@ type ProductRow = {
   id: string;
   name: string;
   amount: string;
-  unit: "g" | "ml" | "oz" | "tsp" | "tbsp";
+  unit: "g" | "kg" | "lb" | "ml" | "oz" | "cup" | "tsp" | "tbsp";
   chemistryKey: string;
   sourceType: "user_entered" | "manufacturer" | "extension_reference" | "lab_tested";
   releaseSpeed: "immediate" | "fast" | "medium" | "slow" | "unknown";
@@ -55,6 +58,13 @@ type ProductRow = {
     | "days_90_plus"
     | "unknown";
   densityGml: string;
+  densitySource:
+    | "unknown"
+    | "measured"
+    | "manufacturer"
+    | "lab_tested"
+    | "preset_estimate";
+  densityReference: string;
   N: string;
   P: string;
   K: string;
@@ -128,7 +138,6 @@ type StageRecipePreset = {
   name: string;
   stage: string;
   target: { N: string; P: string; K: string };
-  actual: string;
   amountsTbsp: Record<GrowpathAmendmentKey, number>;
 };
 
@@ -223,7 +232,6 @@ const GROWPATH_STAGE_RECIPES: StageRecipePreset[] = [
     name: "GrowPath 3-3-3 Starter / Cook",
     stage: "soil_building",
     target: { N: "3", P: "3", K: "3" },
-    actual: "~2.9-3.0-2.8",
     amountsTbsp: {
       alfalfaMeal: 22,
       kelpMeal: 12,
@@ -242,7 +250,6 @@ const GROWPATH_STAGE_RECIPES: StageRecipePreset[] = [
     name: "GrowPath 3-1-2 Vegetative",
     stage: "veg",
     target: { N: "3", P: "1", K: "2" },
-    actual: "~3.1-0.9-2.1",
     amountsTbsp: {
       alfalfaMeal: 32,
       kelpMeal: 17,
@@ -261,7 +268,6 @@ const GROWPATH_STAGE_RECIPES: StageRecipePreset[] = [
     name: "GrowPath 2-2-3 Pre-flower / Transition",
     stage: "preflower",
     target: { N: "2", P: "2", K: "3" },
-    actual: "~2.0-2.1-3.0",
     amountsTbsp: {
       kelpMeal: 19,
       boneMeal: 12,
@@ -280,7 +286,6 @@ const GROWPATH_STAGE_RECIPES: StageRecipePreset[] = [
     name: "GrowPath 2-6-4 Flower",
     stage: "flower",
     target: { N: "2", P: "6", K: "4" },
-    actual: "~1.9-6.1-3.9",
     amountsTbsp: {
       langbeinite: 8,
       boneMeal: 14,
@@ -299,7 +304,6 @@ const GROWPATH_STAGE_RECIPES: StageRecipePreset[] = [
     name: "GrowPath 0.5-3-3 Ripen / Finish",
     stage: "late_flower",
     target: { N: "0.5", P: "3", K: "3" },
-    actual: "~0.55-3.0-3.2",
     amountsTbsp: {
       langbeinite: 10,
       kelpMeal: 19,
@@ -330,7 +334,9 @@ function newRow(index: number): ProductRow {
     sourceType: "user_entered",
     releaseSpeed: "unknown",
     releaseWindow: "unknown",
-    densityGml: "1",
+    densityGml: "",
+    densitySource: "unknown",
+    densityReference: "",
     N: "0",
     P: "0",
     K: "0",
@@ -365,6 +371,8 @@ function presetRow(key: GrowpathAmendmentKey, tbsp: number, index: number): Prod
     releaseSpeed: amendment.releaseSpeed,
     releaseWindow: amendment.releaseWindow,
     densityGml: String(Number((453.59237 / (amendment.cupsPerLb * 236.588)).toFixed(4))),
+    densitySource: "preset_estimate",
+    densityReference: `GrowPath preset density estimate: ${amendment.name}, ${amendment.cupsPerLb} U.S. cups/lb; not measured or manufacturer-verified`,
     N: amendment.analysis.N || "0",
     P: amendment.analysis.P || "0",
     K: amendment.analysis.K || "0",
@@ -382,8 +390,8 @@ function numberValue(value: string) {
 }
 
 function normalizeProductRow(row: ProductRow) {
-  const rawDensity = row.densityGml.trim();
-  const densityGml = numberValue(row.densityGml);
+  const rawDensity = String(row.densityGml ?? "").trim();
+  const densityGml = rawDensity ? numberValue(rawDensity) : undefined;
   const N = numberValue(row.N);
   const P2O5 = numberValue(row.P);
   const K2O = numberValue(row.K);
@@ -403,7 +411,7 @@ function normalizeProductRow(row: ProductRow) {
     amount: numberValue(row.amount),
     densityGml,
     densityAssumption:
-      ["ml", "tsp", "tbsp"].includes(row.unit) && (!rawDensity || densityGml === 1)
+      ["ml", "cup", "tsp", "tbsp"].includes(row.unit) && !rawDensity
         ? "Liquid density is assumed at 1 g/ml unless label density is supplied."
         : undefined,
     // P and K stay as label values for backward compatibility with the calculator.
@@ -615,6 +623,7 @@ export default function NpkToolScreen({
   const [medium, setMedium] = useState("soil");
   const [recipeMode, setRecipeMode] = useState("dose_existing_products");
   const [dryMixWeightLb, setDryMixWeightLb] = useState("");
+  const [dryBatchUnit, setDryBatchUnit] = useState("lb");
   const [targetN, setTargetN] = useState("");
   const [targetP, setTargetP] = useState("");
   const [targetK, setTargetK] = useState("");
@@ -669,7 +678,10 @@ export default function NpkToolScreen({
       stage,
       medium,
       recipeMode,
-      dryMixWeightLb: dryMixWeightLb ? Number(dryMixWeightLb) : undefined,
+      dryBatchWeight: dryMixWeightLb.trim() ? Number(dryMixWeightLb) : null,
+      dryBatchUnit,
+      dryMixWeightLb:
+        dryMixWeightLb.trim() && dryBatchUnit === "lb" ? Number(dryMixWeightLb) : null,
       targetNpk: {
         N: targetN ? Number(targetN) : undefined,
         P: targetP ? Number(targetP) : undefined,
@@ -683,10 +695,18 @@ export default function NpkToolScreen({
       waterBaseline,
       releaseEnvironment: { soilTempC: Number(soilTempC), moisture, livingSoil },
       products: rows
-        .filter((row) => row.name.trim() || Number(row.amount) > 0)
+        .filter((row) => String(row.name ?? "").trim() || Number(row.amount) > 0)
         .map(({ id: _id, ...row }) => normalizeProductRow(row as ProductRow))
     };
   }
+
+  const inputSnapshot = JSON.stringify(recipePayload());
+  const latestInputSnapshot = useRef(inputSnapshot);
+  latestInputSnapshot.current = inputSnapshot;
+  useEffect(() => {
+    setResult(null);
+    setToolRun(null);
+  }, [inputSnapshot]);
 
   function loadRecipe(recipe: NutrientRecipe) {
     setSelectedRecipeId(recipe._id);
@@ -696,7 +716,8 @@ export default function NpkToolScreen({
     setStage(recipe.stage || "veg");
     setMedium(recipe.medium || "soil");
     setRecipeMode((recipe as any).recipeMode || "dose_existing_products");
-    setDryMixWeightLb(String((recipe as any).dryMixWeightLb ?? ""));
+    setDryMixWeightLb(String(recipe.dryBatchWeight ?? recipe.dryMixWeightLb ?? ""));
+    setDryBatchUnit(recipe.dryBatchWeight != null ? recipe.dryBatchUnit || "lb" : "lb");
     setTargetN(String((recipe as any).targetNpk?.N ?? ""));
     setTargetP(String((recipe as any).targetNpk?.P ?? ""));
     setTargetK(String((recipe as any).targetNpk?.K ?? ""));
@@ -720,7 +741,11 @@ export default function NpkToolScreen({
             typeof value === "number" ? String(value) : value
           ])
         ),
-        id: `${Date.now()}-${index}`
+        id: `${Date.now()}-${index}`,
+        name: String(product.name ?? ""),
+        densityGml: String(product.densityGml ?? ""),
+        densityReference: String(product.densityReference ?? ""),
+        densitySource: product.densitySource || "unknown"
       })) as ProductRow[]
     );
   }
@@ -738,6 +763,7 @@ export default function NpkToolScreen({
     setBatchVolume("5");
     setBatchUnit("gal");
     setDryMixWeightLb("2");
+    setDryBatchUnit("lb");
     setLivingSoil(true);
     setRows(
       Object.entries(preset.amountsTbsp).map(([key, tbsp], index) =>
@@ -747,7 +773,7 @@ export default function NpkToolScreen({
     setResult(null);
     setToolRun(null);
     setFeedback(
-      `${preset.label} loaded. Actual target from source recipe: ${preset.actual}. Amounts use locked cups-per-pound densities and are converted to grams for calculator math. Dry mix size is 2 lb; batch volume remains the application/dilution context.`
+      `${preset.label} proportions loaded with a 2 lb dry target. Calculate to scale the ingredient weights and check the label estimate. Preset analysis and density still need ingredient-specific verification. Water volume remains the separate application/dilution context.`
     );
   }
 
@@ -835,7 +861,21 @@ export default function NpkToolScreen({
 
   function updateRow(id: string, key: keyof ProductRow, value: string) {
     setRows((current) =>
-      current.map((row) => (row.id === id ? { ...row, [key]: value } : row))
+      current.map((row) =>
+        row.id === id
+          ? {
+              ...row,
+              [key]: value,
+              ...(key === "densitySource" && value !== row.densitySource
+                ? { densityReference: "" }
+                : {}),
+              ...(row.densitySource === "preset_estimate" &&
+              ["name", "densityGml"].includes(key)
+                ? { densitySource: "unknown" as const, densityReference: "" }
+                : {})
+            }
+          : row
+      )
     );
   }
 
@@ -845,9 +885,10 @@ export default function NpkToolScreen({
     setFeedback("");
     try {
       const products = rows
-        .filter((row) => row.name.trim() || Number(row.amount) > 0)
+        .filter((row) => String(row.name ?? "").trim() || Number(row.amount) > 0)
         .map(({ id: _id, ...row }) => normalizeProductRow(row as ProductRow));
       const payload = recipePayload();
+      const requestedSnapshot = latestInputSnapshot.current;
       const response = await runCalculator<any>("npk-recipe", {
         ...payload,
         growId: growContext || undefined,
@@ -855,6 +896,10 @@ export default function NpkToolScreen({
         ...plantContext.toolRunContext,
         products
       });
+      if (latestInputSnapshot.current !== requestedSnapshot) {
+        setFeedback("Inputs changed. Calculate again to review the current recipe.");
+        return;
+      }
       setResult(response.outputs);
       setToolRun(response.toolRun);
       setFeedback("Recipe calculated and saved.");
@@ -908,8 +953,10 @@ export default function NpkToolScreen({
           </Text>
           <Text style={styles.fieldHint}>
             Fertilizer labels are interpreted as total N, available phosphate as P2O5, and
-            soluble potash as K2O. When a dry ingredient has no measured bulk density, use
-            4 cups per pound only as a planning assumption.
+            soluble potash as K2O. Kitchen measures require ingredient-specific density
+            with a measurement or manufacturer/lab reference. When density is unknown, use
+            the calculated weight. Built-in preset densities are explicitly labelled
+            estimates.
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -986,9 +1033,9 @@ export default function NpkToolScreen({
             GrowPath cooked amendment presets
           </Text>
           <Text style={styles.fieldHint}>
-            Load the locked 2 lb dry-amendment recipes using your guaranteed analysis,
-            exact cups-per-pound densities, Greenstone as 0-0-0, and target tolerance
-            workflow.
+            Load the stored ingredient proportions with a 2 lb dry target. Calculate the
+            scaled weights and label estimate; verify each product analysis and density
+            before use. Presets are not a verified product guarantee.
           </Text>
           <View style={styles.row}>
             {GROWPATH_STAGE_RECIPES.map((preset) => (
@@ -1001,8 +1048,8 @@ export default function NpkToolScreen({
               >
                 <Text style={styles.secondaryButtonText}>{preset.label}</Text>
                 <Text style={styles.fieldHint}>
-                  Target {preset.target.N}-{preset.target.P}-{preset.target.K}; actual{" "}
-                  {preset.actual}
+                  Target {preset.target.N}-{preset.target.P}-{preset.target.K}; calculate
+                  to compare
                 </Text>
               </Pressable>
             ))}
@@ -1199,14 +1246,35 @@ export default function NpkToolScreen({
             keyboardType="numeric"
             placeholder="Soil temp C"
           />
+          {recipeMode === "build_dry_blend" ? (
+            <Text style={styles.fieldHint}>{DRY_NUTRIENT_SAFETY}</Text>
+          ) : null}
+          <Text style={styles.label}>Dry batch target</Text>
           <TextInput
-            accessibilityLabel="NPK dry mix weight pounds"
+            accessibilityLabel={
+              dryBatchUnit === "lb" ? "NPK dry mix weight pounds" : "NPK dry batch weight"
+            }
             style={styles.input}
             value={dryMixWeightLb}
             onChangeText={setDryMixWeightLb}
             keyboardType="numeric"
-            placeholder="Dry mix lb"
+            placeholder="Dry batch weight"
           />
+          <Picker
+            accessibilityLabel="NPK dry batch weight unit"
+            selectedValue={dryBatchUnit}
+            onValueChange={setDryBatchUnit}
+            style={styles.input}
+          >
+            <Picker.Item label="Pounds (lb)" value="lb" />
+            <Picker.Item label="Ounces (oz)" value="oz" />
+            <Picker.Item label="Grams (g)" value="g" />
+            <Picker.Item label="Kilograms (kg)" value="kg" />
+          </Picker>
+          <Text style={styles.fieldHint}>
+            In Build dry blend mode, ingredient amounts set the weight proportions.
+            Calculate scales them to this target. Water batch volume stays separate.
+          </Text>
         </View>
         <Text accessibilityRole="header" aria-level={2} style={styles.label}>
           Target profile
@@ -1401,33 +1469,64 @@ export default function NpkToolScreen({
                 keyboardType="numeric"
                 placeholder="Amount"
               />
-              {(["g", "ml", "oz", "tsp", "tbsp"] as const).map((unit) => (
-                <Pressable
-                  key={unit}
-                  style={[styles.pill, row.unit === unit && styles.pillOn]}
-                  onPress={() => updateRow(row.id, "unit", unit)}
+              {(["g", "kg", "lb", "ml", "oz", "cup", "tsp", "tbsp"] as const).map(
+                (unit) => (
+                  <Pressable
+                    key={unit}
+                    accessibilityRole="button"
+                    accessibilityLabel={`NPK ingredient ${index + 1} unit ${unit}`}
+                    style={[styles.pill, row.unit === unit && styles.pillOn]}
+                    onPress={() => updateRow(row.id, "unit", unit)}
+                  >
+                    <Text
+                      style={[styles.pillText, row.unit === unit && styles.pillTextOn]}
+                    >
+                      {unit}
+                    </Text>
+                  </Pressable>
+                )
+              )}
+              <View style={styles.densityField}>
+                <Text style={styles.fieldHint}>Ingredient density (g/ml)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={row.densityGml}
+                  onChangeText={(value) => updateRow(row.id, "densityGml", value)}
+                  keyboardType="numeric"
+                  placeholder="Unknown"
+                  accessibilityLabel={`NPK ingredient ${index + 1} density g/ml`}
+                />
+                <Picker
+                  selectedValue={row.densitySource}
+                  onValueChange={(value) => updateRow(row.id, "densitySource", value)}
+                  accessibilityLabel={`NPK ingredient ${index + 1} density source`}
+                  style={styles.input}
                 >
-                  <Text style={[styles.pillText, row.unit === unit && styles.pillTextOn]}>
-                    {unit}
-                  </Text>
-                </Pressable>
-              ))}
-              {["ml", "tsp", "tbsp"].includes(row.unit) ? (
-                <View style={styles.densityField}>
-                  <TextInput
-                    style={styles.input}
-                    value={row.densityGml}
-                    onChangeText={(value) => updateRow(row.id, "densityGml", value)}
-                    keyboardType="numeric"
-                    placeholder="g/ml"
-                    accessibilityLabel={`NPK ingredient ${index + 1} density g/ml`}
-                  />
-                  <Text style={styles.fieldHint}>
-                    Required for liquid volume rows. 1 g/ml is an assumption unless the
-                    label provides density.
-                  </Text>
-                </View>
-              ) : null}
+                  {row.densitySource === "preset_estimate" ? (
+                    <Picker.Item
+                      label="GrowPath preset density estimate"
+                      value="preset_estimate"
+                    />
+                  ) : null}
+                  <Picker.Item label="Density not verified" value="unknown" />
+                  <Picker.Item label="Measured ingredient density" value="measured" />
+                  <Picker.Item label="Manufacturer density" value="manufacturer" />
+                  <Picker.Item label="Lab-tested density" value="lab_tested" />
+                </Picker>
+                <TextInput
+                  style={styles.input}
+                  value={row.densityReference}
+                  onChangeText={(value) => updateRow(row.id, "densityReference", value)}
+                  placeholder="Measurement record or exact product source"
+                  accessibilityLabel={`NPK ingredient ${index + 1} density reference`}
+                />
+                <Text style={styles.fieldHint}>
+                  Use ingredient-specific measured bulk density or its manufacturer/lab
+                  source. Dry kitchen measures stay unavailable without both density and
+                  reference. For liquid dosing only, 1 g/ml is an assumption unless the
+                  label provides density.
+                </Text>
+              </View>
             </View>
             <Text accessibilityRole="header" aria-level={3} style={styles.fieldHint}>
               Micronutrient percentages
@@ -1584,6 +1683,11 @@ export default function NpkToolScreen({
 
         {result ? (
           <>
+            {result.dryBatch ? (
+              <View style={styles.resultCard}>
+                <NutrientDryBatchResult result={result} />
+              </View>
+            ) : null}
             <PersonalFeedPlacement
               placement="middle"
               routeKey={`${workspaceType}_tools_npk`}
@@ -1592,7 +1696,12 @@ export default function NpkToolScreen({
             <ToolResultSurface
               title="NPK recipe result"
               status="CALCULATED"
-              summary={result.formula}
+              summary={
+                result.dryBatch
+                  ? "Scaled ingredient weights and approximate kitchen measures. Water volume remains separate."
+                  : result.formula
+              }
+              shareSummaryContent={nutrientDryBatchSummary(result)}
               metrics={Object.entries(result.totals || {}).map(([key, value]) => ({
                 key,
                 label: key.replace("ppm", ""),

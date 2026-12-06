@@ -74,3 +74,7 @@ Reliability is use-case specific. A breeder can be authoritative for its own par
 - Meta Automated Data Collection Terms and Facebook Terms, reviewed 2026-07-25: Tier B provider authority for Meta's access boundary. They prohibit automated collection without prior express authorization. They do not grant private-group access, creator media rights, or permission to retain posts for GrowPath QA or training.
 
 Every runtime source entry must declare `trustedFor`, `notTrustedFor`, whether cross-checking is required, and `lastReviewedAt`. User observations are primary evidence of what the user observed, not automatic proof of cause.
+
+- NIST Handbook 44 Appendix C, reviewed 2026-12-06: Tier A for U.S. customary mass/volume relationships only, not ingredient density or recipe verification.
+- [NIOSH filtering facepiece respirators](https://www.cdc.gov/niosh/ppe/respirators/ffr.html), reviewed 2026-12-06: Tier A for particulate filtration, fit/use and the exclusion of gases/vapors. This is not a product-specific respirator selection or workplace compliance determination. Cross-check the exact label/SDS.
+- [Down To Earth Garden Gypsum SDS](https://downtoearthfertilizer.com/wp-content/uploads/2019/01/SDS_DTE-Garden-Gypsum.pdf), reviewed 2026-12-06: Tier B for that named product's dust avoidance, ventilation and PPE instructions. Do not generalize its protection requirements, composition or density to another ingredient or product.

@@ -42,3 +42,44 @@ Inventory comparison is review-only. Compare required and available quantities o
 Saved recipes remain owner-scoped and may be revised, compared, cloned, or archived without rewriting their recorded version history. Converting a recipe to a storefront item creates an owned draft with zero stock, zero price, and an explicit not-for-sale state; it does not publish a product or enable checkout. Converting a recipe to a production batch creates a planned formula snapshot and never mutates inventory. A client-supplied storefront must belong to the recipe owner, and a Facility batch requires active Facility owner or manager access; staff and viewers cannot create it.
 
 “Science-backed” means that the calculation model, inputs, evidence quality and uncertainty are visible. It is not an effectiveness or superiority claim. Verified labels, manufacturer documents, calibrated measurements, water analysis, representative soil/substrate or compost laboratory tests and recorded crop response take precedence over presets and assumptions. Never invent missing analysis, density, compatibility, uptake or response data.
+
+## Dry batch mass and kitchen measures
+
+Keep dry batch mass (lb, oz, g or kg) separate from application/dilution water volume.
+Scale existing ingredient mass proportions to the explicit dry target; never silently
+reformulate them to meet the historical N-P2O5-K2O target. Two pounds is 907.18474 g.
+Calculate the weight-based label estimate from the entered analyses, and identify it
+as an estimate rather than a verified product guarantee or feeding rate. Preset target,
+calculated analysis and batch total are separate facts; do not hardcode an actual result.
+
+Weight-to-volume conversion requires positive ingredient-specific bulk density and
+a measured, manufacturer or lab source reference. Generic cups-per-pound defaults
+cannot authorize kitchen measures. Owner-approved built-in ingredient-specific preset
+densities may provide approximate kitchen measures only with explicit GrowPath preset
+density estimate provenance; never relabel them measured or manufacturer-verified.
+Changing a preset ingredient identity or density clears that provenance.
+Unknown density leaves the weight visible. Dry volume input without that evidence
+must request density or weight; the existing disclosed liquid-density fallback remains
+limited to liquid dosing. A source selection records user evidence, not independent verification.
+
+Use U.S. customary cups (236.5882365 mL), 16 tablespoons per cup and 3 teaspoons per
+tablespoon. Round the display once to the nearest quarter teaspoon, then carry whole
+units into cups and tablespoons. Use ¼, ½ and ¾ fractions; show tiny positive amounts
+as less than ¼ tsp with an instruction to weigh. Rounded kitchen measures never feed
+back into mass, nutrient totals, saved calculations or scaling. Preserve the full mass,
+density provenance, target/unit and approximate measure in saved/revised/cloned results
+and existing copy/share payloads. Changed inputs invalidate the displayed calculation.
+
+Unit reference: NIST Handbook 44 Appendix C, reviewed 2026-12-06:
+https://www.nist.gov/system/files/documents/2024/01/14/NIST%20HB%2044%202024%20Appendix%20C%20General%20Tables%20of%20Units%20of%20Measurement.pdf
+This unit standard supplies no ingredient density, recipe verification or application rate.
+
+Present Ingredient | Weigh | Approximate kitchen measure as a readable mobile table.
+Disclose target versus calculated batch mass and the signed spoon-rounding mass gap
+(and percent) when every row has density evidence. Any missing density makes the
+spoon-based total incomplete, not a zero contribution. Show estimated label analysis,
+its target and differences in percentage points; neither is label/lab verification.
+
+Show dry-dust safety before measuring, above the recipe table and in copy/share:
+Dry nutrients can create dust. Mix outdoors or in a well-ventilated area. Wear a well-fitting particulate respirator, such as a NIOSH-approved N95. Follow each product label and safety data sheet.
+Product-specific protection requirements take precedence. An N95 example does not establish protection against gases/vapors or all products.

@@ -36,6 +36,7 @@ type ToolResultSurfaceProps = {
   title?: string;
   status?: string;
   summary?: string;
+  shareSummaryContent?: string;
   metrics: ToolResultMetric[];
   inputs?: Record<string, any> | null;
   outputs?: Record<string, any> | null;
@@ -112,6 +113,7 @@ function readableResultSummary({
   title: string;
   status?: string;
   summary?: string;
+  shareSummaryContent?: string;
   metrics: ToolResultMetric[];
   notices: ToolResultNotice[];
   recommendations: string[];
@@ -207,6 +209,7 @@ export default function ToolResultSurface({
   title = "Result",
   status,
   summary,
+  shareSummaryContent,
   metrics,
   inputs,
   outputs,
@@ -293,7 +296,7 @@ export default function ToolResultSurface({
   const shareSummary = readableResultSummary({
     title,
     status,
-    summary,
+    summary: shareSummaryContent || summary,
     metrics,
     notices,
     recommendations,

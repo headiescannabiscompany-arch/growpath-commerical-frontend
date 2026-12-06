@@ -28,6 +28,10 @@ export type NutrientRecipe = {
   linkedBatchId?: string | null;
   stage: string;
   medium: string;
+  recipeMode?: string;
+  dryBatchWeight?: number | null;
+  dryBatchUnit?: "g" | "kg" | "oz" | "lb";
+  dryMixWeightLb?: number | null;
   batchVolume: number;
   batchUnit: "L" | "gal";
   products: Record<string, any>[];

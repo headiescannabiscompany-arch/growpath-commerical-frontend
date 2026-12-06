@@ -345,7 +345,7 @@ describe("NpkToolScreen", () => {
               K2O: 2,
               elementalP: 0.4364,
               elementalK: 1.6602,
-              densityGml: 1,
+              densityGml: undefined,
               densityAssumption:
                 "Liquid density is assumed at 1 g/ml unless label density is supplied.",
               guaranteedAnalysis: expect.objectContaining({
@@ -390,59 +390,88 @@ describe("NpkToolScreen", () => {
     expect(href).toContain("growId=grow-1");
   });
 
-  it("loads GrowPath locked amendment presets with exact densities and label values", async () => {
+  it("submits a synthetic dry target, pound row and traceable density, then invalidates stale results", async () => {
     const screen = await renderNpkToolScreen();
-
-    fireEvent.press(screen.getByLabelText("Load Flower amendment preset"));
-
-    expect(screen.getByText(/Flower loaded/)).toBeTruthy();
-    expect(screen.getByText(/Dry mix size is 2 lb/)).toBeTruthy();
-    expect(screen.getByDisplayValue("GrowPath 2-6-4 Flower")).toBeTruthy();
-
+    fireEvent(screen.getByLabelText("NPK recipe mode"), "valueChange", "build_dry_blend");
+    expect(screen.getByText(/Dry nutrients can create dust/)).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText("NPK dry mix weight pounds"), "2");
+    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 name"), "Synthetic A");
+    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 amount"), "1");
+    fireEvent.press(screen.getByLabelText("NPK ingredient 1 unit lb"));
+    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 density g/ml"), "0.5");
+    fireEvent(
+      screen.getByLabelText("NPK ingredient 1 density source"),
+      "valueChange",
+      "measured"
+    );
+    fireEvent.changeText(
+      screen.getByLabelText("NPK ingredient 1 density reference"),
+      "Synthetic measurement only"
+    );
     fireEvent.press(screen.getByText("Calculate recipe"));
-
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "npk-recipe",
         expect.objectContaining({
+          dryBatchWeight: 2,
+          dryBatchUnit: "lb",
+          recipeMode: "build_dry_blend",
           batchVolume: 5,
           batchUnit: "gal",
-          dryMixWeightLb: 2,
-          stage: "flower",
-          medium: "living_soil",
-          recipeMode: "build_dry_blend",
-          targetNpk: { N: 2, P: 6, K: 4 },
-          releaseEnvironment: expect.objectContaining({ livingSoil: true }),
-          products: expect.arrayContaining([
+          products: [
             expect.objectContaining({
-              name: "Langbeinite",
-              amount: 226.8,
-              unit: "g",
-              densityGml: 1.9172,
-              K2O: 22,
-              Mg: 10.8,
-              S: 22
-            }),
-            expect.objectContaining({
-              name: "Bone Meal",
-              amount: 198.45,
-              densityGml: 0.9586,
-              N: 3,
-              P2O5: 15,
-              Ca: 18
-            }),
-            expect.objectContaining({
-              name: "Greenstone",
-              N: 0,
-              P2O5: 0,
-              K2O: 0,
-              Ca: 2,
-              Mg: 4,
-              Fe: 4
+              name: "Synthetic A",
+              amount: 1,
+              unit: "lb",
+              densityGml: 0.5,
+              densitySource: "measured",
+              densityReference: "Synthetic measurement only"
             })
-          ])
+          ]
         })
       )
+    );
+    await waitFor(() => expect(screen.getByText("NPK recipe result")).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText("NPK dry mix weight pounds"), "3");
+    await waitFor(() => expect(screen.queryByText("NPK recipe result")).toBeNull());
+  });
+
+  it("reloads the saved dry target unit and density without modifying ingredient proportions", async () => {
+    mockListNutrientRecipes.mockResolvedValue([
+      {
+        _id: "synthetic-recipe",
+        name: "Synthetic dry batch",
+        version: 1,
+        batchVolume: 5,
+        batchUnit: "gal",
+        recipeMode: "build_dry_blend",
+        dryBatchWeight: 32,
+        dryBatchUnit: "oz",
+        products: [
+          {
+            name: "Synthetic A",
+            amount: 100,
+            unit: "g",
+            densityGml: 0.5,
+            densitySource: "measured",
+            densityReference: "Synthetic measurement only"
+          }
+        ]
+      }
+    ]);
+    const screen = await renderNpkToolScreen();
+    fireEvent.press(screen.getByText(/Synthetic dry batch.*v1/));
+    expect(screen.getByLabelText("NPK dry batch weight").props.value).toBe("32");
+    fireEvent.press(screen.getByText("Calculate recipe"));
+    await waitFor(() =>
+      expect(mockRunCalculator).toHaveBeenCalledWith(
+        "npk-recipe",
+        expect.objectContaining({ dryBatchWeight: 32, dryBatchUnit: "oz" })
+      )
+    );
+    expect(screen.getByLabelText("NPK ingredient 1 amount").props.value).toBe("100");
+    expect(screen.getByLabelText("NPK ingredient 1 density reference").props.value).toBe(
+      "Synthetic measurement only"
     );
   });
 
@@ -523,5 +552,33 @@ describe("NpkToolScreen", () => {
         name: "Create zero-stock not-for-sale product draft"
       })
     ).toBeNull();
+  });
+  it("opens legacy nullable density/name and submits explicit clearing", async () => {
+    mockListNutrientRecipes.mockResolvedValue([
+      {
+        _id: "legacy",
+        name: "Legacy liquid",
+        version: 1,
+        batchVolume: 5,
+        batchUnit: "gal",
+        products: [{ name: null, amount: 100, unit: "ml", densityGml: null }]
+      }
+    ]);
+    const screen = await renderNpkToolScreen();
+    fireEvent.press(screen.getByText(/Legacy liquid.*v1/));
+    expect(screen.getByLabelText("NPK ingredient 1 density g/ml").props.value).toBe("");
+    fireEvent.press(screen.getByText("Calculate recipe"));
+    await waitFor(() =>
+      expect(mockRunCalculator).toHaveBeenCalledWith(
+        "npk-recipe",
+        expect.objectContaining({
+          dryBatchWeight: null,
+          dryMixWeightLb: null,
+          products: [
+            expect.objectContaining({ name: "", amount: 100, densityGml: undefined })
+          ]
+        })
+      )
+    );
   });
 });

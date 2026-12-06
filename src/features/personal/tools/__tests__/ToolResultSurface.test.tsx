@@ -243,4 +243,38 @@ describe("ToolResultSurface", () => {
     expect(text.flat(Infinity).join(" ")).toContain("Action error result");
     expect(text.flat(Infinity).join(" ")).toContain("Save failed.");
   });
+  it("retains dry recipe quantities, gaps and safety in copy, device share and forum draft", async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    const share = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { clipboard: { writeText }, share }
+    });
+    const recipeText =
+      "Synthetic A: 907.18474 g; approx. 1 cup 4 tbsp 2 tsp. Signed gap: +0.8 g. Wear a NIOSH-approved N95; follow label and SDS.";
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ToolResultSurface
+          title="Dry recipe"
+          summary="Review recipe"
+          shareSummaryContent={recipeText}
+          metrics={[]}
+        />
+      );
+    });
+    for (const label of ["Copy Summary", "Share Summary", "Share in Forum / Q&A"]) {
+      await act(async () => {
+        await tree.root
+          .findAll((node: any) => node.props.accessibilityLabel === label)
+          .at(0)
+          .props.onPress();
+      });
+    }
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining(recipeText));
+    expect(share).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining(recipeText) })
+    );
+    expect(decodeURIComponent(mockPush.mock.calls.at(-1)[0])).toContain(recipeText);
+  });
 });
