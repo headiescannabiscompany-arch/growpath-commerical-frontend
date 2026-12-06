@@ -1179,6 +1179,8 @@ export const methodRegistry: GrowPathMethod[] = [
       "Local test-only loopback web root may compose inert shared-course and Commercial-author gift outlets with the existing sale host and recipient continuation. Match saved/requested course identity, verified settled account and non-Facility scope; keep shipped root/public/native gifting OFF. Explicit entry sends no request and reuses original account/course recovery IDs before fresh click-only generation. Corrupt storage blocks replacement; no new private persistence. Scope changes discard forms and generic-course diagnostics are suppressed before private fields mount. Server consent/review/payment authority remains unchanged; local evidence is not browser/provider/hosted release",
       "choose source",
       "normalize provider",
+      "On a distinct video replacement, clear prior rights, accessibility, video title/thumbnail/summary, embed preference and availability evidence; preserve equivalent canonical sources and metadata-only edits. New uploads start fresh; library selections use their own saved metadata. Keep lesson content, other rows, reusable assets and fresh subsequent review.",
+      "During transient empty/invalid URL editing, keep prior source review only in editor memory for an equivalent canonical replacement. Blank saves omit the old library association; invalid sources block save. Distinct source, Remove, incoming replacement or unmount discards the editing context. Add/Edit Lesson locks media callbacks during save and ignores picker results arriving while saving.",
       "review rights and availability",
       "record accessibility fallback",
       "publish",

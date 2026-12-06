@@ -16,7 +16,8 @@ import { radius } from "../theme/theme";
 import {
   emptyLessonMediaDraft,
   lessonMediaDraftFromLesson,
-  prepareLessonMediaSubmission
+  prepareLessonMediaSubmission,
+  sameLessonMediaSource
 } from "@/features/learning/lessonMedia";
 import {
   buildEmptyTierSelection,
@@ -86,23 +87,16 @@ export default function EditLessonScreen({
   }, [routeLesson]);
 
   async function pickVideo() {
-    if (facilityMode) return;
+    if (facilityMode || savingRef.current) return;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Videos,
         quality: 1
       });
-      if (!result.canceled && result.assets[0]) {
+      if (!savingRef.current && !result.canceled && result.assets[0]) {
         setVideoFile(result.assets[0]);
         setVideoAssetId("");
-        setMediaDraft((current) => ({
-          ...current,
-          sourceType: "growpath_upload",
-          originalUrl: "",
-          availabilityStatus: "unchecked",
-          lastCheckedAt: "",
-          allowEmbed: false
-        }));
+        setMediaDraft(emptyLessonMediaDraft("growpath_upload"));
       }
     } catch (_err) {
       Alert.alert("Error", "Failed to pick video");
@@ -164,7 +158,7 @@ export default function EditLessonScreen({
       videoUrl: preparedMedia?.videoUrl || "",
       externalVideoUrl: preparedMedia?.externalVideoUrl || "",
       mediaSource: preparedMedia?.mediaSource || null,
-      videoAssetId,
+      videoAssetId: preparedMedia?.mediaSource ? videoAssetId : "",
       pdfUrl,
       ...(facilityMode ? { documentUrls } : {}),
       growTags: flattenTierSelections(growInterestSelections)
@@ -244,11 +238,19 @@ export default function EditLessonScreen({
 
       <LessonMediaSourceEditor
         value={mediaDraft}
-        onChange={setMediaDraft}
-        disabled={!access.canCreateCourses}
+        onChange={(next, options) => {
+          if (savingRef.current) return;
+          if (!options?.preserveSelection && !sameLessonMediaSource(mediaDraft, next)) {
+            setVideoFile(null);
+            setVideoAssetId("");
+          }
+          setMediaDraft(next);
+        }}
+        disabled={!access.canCreateCourses || saving}
         onPickUpload={facilityMode ? undefined : pickVideo}
         pendingUploadName={videoFile?.fileName || videoFile?.name || ""}
         onRemove={() => {
+          if (savingRef.current) return;
           setVideoFile(null);
           setVideoAssetId("");
           setMediaDraft(emptyLessonMediaDraft());
@@ -256,8 +258,9 @@ export default function EditLessonScreen({
       />
       <VideoLibraryPicker
         selectedId={videoAssetId}
-        disabled={!access.canCreateCourses}
+        disabled={!access.canCreateCourses || saving}
         onSelect={(video) => {
+          if (savingRef.current) return;
           setVideoFile(null);
           setVideoAssetId(video?.id || "");
           setMediaDraft(

@@ -4,6 +4,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import CreateCourseScreen from "@/screens/commercial/CreateCourseScreen";
 let mockDocumentProps: any;
+let mockVideoLibraryProps: any;
 jest.mock("@/components/learning/FacilityLessonDocument", () => {
   const { Text } = require("react-native");
   return (props: any) => {
@@ -71,29 +72,33 @@ jest.mock("@/api/uploads", () => ({
 jest.mock("@/components/videos/VideoLibraryPicker", () => {
   const React = require("react");
   const { Pressable, Text } = require("react-native");
-  return ({ onSelect }: any) => (
-    <Pressable
-      accessibilityLabel="Select protected course library video"
-      accessibilityRole="button"
-      onPress={() =>
-        onSelect({
-          id: "64f000000000000000000801",
-          title: "Protected library lesson",
-          mediaSource: {
-            sourceType: "growpath_upload",
-            provider: "growpath",
-            providerLabel: "GrowPath upload",
-            originalUrl: "/api/videos/uploads/64f000000000000000000802/object",
-            canonicalUrl: "/api/videos/uploads/64f000000000000000000802/object",
-            availabilityStatus: "available",
-            embedCapability: "native"
-          }
-        })
-      }
-    >
-      <Text>Select protected course library video</Text>
-    </Pressable>
-  );
+  return (props: any) => {
+    mockVideoLibraryProps = props;
+    const { onSelect } = props;
+    return (
+      <Pressable
+        accessibilityLabel="Select protected course library video"
+        accessibilityRole="button"
+        onPress={() =>
+          onSelect({
+            id: "64f000000000000000000801",
+            title: "Protected library lesson",
+            mediaSource: {
+              sourceType: "growpath_upload",
+              provider: "growpath",
+              providerLabel: "GrowPath upload",
+              originalUrl: "/api/videos/uploads/64f000000000000000000802/object",
+              canonicalUrl: "/api/videos/uploads/64f000000000000000000802/object",
+              availabilityStatus: "available",
+              embedCapability: "native"
+            }
+          })
+        }
+      >
+        <Text>Select protected course library video</Text>
+      </Pressable>
+    );
+  };
 });
 
 jest.mock("@/api/twitch", () => ({
@@ -853,6 +858,174 @@ describe("CreateCourseScreen", () => {
     );
     expect(mockCreateCourse).not.toHaveBeenCalled();
   });
+
+  it.each(["blank", "alias"])(
+    "clear-and-paste builder payload keeps only visible media: %s",
+    async (finish) => {
+      const screen = render(<CreateCourseScreen />);
+      fireEvent.changeText(screen.getByLabelText("Course title"), "Linked course");
+      fireEvent.changeText(
+        screen.getByLabelText("Course curriculum lessons"),
+        "Linked lesson"
+      );
+      fireEvent.press(screen.getByLabelText("Edit video source for Linked lesson"));
+      act(() =>
+        mockVideoLibraryProps.onSelect({
+          id: "library-alias",
+          mediaSource: {
+            sourceType: "youtube",
+            originalUrl: "https://youtu.be/abcdefghijk",
+            creatorRightsConfirmed: true,
+            captionsStatus: "provided",
+            textSummary: "Reviewed source"
+          }
+        })
+      );
+      fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), "");
+      if (finish === "alias")
+        fireEvent.changeText(
+          screen.getByLabelText("Lesson video page URL"),
+          "https://www.youtube.com/watch?v=abcdefghijk"
+        );
+      fireEvent.press(screen.getByText("Create Draft"));
+      await waitFor(() => expect(mockCreateCourse).toHaveBeenCalledTimes(1));
+      const lesson = mockCreateCourse.mock.calls[0][0].lessons[0];
+      expect(mockCreateCourse.mock.calls[0][0].authoringPlan.limits).toEqual(
+        expect.objectContaining({
+          selectedMedia: finish === "alias" ? 1 : 0,
+          videoStorage: finish === "alias" ? "selected_from_library" : "plan_limit"
+        })
+      );
+      expect(lesson.videoAssetId).toBe(finish === "alias" ? "library-alias" : "");
+      expect(lesson.videoUrl).toBe(
+        finish === "alias" ? "https://www.youtube.com/watch?v=abcdefghijk" : ""
+      );
+      if (finish === "alias")
+        expect(lesson.mediaSource.textSummary).toBe("Reviewed source");
+      else expect(lesson.mediaSource).toBeFalsy();
+    }
+  );
+
+  it.each(["upload", "library"])(
+    "uses replacement lesson source after selecting %s",
+    async (source) => {
+      mockGetDocumentAsync.mockReset();
+      mockGetDocumentAsync.mockResolvedValue({
+        canceled: false,
+        assets: [
+          {
+            uri: "file:///tmp/old.mp4",
+            name: "old.mp4",
+            mimeType: "video/mp4",
+            size: 8096
+          }
+        ]
+      });
+      mockUploadCourseMedia.mockResolvedValue({ url: "/uploads/old.mp4" });
+      const screen = render(<CreateCourseScreen />);
+      fireEvent.changeText(screen.getByLabelText("Course title"), "Replacement source");
+      fireEvent.changeText(
+        screen.getByLabelText("Course curriculum lessons"),
+        "Lesson one"
+      );
+      fireEvent.press(screen.getByLabelText("Edit video source for Lesson one"));
+      if (source === "upload") {
+        fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
+        fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+        await waitFor(() => expect(screen.getByText("Selected: old.mp4")).toBeTruthy());
+      } else {
+        fireEvent.press(screen.getByLabelText("Select protected course library video"));
+      }
+      fireEvent.press(screen.getByLabelText("Video provider: YouTube"));
+      fireEvent.changeText(
+        screen.getByLabelText("Lesson video page URL"),
+        "https://www.youtube.com/watch?v=abcdefghijk"
+      );
+      fireEvent.press(screen.getByText("Create Draft"));
+      await waitFor(() => expect(mockCreateCourse).toHaveBeenCalledTimes(1));
+      expect(mockUploadCourseMedia).not.toHaveBeenCalled();
+      expect(mockCreateCourse.mock.calls[0][0].lessons[0]).toEqual(
+        expect.objectContaining({
+          videoAssetId: "",
+          externalVideoUrl: "https://www.youtube.com/watch?v=abcdefghijk",
+          mediaSource: expect.objectContaining({ sourceType: "youtube" })
+        })
+      );
+    }
+  );
+
+  it.each(["upload", "library"])(
+    "replacement evidence is cleared for builder %s selection",
+    async (source) => {
+      const { lessonMediaPublishIssues } = require("@/features/learning/lessonMedia");
+      mockGetDocumentAsync.mockReset();
+      if (source === "upload")
+        mockGetDocumentAsync.mockResolvedValueOnce({
+          canceled: false,
+          assets: [{ uri: "file:///old.mp4", name: "old.mp4", mimeType: "video/mp4" }]
+        });
+      mockGetDocumentAsync.mockResolvedValue({
+        canceled: false,
+        assets: [
+          {
+            uri: "file:///replacement.mp4",
+            name: "replacement.mp4",
+            mimeType: "video/mp4"
+          }
+        ]
+      });
+      mockUploadCourseMedia.mockResolvedValue({ url: "/uploads/replacement.mp4" });
+      const screen = render(<CreateCourseScreen />);
+      fireEvent.changeText(screen.getByLabelText("Course title"), "Keep course title");
+      fireEvent.changeText(
+        screen.getByLabelText("Course curriculum lessons"),
+        "First lesson\nSecond lesson"
+      );
+      fireEvent.press(screen.getByLabelText("Edit video source for First lesson"));
+      fireEvent.changeText(
+        screen.getByLabelText("Lesson video page URL"),
+        "https://youtu.be/abcdefghijk"
+      );
+      if (source === "upload") {
+        fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
+        fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+        await waitFor(() => expect(screen.getByText("Selected: old.mp4")).toBeTruthy());
+      }
+      fireEvent.press(screen.getByLabelText("Current availability: Available"));
+      fireEvent.press(
+        screen.getByLabelText("Confirm rights or permission for lesson video")
+      );
+      fireEvent.press(screen.getByLabelText("Captions: Provided"));
+      fireEvent.changeText(
+        screen.getByLabelText("Learner-visible lesson video summary"),
+        "Old summary"
+      );
+      if (source === "upload") {
+        fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+        await waitFor(() =>
+          expect(screen.getByText("Selected: replacement.mp4")).toBeTruthy()
+        );
+      } else {
+        fireEvent.press(screen.getByLabelText("Select protected course library video"));
+      }
+      fireEvent.press(screen.getByText("Create Draft"));
+      await waitFor(() => expect(mockCreateCourse).toHaveBeenCalledTimes(1));
+      const saved = mockCreateCourse.mock.calls[0][0];
+      expect(saved.title).toBe("Keep course title");
+      expect(saved.lessons.map((lesson: any) => lesson.title)).toEqual([
+        "First lesson",
+        "Second lesson"
+      ]);
+      expect(lessonMediaPublishIssues(saved.lessons[0].mediaSource)).toEqual(
+        expect.arrayContaining([
+          "confirm creator rights or permission",
+          "record captions or transcript status",
+          "add a learner-visible text summary"
+        ])
+      );
+      expect(saved.lessons[1].videoAssetId).toBe("");
+    }
+  );
 
   it("selects a protected GrowPath lesson video from Video Library", async () => {
     const screen = render(<CreateCourseScreen />);
