@@ -717,7 +717,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 6, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "We are investigating reports that Soil Mix calculations do not finish or omit ingredient amounts. Work is in progress on clear amounts and units for each ingredient, batch totals and actionable input errors. This work is not released."
+          "Soil Mix improvements for calculation completion, ingredient amounts and recovery have passed initial checks. Further testing remains, and these improvements are not released."
       },
       {
         id: "product-label-clearing",

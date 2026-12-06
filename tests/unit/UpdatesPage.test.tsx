@@ -874,7 +874,8 @@ describe("public Updates page", () => {
       expect(released.some(entry => entry.id === id)).toBe(false);
       expect(PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(id)).map(group => group.id)).toEqual([groupId]);
     }
-    expect(testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary).toContain("investigating reports");
+    expect(testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary).toContain("passed initial checks");
+    expect(testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary).toContain("Further testing remains");
     expect(testing.entries.some(entry => entry.id === "nutrient-mix-kitchen-measures")).toBe(false);
     expect(testing.entries.find(entry => entry.id === "facility-records-manual-exports")?.summary).toContain("do not provide direct external-system submission");
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")?.status).toBe("partial");
