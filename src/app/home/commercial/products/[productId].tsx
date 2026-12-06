@@ -151,6 +151,21 @@ function formatDetailValue(value: unknown) {
   return String(value || "").trim();
 }
 
+function productSpecValue(product: Product | null, key: string, ...aliases: string[]) {
+  const keys = [key, ...aliases];
+  for (const name of keys) {
+    if (Object.prototype.hasOwnProperty.call(product?.specs || {}, name)) {
+      return product?.specs?.[name];
+    }
+  }
+  for (const name of keys) {
+    if (Object.prototype.hasOwnProperty.call(product || {}, name)) {
+      return (product as any)?.[name];
+    }
+  }
+  return undefined;
+}
+
 function DetailRow({ label, value }: { label: string; value?: unknown }) {
   const { palette } = useAppTheme();
   const styles = useMemo(() => createCommercialProductDetailStyles(palette), [palette]);
@@ -227,16 +242,16 @@ export default function CommercialProductDetailRoute({ route }: { route?: any } 
     setPrice(priceInputValue(next));
     const specs = (next as any)?.specs || {};
     setUnitSize((next as any)?.unitSize || specs.unitSize || "");
-    setNpk((next as any)?.npk || specs.npk || specs.labelNpk || "");
+    setNpk(formatDetailValue(productSpecValue(next, "npk", "labelNpk")));
     setGuaranteedAnalysis(
-      (next as any)?.guaranteedAnalysis || specs.guaranteedAnalysis || ""
+      formatDetailValue(productSpecValue(next, "guaranteedAnalysis"))
     );
-    setIngredients(formatDetailValue((next as any)?.ingredients || specs.ingredients));
-    setApplicationRate((next as any)?.applicationRate || specs.applicationRate || "");
-    setDirections((next as any)?.directions || specs.directions || "");
-    setWarnings(formatDetailValue((next as any)?.warnings || specs.warnings));
-    setDocumentUrls(formatDetailValue((next as any)?.documentUrls || specs.documentUrls));
-    setBatchLot((next as any)?.batchLot || specs.batchLot || "");
+    setIngredients(formatDetailValue(productSpecValue(next, "ingredients")));
+    setApplicationRate(formatDetailValue(productSpecValue(next, "applicationRate")));
+    setDirections(formatDetailValue(productSpecValue(next, "directions")));
+    setWarnings(formatDetailValue(productSpecValue(next, "warnings")));
+    setDocumentUrls(formatDetailValue(productSpecValue(next, "documentUrls")));
+    setBatchLot(formatDetailValue(productSpecValue(next, "batchLot")));
     setGrowInterests(next?.growInterests?.join(", ") || "");
     setShortDescription((next as any)?.shortDescription || next?.description || "");
     setExternalPurchaseUrl(next?.externalPurchaseUrl || "");
@@ -301,13 +316,7 @@ export default function CommercialProductDetailRoute({ route }: { route?: any } 
       return;
     const nextStatus = statusOverride || product?.status || "draft";
     let persistedImageUrl = imageUrl.trim() || null;
-    const nextProduct = {
-      ...(product || {}),
-      status: nextStatus,
-      imageUrl: persistedImageUrl || "",
-      productLineId: productLineId.trim(),
-      price: parsePrice(price),
-      priceCents: undefined,
+    const labelDetails = {
       unitSize: unitSize.trim(),
       npk: npk.trim(),
       labelNpk: npk.trim(),
@@ -317,7 +326,17 @@ export default function CommercialProductDetailRoute({ route }: { route?: any } 
       directions: directions.trim(),
       warnings: splitList(warnings),
       documentUrls: splitList(documentUrls),
-      batchLot: batchLot.trim(),
+      batchLot: batchLot.trim()
+    };
+    const nextSpecs = { ...(product?.specs || {}), ...labelDetails };
+    const nextProduct = {
+      ...(product || {}),
+      status: nextStatus,
+      imageUrl: persistedImageUrl || "",
+      productLineId: productLineId.trim(),
+      price: parsePrice(price),
+      priceCents: undefined,
+      ...labelDetails,
       growInterests: splitList(growInterests),
       shortDescription: shortDescription.trim(),
       description: shortDescription.trim(),
@@ -327,26 +346,18 @@ export default function CommercialProductDetailRoute({ route }: { route?: any } 
       regulatedCannabis,
       isCannabis: regulatedCannabis,
       productType: regulatedCannabis ? "cannabis" : undefined,
-      specs: {
-        ...(product?.specs || {}),
-        unitSize: unitSize.trim() || product?.specs?.unitSize,
-        npk: npk.trim() || product?.specs?.npk,
-        labelNpk: npk.trim() || (product?.specs as any)?.labelNpk,
-        guaranteedAnalysis:
-          guaranteedAnalysis.trim() || product?.specs?.guaranteedAnalysis,
-        ingredients: splitList(ingredients).length
-          ? splitList(ingredients)
-          : product?.specs?.ingredients,
-        directions: directions.trim() || product?.specs?.directions,
-        applicationRate: applicationRate.trim() || product?.specs?.applicationRate,
-        warnings: splitList(warnings).length
-          ? splitList(warnings)
-          : product?.specs?.warnings,
-        documentUrls: splitList(documentUrls),
-        batchLot: batchLot.trim() || (product?.specs as any)?.batchLot
-      }
+      specs: nextSpecs
     } as Product;
     const publishMissing = publicFieldMissingSetup(productMissingSetup(nextProduct));
+    if (
+      nextStatus === "published" &&
+      product?.status === "published" &&
+      (hasText(product.unitSize) || hasText(product.specs?.unitSize)) &&
+      !hasText(labelDetails.unitSize)
+    ) {
+      setMessage("Restore size/weight or unpublish this product before clearing it.");
+      return;
+    }
     if (
       nextStatus === "published" &&
       product?.status !== "published" &&
@@ -365,16 +376,7 @@ export default function CommercialProductDetailRoute({ route }: { route?: any } 
         imageUrl: persistedImageUrl || undefined,
         productLineId: productLineId.trim() || undefined,
         price: parsePrice(price),
-        unitSize: unitSize.trim() || undefined,
-        npk: npk.trim() || undefined,
-        labelNpk: npk.trim() || undefined,
-        guaranteedAnalysis: guaranteedAnalysis.trim() || undefined,
-        ingredients: splitList(ingredients),
-        applicationRate: applicationRate.trim() || undefined,
-        directions: directions.trim() || undefined,
-        warnings: splitList(warnings),
-        documentUrls: splitList(documentUrls),
-        batchLot: batchLot.trim() || undefined,
+        ...labelDetails,
         growInterests: splitList(growInterests),
         shortDescription: shortDescription.trim(),
         description: shortDescription.trim(),
@@ -384,24 +386,7 @@ export default function CommercialProductDetailRoute({ route }: { route?: any } 
         regulatedCannabis,
         isCannabis: regulatedCannabis,
         productType: regulatedCannabis ? "cannabis" : undefined,
-        specs: {
-          ...(product?.specs || {}),
-          unitSize: unitSize.trim() || product?.specs?.unitSize,
-          npk: npk.trim() || product?.specs?.npk,
-          labelNpk: npk.trim() || (product?.specs as any)?.labelNpk,
-          guaranteedAnalysis:
-            guaranteedAnalysis.trim() || product?.specs?.guaranteedAnalysis,
-          ingredients: splitList(ingredients).length
-            ? splitList(ingredients)
-            : product?.specs?.ingredients,
-          directions: directions.trim() || product?.specs?.directions,
-          applicationRate: applicationRate.trim() || product?.specs?.applicationRate,
-          warnings: splitList(warnings).length
-            ? splitList(warnings)
-            : product?.specs?.warnings,
-          documentUrls: splitList(documentUrls),
-          batchLot: batchLot.trim() || (product?.specs as any)?.batchLot
-        }
+        specs: nextSpecs
       } as Partial<Product>);
       hydrate(res?.product ?? res?.item ?? res);
       setMessage(
@@ -563,11 +548,11 @@ export default function CommercialProductDetailRoute({ route }: { route?: any } 
           <DetailRow label="Source tool" value={specs.sourceTool || specs.source} />
           <DetailRow
             label="Label N-P2O5-K2O"
-            value={specs.npk || specs.labelNpk || (product as any)?.npk}
+            value={productSpecValue(product, "npk", "labelNpk")}
           />
           <DetailRow
             label="Guaranteed analysis"
-            value={specs.guaranteedAnalysis || (product as any)?.guaranteedAnalysis}
+            value={productSpecValue(product, "guaranteedAnalysis")}
           />
           <DetailRow
             label="Guaranteed analysis estimate"
@@ -576,15 +561,12 @@ export default function CommercialProductDetailRoute({ route }: { route?: any } 
           <DetailRow label="Elemental estimate" value={specs.elementalEstimate} />
           <DetailRow
             label="Ingredients"
-            value={specs.ingredients || (product as any)?.ingredients}
+            value={productSpecValue(product, "ingredients")}
           />
-          <DetailRow
-            label="Directions"
-            value={specs.directions || (product as any)?.directions}
-          />
+          <DetailRow label="Directions" value={productSpecValue(product, "directions")} />
           <DetailRow
             label="Application rate"
-            value={specs.applicationRate || (product as any)?.applicationRate}
+            value={productSpecValue(product, "applicationRate")}
           />
           <DetailRow
             label="Release timing"
@@ -592,13 +574,10 @@ export default function CommercialProductDetailRoute({ route }: { route?: any } 
           />
           <DetailRow
             label="Documents"
-            value={(product as any)?.documentUrls || specs.documentUrls}
+            value={productSpecValue(product, "documentUrls")}
           />
-          <DetailRow
-            label="Batch / lot"
-            value={(product as any)?.batchLot || specs.batchLot}
-          />
-          <DetailRow label="Warnings" value={specs.warnings} />
+          <DetailRow label="Batch / lot" value={productSpecValue(product, "batchLot")} />
+          <DetailRow label="Warnings" value={productSpecValue(product, "warnings")} />
         </View>
       </AppCard>
 
