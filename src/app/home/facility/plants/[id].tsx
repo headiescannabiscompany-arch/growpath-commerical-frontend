@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -15,7 +17,12 @@ import FacilityContextualTools from "@/components/facility/FacilityContextualToo
 import { useFacility } from "@/state/useFacility";
 import { apiRequest } from "@/api/apiRequest";
 import { endpoints } from "@/api/endpoints";
-import { useApiErrorHandler } from "@/hooks/useApiErrorHandler";
+import { saveFacilityPlantExternalLabel } from "@/api/plants";
+import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
+import {
+  useFacilityRecordRead,
+  useFacilityRecordScope
+} from "@/features/facility/useFacilityRecordRead";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 
@@ -43,32 +50,66 @@ function unwrapPlant(res: AnyRec | null | undefined): AnyRec | null {
   return res.plant ?? res.data?.plant ?? res.data ?? res;
 }
 
+function rowId(row: AnyRec | null) {
+  return row?._id ?? row?.id ?? row?.plantId;
+}
+
 export default function FacilityPlantDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const plantId = typeof id === "string" ? id : "";
+  const { selectedId: facilityId, selected: facility } = useFacility();
+  const entitlements = useEntitlements();
+  const canWritePlant =
+    Boolean(facilityId && facility?.id === facilityId) &&
+    Boolean(entitlements.can?.(CAPABILITY_KEYS.PLANTS_WRITE)) &&
+    ["OWNER", "MANAGER"].includes(entitlements.facilityRole ?? "");
+  const scope = useFacilityRecordScope(["plant-detail", plantId, canWritePlant]);
+  return (
+    <FacilityPlantDetailContent
+      key={scope}
+      facilityId={facilityId}
+      id={plantId}
+      canWritePlant={canWritePlant}
+    />
+  );
+}
+
+function FacilityPlantDetailContent({
+  facilityId,
+  id,
+  canWritePlant
+}: {
+  facilityId: string | null;
+  id: string;
+  canWritePlant: boolean;
+}) {
   const router = useRouter();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createFacilityPlantDetailStyles(palette), [palette]);
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { selectedId: facilityId } = useFacility();
-
-  const apiErr: any = useApiErrorHandler();
-  const error = apiErr?.error ?? apiErr?.[0] ?? null;
-  const handleApiError = useMemo(
-    () => apiErr?.handleApiError ?? apiErr?.[1] ?? ((_: any) => {}),
-    [apiErr]
-  );
-  const clearError = useMemo(
-    () => apiErr?.clearError ?? apiErr?.[2] ?? (() => {}),
-    [apiErr]
-  );
+  const { mounted, error, handleApiError, clearError, readFailed, setReadFailed } =
+    useFacilityRecordRead();
 
   const [item, setItem] = useState<AnyRec | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState("");
+  const [inputError, setInputError] = useState("");
+  const [saving, setSaving] = useState(false);
   const loadInFlightRef = useRef(false);
+  const saveInFlightRef = useRef(false);
 
   const load = useCallback(
-    async (opts?: { refresh?: boolean }) => {
-      if (!facilityId || !id || loadInFlightRef.current) return;
+    async (opts?: { refresh?: boolean; afterSave?: boolean }) => {
+      if (
+        !mounted.current ||
+        !facilityId ||
+        !id ||
+        loadInFlightRef.current ||
+        (saveInFlightRef.current && !opts?.afterSave)
+      ) {
+        return;
+      }
       loadInFlightRef.current = true;
 
       if (opts?.refresh) setRefreshing(true);
@@ -76,31 +117,62 @@ export default function FacilityPlantDetail() {
 
       try {
         clearError();
+        let result: AnyRec | null = null;
         try {
-          const res = await apiRequest(endpoints.plant(facilityId, String(id)));
-          setItem(unwrapPlant(res));
+          const detail = unwrapPlant(
+            await apiRequest(endpoints.plant(facilityId, id), {
+              ...(opts?.refresh ? { cache: "no-store" } : {})
+            })
+          );
+          if (
+            detail &&
+            rowId(detail) === id &&
+            (detail.facilityId === undefined || detail.facilityId === facilityId)
+          ) {
+            result = detail;
+          }
         } catch {
-          const listRes = await apiRequest(endpoints.plants(facilityId));
+          // The mounted Facility plant reader is the list on older API versions.
+        }
+        if (!mounted.current) return;
+        if (!result) {
+          const listRes = await apiRequest(endpoints.plants(facilityId), {
+            ...(opts?.refresh ? { cache: "no-store" } : {})
+          });
           const rows = Array.isArray(listRes)
             ? listRes
-            : (listRes?.plants ?? listRes?.items ?? listRes?.data ?? []);
-          const found = Array.isArray(rows)
-            ? rows.find((row: AnyRec) => {
-                const rowId = String(row?._id ?? row?.id ?? row?.plantId ?? "");
-                return rowId === String(id);
-              })
-            : null;
-          setItem(found ?? null);
+            : (listRes?.plants ??
+              listRes?.items ??
+              listRes?.data?.plants ??
+              listRes?.data);
+          if (!Array.isArray(rows))
+            throw new Error("Facility plant records are unavailable.");
+          result =
+            rows.find(
+              (row: AnyRec) => rowId(row) === id && row.facilityId === facilityId
+            ) ??
+            rows.find(
+              (row: AnyRec) => rowId(row) === id && row.facilityId === undefined
+            ) ??
+            null;
         }
+        if (!mounted.current) return;
+        setItem(result);
+        setReadFailed(false);
+        return result;
       } catch (e) {
+        if (!mounted.current) return;
+        setReadFailed(true);
         handleApiError(e);
       } finally {
         loadInFlightRef.current = false;
-        setLoading(false);
-        setRefreshing(false);
+        if (mounted.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [facilityId, id, clearError, handleApiError]
+    [facilityId, id, clearError, handleApiError, mounted, setReadFailed]
   );
 
   useEffect(() => {
@@ -114,6 +186,68 @@ export default function FacilityPlantDetail() {
     }
     load();
   }, [facilityId, id, load, router]);
+
+  const savedLabel =
+    typeof item?.externalPlantLabel === "string" ? item.externalPlantLabel : "";
+  const editLabel =
+    canWritePlant && item?.facilityId === facilityId && rowId(item) === id;
+  const inputEnabled = editLabel && !loading && !refreshing && !readFailed && !saving;
+  const canSave = inputEnabled && draft !== null && draft !== savedLabel;
+
+  async function saveLabel() {
+    if (
+      !facilityId ||
+      !canSave ||
+      draft === null ||
+      !mounted.current ||
+      loadInFlightRef.current ||
+      saveInFlightRef.current
+    )
+      return;
+    if (
+      draft !== "" &&
+      (draft.trim() === "" || draft.length > 256 || /[\p{Cc}\u2028\u2029]/u.test(draft))
+    ) {
+      setInputError(
+        "Use 1 to 256 characters on one line, or leave the field empty to clear it."
+      );
+      return;
+    }
+    saveInFlightRef.current = true;
+    setSaving(true);
+    setFeedback("");
+    setInputError("");
+    clearError();
+    try {
+      const wantedLabel = draft || null;
+      const saved = await saveFacilityPlantExternalLabel(facilityId, id, wantedLabel);
+      if (!saved || !mounted.current) return;
+      setItem((previous) =>
+        previous
+          ? { ...previous, externalPlantLabel: saved.externalPlantLabel }
+          : previous
+      );
+      setDraft(null);
+      const confirmed =
+        wantedLabel === null ? "External label cleared." : "External label saved.";
+      setFeedback(confirmed);
+      const refreshed = await load({ refresh: true, afterSave: true });
+      if (!mounted.current) return;
+      if (!refreshed || refreshed.facilityId !== facilityId) {
+        setReadFailed(true);
+        setFeedback(`${confirmed} Retry to reopen the current plant.`);
+      } else if ((refreshed.externalPlantLabel ?? null) !== wantedLabel) {
+        setFeedback("The external label changed after saving. Review the current plant.");
+      }
+    } catch (err) {
+      if (!mounted.current) return;
+      setReadFailed(true);
+      handleApiError(err);
+    } finally {
+      saveInFlightRef.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  }
 
   const title = useMemo(() => (item ? pickTitle(item) : "Plant Detail"), [item]);
 
@@ -136,7 +270,7 @@ export default function FacilityPlantDetail() {
       "updatedAt"
     ];
     const rest = Object.keys(item)
-      .filter((k) => !preferred.includes(k))
+      .filter((k) => k !== "externalPlantLabel" && !preferred.includes(k))
       .sort();
     return [...preferred.filter((k) => k in item), ...rest];
   }, [item]);
@@ -156,6 +290,23 @@ export default function FacilityPlantDetail() {
         }
       >
         {error ? <InlineError error={error} /> : null}
+        {feedback ? (
+          <Text accessibilityLiveRegion="polite" style={styles.muted}>
+            {feedback}
+          </Text>
+        ) : null}
+        {readFailed ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry plant details"
+            disabled={saving || refreshing}
+            accessibilityState={{ disabled: saving || refreshing }}
+            style={styles.secondaryButton}
+            onPress={() => void load({ refresh: true })}
+          >
+            <Text style={styles.hint}>Retry</Text>
+          </Pressable>
+        ) : null}
 
         {loading ? (
           <View
@@ -169,7 +320,7 @@ export default function FacilityPlantDetail() {
           </View>
         ) : null}
 
-        {!loading && !item ? (
+        {!loading && !item && !readFailed ? (
           <View style={styles.empty}>
             <Text accessibilityRole="header" aria-level={1} style={styles.emptyTitle}>
               Plant not found
@@ -199,6 +350,49 @@ export default function FacilityPlantDetail() {
               <View style={styles.kvWrap}>
                 {keys.map((k) => renderKV(item, k, styles))}
               </View>
+              {editLabel ? (
+                <View style={styles.labelEditor}>
+                  <Text accessibilityRole="header" aria-level={2} style={styles.h1}>
+                    External plant label
+                  </Text>
+                  <Text style={styles.hint}>
+                    Optional. Leave blank to clear this label.
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="External plant label"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    editable={inputEnabled}
+                    multiline
+                    numberOfLines={1}
+                    onChangeText={(value) => {
+                      setDraft(value);
+                      setInputError("");
+                      setFeedback("");
+                    }}
+                    spellCheck={false}
+                    style={styles.input}
+                    value={draft ?? savedLabel}
+                  />
+                  {inputError ? (
+                    <Text accessibilityRole="alert" style={styles.fieldError}>
+                      {inputError}
+                    </Text>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Save external plant label"
+                    accessibilityState={{ disabled: !canSave, busy: saving }}
+                    disabled={!canSave}
+                    style={[styles.primaryButton, !canSave && styles.disabled]}
+                    onPress={() => void saveLabel()}
+                  >
+                    <Text style={styles.primaryText}>
+                      {saving ? "Saving…" : "Save label"}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
           </>
         ) : null}
@@ -228,6 +422,42 @@ export const createFacilityPlantDetailStyles = (palette: ThemePalette) =>
     k: { color: palette.textMuted, fontSize: 12 },
     v: { color: palette.text, fontSize: 14 },
 
+    labelEditor: {
+      borderTopColor: palette.border,
+      borderTopWidth: 1,
+      gap: 8,
+      marginTop: 4,
+      paddingTop: 12
+    },
+    hint: { color: palette.textMuted, fontSize: 14 },
+    input: {
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      color: palette.text,
+      minHeight: 44,
+      padding: 10
+    },
+    primaryButton: {
+      alignSelf: "flex-start",
+      backgroundColor: palette.accent,
+      borderRadius: radius.card,
+      justifyContent: "center",
+      minHeight: 44,
+      paddingHorizontal: 12
+    },
+    primaryText: { color: palette.accentText, fontWeight: "700" },
+    secondaryButton: {
+      alignSelf: "flex-start",
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      justifyContent: "center",
+      minHeight: 44,
+      paddingHorizontal: 12
+    },
+    fieldError: { color: palette.danger },
+    disabled: { opacity: 0.6 },
     empty: { paddingVertical: 26, alignItems: "center", gap: 8 },
     emptyTitle: { color: palette.text, fontSize: 16, fontWeight: "800" }
   });

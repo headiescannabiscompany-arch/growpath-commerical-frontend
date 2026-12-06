@@ -85,6 +85,16 @@ results. Writes require readable current records and cannot overlap refresh;
 after-save refresh is internal to the same serialized operation. Existing role
 permissions, data scope, payloads and navigation remain unchanged.
 
+Facility Plant details let an Owner or Manager with the existing Plants write
+capability set or clear a separately entered external plant label. Exact current
+plant and selected Facility identity are required to edit. An untouched field
+performs no write, and clearing explicitly removes the saved label. Keep the
+GrowPath tag and other plant details independent. Confirm the exact saved response
+and reread the current record after the write. A failed reread leaves the confirmed
+result visible and requires read-only retry. Unconfirmed saves retain the draft
+without replaying the write. Account, session, Facility, role, capability or
+plant changes discard the old draft and ignore late results.
+
 Plants, Journal, Inventory and SOP Library opened from a Facility grow return Back
 explicitly to that grow, including loading/empty states and after a reload. Journal
 evidence opened from an SOP run returns to the exact SOP run ahead of grow context.
