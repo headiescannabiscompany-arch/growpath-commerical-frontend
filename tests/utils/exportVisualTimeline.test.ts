@@ -180,6 +180,56 @@ describe("viewer-friendly timeline file export", () => {
     URL.revokeObjectURL = originalRevokeUrl;
   });
 
+  it.each(["2026-09-01", "2026-09-01T00:00:00Z", "2026-09-01T00:00:00.000Z"])(
+    "preserves the saved calendar day in downloaded HTML for %s",
+    async (timestamp) => {
+      await exportVisualTimeline("Calendar date", [{ timestamp, title: "Saved day" }]);
+
+      expect(await downloadedHtml()).toContain(
+        `<time>${new Date(2026, 8, 1).toLocaleString()}</time>`
+      );
+      expect(apiRequest).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["2026-09-01", "2026-09-01T00:00:00Z", "2026-09-01T00:00:00.000Z"])(
+    "preserves the saved calendar day in native share text for %s",
+    async (timestamp) => {
+      Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
+      const share = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: "sharedAction" });
+
+      await exportVisualTimeline("Calendar date", [{ timestamp, title: "Saved day" }]);
+
+      expect(share).toHaveBeenCalledWith({
+        title: "Calendar date",
+        message: `Calendar date\n\n\n\n${new Date(2026, 8, 1).toLocaleDateString()} — Saved day`
+      });
+      expectNoDownload();
+    }
+  );
+
+  it("keeps genuine event timestamps in local time for HTML and native share", async () => {
+    const timestamp = "2026-09-01T02:30:00.000Z";
+    const savedEvent = { timestamp, title: "Timed observation" };
+    await exportVisualTimeline("Timed event", [savedEvent]);
+    expect(await downloadedHtml()).toContain(
+      `<time>${new Date(timestamp).toLocaleString()}</time>`
+    );
+
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
+    const share = jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: "sharedAction" });
+    await exportVisualTimeline("Timed event", [savedEvent]);
+    expect(share).toHaveBeenCalledWith({
+      title: "Timed event",
+      message: `Timed event\n\n\n\n${new Date(timestamp).toLocaleDateString()} — Timed observation`
+    });
+  });
+
   it("downloads a real HTML Blob with one prepared read per canonical photo and no private source data", async () => {
     const title = "GrowPathAI Tomato Live Demo — Visual Grow Timeline";
     await expect(
