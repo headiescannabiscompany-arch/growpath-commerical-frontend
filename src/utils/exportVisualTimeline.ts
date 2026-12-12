@@ -1,6 +1,7 @@
 import { Platform, Share } from "react-native";
 
 import { timelineEventPhotos } from "@/features/grows/timeline";
+import { parseDisplayDate } from "@/features/grows/routeUtils";
 import { API_URL, apiRequest } from "@/api/apiRequest";
 import { readAnonymousImageBlob } from "@/api/uriToBlob";
 import { resolveImageUri } from "@/utils/photoUploads";
@@ -164,7 +165,7 @@ export async function exportVisualTimeline(title: string, events: VisualTimeline
     "",
     ...events.map(
       (event) =>
-        `${new Date(event.timestamp).toLocaleDateString()} — ${event.title}${timelineSummaryForExport(event.summary) ? `\n${timelineSummaryForExport(event.summary)}` : ""}`
+        `${(parseDisplayDate(event.timestamp) || new Date(event.timestamp)).toLocaleDateString()} — ${event.title}${timelineSummaryForExport(event.summary) ? `\n${timelineSummaryForExport(event.summary)}` : ""}`
     )
   ].join("\n\n");
   if (Platform.OS !== "web" || typeof document === "undefined") {
@@ -206,7 +207,7 @@ export async function exportVisualTimeline(title: string, events: VisualTimeline
         )
         .join("");
       const summary = timelineSummaryForExport(event.summary);
-      return `<article><time>${escapeHtml(new Date(event.timestamp).toLocaleString())}</time><h2>${escapeHtml(event.title)}</h2>${summary ? `<p>${escapeHtml(summary)}</p>` : ""}<div class="photos">${photos}</div></article>`;
+      return `<article><time>${escapeHtml((parseDisplayDate(event.timestamp) || new Date(event.timestamp)).toLocaleString())}</time><h2>${escapeHtml(event.title)}</h2>${summary ? `<p>${escapeHtml(summary)}</p>` : ""}<div class="photos">${photos}</div></article>`;
     })
     .join("");
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(title)}</title><style>body{font-family:system-ui,sans-serif;max-width:900px;margin:auto;padding:32px;color:#17231b}header,article{border:1px solid #ccd8cf;border-radius:14px;padding:18px;margin:0 0 18px}time{color:#607064;font-size:14px}h1,h2{margin:6px 0}.photos{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.photos img{width:220px;max-height:180px;object-fit:cover;border-radius:10px}@media print{body{padding:0}article{break-inside:avoid}}</style></head><body><header><h1>${escapeHtml(title)}</h1><p>Viewer-friendly saved grow history. This is not a compliance report.</p></header>${eventHtml}</body></html>`;
