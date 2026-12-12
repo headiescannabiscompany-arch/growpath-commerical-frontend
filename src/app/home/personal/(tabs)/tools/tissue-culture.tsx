@@ -1,7 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 
 import { providerEvidencePayload } from "@/api/evidence";
+import { listGeneticsCatalog } from "@/api/geneticsCatalog";
+import { useOptionalAuth } from "@/auth/AuthContext";
+import { useEntitlements } from "@/entitlements";
+import { resolveToolWorkspaceType } from "@/features/personal/tools/toolWorkspaceScope";
 import MediaEvidencePicker from "@/components/media/MediaEvidencePicker";
 import BackendCalculatorToolScreen, {
   tomorrow
@@ -253,6 +258,47 @@ function tissueCultureTaskPlan(
 }
 
 export default function TissueCultureToolRoute() {
+  const params = useLocalSearchParams();
+  const account = useOptionalAuth()?.user;
+  const { mode } = useEntitlements();
+  const param = (value: string | string[] | undefined) =>
+    Array.isArray(value) ? value[0] || "" : value || "";
+  const personal =
+    resolveToolWorkspaceType({
+      entitlementMode: mode,
+      requestedWorkspaceType: (param(params.workspaceType) || param(params.workspace))
+        .trim()
+        .toLowerCase(),
+      facilityId: param(params.facilityId),
+      commercialAccountId: param(params.commercialAccountId)
+    }) === "personal";
+  const accountKey = String(account?.id || account?._id || "");
+  const [catalog, setCatalog] = useState<{
+    owner: string;
+    choices: { value: string; label: string }[] | null;
+  }>();
+  const currentCatalog = catalog?.owner === accountKey ? catalog : undefined;
+  useEffect(() => {
+    if (!personal) return;
+    let current = true;
+    listGeneticsCatalog("cannabis").then(
+      (records) => {
+        if (!current) return;
+        setCatalog({
+          owner: accountKey,
+          choices: records
+            .filter(({ payload }) => payload.kind === "genetics_catalog_entry")
+            .map(({ id, title }) => ({ value: id, label: title }))
+        });
+      },
+      () => {
+        if (current) setCatalog({ owner: accountKey, choices: null });
+      }
+    );
+    return () => {
+      current = false;
+    };
+  }, [accountKey, personal]);
   const { palette } = useAppTheme();
   const styles = useMemo(() => createTissueCultureStyles(palette), [palette]);
   const [evidenceAssets, setEvidenceAssets] = useState<EvidenceAsset[]>([]);
@@ -379,6 +425,28 @@ export default function TissueCultureToolRoute() {
           defaultValue: "",
           section: "Batch identity"
         },
+        ...(personal
+          ? [
+              {
+                key: "linkedGeneticsRecordId",
+                manualOnly: true,
+                label: "Owned genetics record",
+                defaultValue: "",
+                section: "Batch identity",
+                options: [
+                  { value: "", label: "No linked record" },
+                  ...(currentCatalog?.choices || [])
+                ],
+                helpText: !currentCatalog
+                  ? "Loading owned genetics records."
+                  : currentCatalog.choices === null
+                    ? "The genetics catalog could not be loaded."
+                    : currentCatalog.choices.length === 0
+                      ? "No eligible owned genetics records."
+                      : undefined
+              }
+            ]
+          : []),
         {
           key: "motherBankId",
           label: "Mother-bank line ID",
@@ -893,6 +961,10 @@ export default function TissueCultureToolRoute() {
         batchNumber: values.batchNumber,
         cropType: values.cropType || undefined,
         geneticsId: values.geneticsId || undefined,
+        linkedGeneticsRecordId:
+          personal && values.linkedGeneticsRecordId
+            ? values.linkedGeneticsRecordId
+            : undefined,
         motherBankId: values.motherBankId || undefined,
         sourceBatchId: values.sourceBatchId || undefined,
         parentTransferId: values.parentTransferId || undefined,

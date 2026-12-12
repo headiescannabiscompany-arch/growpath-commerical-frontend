@@ -9,6 +9,21 @@ const mockSaveToolRunAndCreateTask = jest.fn();
 const mockSaveToolRunAndCreateTasks = jest.fn();
 const mockListPersonalGrows = jest.fn();
 
+jest.mock("@/api/geneticsCatalog", () => ({
+  listGeneticsCatalog: async () => [
+    {
+      id: "synthetic-entry",
+      title: "Synthetic owned entry",
+      payload: { kind: "genetics_catalog_entry" }
+    },
+    {
+      id: "synthetic-plan",
+      title: "Synthetic proposal",
+      payload: { kind: "genetics_cross_plan" }
+    }
+  ]
+}));
+
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ growId: "grow-1" }),
   useRouter: () => ({
@@ -196,6 +211,17 @@ describe("TissueCultureToolRoute", () => {
 
   it("submits measured evidence and creates traceable workflow tasks", async () => {
     const screen = render(<TissueCultureToolRoute />);
+    const ownedChoice = await screen.findByLabelText(
+      `${title} Owned genetics record: Synthetic owned entry`
+    );
+    expect(ownedChoice).toHaveStyle({ flexBasis: "100%", maxWidth: "100%" });
+    fireEvent.press(ownedChoice);
+    expect(ownedChoice.props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByText("Synthetic proposal")).toBeNull();
+    fireEvent.changeText(
+      screen.getByLabelText(`${title} Genetics / source-line ID`),
+      "Legacy source-line reference"
+    );
     fillRequired(screen);
     fireEvent.changeText(screen.getByLabelText(`${title} Transfer cycle`), "5");
     fireEvent.changeText(
@@ -220,6 +246,8 @@ describe("TissueCultureToolRoute", () => {
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "tissue-culture",
         expect.objectContaining({
+          linkedGeneticsRecordId: "synthetic-entry",
+          geneticsId: "Legacy source-line reference",
           growId: "grow-1",
           projectName: "MAC1 TC",
           batchNumber: "TC-042",

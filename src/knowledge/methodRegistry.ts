@@ -803,6 +803,7 @@ export const methodRegistry: GrowPathMethod[] = [
     [
       "select owned cannabis/hemp grow",
       "identify batch, workflow lane and stage",
+      "keep explicit owned genetics links separate from typed lineage references",
       "record timestamped direct vessel counts",
       "link lineage, SOP, media, sterilization and custody",
       "review visible patterns without naming microorganisms",

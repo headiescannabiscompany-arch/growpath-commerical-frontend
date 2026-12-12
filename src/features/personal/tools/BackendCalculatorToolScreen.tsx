@@ -63,6 +63,7 @@ type ToolField = {
   helpText?: string;
   section?: string;
   required?: boolean;
+  manualOnly?: boolean;
   options?: Array<{
     value: string;
     label: string;
@@ -497,7 +498,7 @@ export default function BackendCalculatorToolScreen({
       Object.fromEntries(
         fields.map((field) => [
           field.key,
-          coerceParam(params[field.key]) || field.defaultValue
+          (!field.manualOnly && coerceParam(params[field.key])) || field.defaultValue
         ])
       ),
     [fields, params]
@@ -620,7 +621,10 @@ export default function BackendCalculatorToolScreen({
     workspaceType
   ]);
 
-  const externalAiDraftFieldKey = fields.map((field) => field.key).join("|");
+  const externalAiDraftFieldKey = fields
+    .filter((field) => !field.manualOnly)
+    .map((field) => field.key)
+    .join("|");
   const externalAiDraftRevisionKey = String(externalAiDraft?.revisionKey || "");
   const externalAiDraftSourceScopeKey = String(externalAiDraft?.scopeKey || "");
   const externalAiDraftGrowId = String(externalAiDraft?.growId || "");
@@ -844,7 +848,9 @@ export default function BackendCalculatorToolScreen({
     if (!selectedGrow) return;
 
     const savedValues = growContextPrefill(selectedGrow);
-    const supportedFieldKeys = new Set(fields.map((field) => field.key));
+    const supportedFieldKeys = new Set(
+      fields.filter((field) => !field.manualOnly).map((field) => field.key)
+    );
     const nextSavedValues: Record<string, string> = Object.fromEntries(
       Object.entries(savedValues)
         .filter(([fieldKey]) => supportedFieldKeys.has(fieldKey))
@@ -1036,7 +1042,9 @@ export default function BackendCalculatorToolScreen({
             ? { workspaceType }
             : {}),
           ...(workspaceType === "facility" && facilityId ? { facilityId } : {}),
-          requestedFields: fields.map((field) => field.key)
+          requestedFields: fields
+            .filter((field) => !field.manualOnly)
+            .map((field) => field.key)
         },
         message: aiPrefill.buildMessage({
           growId,
@@ -1070,7 +1078,7 @@ export default function BackendCalculatorToolScreen({
       }
       const next = Object.fromEntries(
         fields
-          .filter((field) => parsed[field.key] != null)
+          .filter((field) => !field.manualOnly && parsed[field.key] != null)
           .map((field) => {
             const value = parsed[field.key];
             const configuredValue = aiPrefill.normalizeFieldValue?.({
@@ -1094,7 +1102,7 @@ export default function BackendCalculatorToolScreen({
               externallyAppliedFieldsBeforePrefill.has(field.key));
           return [
             field.key,
-            preserveExisting
+            field.manualOnly || preserveExisting
               ? existingValue
               : (next[field.key] ?? (aiPrefill.clearUnfilled ? "" : existingValue))
           ];
@@ -1956,8 +1964,13 @@ export default function BackendCalculatorToolScreen({
                               accessibilityLabel={`${title} ${field.label}: ${option.label}`}
                               accessibilityHint={option.description}
                               accessibilityState={{ checked: selected }}
+                              aria-checked={field.manualOnly ? selected : undefined}
                               onPress={() => updateValue(field.key, option.value)}
-                              style={[styles.optionCard, selected && styles.optionCardOn]}
+                              style={[
+                                styles.optionCard,
+                                field.manualOnly && styles.fullWidthOption,
+                                selected && styles.optionCardOn
+                              ]}
                             >
                               <Text
                                 style={[
@@ -2201,6 +2214,7 @@ export function createBackendCalculatorStyles(palette: ThemePalette) {
       backgroundColor: palette.surface
     },
     optionCardOn: { borderColor: palette.accent, backgroundColor: palette.accentSoft },
+    fullWidthOption: { flexBasis: "100%", minWidth: 0, maxWidth: "100%" },
     optionCardLabel: { color: palette.text, fontWeight: "800" },
     optionCardLabelOn: { color: palette.link },
     optionCardDescription: { color: palette.textMuted, fontSize: 12, lineHeight: 16 },
