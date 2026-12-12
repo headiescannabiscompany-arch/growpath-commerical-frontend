@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 6, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 12, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,22 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "timeline-calendar-date-exports",
+        title: "Keep saved calendar dates in timeline exports",
+        date: "December 12, 2026",
+        dateLabel: "Released",
+        summary:
+          "Timeline HTML downloads on the website now preserve saved calendar dates. A date saved as September 1 stays September 1 in the exported timeline."
+      },
+      {
+        id: "tissue-culture-owned-genetics",
+        title: "Link Tissue Culture records to your genetics library",
+        date: "December 12, 2026",
+        dateLabel: "Released",
+        summary:
+          "Tissue Culture records on the website now keep a selected genetics entry from your own library when saved and reopened. Your typed source-line reference stays separate."
+      },
       {
         id: "nutrient-mix-kitchen-measures",
         title: "Nutrient recipe weights and kitchen measures",
@@ -736,14 +752,6 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "Work in progress keeps video choices and review notes aligned when replacing a lesson video, and checks that detaching a library video preserves the reusable library item. These additional changes are not released. The December 6 Remove Video fix is already live."
       },
       {
-        id: "timeline-calendar-date-exports",
-        title: "Keep saved calendar dates in timeline exports",
-        date: "December 6, 2026",
-        dateLabel: "Development reviewed",
-        summary:
-          "A fix is in testing to preserve saved calendar dates in timeline HTML downloads and shared text. This update is not released; broader export and sharing checks remain separate."
-      },
-      {
         id: "facility-records-manual-exports",
         title: "Facility records and manual file exports",
         date: "December 6, 2026",
@@ -758,14 +766,6 @@ export const PUBLIC_UPDATE_SECTIONS = [
         dateLabel: "Development reviewed",
         summary:
           "Work in testing includes keeping Personal Journal text and photo drafts on the device and sending queued text after reconnection. These offline features are not released."
-      },
-      {
-        id: "tissue-culture-owned-genetics",
-        title: "Link Tissue Culture records to your genetics library",
-        date: "December 5, 2026",
-        dateLabel: "Development reviewed",
-        summary:
-          "Work is underway to link a Tissue Culture record to a genetics entry from your own library and keep that choice when reopening the record. This improvement is not released."
       },
       {
         id: "public-founder-company-information",

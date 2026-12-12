@@ -111,8 +111,8 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Plant identification and genetics records",
     status: "partial",
     scope: "Tentative plant identification, source-bound references, seed libraries and cross planning.",
-    live: "Plant ID keeps tentative candidates, alternatives and saved-result context. Plant Genetics and Cannabis Genetics provide searchable libraries, proposed pairings and recorded crosses with linked offspring.",
-    next: "Extend reviewed references and independent identification evidence. Finish linking Tissue Culture records to owned genetics entries and checking that saved choices reopen correctly. A tentative candidate is not confirmed cultivar identity.",
+    live: "Plant ID keeps tentative candidates, alternatives and saved-result context. Plant Genetics and Cannabis Genetics provide searchable libraries, proposed pairings and recorded crosses with linked offspring. Tissue Culture records on the website keep a selected genetics-library link when saved and reopened.",
+    next: "Extend reviewed references and independent identification evidence. A tentative candidate is not confirmed cultivar identity.",
     entryIds: ["tissue-culture-owned-genetics", "genetics-catalogs-cross-planning", "pink-magic-family-tree", "plant-id-candidates-references"]
   },
   {
@@ -162,8 +162,8 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     status: "partial",
     scope:
       "Released Personal Home, grow navigation, journal photo and timeline improvements, plus offline drafts and remaining export work.",
-    live: "Larger journal-photo handling, adding photos to older entries, clearer grow limits, duplicate-looking timeline cleanup, visual multi-point/photo sharing, Personal web PDFs with saved photos, portable HTML downloads, phone headings and safe return paths are live. Personal Home on the website brings grow setup and active-grow shortcuts above the feed and gives you a way to retry or sign in again when needed.",
-    next: "Calendar-date export corrections and offline text drafts, photo drafts and queued text sending are in progress and not released. Other reported date mismatches, longer timelines, native PDF checks, Commercial exports and additional sharing destinations remain separate follow-ups. The completed fixes above stay live.",
+    live: "Larger journal-photo handling, adding photos to older entries, clearer grow limits, duplicate-looking timeline cleanup, visual multi-point/photo sharing, Personal web PDFs with saved photos, portable HTML downloads, phone headings and safe return paths are live. Personal Home on the website brings grow setup and active-grow shortcuts above the feed and gives you a way to retry or sign in again when needed. Website timeline HTML exports preserve saved calendar dates.",
+    next: "Offline text drafts, photo drafts and queued text sending are in progress and not released. Other reported date mismatches, longer timelines, native PDF checks, Commercial exports and additional sharing destinations remain separate follow-ups. The completed fixes above stay live.",
     entryIds: [
       "timeline-calendar-date-exports",
       "offline-journal-drafts",

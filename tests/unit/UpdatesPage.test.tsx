@@ -80,7 +80,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 6, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 12, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -131,7 +131,7 @@ describe("public Updates page", () => {
     expect(comparisonNote.summary).toContain("In Safari on iPhone, VoiceOver announces which grows are selected");
     expect(previousMobileNote).toBe(mobileNote);
     expect(previousGrowNote).toBe(growNote);
-    expect(updateGroupSections(growsGroup)[0].entries.slice(0, 2)).toEqual([comparisonNote, growNote]);
+    expect(updateGroupSections(growsGroup)[0].entries.filter(entry => [comparisonNote.id, growNote.id].includes(entry.id))).toEqual([comparisonNote, growNote]);
     expect(latestGroupRelease(growsGroup, reviewedDay)).toBe("November 15, 2026");
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.find(e => e.id === "course-documents-delivery-check")?.dateLabel).toBe("Verified");
   });
@@ -146,7 +146,7 @@ describe("public Updates page", () => {
       fireEvent.press(screen.getByRole("button", { name: `Show ${tab} detailed history` }));
       const group = PUBLIC_UPDATE_GROUPS.find(g => g.id === id)!;
       expect(group.status).toBe("partial");
-      const note = updateGroupSections(group)[0].entries[0];
+      const note = updateGroupSections(group)[0].entries.find(entry => entry.id === latestId)!;
       expect(note.id).toBe(latestId);
       expect(screen.getAllByText(note.title).length).toBeGreaterThan(0);
     }
@@ -213,10 +213,27 @@ describe("public Updates page", () => {
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "billing")?.status).toBe("complete");
   });
 
+  it("records the verified Tissue Culture release without completing Plant ID", () => {
+    const released = PUBLIC_UPDATE_SECTIONS[0].entries;
+    const testing = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!;
+    const note = released.find(entry => entry.id === "tissue-culture-owned-genetics")!;
+    expect(note.dateLabel).toBe("Released");
+    expect(note.date).toBe("December 12, 2026");
+    expect(note.summary).toContain("on the website");
+    expect(note.summary).toContain("when saved and reopened");
+    expect(note.summary).toContain("typed source-line reference stays separate");
+    expect(testing.entries.some(entry => entry.id === note.id)).toBe(false);
+    const group = PUBLIC_UPDATE_GROUPS.find(item => item.id === "plant-id")!;
+    expect(group.status).toBe("partial");
+    expect(group.live).toContain("Tissue Culture records on the website");
+    expect(group.next).not.toContain("Finish linking Tissue Culture");
+    expect(latestGroupRelease(group, new Date(2026, 11, 12, 12))).toBe("December 12, 2026");
+    expect(group.next).toContain("tentative candidate is not confirmed cultivar identity");
+  });
+
   it("keeps the added product work out of released notes and release ages", () => {
     const expected = [
       ["offline-journal-drafts", "journals", "testing"],
-      ["tissue-culture-owned-genetics", "plant-id", "testing"],
       ["public-founder-company-information", "public-website", "testing"],
       ["account-deletion-follow-up", "admin", "testing"]
     ];
@@ -840,6 +857,26 @@ describe("public Updates page", () => {
     });
   });
 
+  it("records the website Timeline date release while retaining unfinished journal work", () => {
+    const note = PUBLIC_UPDATE_SECTIONS[0].entries.find(entry => entry.id === "timeline-calendar-date-exports")!;
+    expect(note.dateLabel).toBe("Released");
+    expect(note.date).toBe("December 12, 2026");
+    expect(note.summary).toContain("HTML downloads on the website");
+    expect(note.summary).toContain("A date saved as September 1 stays September 1");
+    expect(PUBLIC_UPDATE_SECTIONS[1].entries.some(entry => entry.id === note.id)).toBe(false);
+    const group = PUBLIC_UPDATE_GROUPS.find(item => item.id === "journals")!;
+    expect(group.status).toBe("partial");
+    expect(group.live).toContain("Website timeline HTML exports preserve saved calendar dates");
+    expect(group.next).not.toContain("Calendar-date export corrections");
+    expect(group.next).toContain("Offline text drafts, photo drafts and queued text sending are in progress and not released");
+    expect(group.next).toContain("Other reported date mismatches");
+    expect(group.next).toContain("native PDF checks, Commercial exports");
+    expect(latestGroupRelease(group, new Date(2026, 11, 12, 12))).toBe("December 12, 2026");
+    expect(recentPublicReleases(new Date(2026, 11, 12, 12)).map(entry => entry.id)).toEqual([
+      "timeline-calendar-date-exports", "tissue-culture-owned-genetics", "nutrient-mix-kitchen-measures"
+    ]);
+  });
+
   it("maps current TODO work to unreleased status without reopening verified releases", () => {
     const expected = [
   [
@@ -853,10 +890,6 @@ describe("public Updates page", () => {
   [
     "course-media-replacement-detachment",
     "courses"
-  ],
-  [
-    "timeline-calendar-date-exports",
-    "journals"
   ],
   [
     "facility-records-manual-exports",
@@ -894,10 +927,8 @@ describe("public Updates page", () => {
       "soil-mix-calculation-follow-up",
       "product-label-clearing",
       "course-media-replacement-detachment",
-      "timeline-calendar-date-exports",
       "facility-records-manual-exports",
       "offline-journal-drafts",
-      "tissue-culture-owned-genetics",
       "public-founder-company-information",
       "account-deletion-follow-up",
       "course-gifting",
@@ -905,6 +936,8 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "timeline-calendar-date-exports",
+      "tissue-culture-owned-genetics",
       "nutrient-mix-kitchen-measures",
       "commercial-lesson-video-removal",
       "genetics-catalogs-cross-planning",
