@@ -1,27 +1,47 @@
 import React from "react";
-import { act, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import FacilityLogDetailRoute from "@/app/home/facility/logs/[id]";
 import FacilityPlantDetailRoute from "@/app/home/facility/plants/[id]";
+import { saveFacilityPlantExternalLabel } from "@/api/plants";
 
 const mockApiRequest = jest.fn();
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+let mockPlantId = "record-1";
+let mockFacilityId = "facility-1";
+let mockSelectedFacilityId = "facility-1";
+let mockRole = "VIEWER";
+let mockCanWrite = false;
 
 jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({ id: "record-1" })
+  useLocalSearchParams: () => ({ id: mockPlantId })
 }));
 jest.mock("@/api/apiRequest", () => ({
   apiRequest: (...args: any[]) => mockApiRequest(...args)
 }));
 jest.mock("@/state/useFacility", () => ({
-  useFacility: () => ({ selectedId: "facility-1" })
+  useFacility: () => ({
+    selectedId: mockFacilityId,
+    selected: { id: mockSelectedFacilityId }
+  })
+}));
+jest.mock("@/auth/AuthContext", () => ({
+  useAuth: () => ({ user: { id: "fixture-user" }, token: "fixture-session" })
+}));
+jest.mock("@/entitlements", () => ({
+  CAPABILITY_KEYS: { PLANTS_WRITE: "PLANTS_WRITE" },
+  useEntitlements: () => ({
+    facilityRole: mockRole,
+    can: (key: string) => key === "PLANTS_WRITE" && mockCanWrite
+  })
 }));
 jest.mock("@/hooks/useApiErrorHandler", () => ({
   useApiErrorHandler: () => ({
     error: null,
     clearError: jest.fn(),
-    handleApiError: jest.fn()
+    handleApiError: jest.fn(),
+    toInlineError: (error: Error) => ({ message: error.message })
   })
 }));
 jest.mock("@/components/ScreenBoundary", () => {
@@ -31,7 +51,15 @@ jest.mock("@/components/ScreenBoundary", () => {
     ScreenBoundary: ({ children }: any) => React.createElement(View, null, children)
   };
 });
-jest.mock("@/components/InlineError", () => ({ InlineError: () => null }));
+jest.mock("@/utils/photoUploads", () => ({ persistImageUri: jest.fn() }));
+jest.mock("@/components/InlineError", () => {
+  const React = require("react");
+  const { Text } = require("react-native");
+  return {
+    InlineError: ({ error }: { error: { message: string } }) =>
+      React.createElement(Text, null, error.message)
+  };
+});
 jest.mock("@/components/facility/FacilityContextualTools", () => {
   const React = require("react");
   const { Text } = require("react-native");
@@ -40,7 +68,12 @@ jest.mock("@/components/facility/FacilityContextualTools", () => {
 
 describe("facility plant and journal detail routes", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    mockApiRequest.mockReset();
+    mockPlantId = "record-1";
+    mockFacilityId = "facility-1";
+    mockSelectedFacilityId = mockFacilityId;
+    mockRole = "VIEWER";
+    mockCanWrite = false;
   });
 
   it("announces plant loading and presents the loaded plant record", async () => {
@@ -83,5 +116,187 @@ describe("facility plant and journal detail routes", () => {
       expect(screen.getAllByText("Canopy check").length).toBeGreaterThan(0)
     );
     expect(screen.getByText("No action needed")).toBeTruthy();
+  });
+
+  describe("external Facility plant label", () => {
+    const plant = {
+      _id: "record-1",
+      facilityId: "facility-1",
+      name: "Fixture plant",
+      tag: "GROW-12"
+    };
+    const listPath = "/api/facility/facility-1/plants";
+    const label = "0000012-Ab C";
+    const input = "External plant label";
+    const save = "Save external plant label";
+    const writes = () =>
+      mockApiRequest.mock.calls.filter(([, options]) => options?.method === "PATCH");
+
+    beforeEach(() => {
+      mockRole = "OWNER";
+      mockCanWrite = true;
+    });
+
+    it.each([
+      { role: "OWNER", capability: true, selected: "facility-1", allowed: true },
+      { role: "MANAGER", capability: true, selected: "facility-1", allowed: true },
+      { role: "STAFF", capability: true, selected: "facility-1", allowed: false },
+      { role: "VIEWER", capability: true, selected: "facility-1", allowed: false },
+      { role: "OWNER", capability: false, selected: "facility-1", allowed: false },
+      { role: "OWNER", capability: true, selected: "different", allowed: false }
+    ])(
+      "scopes editing to $role with capability=$capability and selected=$selected",
+      async ({ role, capability, selected, allowed }) => {
+        mockRole = role;
+        mockCanWrite = capability;
+        mockSelectedFacilityId = selected;
+        mockApiRequest.mockResolvedValue({ plant });
+        const screen = render(<FacilityPlantDetailRoute />);
+        await screen.findByText("GROW-12");
+        expect(Boolean(screen.queryByLabelText(input))).toBe(allowed);
+        expect(screen.getByText("Contextual plant tools")).toBeTruthy();
+      }
+    );
+
+    it("uses the authorized exact list record in preference to another Facility's same-id detail and list row", async () => {
+      const other = { ...plant, facilityId: "other", externalPlantLabel: "OTHER-ONLY" };
+      mockApiRequest.mockImplementation(async (endpoint) =>
+        endpoint === listPath
+          ? { plants: [other, { ...plant, externalPlantLabel: label }] }
+          : { plant: other }
+      );
+      const screen = render(<FacilityPlantDetailRoute />);
+      expect((await screen.findByLabelText(input)).props.value).toBe(label);
+      expect(screen.queryByDisplayValue("OTHER-ONLY")).toBeNull();
+    });
+
+    it("keeps an older unscoped plant reply readable and without an editor", async () => {
+      mockApiRequest.mockResolvedValue({
+        plant: { id: "record-1", name: "Older plant", tag: "OLDER-TAG" }
+      });
+      const screen = render(<FacilityPlantDetailRoute />);
+      await screen.findByText("OLDER-TAG");
+      expect(screen.queryByLabelText(input)).toBeNull();
+    });
+
+    it("saves the exact label once, rereads, clears with null, and keeps the GrowPath tag on reopen", async () => {
+      mockRole = "MANAGER";
+      let stored: typeof plant & { externalPlantLabel?: string } = plant;
+      let finishSave: (() => void) | undefined;
+      mockApiRequest.mockImplementation(async (endpoint, options) => {
+        if (options?.method === "PATCH") {
+          if (options.body.externalPlantLabel === null) {
+            stored = plant;
+          } else {
+            await new Promise<void>((resolve) => {
+              finishSave = resolve;
+            });
+            stored = { ...plant, externalPlantLabel: options.body.externalPlantLabel };
+          }
+          return { plant: stored, updated: stored };
+        }
+        if (endpoint === listPath) return { plants: [stored] };
+        throw new Error("No Facility plant detail read");
+      });
+      const screen = render(<FacilityPlantDetailRoute />);
+      fireEvent.changeText(await screen.findByLabelText(input), label);
+      fireEvent.press(screen.getByLabelText(save));
+      fireEvent.press(screen.getByLabelText(save));
+      expect(writes()).toEqual([
+        [
+          `${listPath}/record-1`,
+          {
+            method: "PATCH",
+            body: { externalPlantLabel: label }
+          }
+        ]
+      ]);
+      await act(async () => {
+        finishSave?.();
+      });
+      await screen.findByText("External label saved.");
+      expect(
+        mockApiRequest.mock.calls.filter(([path]) => path === listPath)
+      ).toHaveLength(2);
+      expect(screen.getByDisplayValue(label)).toBeTruthy();
+      expect(screen.getByText("GROW-12")).toBeTruthy();
+      expect(screen.getByLabelText(save)).toBeDisabled();
+
+      fireEvent.changeText(screen.getByLabelText(input), "");
+      fireEvent.press(screen.getByLabelText(save));
+      await screen.findByText("External label cleared.");
+      expect(writes()[1][1].body).toEqual({ externalPlantLabel: null });
+      expect(
+        mockApiRequest.mock.calls.filter(([path]) => path === listPath)
+      ).toHaveLength(3);
+      screen.unmount();
+      const reopened = render(<FacilityPlantDetailRoute />);
+      expect((await reopened.findByLabelText(input)).props.value).toBe("");
+      expect(reopened.getByText("GROW-12")).toBeTruthy();
+    });
+
+    it("preserves an unconfirmed draft and requires a refresh before retrying an older API", async () => {
+      mockApiRequest.mockResolvedValue({ plant, updated: plant });
+      const screen = render(<FacilityPlantDetailRoute />);
+      fireEvent.changeText(await screen.findByLabelText(input), "123\n456");
+      fireEvent.press(screen.getByLabelText(save));
+      expect(screen.getByRole("alert").props.children).toMatch(/one line/);
+      expect(writes()).toHaveLength(0);
+      fireEvent.changeText(screen.getByLabelText(input), label);
+      fireEvent.press(screen.getByLabelText(save));
+      await screen.findByText(/Could not confirm the external plant label/);
+      expect(screen.getByLabelText(input).props.value).toBe(label);
+      expect(screen.getByLabelText(save)).toBeDisabled();
+      fireEvent.press(screen.getByLabelText("Retry plant details"));
+      await waitFor(() => expect(screen.getByLabelText(save)).toBeEnabled());
+      expect(writes()).toHaveLength(1);
+    });
+
+    it("ignores a late update after changing Facility and plant", async () => {
+      let finishOld: ((value: object) => void) | undefined;
+      const other = {
+        ...plant,
+        _id: "record-2",
+        facilityId: "facility-2",
+        externalPlantLabel: "OTHER-2"
+      };
+      mockApiRequest.mockImplementation(async (endpoint, options) => {
+        if (options?.method === "PATCH") {
+          return new Promise((resolve) => {
+            finishOld = resolve;
+          });
+        }
+        return { plant: endpoint.startsWith("/api/facility/facility-2") ? other : plant };
+      });
+      const screen = render(<FacilityPlantDetailRoute />);
+      fireEvent.changeText(await screen.findByLabelText(input), label);
+      fireEvent.press(screen.getByLabelText(save));
+      mockFacilityId = "facility-2";
+      mockSelectedFacilityId = mockFacilityId;
+      mockPlantId = "record-2";
+      screen.rerender(<FacilityPlantDetailRoute />);
+      await screen.findByDisplayValue("OTHER-2");
+      await act(async () => {
+        finishOld?.({ plant: { ...plant, externalPlantLabel: label } });
+      });
+      expect(screen.getByLabelText(input).props.value).toBe("OTHER-2");
+      expect(screen.queryByText("External label saved.")).toBeNull();
+      expect(
+        mockApiRequest.mock.calls.filter(([path]) => path === `${listPath}/record-1`)
+      ).toHaveLength(2);
+    });
+
+    it("does not send an omitted label and denies confirmation for another Facility", async () => {
+      await expect(
+        saveFacilityPlantExternalLabel("facility-1", "record-1")
+      ).resolves.toBeUndefined();
+      expect(mockApiRequest).not.toHaveBeenCalled();
+      mockApiRequest.mockResolvedValue({
+        plant: { ...plant, facilityId: "other", externalPlantLabel: label }
+      });
+      await expect(
+        saveFacilityPlantExternalLabel("facility-1", "record-1", label)
+      ).rejects.toThrow(/Could not confirm/);
+    });
   });
 });
