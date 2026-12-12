@@ -741,7 +741,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 6, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "Soil Mix improvements for calculation completion, ingredient amounts and recovery have passed initial checks. Further testing remains, and these improvements are not released."
+          "Checks passed for 30- and 60-gallon Soil Mix calculations, ingredient amounts, input-error recovery and reopening saved results, with readable desktop and phone layouts. The reported stall still needs checking with the original inputs. These improvements are not released."
       },
       {
         id: "course-media-replacement-detachment",

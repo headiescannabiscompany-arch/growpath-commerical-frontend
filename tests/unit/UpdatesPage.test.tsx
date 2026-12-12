@@ -917,8 +917,11 @@ describe("public Updates page", () => {
     expect(shopping.next).not.toContain("Release the reviewed product-label clearing");
     expect(shopping.next).toContain("remaining shopper and seller setup, publication and fulfillment paths");
     expect(latestGroupRelease(shopping, new Date(2026, 11, 12, 12))).toBe("December 12, 2026");
-    expect(testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary).toContain("passed initial checks");
-    expect(testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary).toContain("Further testing remains");
+    const soilSummary = testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary;
+    expect(soilSummary).toContain("Checks passed for 30- and 60-gallon");
+    expect(soilSummary).toContain("input-error recovery and reopening saved results");
+    expect(soilSummary).toContain("readable desktop and phone layouts");
+    expect(soilSummary).toContain("The reported stall still needs checking with the original inputs");
     expect(testing.entries.some(entry => entry.id === "nutrient-mix-kitchen-measures")).toBe(false);
     expect(testing.entries.find(entry => entry.id === "facility-records-manual-exports")?.summary).toContain("do not provide direct external-system submission");
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")?.status).toBe("partial");
