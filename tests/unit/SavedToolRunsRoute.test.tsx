@@ -2268,11 +2268,13 @@ describe("SavedToolRunsRoute", () => {
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" })
     );
     expect(screen.getByText("Likely crop: Cannabis")).toBeTruthy();
-    expect(screen.getByText(/1\. Cannabis spp\./i)).toBeTruthy();
+    expect(screen.getByText("Candidates — ranking evidence unavailable")).toBeTruthy();
+    expect(screen.getByText("Scientific candidate: Cannabis spp.")).toBeTruthy();
+    expect(screen.queryByText(/1\. Cannabis spp\./i)).toBeNull();
     expect(screen.getByText(/Sharp bracts and pistils remain visible/i)).toBeTruthy();
   });
 
-  it("saves a user correction while keeping exact species unverified and requesting new photos", async () => {
+  it("saves a user correction with the original draft preserved and new photos optional", async () => {
     const originalRun = {
       id: "run-1",
       _id: "run-1",
@@ -2342,7 +2344,11 @@ describe("SavedToolRunsRoute", () => {
     expect(await screen.findByText("Likely crop: Rose bush")).toBeTruthy();
     expect(screen.getByText("Scientific name: -")).toBeTruthy();
     expect(screen.getByText("Confidence: user corrected")).toBeTruthy();
-    expect(screen.getByText(/original AI draft was rejected/i)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /original AI draft is preserved separately\. Exact scientific species remains unverified\. Additional evidence is optional; no new photos are required to keep your correction\./i
+      )
+    ).toBeTruthy();
     expect(screen.queryByLabelText("Ask about this result")).toBeNull();
   });
 
