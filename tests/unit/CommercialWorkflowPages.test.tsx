@@ -32,6 +32,8 @@ const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockUseAuth = jest.fn();
 const mockCan = jest.fn((_capability?: string) => true);
+const mockPickLessonMedia = jest.fn();
+const mockUploadCourseMedia = jest.fn();
 
 jest.setTimeout(15000);
 
@@ -62,6 +64,17 @@ jest.mock("@/auth/AuthContext", () => ({
 
 jest.mock("@/api/apiRequest", () => ({
   apiRequest: (...args: any[]) => mockApiRequest(...args)
+}));
+
+jest.mock("expo-image-picker", () => ({
+  requestMediaLibraryPermissionsAsync: async () => ({ granted: true }),
+  launchImageLibraryAsync: (...args: any[]) => mockPickLessonMedia(...args),
+  MediaTypeOptions: { Images: "images", Videos: "videos" }
+}));
+
+jest.mock("@/api/uploads", () => ({
+  ...jest.requireActual("@/api/uploads"),
+  uploadCourseMedia: (...args: any[]) => mockUploadCourseMedia(...args)
 }));
 
 jest.mock("@/components/InlineError", () => ({
@@ -100,6 +113,8 @@ jest.mock("@/components/layout/AppCard", () => {
 describe("commercial workflow pages", () => {
   beforeEach(() => {
     mockApiRequest.mockReset();
+    mockPickLessonMedia.mockReset();
+    mockUploadCourseMedia.mockReset();
     mockReplace.mockReset();
     mockPush.mockReset();
     mockBack.mockReset();
@@ -1688,6 +1703,90 @@ describe("commercial workflow pages", () => {
       )
     );
     await waitFor(() => expect(screen.getByText("Lesson updated.")).toBeTruthy());
+  });
+
+  it("saves a replacement video URL instead of a superseded commercial lesson upload", async () => {
+    mockPickLessonMedia.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: "file:///old-lesson.mp4", fileName: "old-lesson.mp4" }]
+    });
+    mockUploadCourseMedia.mockResolvedValueOnce({
+      url: "/uploads/old-lesson.mp4"
+    });
+    const view = render(<CommercialCourseDetailRoute />);
+    await view.findByText("Application rate");
+
+    fireEvent.changeText(view.getByLabelText("Commercial course lesson title"), "Replacement lesson");
+    fireEvent.press(view.getByLabelText("Video provider: GrowPath upload"));
+    fireEvent.press(view.getByLabelText("Choose GrowPath lesson video upload"));
+    await view.findByText("Selected: old-lesson.mp4");
+    fireEvent.press(view.getByLabelText("Video provider: YouTube"));
+    fireEvent.changeText(
+      view.getByLabelText("Lesson video page URL"),
+      "https://www.youtube.com/watch?v=abcdefghijk"
+    );
+    fireEvent.press(view.getByLabelText("Add commercial course lesson"));
+
+    await waitFor(() => expect(mockApiRequest).toHaveBeenCalledWith(
+      "/api/commercial/courses/course-1/lessons",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.objectContaining({
+          mediaSource: expect.objectContaining({ sourceType: "youtube", providerVideoId: "abcdefghijk" })
+        })
+      })
+    ));
+    expect(mockUploadCourseMedia).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["equivalent", "abcdefghijk", "library-video-1", true],
+    ["distinct", "lmnopqrstuv", "", false]
+  ])("updates link and review together for a %s commercial lesson URL", async (
+    _caseName,
+    videoId,
+    expectedAssetId,
+    expectedRights
+  ) => {
+    const request = mockApiRequest.getMockImplementation()!;
+    mockApiRequest.mockImplementation(async (path: string, options?: any) => {
+      const result = await request(path, options);
+      if (path !== "/api/commercial/courses/course-1" || options) return result;
+      const [lesson] = result.course.lessons;
+      return {
+        course: {
+          ...result.course,
+          lessons: [{
+            ...lesson,
+            videoAssetId: "library-video-1",
+            mediaSource: {
+              sourceType: "youtube",
+              originalUrl: "https://www.youtube.com/watch?v=abcdefghijk",
+              creatorRightsConfirmed: true
+            }
+          }]
+        }
+      };
+    });
+    const view = render(<CommercialCourseDetailRoute />);
+    await view.findByText("Application rate");
+    fireEvent.press(view.getByLabelText("Edit lesson Application rate"));
+
+    const url = view.getByLabelText("Lesson video page URL");
+    fireEvent.changeText(url, "");
+    fireEvent.changeText(url, `https://youtu.be/${videoId}`);
+    fireEvent.press(view.getByLabelText("Save commercial course lesson changes"));
+
+    await waitFor(() => expect(mockApiRequest).toHaveBeenCalledWith(
+      "/api/commercial/courses/course-1/lessons/lesson-1",
+      expect.objectContaining({
+        method: "PATCH",
+        body: expect.objectContaining({
+          videoAssetId: expectedAssetId,
+          mediaSource: expect.objectContaining({ providerVideoId: videoId, creatorRightsConfirmed: expectedRights })
+        })
+      })
+    ));
   });
 
   it("opens and updates commercial course detail with lessons and publish", async () => {

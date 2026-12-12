@@ -1,4 +1,5 @@
 import React from "react";
+import SoilMixResult from "@/features/personal/tools/SoilMixResult";
 
 import BackendCalculatorToolScreen, {
   tomorrow
@@ -9,6 +10,7 @@ import { createSoilNutrientBatch } from "@/api/commercialWorkflows";
 import MixBuilderScienceBasis from "@/features/personal/tools/MixBuilderScienceBasis";
 
 function n(value: string, fallback?: number) {
+  if (!String(value ?? "").trim()) return fallback;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 }
@@ -20,15 +22,15 @@ function amendment(
   releaseClass: string,
   analysis: string
 ) {
-  const [N = 0, P2O5 = 0, K2O = 0] = analysis
-    .split("-")
-    .map((part) => Number(part.trim()));
+  const [N, P2O5, K2O] = analysis.split("-").map((part) => Number(part.trim()));
   return {
     name,
-    doseRate: n(dose, 0) ?? 0,
+    doseRate: n(dose),
     doseUnit,
     releaseClass,
-    guaranteedAnalysis: { N, P2O5, K2O }
+    ...(analysis.trim() && [N, P2O5, K2O].every(Number.isFinite)
+      ? { guaranteedAnalysis: { N, P2O5, K2O } }
+      : {})
   };
 }
 
@@ -299,12 +301,26 @@ export default function SoilBuilderToolScreen({
         { key: "stage", label: "Stage", defaultValue: "veg" },
         {
           key: "totalVolume",
-          label: "Total volume",
+          label: "Bulk volume before amendments",
           defaultValue: "30",
           keyboardType: "numeric"
         },
         { key: "volumeUnit", label: "Volume unit", defaultValue: "gallons" },
-        { key: "baseMedia", label: "Base media", defaultValue: "peat/coco blend" },
+        {
+          key: "baseMedia",
+          label: "Base media or premix",
+          defaultValue: "peat/coco blend"
+        },
+        {
+          key: "compostMedia",
+          label: "Compost material or premix",
+          defaultValue: "Compost/castings"
+        },
+        {
+          key: "aerationMedia",
+          label: "Aeration material or premix",
+          defaultValue: "Aeration material"
+        },
         {
           key: "basePercent",
           label: "Base %",
@@ -442,6 +458,35 @@ export default function SoilBuilderToolScreen({
           multiline: true
         }
       ]}
+      validateValues={(values) => {
+        const quantity = n(values.totalVolume);
+        if (quantity == null || quantity <= 0)
+          return "Enter a total soil volume greater than zero.";
+        const percents = [
+          "basePercent",
+          "compostPercent",
+          "aerationPercent",
+          "biocharPercent"
+        ].map((key) => n(values[key]));
+        if (percents.some((value) => value == null || value < 0 || value > 100))
+          return "Enter each bulk percentage from 0 to 100, including 0 for unused biochar.";
+        const total = percents.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+        if (Math.abs(total - 100) > 0.01)
+          return `Base, compost, aeration and biochar must total 100%; entered ${total}%.`;
+        for (const suffix of ["", "B"]) {
+          const name = values[`amendmentName${suffix}`]?.trim();
+          const dose = values[`amendmentDose${suffix}`]?.trim();
+          if (!name && !dose) continue;
+          if (!name || !dose || !(Number(dose) > 0) || !Number.isFinite(Number(dose)))
+            return "Each amendment needs a name and a dose greater than zero. Clear both fields to omit a row.";
+          if (!values[`amendmentUnit${suffix}`]?.trim())
+            return `Enter a dose unit for ${name}, such as cups_per_cubic_foot or g_per_gallon.`;
+        }
+        if (n(values.restCookDays) == null || Number(values.restCookDays) < 0)
+          return "Enter rest/cook days of zero or greater.";
+        return null;
+      }}
+      buildDetails={(outputs) => <SoilMixResult outputs={outputs} />}
       buildPayload={(
         values,
         { growId, facilityId, commercialAccountId, plantContext }
@@ -461,6 +506,8 @@ export default function SoilBuilderToolScreen({
         compostPercent: n(values.compostPercent),
         aerationPercent: n(values.aerationPercent),
         biocharPercent: n(values.biocharPercent, 0),
+        compostMedia: values.compostMedia,
+        aerationMedia: values.aerationMedia,
         compostUncertainty: values.compostUncertainty,
         amendments: [
           amendment(
@@ -477,7 +524,7 @@ export default function SoilBuilderToolScreen({
             values.amendmentReleaseB,
             values.amendmentAnalysisB
           )
-        ].filter((row) => row.name.trim() && row.doseRate > 0),
+        ].filter((row) => row.name.trim() || row.doseRate != null),
         mineralSupport: values.mineralSupport,
         biologySupport: values.biologySupport,
         restCookDays: n(values.restCookDays, 21),
@@ -495,24 +542,34 @@ export default function SoilBuilderToolScreen({
         {
           key: "gallons",
           label: "Total gallons",
-          value: String(outputs.totalGallons ?? "-")
+          value:
+            outputs.totalGallons == null
+              ? "Not recorded"
+              : Number(outputs.totalGallons.toPrecision(6)).toString()
         },
         {
           key: "ft3",
           label: "Total cubic feet",
-          value: String(outputs.totalCubicFeet ?? "-")
+          value:
+            outputs.totalCubicFeet == null
+              ? "Not recorded"
+              : Number(outputs.totalCubicFeet.toPrecision(6)).toString()
         },
         {
           key: "bags",
           label: "Bag count",
-          value: String(outputs.bagCountEstimate ?? "-")
+          value: String(outputs.bagCountEstimate ?? "Bag size not entered")
         },
         {
           key: "fit",
           label: "Purpose fit",
-          value: outputs.purposeFit || "-"
+          value: outputs.purposeFit || "Not assessed"
         },
-        { key: "recipe", label: "Recipe type", value: outputs.recipe?.recipeType || "-" },
+        {
+          key: "recipe",
+          label: "Recipe type",
+          value: outputs.recipe?.recipeType || "Volume recipe"
+        },
         {
           key: "release",
           label: "Release profile",
@@ -529,6 +586,11 @@ export default function SoilBuilderToolScreen({
         }
       ]}
       buildNotices={(outputs) => [
+        ...(outputs.warnings || []).map((message: string, index: number) => ({
+          key: `soil-warning-${index}`,
+          severity: "medium" as const,
+          message
+        })),
         {
           key: "soil-estimate",
           severity: "info" as const,

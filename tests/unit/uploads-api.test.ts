@@ -4,6 +4,11 @@ const mockPrepareEvidenceImageForUpload = jest.fn();
 const mockPrepareNativeEvidenceImageForUpload = jest.fn();
 const mockDiscardPreparedNativeEvidenceImage = jest.fn();
 const mockUriToBlob = jest.fn();
+const mockGetToken = jest.fn();
+
+jest.mock("@/auth/tokenStore", () => ({
+  getToken: (...args: any[]) => mockGetToken(...args)
+}));
 
 jest.mock("@/api/apiRequest", () => ({
   API_URL: "https://api.growpath.test",
@@ -122,6 +127,66 @@ describe("uploads API", () => {
       );
     }
   );
+
+  it("never sends a prepared journal photo with the next account’s token", async () => {
+    Object.defineProperty(platform, "OS", { configurable: true, value: "ios" });
+    const { uploadImage } = require("@/api/uploads");
+    const controller = new AbortController();
+    let completePreparation!: (result: object) => void;
+    let notifyPreparing!: () => void;
+    const preparing = new Promise<void>((resolve) => { notifyPreparing = resolve; });
+    mockGetToken.mockResolvedValue("owner-token");
+    mockPrepareNativeEvidenceImageForUpload.mockImplementation(() => {
+      notifyPreparing();
+      return new Promise((resolve) => { completePreparation = resolve; });
+    });
+
+    const request = uploadImage("file:///documents/owned-photo.jpg", {
+      prepareForJournal: true,
+      journalSession: { bearer: "owner-token", signal: controller.signal }
+    });
+    await preparing;
+    mockGetToken.mockResolvedValue("replacement-token");
+    const refused = expect(request).rejects.toThrow("Your journal session changed.");
+    completePreparation({
+      uri: "file:///cache/prepared.jpg",
+      fileName: "prepared.jpg",
+      mimeType: "image/jpeg",
+      uploadBytes: 2000000,
+      optimized: true
+    });
+    await refused;
+    expect(mockApiRequest).not.toHaveBeenCalled();
+    expect(mockDiscardPreparedNativeEvidenceImage).toHaveBeenCalledWith(
+      "file:///cache/prepared.jpg"
+    );
+  });
+
+  it("sends a confirmed journal photo only with its explicit bearer and abort signal", async () => {
+    Object.defineProperty(platform, "OS", { configurable: true, value: "ios" });
+    const { uploadImage } = require("@/api/uploads");
+    const { signal } = new AbortController();
+    mockGetToken.mockResolvedValue("owner-token");
+    mockPrepareNativeEvidenceImageForUpload.mockResolvedValue({
+      uri: "file:///documents/owned-photo.jpg",
+      fileName: "owned-photo.jpg",
+      mimeType: "image/jpeg",
+      uploadBytes: 2000000,
+      optimized: false
+    });
+    await expect(uploadImage("file:///documents/owned-photo.jpg", {
+      prepareForJournal: true,
+      journalSession: { bearer: "owner-token", signal }
+    })).resolves.toMatchObject({ url: "/uploads/lesson.pdf" });
+    expect(mockApiRequest).toHaveBeenCalledWith("/api/uploads/image", {
+      method: "POST",
+      body: expect.any(FormData),
+      headers: { Authorization: "Bearer owner-token" },
+      auth: false,
+      signal,
+      invalidateOn401: false
+    });
+  });
 
   it("leaves non-journal image upload behavior unchanged", async () => {
     Object.defineProperty(platform, "OS", { configurable: true, value: "web" });

@@ -1,0 +1,202 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
+import { API_URL } from "@/api/apiRequest";
+import {
+  readBrowserJournalRecord,
+  updateBrowserJournalRecord
+} from "./journalBrowserStore";
+import { journalLogTypes, type JournalDraftText } from "./journalDeviceDraft";
+
+type QueueStatus = "pending" | "failed" | "synced";
+type Failure = "retry" | "removed" | "refused";
+export type JournalTextQueueRow = JournalDraftText & {
+  saveKey: string;
+  attempted: boolean;
+  status: QueueStatus;
+  failure?: Failure;
+  logId?: string;
+};
+
+type QueueTransport = {
+  canContinue(): boolean;
+  check(
+    saveKey: string
+  ): Promise<{ status: "saved"; logId: string } | { status: "unconfirmed" | "removed" }>;
+  create(row: JournalTextQueueRow): Promise<string>;
+};
+
+const saveKeyPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const logIdPattern = /^[0-9a-f]{24}$/i;
+const writes = new Map<string, Promise<JournalTextQueueRow[]>>();
+const drains = new Map<string, Promise<void>>();
+
+export function journalTextQueueScope(accountId: string | undefined, growId: string) {
+  return API_URL && accountId && growId
+    ? "personal-journal-text-queue-v2:" + JSON.stringify([API_URL, accountId, growId])
+    : null;
+}
+
+function validRow(row: JournalTextQueueRow) {
+  return (
+    row &&
+    typeof row.title === "string" &&
+    typeof row.notes === "string" &&
+    typeof row.date === "string" &&
+    journalLogTypes.includes(row.logType) &&
+    typeof row.saveKey === "string" &&
+    saveKeyPattern.test(row.saveKey) &&
+    typeof row.attempted === "boolean" &&
+    (row.status === "pending" ||
+      (row.status === "failed" &&
+        ["retry", "removed", "refused"].includes(row.failure ?? "")) ||
+      (row.status === "synced" &&
+        typeof row.logId === "string" &&
+        logIdPattern.test(row.logId)))
+  );
+}
+
+function parseQueue(raw: string | null): JournalTextQueueRow[] {
+  if (!raw) return [];
+  const rows = JSON.parse(raw) as JournalTextQueueRow[];
+  if (!Array.isArray(rows) || !rows.every(validRow)) {
+    throw new Error("Saved queue data could not be read.");
+  }
+  return rows;
+}
+
+export async function readJournalTextQueue(scope: string) {
+  if (Platform.OS === "web") return parseQueue(await readBrowserJournalRecord(scope));
+  await writes.get(scope)?.catch(() => undefined);
+  return parseQueue(await AsyncStorage.getItem(scope));
+}
+
+function changeQueue(
+  scope: string,
+  update: (current: JournalTextQueueRow[]) => JournalTextQueueRow[]
+) {
+  if (Platform.OS === "web") {
+    return updateBrowserJournalRecord(scope, (raw) => {
+      const current = parseQueue(raw);
+      const next = update(current);
+      return { next: next === current ? raw : JSON.stringify(next), result: next };
+    });
+  }
+  const pending = (writes.get(scope) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => {
+      const current = parseQueue(await AsyncStorage.getItem(scope));
+      const next = update(current);
+      if (current !== next) await AsyncStorage.setItem(scope, JSON.stringify(next));
+      return next;
+    });
+  writes.set(scope, pending);
+  const release = () => {
+    if (writes.get(scope) === pending) writes.delete(scope);
+  };
+  void pending.then(release, release);
+  return pending;
+}
+
+export function enqueueJournalText(
+  scope: string,
+  text: JournalDraftText,
+  saveKey: string
+) {
+  const row: JournalTextQueueRow = {
+    ...text,
+    saveKey,
+    attempted: false,
+    status: "pending"
+  };
+  if (!validRow(row) || !row.title.trim() || !row.date.trim()) {
+    return Promise.reject(new Error("A title and date are required."));
+  }
+  return changeQueue(scope, (current) => {
+    const prior = current.find((entry) => entry.saveKey === saveKey);
+    if (!prior) return [...current, row];
+    if (
+      prior.title === row.title &&
+      prior.date === row.date &&
+      prior.notes === row.notes &&
+      prior.logType === row.logType &&
+      prior.status !== "synced"
+    )
+      return current;
+    throw new Error("This save reference already belongs to a queued entry.");
+  });
+}
+
+export function journalTextCanRetry(row: JournalTextQueueRow) {
+  return row.status === "pending" || (row.status === "failed" && row.failure === "retry");
+}
+
+async function settleRow(
+  scope: string,
+  saveKey: string,
+  patch: Partial<JournalTextQueueRow>
+) {
+  return changeQueue(scope, (rows) =>
+    rows.map((row) =>
+      row.saveKey === saveKey && row.status !== "synced" ? { ...row, ...patch } : row
+    )
+  );
+}
+
+async function drain(scope: string, transport: QueueTransport) {
+  for (const row of (await readJournalTextQueue(scope)).filter(journalTextCanRetry)) {
+    if (!transport.canContinue()) return;
+    try {
+      let logId: string | undefined;
+      if (row.attempted) {
+        const receipt = await transport.check(row.saveKey);
+        if (!transport.canContinue()) return;
+        if (receipt.status === "removed") {
+          await settleRow(scope, row.saveKey, { status: "failed", failure: "removed" });
+          continue;
+        }
+        if (receipt.status === "saved") logId = receipt.logId;
+      }
+      if (!logId) {
+        // Persist the uncertain-attempt marker before the request can leave the device.
+        await settleRow(scope, row.saveKey, {
+          attempted: true,
+          status: "pending",
+          failure: undefined
+        });
+        if (!transport.canContinue()) return;
+        logId = await transport.create(row);
+      }
+      if (!transport.canContinue()) return;
+      if (!logIdPattern.test(logId))
+        throw new Error("Journal response could not be confirmed.");
+      await settleRow(scope, row.saveKey, {
+        status: "synced",
+        logId,
+        notes: "",
+        failure: undefined
+      });
+    } catch (error) {
+      if (!transport.canContinue()) return;
+      const status = (error as { status?: number } | null)?.status;
+      const retry = !status || status === 408 || status === 429 || status >= 500;
+      await settleRow(scope, row.saveKey, {
+        status: "failed",
+        failure: retry ? "retry" : "refused"
+      });
+      if (retry) return;
+    }
+  }
+}
+
+export function syncJournalTextQueue(scope: string, transport: QueueTransport) {
+  const running = drains.get(scope);
+  if (running) return running;
+  const pending = drain(scope, transport);
+  drains.set(scope, pending);
+  const release = () => {
+    if (drains.get(scope) === pending) drains.delete(scope);
+  };
+  void pending.then(release, release);
+  return pending;
+}

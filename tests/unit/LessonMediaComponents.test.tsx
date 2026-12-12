@@ -5,7 +5,11 @@ import LessonMediaCard from "@/components/learning/LessonMediaCard";
 import LessonMediaSourceEditor, {
   createStyles as createEditorStyles
 } from "@/components/learning/LessonMediaSourceEditor";
-import { emptyLessonMediaDraft } from "@/features/learning/lessonMedia";
+import {
+  emptyLessonMediaDraft,
+  lessonMediaPublishIssues,
+  prepareLessonMediaSubmission
+} from "@/features/learning/lessonMedia";
 import { getThemePalette } from "@/theme/appTheme";
 
 const mockGetVideoPlayback = jest.fn();
@@ -170,8 +174,204 @@ describe("lesson media authoring and playback", () => {
       expect.objectContaining({
         sourceType: "youtube",
         originalUrl: "https://youtu.be/QT7vv46368M"
+      }),
+      { preserveSelection: false }
+    );
+  });
+
+  it.each(["url", "provider"])(
+    "replacement evidence is cleared for a distinct %s",
+    (change) => {
+      let value = {
+        ...emptyLessonMediaDraft("youtube"),
+        originalUrl: "https://youtu.be/abcdefghijk",
+        creatorRightsConfirmed: true,
+        captionsStatus: "provided" as const,
+        transcriptStatus: "provided" as const,
+        textSummary: "Video A summary",
+        title: "Video A title",
+        thumbnailUrl: "https://example.test/a.jpg",
+        availabilityStatus: "available" as const,
+        availabilityNote: "Video A checked",
+        lastCheckedAt: "2026-12-01T00:00:00.000Z",
+        allowEmbed: true
+      };
+      const onChange = (next: any) => {
+        value = next;
+      };
+      const screen = render(
+        <LessonMediaSourceEditor value={value} onChange={onChange} />
+      );
+      if (change === "provider") {
+        fireEvent.press(screen.getByLabelText("Video provider: Vimeo"));
+        screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      }
+      fireEvent.changeText(
+        screen.getByLabelText("Lesson video page URL"),
+        change === "provider"
+          ? "https://vimeo.com/123456789"
+          : "https://youtu.be/lmnopqrstuv"
+      );
+      expect(value).toEqual(
+        expect.objectContaining({
+          creatorRightsConfirmed: false,
+          captionsStatus: "unknown",
+          transcriptStatus: "unknown",
+          textSummary: "",
+          title: "",
+          thumbnailUrl: "",
+          availabilityStatus: "unchecked",
+          availabilityNote: "",
+          lastCheckedAt: "",
+          allowEmbed: false
+        })
+      );
+      screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      fireEvent.press(screen.getByLabelText("Current availability: Available"));
+      const prepared = prepareLessonMediaSubmission(value);
+      expect(lessonMediaPublishIssues(prepared.mediaSource)).toEqual(
+        expect.arrayContaining([
+          "confirm creator rights or permission",
+          "record captions or transcript status",
+          "add a learner-visible text summary"
+        ])
+      );
+      screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      fireEvent.press(
+        screen.getByLabelText("Confirm rights or permission for lesson video")
+      );
+      screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      fireEvent.press(screen.getByLabelText("Captions: Provided"));
+      screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      fireEvent.changeText(
+        screen.getByLabelText("Learner-visible lesson video summary"),
+        "Video B reviewed"
+      );
+      expect(
+        lessonMediaPublishIssues(prepareLessonMediaSubmission(value).mediaSource)
+      ).toEqual([]);
+    }
+  );
+
+  it.each([
+    [
+      "https://youtu.be/abcdefghijk",
+      "https://www.youtube.com/watch?v=abcdefghijk&feature=share"
+    ],
+    [
+      "https://vimeo.com/123456789/abc123",
+      "https://player.vimeo.com/video/123456789?h=abc123"
+    ]
+  ])(
+    "replacement evidence stays with equivalent canonical identity %s",
+    (originalUrl, equivalent) => {
+      let value = {
+        ...emptyLessonMediaDraft(),
+        originalUrl,
+        creatorRightsConfirmed: true,
+        captionsStatus: "provided" as const,
+        textSummary: "Same video",
+        availabilityStatus: "available" as const,
+        lastCheckedAt: "2026-12-01T00:00:00.000Z"
+      };
+      const before = { ...value };
+      const onChange = (next: any) => {
+        value = next;
+      };
+      const screen = render(
+        <LessonMediaSourceEditor value={value} onChange={onChange} />
+      );
+      fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), equivalent);
+      expect(value).toEqual(
+        expect.objectContaining({
+          ...before,
+          originalUrl: equivalent,
+          sourceType: originalUrl.includes("vimeo") ? "vimeo" : "youtube"
+        })
+      );
+      screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      fireEvent.changeText(
+        screen.getByLabelText("Learner-visible lesson video summary"),
+        "Fresh same-video summary"
+      );
+      expect(value.creatorRightsConfirmed).toBe(true);
+      expect(value.lastCheckedAt).toBe(before.lastCheckedAt);
+      expect(value.textSummary).toBe("Fresh same-video summary");
+    }
+  );
+
+  it.each([
+    ["https://youtu.be/abcdefghijk", "https://www.youtube.com/watch?v=abcdefghijk"],
+    [
+      "https://vimeo.com/123456789/abc123",
+      "https://player.vimeo.com/video/123456789?h=abc123"
+    ]
+  ])("clear-and-paste preserves same-source evidence for %s", (originalUrl, alias) => {
+    let value = {
+      ...emptyLessonMediaDraft(),
+      originalUrl,
+      creatorRightsConfirmed: true,
+      captionsStatus: "provided" as const,
+      textSummary: "Same video summary",
+      availabilityStatus: "available" as const,
+      lastCheckedAt: "2026-12-01T00:00:00.000Z"
+    };
+    const original = { ...value };
+    const onChange = (next: any) => {
+      value = next;
+    };
+    const screen = render(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+    fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), "");
+    expect(prepareLessonMediaSubmission(value).mediaSource).toBeNull();
+    screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+    fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), alias);
+    expect(value).toEqual(
+      expect.objectContaining({
+        ...original,
+        originalUrl: alias,
+        sourceType: originalUrl.includes("vimeo") ? "vimeo" : "youtube"
       })
     );
+    expect(
+      lessonMediaPublishIssues(prepareLessonMediaSubmission(value).mediaSource)
+    ).toEqual([]);
+  });
+
+  it("clear-and-paste discards prior evidence for a different video and after Remove", () => {
+    let value = {
+      ...emptyLessonMediaDraft(),
+      originalUrl: "https://youtu.be/abcdefghijk",
+      creatorRightsConfirmed: true,
+      captionsStatus: "provided" as const,
+      textSummary: "Old summary"
+    };
+    const onChange = (next: any) => {
+      value = next;
+    };
+    const onRemove = () => {
+      value = emptyLessonMediaDraft() as any;
+    };
+    const renderEditor = () => (
+      <LessonMediaSourceEditor value={value} onChange={onChange} onRemove={onRemove} />
+    );
+    const screen = render(renderEditor());
+    fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), "");
+    screen.rerender(renderEditor());
+    fireEvent.changeText(
+      screen.getByLabelText("Lesson video page URL"),
+      "https://youtu.be/lmnopqrstuv"
+    );
+    expect(value.creatorRightsConfirmed).toBe(false);
+    expect(value.textSummary).toBe("");
+    screen.rerender(renderEditor());
+    fireEvent.press(screen.getByLabelText("Remove lesson video"));
+    screen.rerender(renderEditor());
+    fireEvent.changeText(
+      screen.getByLabelText("Lesson video page URL"),
+      "https://youtu.be/abcdefghijk"
+    );
+    expect(value.creatorRightsConfirmed).toBe(false);
+    expect(value.textSummary).toBe("");
   });
 
   it("does not show invalid embed code as publish-ready media", () => {

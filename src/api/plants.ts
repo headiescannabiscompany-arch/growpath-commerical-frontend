@@ -72,6 +72,41 @@ export async function updatePlant(a: string, b: string | any, c?: any): Promise<
   return normalizePlantEntity(updateRes);
 }
 
+type FacilityPlantLabelReadback = {
+  _id: string;
+  facilityId: string;
+  externalPlantLabel?: string;
+};
+
+export async function saveFacilityPlantExternalLabel(
+  facilityId: string,
+  plantId: string,
+  externalPlantLabel?: string | null
+): Promise<FacilityPlantLabelReadback | undefined> {
+  if (externalPlantLabel === undefined) return undefined;
+  const scopedId = /^[A-Za-z0-9:_-]+$/;
+  if (!scopedId.test(facilityId) || !scopedId.test(plantId)) {
+    throw new Error("Select a valid Facility plant before saving its external label.");
+  }
+  const response = await apiRequest(endpoints.plant(facilityId, plantId), {
+    method: "PATCH",
+    body: { externalPlantLabel }
+  });
+  const saved = normalizePlantEntity(response) as FacilityPlantLabelReadback | null;
+  if (
+    saved?._id !== plantId ||
+    saved.facilityId !== facilityId ||
+    (externalPlantLabel === null
+      ? Object.hasOwn(saved, "externalPlantLabel")
+      : saved.externalPlantLabel !== externalPlantLabel)
+  ) {
+    throw new Error(
+      "Could not confirm the external plant label. Refresh before trying again."
+    );
+  }
+  return saved;
+}
+
 export async function deletePlant(a: string, b?: string) {
   if (typeof b === "string") {
     const deleteRes = await apiRequest(endpoints.plant(a, b), { method: "DELETE" });

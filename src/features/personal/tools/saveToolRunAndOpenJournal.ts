@@ -1,6 +1,11 @@
 import { createPersonalTask } from "@/api/tasks";
 import { createPersonalLog } from "@/api/logs";
-import { createTaskFromToolRun, createToolRun, saveToolRunToLog } from "@/api/toolRuns";
+import {
+  createTaskFromToolRun,
+  createToolRun,
+  saveToolRunToLog,
+  type ToolRunWriteSession
+} from "@/api/toolRuns";
 
 import { getCalculatorVersion } from "./calculatorVersions";
 
@@ -73,7 +78,10 @@ type CreateLogResult =
   | { ok: true; toolRunId: string; logId: string }
   | { ok: false; error: string };
 
-async function ensureToolRun(args: Omit<SaveAndOpenArgs, "router">) {
+async function ensureToolRun(
+  args: Omit<SaveAndOpenArgs, "router">,
+  session?: ToolRunWriteSession
+) {
   const growId = String(args.growId || "").trim();
   const toolType = String(args.toolKey || args.toolType || "").trim();
   if (!growId) {
@@ -85,7 +93,7 @@ async function ensureToolRun(args: Omit<SaveAndOpenArgs, "router">) {
 
   let toolRunId = String(args.toolRunId || "").trim();
   if (!toolRunId) {
-    const created = await createToolRun({
+    const payload = {
       toolType,
       ...(args.workspaceType ? { workspaceType: args.workspaceType } : {}),
       growId,
@@ -102,7 +110,10 @@ async function ensureToolRun(args: Omit<SaveAndOpenArgs, "router">) {
       input: args.input,
       output: args.output,
       calculatorVersion: args.calculatorVersion || getCalculatorVersion(toolType)
-    });
+    };
+    const created = session
+      ? await createToolRun(payload, session)
+      : await createToolRun(payload);
     toolRunId = String(created?._id || created?.id || "").trim();
   }
   if (!toolRunId) {
@@ -112,9 +123,10 @@ async function ensureToolRun(args: Omit<SaveAndOpenArgs, "router">) {
 }
 
 export async function saveToolRunResult(
-  args: Omit<SaveAndOpenArgs, "router">
+  args: Omit<SaveAndOpenArgs, "router">,
+  session?: ToolRunWriteSession
 ): Promise<SaveAndOpenResult> {
-  return ensureToolRun(args);
+  return ensureToolRun(args, session);
 }
 
 export async function saveToolRunAndOpenJournal(

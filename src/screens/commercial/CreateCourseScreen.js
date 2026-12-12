@@ -35,7 +35,8 @@ import { getLearningAccess } from "@/features/learning/learningAccess";
 import {
   emptyLessonMediaDraft,
   lessonMediaDraftFromLesson,
-  prepareLessonMediaSubmission
+  prepareLessonMediaSubmission,
+  sameLessonMediaSource
 } from "@/features/learning/lessonMedia";
 import { radius } from "@/theme/theme";
 import { useAppTheme } from "@/theme/appTheme";
@@ -63,7 +64,9 @@ function buildLessons(input, mediaSubmissions = [], videoAssetIds = []) {
     videoUrl: mediaSubmissions[index]?.videoUrl || "",
     externalVideoUrl: mediaSubmissions[index]?.externalVideoUrl || "",
     mediaSource: mediaSubmissions[index]?.mediaSource || undefined,
-    videoAssetId: String(videoAssetIds[index] || ""),
+    videoAssetId: mediaSubmissions[index]?.mediaSource
+      ? String(videoAssetIds[index] || "")
+      : "",
     uploadedVideoId: "",
     documentIds: [],
     imageIds: [],
@@ -344,6 +347,23 @@ export default function CreateCourseScreen({
     });
   }
 
+  function changeLessonMediaSource(index, next, options) {
+    const current = lessonMediaDraftAt(index);
+    if (!options?.preserveSelection && !sameLessonMediaSource(current, next)) {
+      setLessonVideoFiles((files) => {
+        const updated = [...files];
+        updated[index] = null;
+        return updated;
+      });
+      setLessonVideoAssetIds((ids) => {
+        const updated = [...ids];
+        updated[index] = "";
+        return updated;
+      });
+    }
+    updateLessonMediaDraft(index, next);
+  }
+
   async function pickLessonVideo(index) {
     if (facilityMode || !access.canCreateCourses || submitting) return;
     try {
@@ -363,13 +383,7 @@ export default function CreateCourseScreen({
         updated[index] = "";
         return updated;
       });
-      updateLessonMediaDraft(index, {
-        ...lessonMediaDraftAt(index),
-        sourceType: "growpath_upload",
-        originalUrl: "",
-        availabilityStatus: "unchecked",
-        lastCheckedAt: ""
-      });
+      updateLessonMediaDraft(index, emptyLessonMediaDraft("growpath_upload"));
     } catch (error) {
       Alert.alert(
         "Upload failed",
@@ -783,12 +797,12 @@ export default function CreateCourseScreen({
               mediaFiles.length +
               mediaImages.length +
               lessonVideoFiles.filter(Boolean).length +
-              lessonVideoAssetIds.filter(Boolean).length,
+              lessons.filter((lesson) => lesson.videoAssetId).length,
             videoStorage:
               mediaAssets.some((asset) => asset.type === "video") ||
               lessonVideoFiles.some(Boolean)
                 ? "selected_for_upload"
-                : lessonVideoAssetIds.some(Boolean)
+                : lessons.some((lesson) => lesson.videoAssetId)
                   ? "selected_from_library"
                   : "plan_limit",
             liveSessionsPerMonth: "plan_limit"
@@ -1053,8 +1067,8 @@ export default function CreateCourseScreen({
               plannedLessonTitles[activeLessonMediaIndex] ? (
                 <LessonMediaSourceEditor
                   value={lessonMediaDraftAt(activeLessonMediaIndex)}
-                  onChange={(next) =>
-                    updateLessonMediaDraft(activeLessonMediaIndex, next)
+                  onChange={(next, options) =>
+                    changeLessonMediaSource(activeLessonMediaIndex, next, options)
                   }
                   disabled={!access.canCreateCourses || submitting}
                   onPickUpload={

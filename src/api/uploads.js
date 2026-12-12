@@ -1,6 +1,7 @@
 import { Linking, Platform } from "react-native";
 import { API_URL, apiRequest, uploadBinaryToSignedUrl } from "./apiRequest";
 import { endpoints } from "./endpoints";
+import { requestForJournalSession, requireJournalSession } from "./journalSession";
 import { uriToBlob } from "./uriToBlob";
 import {
   MARKETPLACE_FILE_MAX_BYTES,
@@ -79,9 +80,17 @@ function normalizeUploadInput(input, fallbackName) {
   };
 }
 
-// Unified upload function: supports web/native, FormData, and Authorization
-export async function uploadImage(uri, { prepareForJournal = false } = {}) {
+/**
+ * Unified upload for web and native files.
+ * @param {string} uri
+ * @param {{ prepareForJournal?: boolean, journalSession?: import("./journalSession").JournalRequestSession }} [options]
+ */
+export async function uploadImage(
+  uri,
+  { prepareForJournal = false, journalSession = undefined } = {}
+) {
   if (!uri) throw new Error("uploadImage: uri is required");
+  if (journalSession) await requireJournalSession(journalSession);
 
   const formData = new FormData();
   const filename = String(uri).split("/").pop() || "upload.jpg";
@@ -111,10 +120,10 @@ export async function uploadImage(uri, { prepareForJournal = false } = {}) {
       });
     }
 
-    const uploaded = await apiRequest("/api/uploads/image", {
-      method: "POST",
-      body: formData
-    });
+    const options = { method: "POST", body: formData };
+    const uploaded = journalSession
+      ? await requestForJournalSession("/api/uploads/image", options, journalSession)
+      : await apiRequest("/api/uploads/image", options);
     const image = prepared || preparedNative;
     if (!image) return uploaded;
     return {

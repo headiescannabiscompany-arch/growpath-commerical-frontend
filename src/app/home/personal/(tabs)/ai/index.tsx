@@ -1,11 +1,11 @@
-import React, { useMemo, useState, useEffect, useRef } from "react";
+import React, { useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
 import { View, Text, StyleSheet, TextInput, Pressable, ScrollView } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { runTool } from "@/ai/toolRegistry";
 import { listPersonalGrows } from "@/api/grows";
 import { createPersonalLog, listPersonalLogs } from "@/api/logs";
 import { listPersonalPlants } from "@/api/plants";
-import { createPersonalTask, listPersonalTasks } from "@/api/tasks";
+import { listPersonalTasks } from "@/api/tasks";
 import { getDiagnosisHistory } from "@/api/diagnose";
 import { listToolRuns } from "@/api/toolRuns";
 import { listNutrientRecipes } from "@/api/nutrientRecipes";
@@ -37,6 +37,7 @@ import {
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import AssistantWriteReview from "@/features/personal/tools/AssistantWriteReview";
+import { AssistantTaskRecovery, useAssistantTaskSave } from "@/features/personal/tools/AssistantTaskRecovery";
 import { useOptionalAuth } from "@/auth/AuthContext";
 import {
   putFeedingScheduleDraft,
@@ -621,12 +622,24 @@ function envelopeRows(value: any, keys: string[] = []) {
   return [];
 }
 
-export default function AiScreen({
+export default function AiScreen(props: AiScreenProps = {}) {
+  const auth = useOptionalAuth();
+  const accountId = auth?.user?.id || "";
+  const token = auth?.token || null;
+  const identity = useMemo(() => ({}), [accountId, token]);
+  const [previous, setPrevious] = useState({ identity, generation: 0 });
+  const generation = previous.identity === identity ? previous.generation : previous.generation + 1;
+  if (previous.identity !== identity) setPrevious({ identity, generation });
+  return <AiWorkspace key={generation} {...props} accountId={accountId} token={token} />;
+}
+
+function AiWorkspace({
   workspaceType = "personal",
-  facilityId = ""
-}: AiScreenProps = {}) {
+  facilityId = "",
+  accountId,
+  token
+}: AiScreenProps & { accountId: string; token: string | null }) {
   const router = useRouter();
-  const accountId = useOptionalAuth()?.user?.id || "";
   const draftSequence = useRef(0);
   const { palette } = useAppTheme();
   const styles = useMemo(() => createAiWorkspaceThemeStyles(palette), [palette]);
@@ -661,6 +674,18 @@ export default function AiScreen({
     AssistantSopRecommendation[]
   >([]);
   const [selectedGrowId, setSelectedGrowId] = useState(initialGrowId);
+  const reviewView = useMemo(() => ({ active: true }), [workspaceType, activeFacilityId, selectedGrowId]);
+  const [replyView, setReplyView] = useState<typeof reviewView | null>(null);
+  useLayoutEffect(() => {
+    reviewView.active = true;
+    return () => { reviewView.active = false; };
+  }, [reviewView]);
+  const taskSave = useAssistantTaskSave(
+    accountId, workspaceType === "personal" ? token : null, selectedGrowId,
+    () => reviewView.active
+  );
+  const visibleWrites = replyView === reviewView ? proposedWrites : [];
+  const visibleSops = replyView === reviewView ? sopRecommendations : [];
   const [sending, setSending] = useState(false);
   const [writeFeedback, setWriteFeedback] = useState("");
   const [conversationId, setConversationId] = useState("");
@@ -945,6 +970,7 @@ export default function AiScreen({
       context: context ? assistantContext() : { grows: [], logs: [], tasks: [] }
     });
 
+    if (!reviewView.active) return "";
     if (!res?.success || !res.reply) {
       throw new Error("Personal assistant did not return a reply.");
     }
@@ -973,12 +999,14 @@ export default function AiScreen({
           payload: {
             ...write.payload,
             _reviewKey: ++draftSequence.current,
-            growId: selectedGrowId || write.payload?.growId || ""
+            growId: workspaceType === "personal" && write.type === "create_task"
+              ? selectedGrowId : selectedGrowId || write.payload?.growId || ""
           }
         }))
       : [];
     setProposedWrites(nextWrites);
     setReviewedWrites(nextWrites);
+    setReplyView(reviewView);
     setFeedingHandoff(
       workspaceType === "personal" && selectedGrowId
         ? {
@@ -1002,6 +1030,11 @@ export default function AiScreen({
   }
 
   function reviewSopAsTask(recommendation: AssistantSopRecommendation) {
+    if (!reviewView.active || replyView !== reviewView) return;
+    if (workspaceType === "personal" && !selectedGrowId) {
+      setWriteFeedback("Select a grow before reviewing this SOP as a task.");
+      return;
+    }
     const task: AssistantProposedWrite = {
       type: "create_task",
       payload: {
@@ -1061,9 +1094,8 @@ export default function AiScreen({
         return;
       }
       const taskMetadata = aiTaskMetadata(payload);
-      const created =
-        workspaceType === "facility" && activeFacilityId
-          ? await createFacilityTask(activeFacilityId, {
+      if (workspaceType === "facility" && activeFacilityId) {
+        const created = await createFacilityTask(activeFacilityId, {
               title: String(payload.title || "AI suggested task"),
               description: String(payload.description || ""),
               priority:
@@ -1074,8 +1106,19 @@ export default function AiScreen({
               sourceType: "ai_assistant",
               sourceObjectId: payload.sourceObjectId || undefined,
               reminderPlan: taskMetadata.reminderPlan
-            })
-          : await createPersonalTask({
+        });
+        if (!(created?.id || (created as any)?._id)) throw new Error("Unable to create AI suggested task.");
+      } else {
+        if (!accountId || !token) {
+          setWriteFeedback("Sign in again before confirming this task.");
+          return;
+        }
+        if (!reviewView.active || replyView !== reviewView || !payload.growId ||
+            payload.growId !== selectedGrowId || !Number.isInteger(payload._reviewKey)) {
+          setWriteFeedback("Return to the task’s original grow before confirming the review.");
+          return;
+        }
+        const saved = await taskSave.confirm({
               growId: String(growId),
               linkedGrowId: String(growId),
               plantId: payload.plantId || undefined,
@@ -1085,10 +1128,10 @@ export default function AiScreen({
               priority: payload.priority || "medium",
               sourceType: "ai_assistant",
               sourceObjectId: payload.sourceObjectId || undefined,
-              ...taskMetadata
-            });
-      if (!(created?.id || (created as any)?._id))
-        throw new Error("Unable to create AI suggested task.");
+          ...taskMetadata
+        }, payload._reviewKey);
+        if (!saved) return;
+      }
       setWriteFeedback("AI suggested task created.");
     } else if (write.type === "draft_log") {
       if (workspaceType !== "personal") {
@@ -1198,6 +1241,7 @@ export default function AiScreen({
       setProposedWrites([]);
       setSopRecommendations([]);
       const reply = await askBackend(text);
+      if (!reviewView.active) return;
       // Photo answers must not gain an unrelated draft from keyword matches in
       // exclusions (e.g. "ignore grow records; do not create tasks"). The explicit
       // Build a Grow entry and existing text-only workflow remain available.
@@ -1206,6 +1250,7 @@ export default function AiScreen({
       }
       setMessages((m) => [...m, { role: "assistant", text: reply }]);
     } catch (err: any) {
+      if (!reviewView.active) return;
       // Restore the sent question without replacing a newer draft typed while waiting.
       // Keep selected evidence; never automatically repeat an uncertain request.
       setDraft((current) => current || text);
@@ -1461,7 +1506,11 @@ export default function AiScreen({
                       accessibilityRole="radio"
                       accessibilityLabel={`Select AI grow ${grow.name || id}`}
                       accessibilityState={{ checked: active }}
-                      onPress={() => setSelectedGrowId(id)}
+                      onPress={() => {
+                        if (id === selectedGrowId) return;
+                        reviewView.active = false;
+                        setSelectedGrowId(id);
+                      }}
                       style={[styles.growChip, active && styles.growChipOn]}
                     >
                       <Text
@@ -1544,7 +1593,7 @@ export default function AiScreen({
             {providerLabel}
           </Text>
         ) : null}
-        {sopRecommendations.length ? (
+        {visibleSops.length ? (
           <View style={styles.sopCard}>
             <Text style={[styles.contextText, styles.contextTitle]}>
               Review-only procedure drafts
@@ -1553,7 +1602,7 @@ export default function AiScreen({
               These are starting points, not approved Facility SOPs or legal compliance
               findings.
             </Text>
-            {sopRecommendations.map((recommendation) => (
+            {visibleSops.map((recommendation) => (
               <View key={recommendation.key} style={{ marginTop: 12 }}>
                 <Text style={[styles.contextText, styles.contextTitle]}>
                   {recommendation.title}
@@ -1633,12 +1682,12 @@ export default function AiScreen({
             ))}
           </View>
         ) : null}
-        {proposedWrites.length ? (
+        {visibleWrites.length ? (
           <View style={styles.draftCard}>
             <Text style={[styles.contextText, styles.contextTitle]}>
               Drafted actions require confirmation
             </Text>
-            {proposedWrites.map((write, index) => (
+            {visibleWrites.map((write, index) => (
               <AssistantWriteReview
                 key={`${write.type}-${write.payload?._reviewKey ?? index}`}
                 write={write}
@@ -1683,6 +1732,16 @@ export default function AiScreen({
           <Text accessibilityLiveRegion="polite" style={styles.hint}>
             {writeFeedback}
           </Text>
+        ) : null}
+        {workspaceType === "personal" ? (
+          <AssistantTaskRecovery
+            taskSave={taskSave}
+            openTasks={() => {
+              if (selectedGrowId && reviewView.active) {
+                router.push(`/home/personal/grows/${encodeURIComponent(selectedGrowId)}/tasks` as any);
+              }
+            }}
+          />
         ) : null}
 
         <PersonalFeedPlacement placement="bottom" routeKey="personal_ai" longContent />

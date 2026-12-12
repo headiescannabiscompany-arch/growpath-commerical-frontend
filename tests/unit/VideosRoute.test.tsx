@@ -1,5 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import * as ImagePicker from "expo-image-picker";
+import { createVideo, uploadVideoFile } from "@/api/videos";
 
 const mockListVideoLibrary = jest.fn();
 const mockSearchVideos = jest.fn();
@@ -15,6 +17,7 @@ let mockTab = "library";
 const mockRetryMe = jest.fn();
 let mockFrom: string | undefined;
 const mockAppPage = jest.fn();
+let mockUseRealMediaSourceEditor = false;
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ tab: mockTab, from: mockFrom }),
@@ -87,7 +90,11 @@ jest.mock("@/components/InlineError", () => ({
 }));
 jest.mock("@/components/learning/LessonMediaSourceEditor", () => ({
   __esModule: true,
-  default: () => {
+  default: (props: any) => {
+    if (mockUseRealMediaSourceEditor) {
+      const SourceEditor = jest.requireActual("@/components/learning/LessonMediaSourceEditor").default;
+      return <SourceEditor {...props} />;
+    }
     const MockText = require("react-native").Text;
     return <MockText>Video source editor</MockText>;
   }
@@ -132,6 +139,11 @@ describe("universal Videos route", () => {
     mockTab = "library";
     mockFrom = undefined;
     mockAppPage.mockClear();
+    mockUseRealMediaSourceEditor = false;
+    jest.mocked(ImagePicker.requestMediaLibraryPermissionsAsync).mockReset();
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockReset();
+    jest.mocked(uploadVideoFile).mockReset();
+    jest.mocked(createVideo).mockReset();
     mockRetryMe.mockReset();
     mockListVideoLibrary.mockReset();
     mockSearchVideos.mockReset();
@@ -146,6 +158,84 @@ describe("universal Videos route", () => {
       permissions: { canUpload: true, canPublish: true, canManage: true }
     };
   }
+
+  it("saves a replacement video URL instead of a superseded Video Studio upload", async () => {
+    mockUseRealMediaSourceEditor = true;
+    mockListVideoLibrary.mockResolvedValue(libraryResult());
+    jest.mocked(ImagePicker.requestMediaLibraryPermissionsAsync).mockResolvedValueOnce({
+      granted: true
+    } as ImagePicker.MediaLibraryPermissionResponse);
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: "file:///old-video.mp4", fileName: "old-video.mp4", width: 160, height: 90 }]
+    });
+    jest.mocked(uploadVideoFile).mockResolvedValueOnce({
+      assetId: "old-video-asset", url: "/uploads/old-video.mp4"
+    } as Awaited<ReturnType<typeof uploadVideoFile>>);
+    jest.mocked(createVideo).mockResolvedValueOnce({
+      id: "new-video"
+    } as Awaited<ReturnType<typeof createVideo>>);
+    render(<VideosRoute />);
+    await screen.findByText("Current video");
+
+    fireEvent.changeText(screen.getByLabelText("Video title"), "Replacement video");
+    fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
+    fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+    await screen.findByText("Selected: old-video.mp4");
+    fireEvent.press(screen.getByLabelText("Video provider: YouTube"));
+    fireEvent.changeText(
+      screen.getByLabelText("Lesson video page URL"),
+      "https://www.youtube.com/watch?v=abcdefghijk"
+    );
+    fireEvent.press(screen.getByText("Add Draft"));
+
+    await waitFor(() => expect(createVideo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mediaSource: expect.objectContaining({ sourceType: "youtube", providerVideoId: "abcdefghijk" }),
+        storageBytes: 0
+      })
+    ));
+    expect(uploadVideoFile).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Video Studio upload key when retrying the same pending file", async () => {
+    mockUseRealMediaSourceEditor = true;
+    mockListVideoLibrary.mockResolvedValue(libraryResult());
+    const file = { uri: "file:///pending.mp4", fileName: "pending.mp4", width: 160, height: 90 };
+    jest.mocked(ImagePicker.requestMediaLibraryPermissionsAsync).mockResolvedValueOnce({
+      granted: true
+    } as ImagePicker.MediaLibraryPermissionResponse);
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({
+      canceled: false,
+      assets: [file]
+    });
+    jest.mocked(uploadVideoFile)
+      .mockRejectedValueOnce(new Error("Temporary upload failure"))
+      .mockResolvedValueOnce({
+        assetId: "stored-file", url: "/uploads/pending.mp4"
+      } as Awaited<ReturnType<typeof uploadVideoFile>>);
+    jest.mocked(createVideo).mockResolvedValueOnce({
+      id: "new-video"
+    } as Awaited<ReturnType<typeof createVideo>>);
+    render(<VideosRoute />);
+    await screen.findByText("Current video");
+
+    fireEvent.changeText(screen.getByLabelText("Video title"), "First title");
+    fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
+    fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+    await screen.findByText("Selected: pending.mp4");
+    fireEvent.press(screen.getByText("Add Draft"));
+    await screen.findByText("Add Draft");
+    fireEvent.changeText(screen.getByLabelText("Lesson video display title"), "Updated title");
+    fireEvent.press(screen.getByText("Add Draft"));
+    await waitFor(() => expect(createVideo).toHaveBeenCalledTimes(1));
+
+    const [initial, retry] = jest.mocked(uploadVideoFile).mock.calls;
+    expect(initial?.[3]?.clientUploadKey).toMatch(/^video_/);
+    expect(retry?.[3]?.clientUploadKey).toBe(initial?.[3]?.clientUploadKey);
+    expect(initial?.[0]).toEqual(file);
+    expect(retry?.[0]).toEqual(file);
+  });
 
   it.each(["personal-more", "https://example.com", undefined])(
     "keeps explicit More entry separate from ordinary library history for %j",

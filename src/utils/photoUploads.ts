@@ -1,5 +1,6 @@
 import { uploadImage } from "@/api/uploads";
 import { API_URL } from "@/api/apiRequest";
+import type { JournalRequestSession } from "@/api/journalSession";
 
 function isHarvestFeedPublicationMediaPath(value: string) {
   return /^\/api\/commercial\/feed\/[a-f0-9]{24}\/harvest-media\/[a-f0-9-]+\.jpg(?:\?.*)?$/i.test(
@@ -75,6 +76,7 @@ export async function persistImageUris(
   uris: string[],
   options: {
     prepareForJournal?: boolean;
+    journalSession?: JournalRequestSession;
     onUploaded?: (
       sourceUri: string,
       url: string,
@@ -84,14 +86,21 @@ export async function persistImageUris(
 ) {
   const persisted: string[] = [];
   for (const uri of uris) {
+    if (options.journalSession?.signal.aborted)
+      throw new Error("Your journal session changed.");
     if (!uri) continue;
     if (isPersistedImageUri(uri)) {
       persisted.push(uri);
       continue;
     }
-    const uploaded = options.prepareForJournal
-      ? await uploadImage(uri, { prepareForJournal: true })
-      : await uploadImage(uri);
+    const uploaded = options.journalSession
+      ? await uploadImage(uri, {
+          prepareForJournal: options.prepareForJournal,
+          journalSession: options.journalSession
+        })
+      : options.prepareForJournal
+        ? await uploadImage(uri, { prepareForJournal: true })
+        : await uploadImage(uri);
     if (!uploaded?.url) {
       throw new Error("Image upload did not return a URL.");
     }

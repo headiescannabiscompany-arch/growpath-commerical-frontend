@@ -26,7 +26,8 @@ import { buildEmptyTierSelection, flattenTierSelections } from "../utils/growInt
 import {
   emptyLessonMediaDraft,
   lessonMediaDraftFromLesson,
-  prepareLessonMediaSubmission
+  prepareLessonMediaSubmission,
+  sameLessonMediaSource
 } from "@/features/learning/lessonMedia";
 
 function firstDocumentAsset(result) {
@@ -81,23 +82,16 @@ export default function AddLessonScreen({ route, navigation, facilityWorkspace =
   );
 
   async function pickVideo() {
-    if (facilityMode) return;
+    if (facilityMode || savingRef.current) return;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Videos,
         quality: 1
       });
-      if (!result.canceled && result.assets[0]) {
+      if (!savingRef.current && !result.canceled && result.assets[0]) {
         setVideoFile(result.assets[0]);
         setVideoAssetId("");
-        setMediaDraft((current) => ({
-          ...current,
-          sourceType: "growpath_upload",
-          originalUrl: "",
-          availabilityStatus: "unchecked",
-          lastCheckedAt: "",
-          allowEmbed: false
-        }));
+        setMediaDraft(emptyLessonMediaDraft("growpath_upload"));
         Alert.alert("Video selected", "Video will upload when you save the lesson.");
       }
     } catch (_err) {
@@ -251,7 +245,7 @@ export default function AddLessonScreen({ route, navigation, facilityWorkspace =
         videoUrl: preparedMedia?.videoUrl || "",
         externalVideoUrl: preparedMedia?.externalVideoUrl || "",
         mediaSource: preparedMedia?.mediaSource || undefined,
-        videoAssetId,
+        videoAssetId: preparedMedia?.mediaSource ? videoAssetId : "",
         pdfUrl: facilityMode ? pdfUrl : uploadedPdf?.url || pdfUrl,
         ...(facilityMode ? { documentUrls } : {}),
         audioUrl: uploadedAudio?.url || "",
@@ -334,11 +328,19 @@ export default function AddLessonScreen({ route, navigation, facilityWorkspace =
 
       <LessonMediaSourceEditor
         value={mediaDraft}
-        onChange={setMediaDraft}
-        disabled={!access.canCreateCourses}
+        onChange={(next, options) => {
+          if (savingRef.current) return;
+          if (!options?.preserveSelection && !sameLessonMediaSource(mediaDraft, next)) {
+            setVideoFile(null);
+            setVideoAssetId("");
+          }
+          setMediaDraft(next);
+        }}
+        disabled={!access.canCreateCourses || saving}
         onPickUpload={facilityMode ? undefined : pickVideo}
         pendingUploadName={videoFile?.fileName || videoFile?.name || ""}
         onRemove={() => {
+          if (savingRef.current) return;
           setVideoFile(null);
           setVideoAssetId("");
           setMediaDraft(emptyLessonMediaDraft());
@@ -346,8 +348,9 @@ export default function AddLessonScreen({ route, navigation, facilityWorkspace =
       />
       <VideoLibraryPicker
         selectedId={videoAssetId}
-        disabled={!access.canCreateCourses}
+        disabled={!access.canCreateCourses || saving}
         onSelect={(video) => {
+          if (savingRef.current) return;
           setVideoFile(null);
           setVideoAssetId(video?.id || "");
           setMediaDraft(

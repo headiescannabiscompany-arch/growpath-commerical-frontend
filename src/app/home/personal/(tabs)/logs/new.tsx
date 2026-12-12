@@ -1,8 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -34,6 +42,8 @@ import {
   resolveImageUri,
   type UploadedPhotoMetadata
 } from "@/utils/photoUploads";
+import { API_URL } from "@/api/apiRequest";
+import type { JournalRequestSession } from "@/api/journalSession";
 import { checkJournalSave } from "@/api/logs";
 import {
   journalSaveKey,
@@ -42,11 +52,31 @@ import {
   writeJournalReceipt,
   clearJournalReceipt
 } from "@/features/personal/logs/journalSaveReceipt";
+import {
+  clearJournalDeviceDraft,
+  journalDeviceDraftScope,
+  journalLogTypes,
+  markJournalDeviceDraftAttempt,
+  readJournalDeviceDraft,
+  writeJournalDeviceDraft,
+  type JournalDeviceDraft,
+  type JournalDraftText
+} from "@/features/personal/logs/journalDeviceDraft";
+import {
+  enqueueJournalText,
+  journalTextQueueScope
+} from "@/features/personal/logs/journalTextQueue";
+import { useJournalTextQueue } from "@/features/personal/logs/useJournalTextQueue";
+import { browserJournalPhotoScope } from "@/features/personal/logs/journalPhotoDraft";
+import { useJournalPhotoDraft } from "@/features/personal/logs/useJournalPhotoDraft";
+
 import { createWorkspaceLog, getWorkspaceGrow } from "@/features/grows/workspaceData";
 import { localCalendarDate } from "@/features/grows/routeUtils";
 
 type SelectedPhoto = {
   uri: string;
+  localBytes?: Blob;
+  nativePickerFile?: boolean;
   width?: number | null;
   height?: number | null;
   mimeType?: string | null;
@@ -72,12 +102,19 @@ type JournalParams = {
 export default function NewLogScreen({ workspace = "personal" }: NewLogScreenProps = {}) {
   const params = useLocalSearchParams<JournalParams>();
   const growId = param(params.growId);
-  const accountId = useOptionalAuth()?.user?.id;
+  const session = useOptionalAuth();
+  const accountId = session?.user?.id;
   return (
     <JournalForm
-      key={JSON.stringify([workspace, accountId, growId])}
+      key={JSON.stringify([API_URL, workspace, accountId, growId])}
       workspace={workspace}
       accountId={accountId}
+      journalBearer={session?.token ?? null}
+      verifiedJournalSession={
+        session?.isAuthed === true &&
+        session.meStatus === "ready" &&
+        Boolean(session.token)
+      }
       growId={growId}
       params={params}
     />
@@ -87,11 +124,15 @@ export default function NewLogScreen({ workspace = "personal" }: NewLogScreenPro
 function JournalForm({
   workspace,
   accountId,
+  journalBearer,
+  verifiedJournalSession,
   growId,
   params
 }: {
   workspace: "personal" | "commercial";
   accountId?: string;
+  journalBearer: string | null;
+  verifiedJournalSession: boolean;
   growId: string;
   params: JournalParams;
 }) {
@@ -126,7 +167,7 @@ function JournalForm({
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(() => localCalendarDate());
   const [notes, setNotes] = useState("");
-  const [logType, setLogType] = useState("other");
+  const [logType, setLogType] = useState<JournalDraftText["logType"]>("other");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -141,7 +182,66 @@ function JournalForm({
   const saveInFlight = useRef(false);
   const receiptScope =
     workspace === "personal" ? journalReceiptScope(accountId, growId) : null;
+  const deviceDraftScope =
+    workspace === "personal" ? journalDeviceDraftScope(accountId, growId) : null;
+  const nativePhotoDraftScope = useMemo(() => {
+    if (
+      workspace !== "personal" ||
+      !verifiedJournalSession ||
+      !accountId ||
+      !growId ||
+      !API_URL ||
+      !["ios", "android"].includes(Platform.OS)
+    )
+      return null;
+    return { environment: API_URL, accountId, growId };
+  }, [accountId, growId, verifiedJournalSession, workspace]);
+  const webPhotoScope =
+    Platform.OS === "web" && workspace === "personal" && verifiedJournalSession
+      ? browserJournalPhotoScope(API_URL, accountId, growId)
+      : null;
+  const photoDraft = useJournalPhotoDraft(webPhotoScope, nativePhotoDraftScope);
+  const {
+    busy: photoDraftBusy,
+    noteUploaded,
+    submittedPhotoDraft,
+    clearConfirmedPhotos,
+    releasePreview
+  } = photoDraft;
+  const queueScope =
+    workspace === "personal" && journalBearer
+      ? journalTextQueueScope(accountId, growId)
+      : null;
+  const textQueue = useJournalTextQueue(queueScope, growId, journalBearer);
+  const [queueing, setQueueing] = useState(false);
+  const [queueNotice, setQueueNotice] = useState("");
+  const [deviceDraft, setDeviceDraft] = useState<JournalDeviceDraft | null>(null);
+  const [deviceDraftReady, setDeviceDraftReady] = useState(!deviceDraftScope);
+  const [deviceDraftBusy, setDeviceDraftBusy] = useState(false);
+  const [deviceDraftNotice, setDeviceDraftNotice] = useState("");
+  const linkedDeviceDraft = useRef<JournalDeviceDraft | null>(null);
+  const writingDeviceDraft = useRef(false);
   const requestKey = useRef<string | null>(null);
+  const journalSession = useRef<JournalRequestSession | null>(null);
+  useLayoutEffect(() => {
+    if (
+      workspace !== "personal" ||
+      !verifiedJournalSession ||
+      !journalBearer ||
+      !accountId
+    )
+      return;
+    const controller = new AbortController();
+    journalSession.current = {
+      bearer: journalBearer,
+      signal: controller.signal,
+      foreground: true
+    };
+    return () => {
+      controller.abort();
+      journalSession.current = null;
+    };
+  }, [workspace, accountId, growId, verifiedJournalSession, journalBearer]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -168,13 +268,179 @@ function JournalForm({
     };
   }, [receiptScope]);
 
+  useEffect(() => {
+    if (!deviceDraftScope) return;
+    let current = true;
+    void readJournalDeviceDraft(deviceDraftScope)
+      .then((draft) => {
+        if (current) setDeviceDraft(draft);
+      })
+      .catch(() => {
+        if (current) setDeviceDraftNotice("Couldn’t read the text draft on this device.");
+      })
+      .finally(() => {
+        if (current) setDeviceDraftReady(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [deviceDraftScope]);
+
+  async function saveDeviceDraft() {
+    if (
+      !deviceDraftScope ||
+      !deviceDraftReady ||
+      !receiptReady ||
+      saveInFlight.current ||
+      writingDeviceDraft.current ||
+      checkingSave ||
+      !(title.trim() || notes.trim())
+    )
+      return;
+    const previous = linkedDeviceDraft.current;
+    const saveKey = requestKey.current ?? previous?.saveKey ?? journalSaveKey();
+    const draft: JournalDeviceDraft = {
+      revision: journalSaveKey(),
+      saveKey,
+      attempted: Boolean(requestKey.current || previous?.attempted),
+      title,
+      date,
+      notes,
+      logType
+    };
+    writingDeviceDraft.current = true;
+    setDeviceDraftBusy(true);
+    try {
+      await writeJournalDeviceDraft(deviceDraftScope, draft);
+      if (!mounted.current) return;
+      linkedDeviceDraft.current = draft;
+      setDeviceDraft(draft);
+      setDeviceDraftNotice("Text draft saved on this device.");
+    } catch {
+      if (mounted.current)
+        setDeviceDraftNotice("Couldn’t save the text draft on this device.");
+    } finally {
+      writingDeviceDraft.current = false;
+      if (mounted.current) setDeviceDraftBusy(false);
+    }
+  }
+
+  function reopenDeviceDraft() {
+    if (
+      !deviceDraft ||
+      !deviceDraftReady ||
+      !receiptReady ||
+      saveInFlight.current ||
+      writingDeviceDraft.current ||
+      checkingSave
+    )
+      return;
+    if (unconfirmed && requestKey.current && requestKey.current !== deviceDraft.saveKey) {
+      setDeviceDraftNotice("Resolve the earlier save before reopening this draft.");
+      return;
+    }
+    linkedDeviceDraft.current = deviceDraft;
+    if (deviceDraft.attempted && !unconfirmed) {
+      requestKey.current = deviceDraft.saveKey;
+      setSavedLogId("");
+      setReceiptNotice("");
+      setUnconfirmed(true);
+    }
+    setTitle(deviceDraft.title);
+    setDate(deviceDraft.date);
+    setNotes(deviceDraft.notes);
+    setLogType(deviceDraft.logType);
+    invalidateSuggestions();
+    setDeviceDraftNotice("Text draft reopened.");
+  }
+
+  const removeSavedDeviceDraft = useCallback(
+    async (draft: JournalDeviceDraft) => {
+      if (!deviceDraftScope) return;
+      try {
+        const removed = await clearJournalDeviceDraft(deviceDraftScope, draft);
+        if (mounted.current && removed) {
+          setDeviceDraft((current) =>
+            current?.revision === draft.revision ? null : current
+          );
+        }
+      } catch {
+        // The saved operation key still allows recovery if the device copy remains.
+      }
+    },
+    [deviceDraftScope]
+  );
+
+  const textOnly =
+    !plantId &&
+    !selectedToolRunId &&
+    !photos.length &&
+    !photoUrl.trim() &&
+    !suggestions &&
+    !acceptedTags.length &&
+    !rejectedTags.length;
+  const canQueueText = Boolean(
+    queueScope &&
+    textQueue.ready &&
+    receiptReady &&
+    textOnly &&
+    !unconfirmed &&
+    !checkingSave &&
+    !saving &&
+    !queueing &&
+    !deviceDraftBusy &&
+    title.trim() &&
+    date.trim()
+  );
+
+  async function queueText() {
+    if (
+      !canQueueText ||
+      !queueScope ||
+      saveInFlight.current ||
+      writingDeviceDraft.current
+    )
+      return;
+    const draft = linkedDeviceDraft.current;
+    const key = draft?.saveKey ?? journalSaveKey();
+    saveInFlight.current = true;
+    setQueueing(true);
+    setQueueNotice("");
+    try {
+      await enqueueJournalText(
+        queueScope,
+        { title: title.trim(), date: date.trim(), notes: notes.trim(), logType },
+        key
+      );
+      if (draft) await removeSavedDeviceDraft(draft);
+      if (!mounted.current) return;
+      linkedDeviceDraft.current = null;
+      draftGeneration.current += 1;
+      setTitle("");
+      setDate(localCalendarDate());
+      setNotes("");
+      setLogType("other");
+      setAnalyzing(false);
+      setDeviceDraftNotice("");
+      setQueueNotice("Text entry queued.");
+      textQueue.refresh();
+    } catch {
+      if (mounted.current)
+        setQueueNotice("Couldn’t queue the text entry on this device.");
+    } finally {
+      saveInFlight.current = false;
+      if (mounted.current) setQueueing(false);
+    }
+  }
+
   async function checkLastSave() {
     const key = requestKey.current;
-    if (!key || saveInFlight.current || checkingSave) return;
+    const session = journalSession.current;
+    if (!key || !session || saveInFlight.current || checkingSave) return;
     setCheckingSave(true);
     try {
-      const result = await checkJournalSave(growId, key);
-      if (key !== requestKey.current) return;
+      const result = await checkJournalSave(growId, key, session);
+      if (!mounted.current || session.signal.aborted || key !== requestKey.current) return;
       setSavedLogId(result.status === "saved" ? result.logId : "");
       setReceiptNotice(
         result.status === "saved"
@@ -184,9 +450,10 @@ function JournalForm({
             : "No saved entry is confirmed yet. Complete this draft and save it again."
       );
     } catch {
-      setReceiptNotice("The previous save could not be checked. Try again.");
+      if (mounted.current && !session.signal.aborted)
+        setReceiptNotice("The previous save could not be checked. Try again.");
     } finally {
-      setCheckingSave(false);
+      if (mounted.current) setCheckingSave(false);
     }
   }
 
@@ -197,6 +464,8 @@ function JournalForm({
       router.push(`${basePath}/logs/${encodeURIComponent(savedLogId)}` as any);
       // Returning to this mounted draft preserves edits. A fresh composer starts a new entry.
       void clearJournalReceipt(receiptScope, key);
+      const draft = linkedDeviceDraft.current;
+      if (draft?.saveKey === key) void removeSavedDeviceDraft(draft);
     } catch {
       setReceiptNotice("Your entry is saved. Try opening it again.");
     }
@@ -206,16 +475,13 @@ function JournalForm({
     const key = requestKey.current;
     if (!key || saveInFlight.current || checkingSave) return;
     requestKey.current = null;
+    linkedDeviceDraft.current = null;
     setSavedLogId("");
     setUnconfirmed(false);
     setReceiptNotice("");
     setError("");
     await clearJournalReceipt(receiptScope, key);
   }
-  const logTypes = useMemo(
-    () => ["watering", "feed", "training", "environment", "issues", "harvest", "other"],
-    []
-  );
 
   useEffect(() => {
     if (!growNameScope) return;
@@ -285,6 +551,8 @@ function JournalForm({
           .filter((asset) => asset.uri)
           .map((asset) => ({
             uri: asset.uri,
+            localBytes: asset.file,
+            nativePickerFile: Platform.OS === "ios" || Platform.OS === "android",
             width: asset.width ?? null,
             height: asset.height ?? null,
             mimeType: asset.mimeType ?? null,
@@ -352,11 +620,18 @@ function JournalForm({
   }, [analyzing, growId, logType, notes, title, workspace]);
 
   const save = useCallback(async () => {
-    if (saveInFlight.current) return;
+    if (saveInFlight.current || writingDeviceDraft.current || photoDraftBusy) return;
     if (!canSave) {
       setError("A grow, title, and date are required.");
       return;
     }
+    const session = journalSession.current;
+    if (workspace === "personal" && !session) {
+      setError("Verify your sign-in before saving this entry.");
+      return;
+    }
+    const deviceDraftForSave = linkedDeviceDraft.current;
+    const photoDraftForSave = submittedPhotoDraft(photos);
     saveInFlight.current = true;
     setSaving(true);
     setError("");
@@ -366,7 +641,9 @@ function JournalForm({
         photos.map((photo) => photo.uri),
         {
           prepareForJournal: true,
+          ...(session ? { journalSession: session } : {}),
           onUploaded: (sourceUri, url, metadata) => {
+            if (session?.signal.aborted) return;
             const source = photos.find((photo) => photo.uri === sourceUri);
             const saved = { ...source, ...metadata, uri: url };
             savedPhotoDetails.set(url, metadata);
@@ -374,16 +651,26 @@ function JournalForm({
             setPhotos((current) =>
               current.map((photo) => (photo.uri === sourceUri ? saved : photo))
             );
+            noteUploaded(sourceUri, url);
           }
         }
       );
+      if (!mounted.current || session?.signal.aborted) return;
       let key: string | undefined;
       if (workspace === "personal") {
-        key = requestKey.current || journalSaveKey();
+        key = requestKey.current ?? deviceDraftForSave?.saveKey ?? journalSaveKey();
         requestKey.current = key;
         await writeJournalReceipt(receiptScope, key);
+        if (deviceDraftScope && deviceDraftForSave?.saveKey === key) {
+          try {
+            await markJournalDeviceDraftAttempt(deviceDraftScope, deviceDraftForSave);
+          } catch {
+            // The stored operation key is already stable across reopens.
+          }
+        }
       }
-      const created = await createWorkspaceLog(workspace, {
+      if (!mounted.current || session?.signal.aborted) return;
+      const entry: Parameters<typeof createWorkspaceLog>[1] = {
         ...(key ? { clientSaveKey: key } : {}),
         growId,
         plantId: toolRunContext.plantId,
@@ -418,10 +705,17 @@ function JournalForm({
               rejectedTags
             }
           : undefined
-      });
+      };
+      const created = await createWorkspaceLog(workspace, entry, session ?? undefined);
       if (!created) throw new Error("Failed to create log.");
       if (key) await clearJournalReceipt(receiptScope, key);
+      if (key && deviceDraftForSave?.saveKey === key) {
+        await removeSavedDeviceDraft(deviceDraftForSave);
+      }
+      if (photoDraftForSave) await clearConfirmedPhotos(photoDraftForSave);
       if (!mounted.current) return;
+      linkedDeviceDraft.current = null;
+      setDeviceDraftNotice("");
       if (key) {
         requestKey.current = null;
         setUnconfirmed(false);
@@ -435,6 +729,7 @@ function JournalForm({
       setDate(localCalendarDate());
       setNotes("");
       setLogType("other");
+      photos.forEach(({ uri }) => releasePreview(uri));
       setPhotos([]);
       setPhotoUrl("");
       setSuggestions(null);
@@ -449,6 +744,7 @@ function JournalForm({
         setError("Journal entry saved. Open the grow journal to view it.");
       }
     } catch (failure: any) {
+      if (!mounted.current || session?.signal.aborted) return;
       if (requestKey.current) {
         setUnconfirmed(true);
         if (
@@ -460,13 +756,20 @@ function JournalForm({
       setError(failure?.message || "Failed to create log.");
     } finally {
       saveInFlight.current = false;
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   }, [
     acceptedTags,
     basePath,
     canSave,
     receiptScope,
+    deviceDraftScope,
+    removeSavedDeviceDraft,
+    photoDraftBusy,
+    submittedPhotoDraft,
+    noteUploaded,
+    clearConfirmedPhotos,
+    releasePreview,
     date,
     growId,
     logType,
@@ -537,6 +840,7 @@ function JournalForm({
                   setPhotos((current) =>
                     current.filter((_, itemIndex) => itemIndex !== index)
                   );
+                  releasePreview(photo.uri);
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove attached photo ${index + 1}`}
@@ -569,6 +873,77 @@ function JournalForm({
           <Text style={styles.secondaryButtonText}>Add URL</Text>
         </Pressable>
       </View>
+      {photoDraft.supported ? (
+        <View style={{ gap: 8 }}>
+          <Pressable
+            style={styles.secondaryButton}
+            disabled={
+              !photoDraft.ready ||
+              photoDraftBusy ||
+              saving ||
+              !photos.some(photoDraft.canSavePhoto)
+            }
+            onPress={async () => {
+              if (saveInFlight.current) return;
+              const replacements = await photoDraft.savePhotos(photos);
+              if (replacements && mounted.current) {
+                setPhotos((current) =>
+                  current.map(
+                    (photo) =>
+                      replacements.find(({ source }) => source === photo.uri)
+                        ?.attachment ?? photo
+                  )
+                );
+              }
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={styles.secondaryButtonText}>
+              {photoDraft.hasDraft
+                ? "Replace saved device photos"
+                : "Save selected photos on this device"}
+            </Text>
+          </Pressable>
+          {photoDraft.hasDraft ? (
+            <Pressable
+              style={styles.secondaryButton}
+              disabled={photoDraftBusy || saving || photos.length > 0}
+              onPress={async () => {
+                if (saveInFlight.current) return;
+                const restored = await photoDraft.reopenPhotos();
+                if (restored && mounted.current)
+                  setPhotos((current) => [...current, ...restored]);
+              }}
+              accessibilityRole="button"
+            >
+              <Text style={styles.secondaryButtonText}>Reopen saved photos</Text>
+            </Pressable>
+          ) : null}
+          {photoDraft.hasDraft ? (
+            <Pressable
+              style={styles.secondaryButton}
+              disabled={photoDraftBusy || saving}
+              onPress={async () => {
+                if (saveInFlight.current) return;
+                const discardedUris = await photoDraft.discardPhotos();
+                if (discardedUris?.length && mounted.current) {
+                  setPhotos((current) =>
+                    current.filter(({ uri }) => !discardedUris.includes(uri))
+                  );
+                }
+              }}
+              accessibilityRole="button"
+            >
+              <Text style={styles.secondaryButtonText}>Discard saved photos</Text>
+            </Pressable>
+          ) : null}
+          {photoDraft.notice ? (
+            <Text accessibilityLiveRegion="polite" style={styles.helper}>
+              {photoDraft.notice}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
     </>
   );
 
@@ -676,7 +1051,7 @@ function JournalForm({
         />
         <Text style={styles.label}>Type</Text>
         <View style={styles.row}>
-          {logTypes.map((type) => (
+          {journalLogTypes.map((type) => (
             <Pressable
               key={type}
               disabled={saving}
@@ -846,9 +1221,109 @@ function JournalForm({
           </>
         ) : null}
 
+        {deviceDraftScope ? (
+          <View style={{ gap: 8 }}>
+            <Text style={styles.helper}>
+              This draft keeps the title, date, type, and notes.
+            </Text>
+            <Pressable
+              style={styles.secondaryButton}
+              disabled={
+                !deviceDraftReady ||
+                !receiptReady ||
+                deviceDraftBusy ||
+                saving ||
+                checkingSave ||
+                !(title.trim() || notes.trim())
+              }
+              onPress={() => void saveDeviceDraft()}
+              accessibilityRole="button"
+            >
+              <Text style={styles.secondaryButtonText}>
+                {deviceDraftBusy
+                  ? "Saving text draft…"
+                  : deviceDraft && !linkedDeviceDraft.current
+                    ? "Replace the text draft on this device"
+                    : "Save text draft on this device"}
+              </Text>
+            </Pressable>
+            {deviceDraft ? (
+              <Pressable
+                style={styles.secondaryButton}
+                disabled={!receiptReady || deviceDraftBusy || saving || checkingSave}
+                onPress={reopenDeviceDraft}
+                accessibilityRole="button"
+              >
+                <Text style={styles.secondaryButtonText}>Reopen text draft</Text>
+              </Pressable>
+            ) : null}
+            {deviceDraftNotice ? (
+              <Text accessibilityLiveRegion="polite" style={styles.helper}>
+                {deviceDraftNotice}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        {queueScope ? (
+          <View style={{ gap: 8 }}>
+            <Pressable
+              style={styles.secondaryButton}
+              disabled={!canQueueText}
+              onPress={() => void queueText()}
+              accessibilityRole="button"
+            >
+              <Text style={styles.secondaryButtonText}>
+                {queueing ? "Queueing text…" : "Queue text entry"}
+              </Text>
+            </Pressable>
+            {!textOnly ? (
+              <Text style={styles.helper}>
+                Use Create Log to include photos, a plant, a tool result, or AI review.
+              </Text>
+            ) : null}
+            {textQueue.error || queueNotice ? (
+              <Text accessibilityLiveRegion="polite" style={styles.helper}>
+                {textQueue.error || queueNotice}
+              </Text>
+            ) : null}
+            {textQueue.rows.map((row) => (
+              <Text
+                key={row.saveKey}
+                accessibilityLiveRegion="polite"
+                style={styles.helper}
+              >
+                {row.title} ·{" "}
+                {row.status === "synced"
+                  ? "Synced"
+                  : row.status === "pending"
+                    ? "Pending"
+                    : row.failure === "retry"
+                      ? "Failed. Waiting to retry."
+                      : row.failure === "removed"
+                        ? "Failed. The original entry was removed."
+                        : "Failed. The server refused this entry."}
+              </Text>
+            ))}
+            {textQueue.rows.some(
+              (row) => row.status === "failed" && row.failure === "retry"
+            ) ? (
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={textQueue.refresh}
+                accessibilityRole="button"
+              >
+                <Text style={styles.secondaryButtonText}>Retry queued entries</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
         <Pressable
-          style={[styles.primaryButton, (!canSave || saving) && styles.disabled]}
-          disabled={!canSave || saving}
+          style={[
+            styles.primaryButton,
+            (!canSave || saving || deviceDraftBusy || photoDraftBusy || queueing) &&
+              styles.disabled
+          ]}
+          disabled={!canSave || saving || deviceDraftBusy || photoDraftBusy || queueing}
           onPress={save}
           accessibilityRole="button"
           accessibilityLabel="Create log"

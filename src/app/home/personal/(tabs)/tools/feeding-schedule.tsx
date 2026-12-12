@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useState } from "react";
-import { useLocalSearchParams } from "expo-router";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useNavigation } from "@react-navigation/native";
+import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { generateSchedule } from "@/api/feeding";
@@ -16,6 +17,10 @@ import {
   saveToolRunAndCreateTask,
   saveToolRunResult
 } from "@/features/personal/tools/saveToolRunAndOpenJournal";
+import {
+  useFeedingReviewTask,
+  type FeedingReviewTaskDraft
+} from "@/features/personal/tools/useFeedingReviewTask";
 import { reviewFeedingSchedule } from "@/features/personal/tools/feedingScheduleReview";
 import PersonalFeedPlacement from "@/components/feed/PersonalFeedPlacement";
 import { radius } from "@/theme/theme";
@@ -79,16 +84,18 @@ function feedingReviewTaskMetadata(riskLevel: string) {
 
 export default function FeedingScheduleToolScreen() {
   const params = useLocalSearchParams();
-  const accountId = useOptionalAuth()?.user?.id || "";
+  const auth = useOptionalAuth();
+  const accountId = auth?.user?.id || "";
   return (
     <FeedingScheduleForm
       key={JSON.stringify([accountId, params.growId, params.assistantDraftId])}
       accountId={accountId}
+      token={auth?.token || null}
     />
   );
 }
 
-function FeedingScheduleForm({ accountId }: { accountId: string }) {
+function FeedingScheduleForm({ accountId, token }: { accountId: string; token: string | null }) {
   const {
     growId: rawGrowId,
     plantId: rawPlantId,
@@ -109,6 +116,29 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
   const enabled = entitlements.can(CAPABILITY_KEYS.FEEDING_SCHEDULE);
   const { palette } = useAppTheme();
   const styles = useMemo(() => createFeedingScheduleStyles(palette), [palette]);
+  const navigation = useNavigation();
+  const router = useRouter();
+  const personalTaskRoute = usePathname() === "/home/personal/tools/feeding-schedule";
+  const taskScopeKey = JSON.stringify([accountId, growId, plantContext.plantId, enabled, personalTaskRoute]);
+  const taskScope = useMemo(() => ({ active: true, revision: 0 }), [navigation, taskScopeKey, token]);
+  useLayoutEffect(() => {
+    taskScope.active = true;
+    const removeBlur = navigation.addListener?.("blur", () => { taskScope.revision += 1; });
+    return () => {
+      taskScope.active = false;
+      removeBlur?.();
+    };
+  }, [navigation, taskScope]);
+
+  function captureTaskScope() {
+    const revision = taskScope.revision;
+    return () => taskScope.active && taskScope.revision === revision && navigation.isFocused?.() !== false;
+  }
+
+  const taskSave = useFeedingReviewTask(
+    { accountId: personalTaskRoute ? accountId : "", token, growId, plantId: plantContext.plantId || null },
+    captureTaskScope
+  );
 
   const [productName, setProductName] = useState("Base nutrient");
   const [medium, setMedium] = useState("Soil");
@@ -122,6 +152,8 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
   const [runoffPH, setRunoffPH] = useState("");
   const [waterSource, setWaterSource] = useState("");
   const [result, setResult] = useState<any>(null);
+  const nextCalculation = useRef(0);
+  const [resultRevision, setResultRevision] = useState(0);
   const [running, setRunning] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [prefilling, setPrefilling] = useState(false);
@@ -153,7 +185,10 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
     waterSource: waterSource.trim()
   };
   const inputKey = JSON.stringify(engineInput);
-  const stale = Boolean(result && generatedInput !== inputKey);
+  const calculationKey = personalTaskRoute
+    ? JSON.stringify([inputKey, accountId, growId, plantContext.plantId, plantContext.toolRunContext])
+    : inputKey;
+  const stale = Boolean(result && generatedInput !== calculationKey);
   const reviewDraft = {
     title: planTitle.trim() || `${productName.trim() || "Nutrient"} feeding schedule`,
     notes: reviewedNotes,
@@ -168,8 +203,16 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
   const saveKey = JSON.stringify({
     inputKey,
     reviewDraft,
-    plantId: plantContext.plantId
+    plantId: plantContext.plantId,
+    revision: personalTaskRoute ? resultRevision : undefined
   });
+  const currentSaveKey = useRef(saveKey);
+  useLayoutEffect(() => { currentSaveKey.current = saveKey; }, [saveKey]);
+
+  function captureReviewedTask() {
+    const operationIsCurrent = captureTaskScope();
+    return () => operationIsCurrent() && currentSaveKey.current === saveKey;
+  }
   const reviewedOutput = { ...result, reviewedDraft: reviewDraft };
   const dateSummary = [
     "Planning record only; no feeding event is recorded.",
@@ -195,15 +238,29 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
     if (flowerStart && flowerEnd && flowerEnd < flowerStart)
       throw new Error("The planned flowering end must be on or after its start.");
   }
-  async function ensureReviewedRun() {
+  function ensureReviewedRun(): Promise<string>;
+  function ensureReviewedRun(isCurrent: () => boolean, writeToken: string): Promise<string | null>;
+  async function ensureReviewedRun(isCurrent?: () => boolean, writeToken?: string) {
+    if (isCurrent && !isCurrent()) return null;
     if (reviewedRun.current.key === saveKey) return reviewedRun.current.id;
-    const saved = await saveToolRunResult({
+    const input = {
       growId,
       ...plantContext.toolRunContext,
       toolKey: "feeding-schedule",
-      input: { ...engineInput, reviewedDraft: reviewDraft },
+      input: {
+        ...engineInput,
+        reviewedDraft: reviewDraft,
+        ...(personalTaskRoute ? { reviewedFeedingTask: reviewTaskDraft } : {})
+      },
       output: reviewedOutput
-    });
+    };
+    const saved = writeToken && isCurrent
+      ? await saveToolRunResult(
+          { ...input, workspaceType: "personal" },
+          { token: writeToken, isCurrent }
+        )
+      : await saveToolRunResult(input);
+    if (isCurrent && !isCurrent()) return null;
     if (!saved.ok) throw new Error(saved.error);
     reviewedRun.current = { key: saveKey, id: saved.toolRunId };
     return saved.toolRunId;
@@ -211,6 +268,8 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
 
   async function prefillFromGrow() {
     if (!growId || prefilling) return;
+    const isCurrent = captureTaskScope();
+    if (personalTaskRoute && !isCurrent()) return;
     setPrefilling(true);
     setFeedback("");
     try {
@@ -235,6 +294,7 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
         },
         message: `Prefill this Feeding Schedule from the selected grow/plant's saved nutrient or soil recipe, verified product guaranteed analysis, water profile and alkalinity, actual medium, stage, cultivar/provenance, prior feed/topdress events, pH/EC input and runoff trends, diagnoses, plant response, and harvest timing. Return JSON only with exactly these string keys: productName, medium, strainType, currentStage, experience, weeks, inputEC, runoffEC, inputPH, runoffPH, waterSource. Product/recipe, crop type, measurements, and water source must come from saved records; never invent them. experience is a user preference and must be blank unless the user already saved it. Do not infer a dose or schedule from visual symptoms. Consider nitrogen and carbon context, release timing, water chemistry, and K/Ca/Mg antagonism, but leave calculation to the nutrient engine. Leave unknowns blank.`
       });
+      if (personalTaskRoute && !isCurrent()) return;
       const raw = String(response.reply || "");
       const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
       const parsed = JSON.parse(fenced?.[1] || raw.slice(raw.indexOf("{")));
@@ -254,7 +314,7 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
         `AI suggested feeding inputs from the grow context. Verify them against your records before running the nutrient engine. Dates are not inferred.${response.missingInformation?.length ? ` Optional missing details: ${response.missingInformation.join(", ")}.` : ""}`
       );
     } catch (error: any) {
-      setFeedback(error?.message || "AI could not prefill the feeding schedule.");
+      if (!personalTaskRoute || isCurrent()) setFeedback(error?.message || "AI could not prefill the feeding schedule.");
     } finally {
       setPrefilling(false);
     }
@@ -288,8 +348,28 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
     ]
   );
 
+  const reviewTaskDraft: FeedingReviewTaskDraft = {
+    version: 1,
+    dueDate,
+    sourceStage: review.riskLevel === "high" ? "feeding_risk_review" : "feeding_schedule_review",
+    description: [
+      dateSummary,
+      `Product: ${productName.trim() || "Unspecified"}`,
+      `Medium: ${medium}`,
+      `Stage: ${currentStage}`,
+      `Risk: ${review.riskLevel}`,
+      `Rows: ${scheduleRows.length}`,
+      ...review.warnings.map((warning) => `Warning: ${warning}`),
+      notes
+    ].filter(Boolean).join("\n")
+  };
+
   async function run() {
     if (!enabled || running) return;
+    const isCurrent = captureTaskScope();
+    if (personalTaskRoute && !isCurrent()) return;
+    const revision = ++nextCalculation.current;
+    if (personalTaskRoute) currentSaveKey.current = "";
     setRunning(true);
     setFeedback("");
     setResult(null);
@@ -309,15 +389,17 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
         runoffPH: optionalNumeric(runoffPH),
         waterSource: waterSource.trim()
       });
+      if (personalTaskRoute && (!isCurrent() || nextCalculation.current !== revision)) return;
       setResult(response);
-      setGeneratedInput(inputKey);
+      setResultRevision(revision);
+      setGeneratedInput(calculationKey);
       if (!rowsFromSchedule(response).length) {
         setFeedback("The feeding endpoint returned no schedule rows.");
       }
     } catch (error: any) {
-      setFeedback(error?.message || "Unable to generate feeding schedule.");
+      if (!personalTaskRoute || isCurrent()) setFeedback(error?.message || "Unable to generate feeding schedule.");
     } finally {
-      setRunning(false);
+      if (nextCalculation.current === revision) setRunning(false);
     }
   }
 
@@ -728,45 +810,34 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
                     variant: "secondary",
                     pendingLabel: "Creating...",
                     onPress: async () => {
+                      const isReviewed = captureReviewedTask();
+                      if (personalTaskRoute && !isReviewed()) return;
                       checkSave();
-                      const taskResult = await saveToolRunAndCreateTask({
-                        toolRunId: await ensureReviewedRun(),
-                        growId,
-                        ...plantContext.toolRunContext,
-                        toolKey: "feeding-schedule",
-                        input: {
-                          nutrientData: { productName: productName.trim() },
-                          growMedium: medium.trim(),
-                          strainType: strainType.trim(),
-                          experience: experience.trim(),
-                          weeks: Number(weeks),
-                          stage: currentStage.trim(),
-                          inputEC: optionalNumeric(inputEC),
-                          runoffEC: optionalNumeric(runoffEC),
-                          inputPH: optionalNumeric(inputPH),
-                          runoffPH: optionalNumeric(runoffPH),
-                          waterSource: waterSource.trim(),
-                          reviewedDraft: reviewDraft
-                        },
-                        output: reviewedOutput,
-                        title: "Review generated feeding schedule",
-                        description: [
-                          dateSummary,
-                          `Product: ${productName.trim() || "Unspecified"}`,
-                          `Medium: ${medium}`,
-                          `Stage: ${currentStage}`,
-                          `Risk: ${review.riskLevel}`,
-                          `Rows: ${scheduleRows.length}`,
-                          ...review.warnings.map((warning) => `Warning: ${warning}`),
-                          notes
-                        ]
-                          .filter(Boolean)
-                          .join("\n"),
-                        priority: "medium",
-                        dueDate: dueDate || undefined,
-                        ...feedingReviewTaskMetadata(review.riskLevel)
-                      });
-                      if (!taskResult.ok) throw new Error(taskResult.error);
+                      if (personalTaskRoute) {
+                        const saved = await taskSave.create(
+                          reviewTaskDraft,
+                          () => token ? ensureReviewedRun(isReviewed, token) : Promise.resolve(null),
+                          isReviewed
+                        );
+                        if (!saved || !isReviewed()) return;
+                      } else {
+                        const toolRunId = await ensureReviewedRun();
+                        if (!toolRunId) return;
+                        const taskResult = await saveToolRunAndCreateTask({
+                          toolRunId,
+                          growId,
+                          ...plantContext.toolRunContext,
+                          toolKey: "feeding-schedule",
+                          input: { ...engineInput, reviewedDraft: reviewDraft },
+                          output: reviewedOutput,
+                          title: "Review generated feeding schedule",
+                          description: reviewTaskDraft.description,
+                          priority: "medium",
+                          dueDate: dueDate || undefined,
+                          ...feedingReviewTaskMetadata(review.riskLevel)
+                        });
+                        if (!taskResult.ok) throw new Error(taskResult.error);
+                      }
                       setSavedTargets((current) => ({ ...current, task: saveKey }));
                       setFeedback(
                         `Created feeding review task (${plantContext.selectedPlant?.name || "Whole grow"}); due ${readableDay(dueDate)}.`
@@ -774,6 +845,7 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
                     },
                     disabled:
                       stale ||
+                      (personalTaskRoute && (!taskSave.ready || taskSave.busy || Boolean(taskSave.recovery))) ||
                       savedTargets.task === saveKey ||
                       Boolean(assistantDraftId && !handoff)
                   }
@@ -783,6 +855,56 @@ function FeedingScheduleForm({ accountId }: { accountId: string }) {
           feedback={feedback}
           contextMessage={!growId ? "Select a grow to save this schedule." : undefined}
         />
+        {taskSave.recovery || taskSave.notice ? (
+          <View style={{ gap: 8 }}>
+            <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>
+              {taskSave.notice ||
+                (taskSave.recovery?.status === "saved"
+                  ? "Your earlier review task is saved."
+                  : taskSave.recovery?.status === "removed"
+                    ? "Your earlier review task was removed."
+                    : taskSave.recovery?.status === "unconfirmed"
+                      ? "No saved task is confirmed yet. You can retry the original reviewed plan."
+                      : "Check the earlier review task before starting another.")}
+            </Text>
+            {taskSave.recovery?.status === "saved" ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (captureTaskScope()()) {
+                    router.push(`/home/personal/grows/${encodeURIComponent(growId)}/tasks` as any);
+                  }
+                }}
+              >
+                <Text style={{ color: palette.link }}>Open grow tasks</Text>
+              </Pressable>
+            ) : null}
+            {taskSave.recovery?.status === "saved" || taskSave.recovery?.status === "removed" ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={taskSave.busy}
+                onPress={async () => {
+                  if (await taskSave.dismiss() === "removed" && captureTaskScope()()) {
+                    setSavedTargets((current) => ({ ...current, task: "" }));
+                  }
+                }}
+              >
+                <Text style={{ color: palette.link }}>Start another review task</Text>
+              </Pressable>
+            ) : taskSave.recovery ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={taskSave.busy}
+                onPress={() => taskSave.check(taskSave.recovery?.status === "unconfirmed")}
+              >
+                <Text style={{ color: palette.link }}>
+                  {taskSave.busy ? "Checking..." : taskSave.recovery.status === "unconfirmed"
+                    ? "Retry original task" : "Check earlier task"}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
         <JournalSaveRecovery
           recovery={recovery}
           busy={logSaving}

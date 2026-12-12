@@ -83,3 +83,21 @@ its target and differences in percentage points; neither is label/lab verificati
 Show dry-dust safety before measuring, above the recipe table and in copy/share:
 Dry nutrients can create dust. Mix outdoors or in a well-ventilated area. Wear a well-fitting particulate respirator, such as a NIOSH-approved N95. Follow each product label and safety data sheet.
 Product-specific protection requirements take precedence. An N95 example does not establish protection against gases/vapors or all products.
+
+
+## Soil batch measurements
+Soil Mix Builder scales entered bulk volume percentages and amendment rates. Include
+biochar within the 100% bulk total; never silently renormalize an overfilled formula.
+Bulk volume is before amendments, water, settling and compaction. Show each named
+bulk material or premix and each amendment with its batch amount and units. A premix
+name supplies no internal component split. Reference recipes do not automatically
+set the operational fields. Rates for mineral/biology notes remain missing until entered.
+Keep weight-based and volume-based amendment rates distinct. No cross-conversion or
+target nutrient guarantee is possible without ingredient-specific density/analysis.
+US cups/spoons may be displayed to the nearest quarter teaspoon; retain unrounded
+quantities for scaling and saving. Use NIST Handbook 44 (2026), Appendix C for units:
+https://www.nist.gov/system/files/documents/2025/12/30/appc-26-HB44-20251222.pdf
+A timed-out calculation or record save may have completed remotely. Preserve inputs,
+end the waiting state, and direct the user to Saved Runs before manual retry; never
+automatically repeat the write. Older saved outputs remain readable without inventing
+amendment quantities absent from their snapshots.

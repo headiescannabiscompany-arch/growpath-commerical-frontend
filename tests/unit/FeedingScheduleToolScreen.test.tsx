@@ -1,5 +1,6 @@
 import React from "react";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { Platform } from "react-native";
 
 import FeedingScheduleToolScreen, {
   createFeedingScheduleStyles
@@ -12,11 +13,40 @@ const mockSaveToolRunAndCreateTask = jest.fn();
 const mockSaveToolRunResult = jest.fn();
 const mockCheckJournalSave = jest.fn();
 const mockRouterPush = jest.fn();
+const mockApiRequest = jest.fn();
+const browserStorage = new Map<string, string>();
+const runId = "000000000000000000000001";
+const taskId = "000000000000000000000002";
+const protocol = "personal-task-create-v1";
+const platformDescriptor = Object.getOwnPropertyDescriptor(Platform, "OS")!;
+const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+let mockPathname = "/home/personal/tools/feeding-schedule";
+let mockAuth = { user: { id: "account" }, token: "qa-feeding-token" };
+
+jest.mock("@/api/apiRequest", () => ({
+  apiRequest: (...args: any[]) => mockApiRequest(...args)
+}));
+jest.mock("@react-native-async-storage/async-storage", () => ({
+  __esModule: true,
+  default: {
+    getItem: () => { throw new Error("Web task references belong to the browser tab."); },
+    setItem: () => { throw new Error("Web task references belong to the browser tab."); }
+  }
+}));
+
+function taskReply() {
+  return {
+    success: true,
+    receiptVersion: protocol,
+    task: { id: taskId, growId: "grow-1", plantId: null, sourceToolRunId: runId }
+  };
+}
+
 jest.mock("@/api/logs", () => ({
   checkJournalSave: (...args: any[]) => mockCheckJournalSave(...args)
 }));
 jest.mock("@/auth/AuthContext", () => ({
-  useOptionalAuth: () => ({ user: { id: "account" } })
+  useOptionalAuth: () => mockAuth
 }));
 let mockSearchParams: Record<string, string> = { growId: "grow-1" };
 
@@ -33,6 +63,7 @@ jest.mock("@/components/forms/CalendarDateField", () => {
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockSearchParams,
+  usePathname: () => mockPathname,
   useRouter: () => ({
     back: jest.fn(),
     canGoBack: jest.fn(() => true),
@@ -135,8 +166,29 @@ jest.mock("@/features/personal/tools/saveToolRunAndOpenJournal", () => ({
 describe("FeedingScheduleToolScreen", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    browserStorage.clear();
+    mockPathname = "/home/personal/tools/feeding-schedule";
+    mockAuth = { user: { id: "account" }, token: "qa-feeding-token" };
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        sessionStorage: {
+          getItem: (key: string) => browserStorage.get(key) ?? null,
+          setItem: (key: string, value: string) => { browserStorage.set(key, value); },
+          removeItem: (key: string) => { browserStorage.delete(key); }
+        }
+      }
+    });
+    const reactNavigation = require("@react-navigation/native");
+    const navigation = { isFocused: () => true, addListener: () => () => undefined };
+    jest.spyOn(reactNavigation, "useNavigation").mockReturnValue(navigation);
     mockSearchParams = { growId: "grow-1" };
     mockSaveToolRunResult.mockResolvedValue({ ok: true, toolRunId: "reviewed-run" });
+    mockApiRequest.mockImplementation(async (path) =>
+      path === "/api/personal/tasks/keyed" ? taskReply() :
+        { receiptVersion: protocol, status: "unconfirmed" }
+    );
     mockCheckJournalSave.mockResolvedValue({ status: "unconfirmed" });
     mockGenerateSchedule.mockResolvedValue({
       data: {
@@ -164,6 +216,13 @@ describe("FeedingScheduleToolScreen", () => {
     });
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+    Object.defineProperty(Platform, "OS", platformDescriptor);
+    if (windowDescriptor) Object.defineProperty(globalThis, "window", windowDescriptor);
+    else Reflect.deleteProperty(globalThis, "window");
+  });
+
   it("uses the active Night palette for the planner", () => {
     const palette = getThemePalette("night", "dark");
     const screenStyles = createFeedingScheduleStyles(palette);
@@ -182,6 +241,7 @@ describe("FeedingScheduleToolScreen", () => {
   });
 
   it("creates feeding review tasks with shared Schedule metadata", async () => {
+    mockSaveToolRunResult.mockResolvedValue({ ok: true, toolRunId: runId });
     const screen = render(<FeedingScheduleToolScreen />);
 
     fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
@@ -206,10 +266,11 @@ describe("FeedingScheduleToolScreen", () => {
     fireEvent.press(screen.getByText("Create Feeding Review Task"));
 
     await waitFor(() =>
-      expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(
-        expect.objectContaining({
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        "/api/personal/tasks/keyed",
+        expect.objectContaining({ method: "POST", retries: 0, redirect: "error", body: expect.objectContaining({
           growId: "grow-1",
-          toolKey: "feeding-schedule",
+          sourceToolRunId: runId,
           title: "Review generated feeding schedule",
           priority: "medium",
           dueDate: undefined,
@@ -221,7 +282,7 @@ describe("FeedingScheduleToolScreen", () => {
             reminders: [expect.objectContaining({ offsetMinutes: -720 })]
           }),
           description: expect.stringContaining("Product: Base nutrient")
-        })
+        }) })
       )
     );
   });
@@ -286,6 +347,7 @@ describe("FeedingScheduleToolScreen", () => {
   });
 
   it("saves the chosen review due date and preserves corrected notes", async () => {
+    mockSaveToolRunResult.mockResolvedValue({ ok: true, toolRunId: runId });
     const screen = render(<FeedingScheduleToolScreen />);
     fireEvent.changeText(screen.getByLabelText("Feeding review due date"), "2026-12-04");
     fireEvent.changeText(
@@ -296,11 +358,12 @@ describe("FeedingScheduleToolScreen", () => {
     await screen.findByText("Create Feeding Review Task");
     fireEvent.press(screen.getByText("Create Feeding Review Task"));
     await waitFor(() =>
-      expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(
-        expect.objectContaining({
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        "/api/personal/tasks/keyed",
+        expect.objectContaining({ body: expect.objectContaining({
           dueDate: "2026-12-04",
           description: expect.stringContaining("Check dryback before feeding")
-        })
+        }) })
       )
     );
   });
@@ -366,5 +429,66 @@ describe("FeedingScheduleToolScreen", () => {
     fireEvent.changeText(screen.getByLabelText("Feeding current stage"), "flower");
     fireEvent.press(screen.getByText("Create Feeding Review Task"));
     expect(mockSaveToolRunAndCreateTask).not.toHaveBeenCalled();
+    expect(mockApiRequest).not.toHaveBeenCalled();
+  });
+
+  it("uses only a tab receipt to check and retry the original immutable reviewed task", async () => {
+    mockSaveToolRunResult.mockResolvedValue({ ok: true, toolRunId: runId });
+    const posted: any[] = [];
+    mockApiRequest.mockImplementation(async (path, options) => {
+      if (path === "/api/personal/tasks/keyed") {
+        posted.push(options);
+        if (posted.length === 1) {
+          const [savedReceipt] = browserStorage.values();
+          expect(JSON.parse(savedReceipt)).toEqual({
+            key: options.headers["Idempotency-Key"], toolRunId: runId
+          });
+          throw new Error("Response lost");
+        }
+        return taskReply();
+      }
+      if (path === `/api/tools/runs/${runId}`) {
+        return {
+          toolRun: {
+            id: runId, toolName: "feeding-schedule", workspaceType: "personal",
+            growId: "grow-1", plantId: null,
+            input: { reviewedFeedingTask: { description: "Later mutable edit" } },
+            immutableSnapshotStored: true,
+            immutableSnapshot: {
+              workspaceType: "personal", workspaceId: "account",
+              growId: "grow-1", plantId: null, inputs: mockSaveToolRunResult.mock.calls[0][0].input
+            }
+          }
+        };
+      }
+      return { receiptVersion: protocol, status: "unconfirmed" };
+    });
+    const screen = render(<FeedingScheduleToolScreen />);
+    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    fireEvent.press(await screen.findByText("Create Feeding Review Task"));
+    await screen.findByText("We couldn’t confirm the task. Check the earlier save before retrying.");
+    screen.unmount();
+
+    const reopened = render(<FeedingScheduleToolScreen />);
+    fireEvent.press(await reopened.findByText("Check earlier task"));
+    expect(posted).toHaveLength(1);
+    fireEvent.press(await reopened.findByText("Retry original task"));
+    await reopened.findByText("Your earlier review task is saved.");
+    expect(posted).toHaveLength(2);
+    expect(posted[1].headers).toEqual(posted[0].headers);
+    expect(posted[1].body).toEqual(posted[0].body);
+    expect(mockSaveToolRunResult).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves the shared Facility task action without a Personal receipt", async () => {
+    mockPathname = "/home/facility/tools/feeding-schedule";
+    const screen = render(<FeedingScheduleToolScreen />);
+    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    fireEvent.press(await screen.findByText("Create Feeding Review Task"));
+    await waitFor(() => expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(
+      expect.objectContaining({ growId: "grow-1", toolRunId: "reviewed-run", calendarType: "feeding_schedule_review" })
+    ));
+    expect(mockApiRequest).not.toHaveBeenCalled();
+    expect(browserStorage.size).toBe(0);
   });
 });

@@ -1,5 +1,6 @@
 // src/api/logs.ts
-import { apiRequest } from "./apiRequest";
+import { apiRequest, type ApiRequestOptions } from "./apiRequest";
+import { requestForJournalSession, type JournalRequestSession } from "./journalSession";
 import { withFreshnessParam } from "./freshRequest";
 import { strictRecordCollection } from "./strictRecordCollection";
 
@@ -88,32 +89,55 @@ export async function listPersonalLogs(options?: {
   }
 }
 
-export async function createPersonalLog(data: {
-  clientSaveKey?: string;
-  growId: string;
-  plantId?: string;
-  linkedPlantId?: string;
-  diagnosisId?: string;
-  toolRunId?: string;
-  linkedToolRunId?: string;
-  linkedGrowId?: string;
-  type?: string;
-  date?: string;
-  title: string;
-  notes?: string;
-  photos?: string[];
-  photoMetadata?: PersonalLogPhotoMetadata[];
-  tags?: string[];
-  rejectedTags?: string[];
-  aiInsight?: PersonalLog["aiInsight"];
-}): Promise<PersonalLog | null> {
+export type JournalQueueSession = JournalRequestSession;
+
+function scopedJournalRequest(
+  path: string,
+  options: ApiRequestOptions,
+  session?: JournalRequestSession
+) {
+  return session
+    ? requestForJournalSession(
+        path,
+        session.foreground ? options : { ...options, timeoutMs: 12000, notifyTransport: false },
+        session
+      )
+    : apiRequest(path, options);
+}
+
+export async function createPersonalLog(
+  data: {
+    clientSaveKey?: string;
+    growId: string;
+    plantId?: string;
+    linkedPlantId?: string;
+    diagnosisId?: string;
+    toolRunId?: string;
+    linkedToolRunId?: string;
+    linkedGrowId?: string;
+    type?: string;
+    date?: string;
+    title: string;
+    notes?: string;
+    photos?: string[];
+    photoMetadata?: PersonalLogPhotoMetadata[];
+    tags?: string[];
+    rejectedTags?: string[];
+    aiInsight?: PersonalLog["aiInsight"];
+  },
+  session?: JournalQueueSession
+): Promise<PersonalLog | null> {
   const { clientSaveKey, ...body } = data;
   try {
-    const response: any = await apiRequest("/api/personal/logs", {
-      method: "POST",
-      body,
-      ...(clientSaveKey ? { headers: { "Idempotency-Key": clientSaveKey } } : {})
-    });
+    const response: any = await scopedJournalRequest(
+      "/api/personal/logs",
+      {
+        method: "POST",
+        body,
+        ...(clientSaveKey ? { headers: { "Idempotency-Key": clientSaveKey } } : {})
+      },
+      session
+    );
     const row = response?.created ?? response?.log ?? response?.data?.log ?? response;
     if (
       clientSaveKey &&
@@ -129,11 +153,13 @@ export async function createPersonalLog(data: {
 
 export async function checkJournalSave(
   growId: string,
-  key: string
+  key: string,
+  session?: JournalQueueSession
 ): Promise<{ status: "saved"; logId: string } | { status: "unconfirmed" | "removed" }> {
-  const result = await apiRequest(
+  const result: any = await scopedJournalRequest(
     `/api/personal/logs/save-status/${encodeURIComponent(key)}`,
-    { cache: "no-store", params: { growId } }
+    { cache: "no-store", params: { growId } },
+    session
   );
   if (
     result?.status === "saved" &&

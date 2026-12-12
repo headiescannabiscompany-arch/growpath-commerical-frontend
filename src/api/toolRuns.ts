@@ -587,6 +587,8 @@ export async function updatePlantIdCorrection(
   }
 }
 
+export type ToolRunWriteSession = { token: string; isCurrent: () => boolean };
+
 export async function createToolRun(payload: {
   toolType: string;
   workspaceType?: "personal" | "commercial" | "facility";
@@ -606,7 +608,7 @@ export async function createToolRun(payload: {
   calculatorVersion?: string;
   sourceType?: string;
   sourceObjectId?: string;
-}): Promise<ToolRun | null> {
+}, session?: ToolRunWriteSession): Promise<ToolRun | null> {
   try {
     const body = {
       // Backend canonical contract
@@ -641,7 +643,17 @@ export async function createToolRun(payload: {
       output: payload.output,
       growId: payload.growId
     };
-    const res: any = await apiRequest("/api/tools", { method: "POST", body });
+    const token = session?.token.replace(/^Bearer /i, "");
+    if (session && (!token || !session.isCurrent())) return null;
+    const res: any = await apiRequest("/api/tools", {
+      method: "POST",
+      body,
+      ...(token ? {
+        headers: { Authorization: `Bearer ${token}` },
+        redirect: "error" as const,
+        retries: 0
+      } : {})
+    });
     const row = res?.created ?? res?.tool ?? res?.data?.created ?? res?.data?.tool ?? res;
     return normalizeToolRun(row);
   } catch (_err) {

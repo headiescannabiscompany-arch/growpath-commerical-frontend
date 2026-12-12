@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import {
@@ -8,14 +8,18 @@ import {
   LessonMediaDraft,
   LessonMediaSourceType,
   lessonMediaPublishIssues,
-  normalizeLessonMediaDraft
+  normalizeLessonMediaDraft,
+  replaceLessonMediaSource,
+  sameLessonMediaSource
 } from "@/features/learning/lessonMedia";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
 
+export type LessonMediaChangeOptions = { preserveSelection?: boolean };
+
 type Props = {
   value: LessonMediaDraft;
-  onChange: (next: LessonMediaDraft) => void;
+  onChange: (next: LessonMediaDraft, options?: LessonMediaChangeOptions) => void;
   disabled?: boolean;
   onPickUpload?: () => void;
   pendingUploadName?: string;
@@ -124,6 +128,13 @@ export default function LessonMediaSourceEditor({
   const styles = useMemo(() => createStyles(palette), [palette]);
   const normalized = useMemo(() => normalizeLessonMediaDraft(value), [value]);
   const media = normalized.mediaSource;
+  const pendingSource = useRef<{
+    source: LessonMediaDraft;
+    visibleDraft: LessonMediaDraft;
+  } | null>(null);
+  useEffect(() => {
+    if (pendingSource.current?.visibleDraft !== value) pendingSource.current = null;
+  }, [value]);
   const publishIssues = useMemo(
     () => (media ? lessonMediaPublishIssues(media) : []),
     [media]
@@ -134,24 +145,25 @@ export default function LessonMediaSourceEditor({
   }
 
   function selectSource(sourceType: LessonMediaSourceType) {
-    patch({
-      sourceType,
-      originalUrl: sourceType === value.sourceType ? value.originalUrl : "",
-      allowEmbed:
-        sourceType === "youtube" || sourceType === "vimeo" ? value.allowEmbed : false,
-      availabilityStatus: "unchecked",
-      lastCheckedAt: ""
-    });
+    pendingSource.current = null;
+    onChange(
+      replaceLessonMediaSource(value, {
+        sourceType,
+        originalUrl: sourceType === value.sourceType ? value.originalUrl : ""
+      })
+    );
   }
 
   function updateUrl(originalUrl: string) {
-    const next = { ...value, originalUrl };
-    const detected = normalizeLessonMediaDraft(next).mediaSource;
-    onChange({
-      ...next,
-      sourceType: detected?.sourceType || next.sourceType,
-      availabilityStatus: "unchecked",
-      lastCheckedAt: ""
+    const previous = pendingSource.current?.source || value;
+    const next = replaceLessonMediaSource(previous, {
+      sourceType: value.sourceType,
+      originalUrl
+    });
+    const unresolved = !normalizeLessonMediaDraft(next).mediaSource;
+    pendingSource.current = unresolved ? { source: previous, visibleDraft: next } : null;
+    onChange(next, {
+      preserveSelection: unresolved || sameLessonMediaSource(previous, next)
     });
   }
 
@@ -267,7 +279,10 @@ export default function LessonMediaSourceEditor({
                 accessibilityRole="button"
                 accessibilityLabel="Remove lesson video"
                 disabled={disabled}
-                onPress={onRemove}
+                onPress={() => {
+                  pendingSource.current = null;
+                  onRemove();
+                }}
                 style={styles.dangerButton}
               >
                 <Text style={styles.dangerButtonText}>Remove video</Text>

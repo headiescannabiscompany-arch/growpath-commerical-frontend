@@ -105,8 +105,11 @@ function unsafeMarkup(value: string) {
 
 function parseMediaUrl(value: string) {
   if (value.startsWith("/")) {
-    if (!value.startsWith("/uploads/") && !value.startsWith("/api/videos/uploads/") &&
-        !/^\/api\/course-media\/[a-f0-9]{24}\/file$/i.test(value))
+    if (
+      !value.startsWith("/uploads/") &&
+      !value.startsWith("/api/videos/uploads/") &&
+      !/^\/api\/course-media\/[a-f0-9]{24}\/file$/i.test(value)
+    )
       return null;
     return { parsed: new URL(value, "https://growpathai.com"), relative: value };
   }
@@ -351,6 +354,40 @@ export function normalizeLessonMediaDraft(
       lastCheckedAt: validTimestamp(draft?.lastCheckedAt)
     }
   };
+}
+
+export function sameLessonMediaSource(
+  current: LessonMediaDraft,
+  next: LessonMediaDraft
+): boolean {
+  const currentSource = normalizeLessonMediaDraft(current).mediaSource;
+  const nextSource = normalizeLessonMediaDraft(next).mediaSource;
+  if (currentSource && nextSource) {
+    return (
+      currentSource.sourceType === nextSource.sourceType &&
+      currentSource.canonicalUrl === nextSource.canonicalUrl
+    );
+  }
+  return (
+    current.sourceType === next.sourceType &&
+    clean(current.originalUrl) === clean(next.originalUrl)
+  );
+}
+
+export function replaceLessonMediaSource(
+  current: LessonMediaDraft,
+  selection: Pick<LessonMediaDraft, "sourceType" | "originalUrl">
+): LessonMediaDraft {
+  const next = {
+    ...current,
+    sourceType: selection.sourceType,
+    originalUrl: selection.originalUrl
+  };
+  const detected = normalizeLessonMediaDraft(next).mediaSource;
+  if (detected) next.sourceType = detected.sourceType;
+  return sameLessonMediaSource(current, next)
+    ? next
+    : { ...emptyLessonMediaDraft(next.sourceType), originalUrl: next.originalUrl };
 }
 
 export function lessonMediaPublishIssues(

@@ -1,5 +1,7 @@
 import React from "react";
 let mockDocumentProps: any;
+let mockMediaProps: any;
+let mockVideoLibraryProps: any;
 jest.mock("@/components/learning/FacilityLessonDocument", () => {
   const { Text } = require("react-native");
   return (props: any) => {
@@ -42,14 +44,16 @@ jest.mock(
 jest.mock(
   "@/components/learning/LessonMediaSourceEditor",
   () =>
-    function MockMediaEditor() {
+    function MockMediaEditor(props: any) {
+      mockMediaProps = props;
       return null;
     }
 );
 jest.mock(
   "@/components/videos/VideoLibraryPicker",
   () =>
-    function MockVideoPicker() {
+    function MockVideoPicker(props: any) {
+      mockVideoLibraryProps = props;
       return null;
     }
 );
@@ -244,4 +248,422 @@ describe("EditLessonScreen theme", () => {
       screen.getByText(/Facility document uploads are temporarily unavailable/)
     ).toBeTruthy();
   });
+});
+
+describe("EditLessonScreen media selection", () => {
+  it.each(["blank", "alias"])(
+    "clear-and-paste Edit payload keeps only visible media: %s",
+    async (finish) => {
+      const Screen = require("@/screens/EditLessonScreen").default;
+      const save = require("@/api/courses").updateLesson;
+      save.mockResolvedValue({});
+      const screen = render(
+        <Screen
+          route={{
+            params: {
+              courseId: "course-1",
+              lessonId: "lesson-1",
+              lesson: { title: "Linked lesson" }
+            }
+          }}
+          navigation={{ goBack: jest.fn() }}
+        />
+      );
+      await screen.findByDisplayValue("Linked lesson");
+      act(() =>
+        mockVideoLibraryProps.onSelect({
+          id: "library-alias",
+          mediaSource: {
+            sourceType: "youtube",
+            originalUrl: "https://youtu.be/abcdefghijk",
+            creatorRightsConfirmed: true,
+            captionsStatus: "provided",
+            textSummary: "Reviewed source"
+          }
+        })
+      );
+      const original = mockMediaProps.value;
+      act(() =>
+        mockMediaProps.onChange(
+          {
+            ...original,
+            originalUrl: "",
+            creatorRightsConfirmed: false,
+            textSummary: ""
+          },
+          { preserveSelection: true }
+        )
+      );
+      if (finish === "alias")
+        act(() =>
+          mockMediaProps.onChange(
+            { ...original, originalUrl: "https://www.youtube.com/watch?v=abcdefghijk" },
+            { preserveSelection: true }
+          )
+        );
+      fireEvent.press(screen.getByLabelText("Save lesson changes"));
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+      const payload = save.mock.calls[0][1];
+      expect(payload.videoAssetId).toBe(finish === "alias" ? "library-alias" : "");
+      expect(payload.videoUrl).toBe(
+        finish === "alias" ? "https://www.youtube.com/watch?v=abcdefghijk" : ""
+      );
+      if (finish === "alias")
+        expect(payload.mediaSource.textSummary).toBe("Reviewed source");
+      else expect(payload.mediaSource).toBeFalsy();
+    }
+  );
+
+  it("save boundary locks media callbacks until the pending save settles", async () => {
+    const Screen = require("@/screens/EditLessonScreen").default;
+    const save = require("@/api/courses").updateLesson;
+    const picker = require("expo-image-picker").launchImageLibraryAsync;
+    let finish!: (value: any) => void;
+    save.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    const navigation = { goBack: jest.fn() };
+    const screen = render(
+      <Screen
+        route={{
+          params: {
+            courseId: "course-1",
+            lessonId: "lesson-1",
+            lesson: { title: "Saved title" }
+          }
+        }}
+        navigation={navigation}
+      />
+    );
+    await screen.findByDisplayValue("Saved title");
+    act(() =>
+      mockMediaProps.onChange({
+        ...mockMediaProps.value,
+        sourceType: "youtube",
+        originalUrl: "https://youtu.be/abcdefghijk"
+      })
+    );
+    const original = mockMediaProps.value;
+    fireEvent.press(screen.getByLabelText("Save lesson changes"));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    try {
+      expect(mockMediaProps.disabled).toBe(true);
+      expect(mockVideoLibraryProps.disabled).toBe(true);
+      act(() => {
+        mockMediaProps.onChange({
+          ...original,
+          originalUrl: "https://youtu.be/lmnopqrstuv"
+        });
+        mockMediaProps.onRemove();
+        mockVideoLibraryProps.onSelect({
+          id: "replacement",
+          videoUrl: "/uploads/replacement.mp4"
+        });
+      });
+      await act(async () => {
+        await mockMediaProps.onPickUpload();
+      });
+      expect(picker).not.toHaveBeenCalled();
+      expect(mockMediaProps.value).toEqual(original);
+      expect(navigation.goBack).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        finish({});
+      });
+    }
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("save boundary discards an already-open picker result during save", async () => {
+    const Screen = require("@/screens/EditLessonScreen").default;
+    const save = require("@/api/courses").updateLesson;
+    const picker = require("expo-image-picker").launchImageLibraryAsync;
+    let finish!: (value: any) => void;
+    let finishPicker!: (value: any) => void;
+    save.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    picker.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishPicker = resolve;
+        })
+    );
+    const screen = render(
+      <Screen
+        route={{
+          params: {
+            courseId: "course-1",
+            lessonId: "lesson-1",
+            lesson: { title: "Saved title" }
+          }
+        }}
+        navigation={{ goBack: jest.fn() }}
+      />
+    );
+    await screen.findByDisplayValue("Saved title");
+    act(() =>
+      mockMediaProps.onChange({
+        ...mockMediaProps.value,
+        sourceType: "youtube",
+        originalUrl: "https://youtu.be/abcdefghijk"
+      })
+    );
+    const original = mockMediaProps.value;
+    let picking!: Promise<void>;
+    act(() => {
+      picking = mockMediaProps.onPickUpload();
+    });
+    fireEvent.press(screen.getByLabelText("Save lesson changes"));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    try {
+      await act(async () => {
+        finishPicker({
+          canceled: false,
+          assets: [{ uri: "file:///late.mp4", fileName: "late.mp4" }]
+        });
+        await picking;
+      });
+      expect(mockMediaProps.value).toEqual(original);
+      expect(mockMediaProps.pendingUploadName).toBe("");
+    } finally {
+      await act(async () => {
+        finish({});
+      });
+    }
+  });
+
+  it("replacement evidence keeps the library association for an equivalent URL", async () => {
+    const { updateLesson } = require("@/api/courses");
+    updateLesson.mockResolvedValue({});
+    const screen = render(
+      <EditLessonScreen
+        route={{
+          params: {
+            lessonId: "lesson-1",
+            lesson: {
+              title: "Same source",
+              videoAssetId: "library-1",
+              mediaSource: {
+                sourceType: "youtube",
+                originalUrl: "https://youtu.be/abcdefghijk",
+                creatorRightsConfirmed: true,
+                captionsStatus: "provided",
+                textSummary: "Existing summary",
+                availabilityStatus: "available",
+                lastCheckedAt: "2026-12-01T00:00:00Z"
+              }
+            }
+          }
+        }}
+        navigation={{ goBack: jest.fn() }}
+      />
+    );
+    await screen.findByDisplayValue("Same source");
+    act(() =>
+      mockMediaProps.onChange({
+        ...mockMediaProps.value,
+        originalUrl: "https://www.youtube.com/watch?v=abcdefghijk"
+      })
+    );
+    fireEvent.press(screen.getByLabelText("Save lesson changes"));
+    await waitFor(() => expect(updateLesson).toHaveBeenCalledTimes(1));
+    expect(updateLesson.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        videoAssetId: "library-1",
+        mediaSource: expect.objectContaining({
+          creatorRightsConfirmed: true,
+          textSummary: "Existing summary"
+        })
+      })
+    );
+  });
+
+  it("replacement evidence is cleared when Edit Lesson picks a new upload", async () => {
+    const { updateLesson } = require("@/api/courses");
+    const { uploadCourseMedia } = require("@/api/uploads");
+    const { lessonMediaPublishIssues } = require("@/features/learning/lessonMedia");
+    const picker = require("expo-image-picker");
+    updateLesson.mockResolvedValue({});
+    uploadCourseMedia.mockResolvedValue({ url: "/uploads/replacement.mp4" });
+    picker.launchImageLibraryAsync.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: "file:///replacement.mp4", fileName: "replacement.mp4" }]
+    });
+    const screen = render(
+      <EditLessonScreen
+        route={{
+          params: {
+            courseId: "course-1",
+            lessonId: "lesson-1",
+            lesson: {
+              id: "lesson-1",
+              title: "Keep title",
+              content: "Keep body",
+              videoAssetId: "library-a",
+              mediaSource: {
+                sourceType: "youtube",
+                originalUrl: "https://youtu.be/abcdefghijk",
+                creatorRightsConfirmed: true,
+                captionsStatus: "provided",
+                transcriptStatus: "provided",
+                textSummary: "Old video summary",
+                title: "Old video",
+                thumbnailUrl: "https://example.test/a.jpg",
+                availabilityStatus: "available",
+                availabilityNote: "Old check",
+                lastCheckedAt: "2026-12-01T00:00:00Z"
+              }
+            }
+          }
+        }}
+        navigation={{ goBack: jest.fn() }}
+      />
+    );
+    await screen.findByDisplayValue("Keep title");
+    await act(async () => {
+      await mockMediaProps.onPickUpload();
+    });
+    fireEvent.press(screen.getByLabelText("Save lesson changes"));
+    await waitFor(() => expect(updateLesson).toHaveBeenCalledTimes(1));
+    const saved = updateLesson.mock.calls[0][1];
+    expect(saved).toEqual(
+      expect.objectContaining({
+        title: "Keep title",
+        content: "Keep body",
+        videoAssetId: ""
+      })
+    );
+    expect(saved.mediaSource).toEqual(
+      expect.objectContaining({
+        creatorRightsConfirmed: false,
+        captionsStatus: "unknown",
+        transcriptStatus: "unknown",
+        textSummary: "",
+        title: "",
+        thumbnailUrl: "",
+        availabilityNote: "",
+        availabilityStatus: "available"
+      })
+    );
+    expect(lessonMediaPublishIssues(saved.mediaSource)).toEqual(
+      expect.arrayContaining([
+        "confirm creator rights or permission",
+        "record captions or transcript status",
+        "add a learner-visible text summary"
+      ])
+    );
+  });
+
+  it.each(["upload", "library"])(
+    "uses replacement lesson source after selecting %s",
+    async (source) => {
+      const { updateLesson } = require("@/api/courses");
+      const { uploadCourseMedia } = require("@/api/uploads");
+      const picker = require("expo-image-picker");
+      updateLesson.mockResolvedValue({});
+      uploadCourseMedia.mockResolvedValue({ url: "/uploads/old-video.mp4" });
+      picker.launchImageLibraryAsync.mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: "file:///old.mp4", fileName: "old.mp4" }]
+      });
+      const screen = render(
+        <EditLessonScreen
+          route={{
+            params: {
+              courseId: "course-1",
+              lessonId: "lesson-1",
+              lesson: {
+                id: "lesson-1",
+                title: "Saved lesson",
+                videoAssetId: "library-1",
+                videoUrl: "/uploads/saved.mp4"
+              }
+            }
+          }}
+          navigation={{ goBack: jest.fn() }}
+        />
+      );
+      await screen.findByDisplayValue("Saved lesson");
+      if (source === "upload")
+        await act(async () => {
+          await mockMediaProps.onPickUpload();
+        });
+      act(() =>
+        mockMediaProps.onChange({
+          ...mockMediaProps.value,
+          sourceType: "youtube",
+          originalUrl: "https://www.youtube.com/watch?v=abcdefghijk"
+        })
+      );
+      fireEvent.press(screen.getByLabelText("Save lesson changes"));
+      await waitFor(() => expect(updateLesson).toHaveBeenCalledTimes(1));
+      expect(uploadCourseMedia).not.toHaveBeenCalled();
+      expect(updateLesson.mock.calls[0][1]).toEqual(
+        expect.objectContaining({
+          videoAssetId: "",
+          externalVideoUrl: "https://www.youtube.com/watch?v=abcdefghijk",
+          mediaSource: expect.objectContaining({ sourceType: "youtube" })
+        })
+      );
+    }
+  );
+
+  it.each(["upload", "library"])(
+    "preserves selected lesson source during metadata edits: %s",
+    async (source) => {
+      const { updateLesson } = require("@/api/courses");
+      const { uploadCourseMedia } = require("@/api/uploads");
+      const picker = require("expo-image-picker");
+      updateLesson.mockResolvedValue({});
+      uploadCourseMedia.mockResolvedValue({ url: "/uploads/old-video.mp4" });
+      picker.launchImageLibraryAsync.mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: "file:///old.mp4", fileName: "old.mp4" }]
+      });
+      const screen = render(
+        <EditLessonScreen
+          route={{
+            params: {
+              courseId: "course-1",
+              lessonId: "lesson-1",
+              lesson: {
+                id: "lesson-1",
+                title: "Saved lesson",
+                videoAssetId: "library-1",
+                videoUrl: "/uploads/saved.mp4"
+              }
+            }
+          }}
+          navigation={{ goBack: jest.fn() }}
+        />
+      );
+      await screen.findByDisplayValue("Saved lesson");
+      if (source === "upload")
+        await act(async () => {
+          await mockMediaProps.onPickUpload();
+        });
+      act(() =>
+        mockMediaProps.onChange({
+          ...mockMediaProps.value,
+          textSummary: "Revised summary"
+        })
+      );
+      fireEvent.press(screen.getByLabelText("Save lesson changes"));
+      await waitFor(() => expect(updateLesson).toHaveBeenCalledTimes(1));
+      expect(updateLesson.mock.calls[0][1].videoAssetId).toBe(
+        source === "library" ? "library-1" : ""
+      );
+      expect(uploadCourseMedia).toHaveBeenCalledTimes(source === "upload" ? 1 : 0);
+      expect(updateLesson.mock.calls[0][1].mediaSource.textSummary).toBe(
+        "Revised summary"
+      );
+    }
+  );
 });

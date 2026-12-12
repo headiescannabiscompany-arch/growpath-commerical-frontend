@@ -13,7 +13,7 @@ export function journalReceiptScope(accountId: string | undefined, growId: strin
     : null;
 }
 
-// Store only an opaque reference. A grower's notes and photos stay out of device storage.
+// Keep save recovery opaque. The separate device draft holds text only when saved explicitly.
 // Web scopes this to a tab. A newly opened tab can deliberately start its own entry.
 export async function readJournalReceipt(scope: string | null): Promise<string | null> {
   if (!scope) return null;

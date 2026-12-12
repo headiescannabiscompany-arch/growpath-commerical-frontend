@@ -398,9 +398,11 @@ export async function updateWorkspaceTimelineLog(
 
 export async function createWorkspaceLog(
   workspace: GrowWorkspace,
-  data: Parameters<typeof createPersonalLog>[0]
+  data: Parameters<typeof createPersonalLog>[0],
+  journalSession?: Parameters<typeof createPersonalLog>[1]
 ): Promise<PersonalLog | null> {
-  if (workspace === "personal") return createPersonalLog(data);
+  if (workspace === "personal")
+    return journalSession ? createPersonalLog(data, journalSession) : createPersonalLog(data);
   const response: any = await apiRequest(commercialGrowChildPath(data.growId, "logs"), {
     method: "POST",
     body: data

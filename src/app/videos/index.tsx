@@ -38,7 +38,8 @@ import { useEntitlements } from "@/entitlements";
 import {
   emptyLessonMediaDraft,
   lessonMediaDraftFromLesson,
-  prepareLessonMediaSubmission
+  prepareLessonMediaSubmission,
+  sameLessonMediaSource
 } from "@/features/learning/lessonMedia";
 import {
   buildEmptyTierSelection,
@@ -150,6 +151,8 @@ function ReadyVideosRoute() {
   const [videoFile, setVideoFile] = useState<any>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const videoUploadKeyRef = useRef("");
+  const videoPickRef = useRef(0);
+  const savingDraftRef = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
@@ -305,6 +308,7 @@ function ReadyVideosRoute() {
     workspaceType !== "facility";
 
   function resetForm() {
+    videoPickRef.current += 1;
     setEditingId("");
     setTitle("");
     setDescription("");
@@ -320,8 +324,11 @@ function ReadyVideosRoute() {
   }
 
   async function pickVideo() {
+    if (saving || savingDraftRef.current) return;
+    const pick = ++videoPickRef.current;
     setError(null);
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!mounted.current || pick !== videoPickRef.current) return;
     if (!permission.granted) {
       setError(new Error("Photo-library permission is required to upload a video."));
       return;
@@ -330,7 +337,12 @@ function ReadyVideosRoute() {
       mediaTypes: ImagePicker.MediaTypeOptions.Videos,
       quality: 1
     });
-    if (result.canceled || !result.assets?.[0]) return;
+    if (
+      !mounted.current ||
+      pick !== videoPickRef.current ||
+      result.canceled ||
+      !result.assets?.[0]
+    ) return;
     const asset = result.assets[0];
     const size = Number(asset.fileSize || 0);
     if (size && size > quota.remainingBytes) {
@@ -345,14 +357,7 @@ function ReadyVideosRoute() {
     videoUploadKeyRef.current = `video_${Date.now()}_${Math.random()
       .toString(36)
       .slice(2, 10)}`;
-    setMediaDraft((current) => ({
-      ...current,
-      sourceType: "growpath_upload",
-      originalUrl: "",
-      availabilityStatus: "unchecked",
-      lastCheckedAt: "",
-      allowEmbed: false
-    }));
+    setMediaDraft(emptyLessonMediaDraft("growpath_upload"));
   }
 
   async function pickThumbnail() {
@@ -371,6 +376,7 @@ function ReadyVideosRoute() {
   }
 
   function editVideo(video: GrowPathVideo) {
+    videoPickRef.current += 1;
     setEditingId(video.id);
     setTitle(video.title);
     setDescription(video.description || "");
@@ -386,11 +392,15 @@ function ReadyVideosRoute() {
   }
 
   async function saveDraft() {
-    if (!canUpload || !title.trim()) return;
+    if (saving || savingDraftRef.current || !canUpload || !title.trim()) return;
+    savingDraftRef.current = true;
+    videoPickRef.current += 1;
+    const pendingVideo = mediaDraft.sourceType === "growpath_upload" ? videoFile : null;
+    const clientUploadKey = videoUploadKeyRef.current;
     setSaving(true);
     setError(null);
     setMessage("");
-    setUploadProgress(videoFile ? 0 : null);
+    setUploadProgress(pendingVideo ? 0 : null);
     let uploadedAssetId = "";
     const uploadWorkspace = {
       workspaceType,
@@ -398,16 +408,16 @@ function ReadyVideosRoute() {
         workspaceType === "facility" ? entitlements.facilityId || undefined : undefined
     };
     try {
-      const preview = videoFile
+      const preview = pendingVideo
         ? null
         : prepareLessonMediaSubmission(mediaDraft, mediaDraft.originalUrl);
       if (preview?.errors.length) throw new Error(preview.errors.join(" "));
-      const uploaded = videoFile
+      const uploaded = pendingVideo
         ? await uploadVideoFile(
-            videoFile,
+            pendingVideo,
             uploadWorkspace,
             (fraction) => setUploadProgress(Math.round(fraction * 100)),
-            { clientUploadKey: videoUploadKeyRef.current }
+            { clientUploadKey }
           )
         : null;
       uploadedAssetId = uploaded?.assetId || "";
@@ -435,9 +445,9 @@ function ReadyVideosRoute() {
           workspaceType === "facility" ? entitlements.facilityId || undefined : undefined,
         mediaSource: prepared.mediaSource,
         thumbnailUrl: persistedThumbnailUrl || prepared.mediaSource.thumbnailUrl,
-        durationSeconds: durationSeconds(videoFile),
-        storageBytes: Number(videoFile?.fileSize || 0),
-        mimeType: String(videoFile?.mimeType || ""),
+        durationSeconds: durationSeconds(pendingVideo),
+        storageBytes: Number(pendingVideo?.fileSize || 0),
+        mimeType: String(pendingVideo?.mimeType || ""),
         tags: splitList(tags),
         growInterests: flattenTierSelections(growInterestSelections),
         cannabisSpecific
@@ -457,12 +467,13 @@ function ReadyVideosRoute() {
     } catch (err) {
       if (uploadedAssetId && isTerminalVideoMetadataError(err)) {
         void abortVideoUpload(uploadedAssetId, uploadWorkspace, {
-          clientUploadKey: videoUploadKeyRef.current,
+          clientUploadKey,
           timeoutMs: 5000
         }).catch(() => undefined);
       }
       setError(err);
     } finally {
+      savingDraftRef.current = false;
       setUploadProgress(null);
       setSaving(false);
     }
@@ -793,12 +804,26 @@ function ReadyVideosRoute() {
                   />
                   <LessonMediaSourceEditor
                     value={mediaDraft}
-                    onChange={setMediaDraft}
+                    onChange={(next, options) => {
+                      if (saving || savingDraftRef.current) return;
+                      if (
+                        !options?.preserveSelection &&
+                        !sameLessonMediaSource(mediaDraft, next)
+                      ) {
+                        videoPickRef.current += 1;
+                        setVideoFile(null);
+                        videoUploadKeyRef.current = "";
+                      }
+                      setMediaDraft(next);
+                    }}
                     disabled={saving}
                     onPickUpload={pickVideo}
                     pendingUploadName={videoFile?.fileName || videoFile?.name || ""}
                     onRemove={() => {
+                      if (saving || savingDraftRef.current) return;
+                      videoPickRef.current += 1;
                       setVideoFile(null);
+                      videoUploadKeyRef.current = "";
                       setMediaDraft(emptyLessonMediaDraft());
                     }}
                   />

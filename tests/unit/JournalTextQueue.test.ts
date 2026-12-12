@@ -1,0 +1,322 @@
+import { act, renderHook, waitFor } from "@testing-library/react-native";
+import { AppState, Platform } from "react-native";
+import { checkJournalSave, createPersonalLog } from "@/api/logs";
+import { apiRequest } from "@/api/apiRequest";
+import { getToken } from "@/auth/tokenStore";
+import { useJournalTextQueue } from "@/features/personal/logs/useJournalTextQueue";
+import {
+  journalDeviceDraftScope,
+  readJournalDeviceDraft,
+  type JournalDraftText
+} from "@/features/personal/logs/journalDeviceDraft";
+import * as browserJournalStore from "@/features/personal/logs/journalBrowserStore";
+import {
+  enqueueJournalText,
+  journalTextQueueScope,
+  readJournalTextQueue,
+  syncJournalTextQueue
+} from "@/features/personal/logs/journalTextQueue";
+
+const mockStorage = new Map<string, string>();
+let mockApiUrl = "https://synthetic-env-a.invalid";
+jest.mock("@react-native-async-storage/async-storage", () => ({
+  __esModule: true,
+  default: {
+    getItem: async (key: string) => mockStorage.get(key) ?? null,
+    setItem: async (key: string, value: string) => {
+      mockStorage.set(key, value);
+    },
+    removeItem: async (key: string) => {
+      mockStorage.delete(key);
+    }
+  }
+}));
+jest.mock("@/api/apiRequest", () => ({
+  get API_URL() {
+    return mockApiUrl;
+  },
+  apiRequest: jest.fn()
+}));
+jest.mock("@/auth/tokenStore", () => ({ getToken: jest.fn() }));
+
+const key = "00000000-0000-4000-8000-000000000001";
+const anotherKey = "00000000-0000-4000-8000-000000000002";
+const logId = "a".repeat(24);
+const draft: JournalDraftText = {
+  title: "Patio observation",
+  date: "2026-12-05",
+  logType: "environment",
+  notes: "Private synthetic observation"
+};
+const scope = journalTextQueueScope("owner-a", "grow-a")!;
+const accountB = journalTextQueueScope("owner-b", "grow-a")!;
+const growB = journalTextQueueScope("owner-a", "grow-b")!;
+const request = apiRequest as jest.Mock;
+const readToken = getToken as jest.Mock;
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((ready) => {
+    resolve = ready;
+  });
+  return { promise, resolve };
+}
+
+beforeEach(() => {
+  mockStorage.clear();
+  mockApiUrl = "https://synthetic-env-a.invalid";
+  request.mockReset();
+  readToken.mockReset();
+});
+
+it("persists only explicitly queued text and separates the same grow across accounts", async () => {
+  await enqueueJournalText(scope, draft, key);
+  await enqueueJournalText(scope, draft, key);
+  expect(await readJournalTextQueue(scope)).toEqual([
+    { ...draft, saveKey: key, status: "pending", attempted: false }
+  ]);
+  expect(await readJournalTextQueue(accountB)).toEqual([]);
+  expect(await readJournalTextQueue(growB)).toEqual([]);
+  expect(journalTextQueueScope(undefined, "grow-a")).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("coalesces concurrent drains and reconciles a lost success on reopen without posting again", async () => {
+  await enqueueJournalText(scope, draft, key);
+  const create = jest.fn().mockRejectedValueOnce(new Error("Lost response"));
+  const check = jest.fn().mockResolvedValue({ status: "saved", logId });
+  const transport = { canContinue: () => true, create, check };
+  await Promise.all([
+    syncJournalTextQueue(scope, transport),
+    syncJournalTextQueue(scope, transport)
+  ]);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(await readJournalTextQueue(scope)).toMatchObject([
+    { saveKey: key, attempted: true, status: "failed", failure: "retry" }
+  ]);
+  await syncJournalTextQueue(scope, transport);
+  expect(check).toHaveBeenCalledWith(key);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(await readJournalTextQueue(scope)).toMatchObject([
+    { saveKey: key, status: "synced", logId, notes: "" }
+  ]);
+});
+
+it("retries an unconfirmed delivery with exactly the same idempotency key and text", async () => {
+  await enqueueJournalText(scope, draft, key);
+  const create = jest
+    .fn()
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValueOnce(logId);
+  const check = jest.fn().mockResolvedValue({ status: "unconfirmed" });
+  const transport = { canContinue: () => true, create, check };
+  await syncJournalTextQueue(scope, transport);
+  await syncJournalTextQueue(scope, transport);
+  expect(create.mock.calls[0][0]).toMatchObject({ ...draft, saveKey: key });
+  expect(create.mock.calls[1][0]).toMatchObject({ ...draft, saveKey: key });
+  expect(check).toHaveBeenCalledTimes(1);
+  expect((await readJournalTextQueue(scope))[0].status).toBe("synced");
+});
+
+it("does not send for another account or continue a pending lookup after sign-out", async () => {
+  await enqueueJournalText(scope, draft, key);
+  await enqueueJournalText(accountB, { ...draft, title: "Other scope" }, anotherKey);
+  const transportB = {
+    canContinue: () => true,
+    create: jest.fn().mockResolvedValue(logId),
+    check: jest.fn()
+  };
+  await syncJournalTextQueue(accountB, transportB);
+  expect(transportB.create).toHaveBeenCalledWith(
+    expect.objectContaining({ saveKey: anotherKey })
+  );
+  expect((await readJournalTextQueue(scope))[0].attempted).toBe(false);
+
+  let authenticated = true;
+  const lookup = deferred<{ status: "unconfirmed" }>();
+  const checking = deferred<void>();
+  const create = jest.fn().mockRejectedValueOnce(new Error("Offline"));
+  const transportA = {
+    canContinue: () => authenticated,
+    create,
+    check: jest.fn(() => {
+      checking.resolve();
+      return lookup.promise;
+    })
+  };
+  await syncJournalTextQueue(scope, transportA);
+  const retry = syncJournalTextQueue(scope, transportA);
+  await checking.promise;
+  authenticated = false;
+  lookup.resolve({ status: "unconfirmed" });
+  await retry;
+  expect(create).toHaveBeenCalledTimes(1);
+  expect((await readJournalTextQueue(scope))[0].status).toBe("failed");
+});
+
+it("keeps a removed receipt visible without recreating its journal entry", async () => {
+  await enqueueJournalText(scope, draft, key);
+  const create = jest.fn().mockRejectedValueOnce(new Error("Response uncertain"));
+  const check = jest.fn().mockResolvedValue({ status: "removed" });
+  const transport = { canContinue: () => true, create, check };
+  await syncJournalTextQueue(scope, transport);
+  await syncJournalTextQueue(scope, transport);
+  await syncJournalTextQueue(scope, transport);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(check).toHaveBeenCalledTimes(1);
+  expect((await readJournalTextQueue(scope))[0]).toMatchObject({
+    status: "failed",
+    failure: "removed"
+  });
+});
+
+it("uses the original journal routes with the same explicit account bearer and operation key", async () => {
+  readToken.mockResolvedValue("synthetic-owner-bearer");
+  request
+    .mockResolvedValueOnce({ id: logId })
+    .mockResolvedValueOnce({ status: "saved", logId });
+  const session = {
+    bearer: "synthetic-owner-bearer",
+    signal: new AbortController().signal
+  };
+  await createPersonalLog(
+    { growId: "grow-a", title: draft.title, clientSaveKey: key },
+    session
+  );
+  await checkJournalSave("grow-a", key, session);
+  expect(request).toHaveBeenNthCalledWith(
+    1,
+    "/api/personal/logs",
+    expect.objectContaining({
+      headers: { "Idempotency-Key": key, Authorization: "Bearer synthetic-owner-bearer" },
+      auth: false,
+      signal: session.signal,
+      body: { growId: "grow-a", title: draft.title }
+    })
+  );
+  expect(request).toHaveBeenNthCalledWith(
+    2,
+    "/api/personal/logs/save-status/" + key,
+    expect.objectContaining({
+      params: { growId: "grow-a" },
+      headers: { Authorization: "Bearer synthetic-owner-bearer" }
+    })
+  );
+});
+
+it("refuses stale or aborted credentials before a journal request can dispatch", async () => {
+  readToken.mockResolvedValue("different-account-bearer");
+  const controller = new AbortController();
+  const session = { bearer: "synthetic-owner-bearer", signal: controller.signal };
+  await expect(
+    createPersonalLog(
+      { growId: "grow-a", title: draft.title, clientSaveKey: key },
+      session
+    )
+  ).rejects.toThrow(/session changed/);
+  readToken.mockResolvedValue(session.bearer);
+  controller.abort();
+  await expect(checkJournalSave("grow-a", key, session)).rejects.toThrow(
+    /session changed/
+  );
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("scopes native text records to their API environment and skips unscoped local records", async () => {
+  await enqueueJournalText(scope, draft, key);
+  const originalDraftScope = journalDeviceDraftScope("owner-a", "grow-a")!;
+  const original = { ...draft, revision: anotherKey, saveKey: key, attempted: false };
+  mockStorage.set(originalDraftScope, JSON.stringify(original));
+  mockStorage.set(
+    "personal-journal-device-v1:" + JSON.stringify(["owner-a", "grow-a"]),
+    JSON.stringify(original)
+  );
+  mockStorage.set(
+    "personal-journal-text-queue-v1:" + JSON.stringify(["owner-a", "grow-a"]),
+    JSON.stringify([{ ...draft, saveKey: key, attempted: false, status: "pending" }])
+  );
+
+  mockApiUrl = "https://synthetic-env-b.invalid";
+  const nextQueue = journalTextQueueScope("owner-a", "grow-a")!;
+  const nextDraft = journalDeviceDraftScope("owner-a", "grow-a")!;
+  expect(nextQueue).not.toBe(scope);
+  expect(nextDraft).not.toBe(originalDraftScope);
+  expect(await readJournalTextQueue(nextQueue)).toEqual([]);
+  expect(await readJournalDeviceDraft(nextDraft)).toBeNull();
+
+  mockApiUrl = "https://synthetic-env-a.invalid";
+  expect(
+    await readJournalDeviceDraft(journalDeviceDraftScope("owner-a", "grow-a")!)
+  ).toEqual(original);
+  expect(
+    await readJournalTextQueue(journalTextQueueScope("owner-a", "grow-a")!)
+  ).toHaveLength(1);
+});
+
+it("waits while the browser is offline and processes the same queue on its online event", async () => {
+  await enqueueJournalText(scope, draft, key);
+  readToken.mockResolvedValue("synthetic-owner-bearer");
+  request.mockResolvedValue({ id: logId });
+  const target = new EventTarget();
+  const platform = Object.getOwnPropertyDescriptor(Platform, "OS")!;
+  const browser = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const navigation = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const appState = AppState.currentState;
+  // This hook check controls network availability. The real storage transaction
+  // is exercised separately in the two-tab Chromium fixture.
+  const read = jest
+    .spyOn(browserJournalStore, "readBrowserJournalRecord")
+    .mockImplementation(async (scope) => mockStorage.get(scope) ?? null);
+  const update = jest
+    .spyOn(browserJournalStore, "updateBrowserJournalRecord")
+    .mockImplementation(async (scope, change) => {
+      const { next, result } = change(mockStorage.get(scope) ?? null);
+      if (next === null) mockStorage.delete(scope);
+      else mockStorage.set(scope, next);
+      return result;
+    });
+  let online = false;
+  Object.defineProperty(Platform, "OS", { ...platform, value: "web" });
+  Object.defineProperty(globalThis, "window", { value: target, configurable: true });
+  Object.defineProperty(globalThis, "navigator", {
+    value: {
+      get onLine() {
+        return online;
+      }
+    },
+    configurable: true
+  });
+  AppState.currentState = "active";
+  try {
+    const hook = renderHook(() =>
+      useJournalTextQueue(scope, "grow-a", "synthetic-owner-bearer")
+    );
+    try {
+      await waitFor(() => expect(hook.result.current.rows[0]?.status).toBe("pending"));
+      expect(request).not.toHaveBeenCalled();
+      await act(async () => {
+        online = true;
+        target.dispatchEvent(new Event("online"));
+      });
+      await waitFor(() => expect(hook.result.current.rows[0]?.status).toBe("synced"));
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request).toHaveBeenCalledWith(
+        "/api/personal/logs",
+        expect.objectContaining({
+          headers: expect.objectContaining({ "Idempotency-Key": key })
+        })
+      );
+    } finally {
+      hook.unmount();
+    }
+  } finally {
+    read.mockRestore();
+    update.mockRestore();
+    Object.defineProperty(Platform, "OS", platform);
+    if (browser) Object.defineProperty(globalThis, "window", browser);
+    else Reflect.deleteProperty(globalThis, "window");
+    if (navigation) Object.defineProperty(globalThis, "navigator", navigation);
+    else Reflect.deleteProperty(globalThis, "navigator");
+    AppState.currentState = appState;
+  }
+});
