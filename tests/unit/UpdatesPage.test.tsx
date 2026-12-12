@@ -873,7 +873,7 @@ describe("public Updates page", () => {
     expect(group.next).toContain("native PDF checks, Commercial exports");
     expect(latestGroupRelease(group, new Date(2026, 11, 12, 12))).toBe("December 12, 2026");
     expect(recentPublicReleases(new Date(2026, 11, 12, 12)).map(entry => entry.id)).toEqual([
-      "timeline-calendar-date-exports", "tissue-culture-owned-genetics", "nutrient-mix-kitchen-measures"
+      "product-label-clearing", "timeline-calendar-date-exports", "tissue-culture-owned-genetics"
     ]);
   });
 
@@ -882,10 +882,6 @@ describe("public Updates page", () => {
   [
     "soil-mix-calculation-follow-up",
     "app-review"
-  ],
-  [
-    "product-label-clearing",
-    "shopping"
   ],
   [
     "course-media-replacement-detachment",
@@ -907,6 +903,20 @@ describe("public Updates page", () => {
       expect(released.some(entry => entry.id === id)).toBe(false);
       expect(PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(id)).map(group => group.id)).toEqual([groupId]);
     }
+    const shopping = PUBLIC_UPDATE_GROUPS.find(group => group.id === "shopping")!;
+    const productLabel = released.find(entry => entry.id === "product-label-clearing")!;
+    expect(productLabel.dateLabel).toBe("Released");
+    expect(productLabel.date).toBe("December 12, 2026");
+    expect(productLabel.summary).toContain("website’s Commercial product editor");
+    expect(productLabel.summary).toContain("cleared label details stay blank after you save and reopen");
+    expect(productLabel.summary).toContain("title, price and SKU stay as saved");
+    expect(testing.entries.some(entry => entry.id === productLabel.id)).toBe(false);
+    expect(PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(productLabel.id)).map(group => group.id)).toEqual(["shopping"]);
+    expect(shopping.status).toBe("partial");
+    expect(shopping.live).toContain("cleared product-label details stay blank");
+    expect(shopping.next).not.toContain("Release the reviewed product-label clearing");
+    expect(shopping.next).toContain("remaining shopper and seller setup, publication and fulfillment paths");
+    expect(latestGroupRelease(shopping, new Date(2026, 11, 12, 12))).toBe("December 12, 2026");
     expect(testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary).toContain("passed initial checks");
     expect(testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary).toContain("Further testing remains");
     expect(testing.entries.some(entry => entry.id === "nutrient-mix-kitchen-measures")).toBe(false);
@@ -925,7 +935,6 @@ describe("public Updates page", () => {
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[1].entries.map((entry) => entry.id)).toEqual([
       "soil-mix-calculation-follow-up",
-      "product-label-clearing",
       "course-media-replacement-detachment",
       "facility-records-manual-exports",
       "offline-journal-drafts",
@@ -936,6 +945,7 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "product-label-clearing",
       "timeline-calendar-date-exports",
       "tissue-culture-owned-genetics",
       "nutrient-mix-kitchen-measures",

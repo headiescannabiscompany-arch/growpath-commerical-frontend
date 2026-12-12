@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "product-label-clearing",
+        title: "Keep cleared product-label fields empty",
+        date: "December 12, 2026",
+        dateLabel: "Released",
+        summary:
+          "In the website’s Commercial product editor, cleared label details stay blank after you save and reopen the product. The product’s title, price and SKU stay as saved."
+      },
+      {
         id: "timeline-calendar-date-exports",
         title: "Keep saved calendar dates in timeline exports",
         date: "December 12, 2026",
@@ -734,14 +742,6 @@ export const PUBLIC_UPDATE_SECTIONS = [
         dateLabel: "Development reviewed",
         summary:
           "Soil Mix improvements for calculation completion, ingredient amounts and recovery have passed initial checks. Further testing remains, and these improvements are not released."
-      },
-      {
-        id: "product-label-clearing",
-        title: "Keep cleared product-label fields empty",
-        date: "December 6, 2026",
-        dateLabel: "Development reviewed",
-        summary:
-          "Improvements in testing keep cleared product-label fields empty after saving and reopening, while preserving other product details. This update is not released."
       },
       {
         id: "course-media-replacement-detachment",

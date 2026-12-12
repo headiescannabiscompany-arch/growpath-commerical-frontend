@@ -122,8 +122,8 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     status: "partial",
     scope:
       "Finding products, returning to stores and using the existing Commercial tools.",
-    live: "Browsing, product editing and checkout recovery are live. Verified signup retains the product across browsers. Campaign owners can unpublish while retaining records and analytics, and scheduling follows the displayed timezone. The reviewed campaign copy now matches its saved trial prices.",
-    next: "Release the reviewed product-label clearing improvements, then finish the remaining shopper and seller setup, publication and fulfillment paths. Larger design changes remain separate.",
+    live: "Browsing, product editing and checkout recovery are live. Verified signup retains the product across browsers. Campaign owners can unpublish while retaining records and analytics, and scheduling follows the displayed timezone. The reviewed campaign copy now matches its saved trial prices. On the website, cleared product-label details stay blank after you save and reopen a product.",
+    next: "Finish the remaining shopper and seller setup, publication and fulfillment paths. Larger design changes remain separate.",
     entryIds: [
       "product-label-clearing",
       "business-receipt-upload-readiness",
