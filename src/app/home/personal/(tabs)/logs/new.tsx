@@ -50,7 +50,8 @@ import {
   journalReceiptScope,
   readJournalReceipt,
   writeJournalReceipt,
-  clearJournalReceipt
+  clearJournalReceipt,
+  type JournalSaveReceipt
 } from "@/features/personal/logs/journalSaveReceipt";
 import {
   clearJournalDeviceDraft,
@@ -222,6 +223,7 @@ function JournalForm({
   const linkedDeviceDraft = useRef<JournalDeviceDraft | null>(null);
   const writingDeviceDraft = useRef(false);
   const requestKey = useRef<string | null>(null);
+  const submittedReceipt = useRef<JournalSaveReceipt | null>(null);
   const journalSession = useRef<JournalRequestSession | null>(null);
   useLayoutEffect(() => {
     if (
@@ -257,10 +259,11 @@ function JournalForm({
   useEffect(() => {
     if (!receiptScope) return;
     let current = true;
-    void readJournalReceipt(receiptScope).then((key) => {
+    void readJournalReceipt(receiptScope).then((receipt) => {
       if (!current) return;
-      requestKey.current = key;
-      setUnconfirmed(Boolean(key));
+      submittedReceipt.current = receipt;
+      requestKey.current = receipt?.key ?? null;
+      setUnconfirmed(Boolean(receipt));
       setReceiptReady(true);
     });
     return () => {
@@ -464,8 +467,15 @@ function JournalForm({
       router.push(`${basePath}/logs/${encodeURIComponent(savedLogId)}` as any);
       // Returning to this mounted draft preserves edits. A fresh composer starts a new entry.
       void clearJournalReceipt(receiptScope, key);
-      const draft = linkedDeviceDraft.current;
-      if (draft?.saveKey === key) void removeSavedDeviceDraft(draft);
+      const draft = linkedDeviceDraft.current ?? deviceDraft;
+      const receipt = submittedReceipt.current;
+      if (
+        draft?.saveKey === key &&
+        receipt?.key === key &&
+        receipt.submittedDeviceDraftRevision === draft.revision
+      ) {
+        void removeSavedDeviceDraft(draft);
+      }
     } catch {
       setReceiptNotice("Your entry is saved. Try opening it again.");
     }
@@ -475,6 +485,7 @@ function JournalForm({
     const key = requestKey.current;
     if (!key || saveInFlight.current || checkingSave) return;
     requestKey.current = null;
+    submittedReceipt.current = null;
     linkedDeviceDraft.current = null;
     setSavedLogId("");
     setUnconfirmed(false);
@@ -658,9 +669,21 @@ function JournalForm({
       if (!mounted.current || session?.signal.aborted) return;
       let key: string | undefined;
       if (workspace === "personal") {
-        key = requestKey.current ?? deviceDraftForSave?.saveKey ?? journalSaveKey();
+        const previousKey = requestKey.current;
+        key = previousKey ?? deviceDraftForSave?.saveKey ?? journalSaveKey();
+        const revision =
+          !previousKey &&
+          deviceDraftForSave &&
+          !deviceDraftForSave.attempted &&
+          deviceDraftForSave.saveKey === key &&
+          deviceDraftForSave.title.trim() === title.trim() &&
+          deviceDraftForSave.date.trim() === date.trim() &&
+          deviceDraftForSave.notes.trim() === notes.trim() &&
+          deviceDraftForSave.logType === logType
+            ? deviceDraftForSave.revision
+            : undefined;
         requestKey.current = key;
-        await writeJournalReceipt(receiptScope, key);
+        submittedReceipt.current = await writeJournalReceipt(receiptScope, key, revision);
         if (deviceDraftScope && deviceDraftForSave?.saveKey === key) {
           try {
             await markJournalDeviceDraftAttempt(deviceDraftScope, deviceDraftForSave);
@@ -718,6 +741,7 @@ function JournalForm({
       setDeviceDraftNotice("");
       if (key) {
         requestKey.current = null;
+        submittedReceipt.current = null;
         setUnconfirmed(false);
         setSavedLogId("");
         setReceiptNotice("");
