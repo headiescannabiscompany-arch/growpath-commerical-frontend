@@ -301,6 +301,119 @@ describe("NewLogScreen plant/photo context", () => {
     });
   });
 
+  describe("Discard text draft", () => {
+    async function withDraft() {
+      const form = render(<NewLogScreen />);
+      fillDraft(form);
+      await waitFor(() => expect(form.getByText("Save text draft on this device")).toBeEnabled());
+      fireEvent.press(form.getByText("Save text draft on this device"));
+      await form.findByText("Text draft saved on this device.");
+      const key = [...mockDeviceStorage.keys()].find((id) =>
+        id.startsWith("personal-journal-device-v2:")
+      )!;
+      const raw = mockDeviceStorage.get(key)!;
+      expect(JSON.parse(raw).title).toBe("Draft canopy check");
+      return { form, key, raw };
+    }
+
+    it("cancels without changing saved text or current edits", async () => {
+      const { form, key, raw } = await withDraft();
+      fireEvent.changeText(form.getByLabelText("Log title"), "Unsaved edit");
+      fireEvent.press(form.getByText("Discard text draft"));
+      expect(form.getByText("Discard this text draft?")).toBeTruthy();
+      expect(form.getByText(/Draft canopy check · 2026-01-12/)).toBeTruthy();
+      fireEvent.press(form.getByText("Cancel"));
+      expect(form.queryByText("Confirm discard")).toBeNull();
+      expect(form.getByLabelText("Log title").props.value).toBe("Unsaved edit");
+      expect(mockDeviceStorage.get(key)).toBe(raw);
+      expect(mockDeviceRemove).not.toHaveBeenCalled();
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    });
+
+    it("removes only the confirmed revision and leaves photos, the editor and other scopes intact", async () => {
+      const { form, key, raw } = await withDraft();
+      const other = key.replace("grow-1", "grow-2");
+      expect(other).not.toBe(key);
+      mockDeviceStorage.set(other, raw);
+      await attachPhoto(form);
+      fireEvent.changeText(form.getByLabelText("Log notes"), "Keep my newer form text");
+      fireEvent.press(form.getByText("Discard text draft"));
+      fireEvent.press(form.getByText("Confirm discard"));
+      await form.findByText("Text draft discarded from this device.");
+      expect(mockDeviceRemove).toHaveBeenCalledTimes(1);
+      expect(mockDeviceRemove).toHaveBeenCalledWith(key);
+      expect(mockDeviceStorage.has(key)).toBe(false);
+      expect(mockDeviceStorage.get(other)).toBe(raw);
+      expect(form.queryByText("Reopen text draft")).toBeNull();
+      expect(form.getByLabelText("Log notes").props.value).toBe("Keep my newer form text");
+      expect(form.getByLabelText("Remove attached photo 1")).toBeTruthy();
+      expect(mockPersistImageUris).not.toHaveBeenCalled();
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+      fireEvent.press(form.getByText("Save text draft on this device"));
+      await form.findByText("Text draft saved on this device.");
+      expect(JSON.parse(mockDeviceStorage.get(key)!).saveKey).not.toBe(JSON.parse(raw).saveKey);
+    });
+
+    it.each(["revision", "attempt"] as const)("protects a concurrent %s change", async (change) => {
+      const { form, key, raw } = await withDraft();
+      fireEvent.press(form.getByText("Discard text draft"));
+      const updated = JSON.parse(raw);
+      if (change === "attempt") updated.attempted = true;
+      else {
+        updated.revision = "f9e438bc-a008-4a2a-8c13-927a59226f02";
+        updated.title = "Newer draft from another tab";
+      }
+      mockDeviceStorage.set(key, JSON.stringify(updated));
+      fireEvent.press(form.getByText("Confirm discard"));
+      await form.findByText("The saved draft changed. Review it again before discarding.");
+      expect(form.queryByText("Confirm discard")).toBeNull();
+      expect(mockDeviceRemove).not.toHaveBeenCalled();
+      expect(mockDeviceStorage.get(key)).toBe(JSON.stringify(updated));
+      fireEvent.press(form.getByText("Reopen text draft"));
+      expect(form.getByLabelText("Log title").props.value).toBe(updated.title);
+      if (change === "attempt") expect(form.queryByText("Discard text draft")).toBeNull();
+    });
+
+    it("preserves the copy on a storage failure and requires fresh confirmation", async () => {
+      const { form, key, raw } = await withDraft();
+      mockDeviceRemove.mockRejectedValueOnce(new Error("Storage busy"));
+      fireEvent.press(form.getByText("Discard text draft"));
+      fireEvent.press(form.getByText("Confirm discard"));
+      await form.findByText("Couldn’t discard the text draft. Please try again.");
+      expect(mockDeviceStorage.get(key)).toBe(raw);
+      expect(form.queryByText("Confirm discard")).toBeNull();
+      expect(form.getByText("Reopen text draft")).toBeTruthy();
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    });
+
+    it("does not expose confirmation to another grow or an unverified session", async () => {
+      const { form, key, raw } = await withDraft();
+      fireEvent.press(form.getByText("Discard text draft"));
+      mockVerifiedJournalSession = false;
+      form.rerender(<NewLogScreen />);
+      expect(form.queryByText("Confirm discard")).toBeNull();
+      expect(form.queryByText("Discard text draft")).toBeNull();
+      mockVerifiedJournalSession = true;
+      mockSearchParams = { growId: "grow-2" };
+      form.rerender(<NewLogScreen />);
+      await act(async () => {});
+      expect(form.queryByText("Confirm discard")).toBeNull();
+      expect(form.queryByText("Discard text draft")).toBeNull();
+      expect(mockDeviceStorage.get(key)).toBe(raw);
+    });
+
+    it("protects text and receipt until an interrupted save is resolved", async () => {
+      const { form, key } = await withDraft();
+      mockCreatePersonalLog.mockRejectedValueOnce(new Error("Reply lost"));
+      await pressCreateLog(form);
+      await form.findByText("Check earlier save");
+      expect(form.queryByText("Discard text draft")).toBeNull();
+      expect(JSON.parse(mockDeviceStorage.get(key)!).attempted).toBe(true);
+      expect([...mockDeviceStorage.keys()].some((id) => id.startsWith("personal-journal-save-v1:"))).toBe(true);
+      expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("reopens saved Personal text without a connection only for the same account and grow", async () => {
     mockJournalAccount = "private-account-a";
     mockListPersonalPlants.mockRejectedValue(new Error("Offline"));

@@ -91,11 +91,16 @@ export function writeJournalDeviceDraft(scope: string, draft: JournalDeviceDraft
 function changeMatchingDraft(
   scope: string,
   draft: JournalDeviceDraft,
-  change: (current: JournalDeviceDraft, raw: string | null) => string | null
+  change: (current: JournalDeviceDraft, raw: string | null) => string | null,
+  requireSameAttempt = false
 ) {
   const update = (raw: string | null) => {
     const current = parseStoredDraft(raw);
-    if (current?.revision !== draft.revision || current.saveKey !== draft.saveKey) {
+    if (
+      current?.revision !== draft.revision ||
+      current.saveKey !== draft.saveKey ||
+      (requireSameAttempt && current.attempted !== draft.attempted)
+    ) {
       return { next: raw, result: false };
     }
     return { next: change(current, raw), result: true };
@@ -120,4 +125,10 @@ export function markJournalDeviceDraftAttempt(scope: string, draft: JournalDevic
 
 export function clearJournalDeviceDraft(scope: string, draft: JournalDeviceDraft) {
   return changeMatchingDraft(scope, draft, () => null);
+}
+
+// A different tab may have started submitting this exact revision since the
+// confirmation opened. Only automatic cleanup of a confirmed save can ignore that.
+export function discardJournalDeviceDraft(scope: string, draft: JournalDeviceDraft) {
+  return changeMatchingDraft(scope, draft, () => null, true);
 }

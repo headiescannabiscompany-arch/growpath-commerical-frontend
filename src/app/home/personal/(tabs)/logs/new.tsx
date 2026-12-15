@@ -55,6 +55,7 @@ import {
 } from "@/features/personal/logs/journalSaveReceipt";
 import {
   clearJournalDeviceDraft,
+  discardJournalDeviceDraft,
   journalDeviceDraftScope,
   journalLogTypes,
   markJournalDeviceDraftAttempt,
@@ -220,6 +221,8 @@ function JournalForm({
   const [deviceDraftReady, setDeviceDraftReady] = useState(!deviceDraftScope);
   const [deviceDraftBusy, setDeviceDraftBusy] = useState(false);
   const [deviceDraftNotice, setDeviceDraftNotice] = useState("");
+  const [discardTarget, setDiscardTarget] = useState<JournalDeviceDraft | null>(null);
+  const [discarding, setDiscarding] = useState(false);
   const linkedDeviceDraft = useRef<JournalDeviceDraft | null>(null);
   const writingDeviceDraft = useRef(false);
   const requestKey = useRef<string | null>(null);
@@ -288,6 +291,53 @@ function JournalForm({
       current = false;
     };
   }, [deviceDraftScope]);
+
+  const canDiscard = Boolean(
+    deviceDraftScope && deviceDraft && verifiedJournalSession && deviceDraftReady &&
+    receiptReady && !unconfirmed && !checkingSave && !saving && !queueing && !deviceDraftBusy
+  );
+
+  useEffect(() => {
+    setDiscardTarget(null);
+  }, [deviceDraft, verifiedJournalSession, journalBearer, unconfirmed]);
+
+  async function confirmDiscard() {
+    if (
+      !canDiscard || !deviceDraftScope || !discardTarget || deviceDraft !== discardTarget ||
+      !mounted.current || !journalSession.current || requestKey.current ||
+      saveInFlight.current || writingDeviceDraft.current
+    ) return;
+
+    writingDeviceDraft.current = true;
+    setDeviceDraftBusy(true);
+    setDiscarding(true);
+    try {
+      const removed = await discardJournalDeviceDraft(deviceDraftScope, discardTarget);
+      const remaining = removed ? null : await readJournalDeviceDraft(deviceDraftScope);
+      if (!mounted.current) return;
+      // Preserve the current form, including edits made after the device copy.
+      // A later save must not reuse the discarded draft's request key.
+      if (linkedDeviceDraft.current === discardTarget) linkedDeviceDraft.current = null;
+      setDeviceDraft(remaining);
+      setDeviceDraftNotice(
+        removed
+          ? "Text draft discarded from this device."
+          : remaining
+            ? "The saved draft changed. Review it again before discarding."
+            : "This draft is no longer on this device."
+      );
+    } catch {
+      if (mounted.current)
+        setDeviceDraftNotice("Couldn’t discard the text draft. Please try again.");
+    } finally {
+      writingDeviceDraft.current = false;
+      if (mounted.current) {
+        setDeviceDraftBusy(false);
+        setDiscarding(false);
+        setDiscardTarget(null);
+      }
+    }
+  }
 
   async function saveDeviceDraft() {
     if (
@@ -1264,7 +1314,7 @@ function JournalForm({
               accessibilityRole="button"
             >
               <Text style={styles.secondaryButtonText}>
-                {deviceDraftBusy
+                {deviceDraftBusy && !discarding
                   ? "Saving text draft…"
                   : deviceDraft && !linkedDeviceDraft.current
                     ? "Replace the text draft on this device"
@@ -1280,6 +1330,54 @@ function JournalForm({
               >
                 <Text style={styles.secondaryButtonText}>Reopen text draft</Text>
               </Pressable>
+            ) : null}
+            {deviceDraft && verifiedJournalSession && !unconfirmed ? (
+              discardTarget === deviceDraft ? (
+                <View style={styles.discardPanel}>
+                  <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.label}>
+                    Discard this text draft?
+                  </Text>
+                  <Text style={styles.subtitle}>
+                    {discardTarget.title.trim() || "Untitled draft"} · {discardTarget.date}
+                  </Text>
+                  <Text style={styles.helper}>
+                    This removes only the saved text on this device. Your current form,
+                    photos and journal entries stay as they are.
+                  </Text>
+                  <View style={styles.row}>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={[styles.secondaryButton, styles.draftAction]}
+                      disabled={discarding}
+                      onPress={() => setDiscardTarget(null)}
+                    >
+                      <Text style={styles.secondaryButtonText}>Cancel</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={[styles.secondaryButton, styles.draftAction, styles.discardBorder]}
+                      disabled={!canDiscard}
+                      onPress={() => void confirmDiscard()}
+                    >
+                      <Text style={styles.discardText}>
+                        {discarding ? "Discarding…" : "Confirm discard"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  style={[styles.secondaryButton, styles.draftAction, styles.discardBorder]}
+                  disabled={!canDiscard}
+                  onPress={() => {
+                    setDeviceDraftNotice("");
+                    setDiscardTarget(deviceDraft);
+                  }}
+                >
+                  <Text style={styles.discardText}>Discard text draft</Text>
+                </Pressable>
+              )
             ) : null}
             {deviceDraftNotice ? (
               <Text accessibilityLiveRegion="polite" style={styles.helper}>
@@ -1470,6 +1568,17 @@ export function createNewLogStyles(palette: ThemePalette) {
       paddingVertical: 8
     },
     secondaryButtonText: { color: palette.accent, fontWeight: "800" },
+    draftAction: { minHeight: 44, justifyContent: "center" },
+    discardPanel: {
+      gap: 9,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      backgroundColor: palette.surfaceMuted
+    },
+    discardBorder: { borderColor: palette.danger },
+    discardText: { color: palette.danger, fontWeight: "700" },
     disabled: { opacity: 0.5 },
     error: {
       color: palette.danger,
