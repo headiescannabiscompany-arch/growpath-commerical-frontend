@@ -16,15 +16,14 @@ jest.mock("@/api/testimonials", () => ({
 
 describe("HeyCatch audit corrections", () => {
   it.each(["home", "about"] as const)(
-    "operator correction renders the current sole proprietor on %s",
+    "renders the confirmed founder and product attribution on %s",
     (page) => {
       const screen = render(<PublicLandingPage page={page} />);
       const rendered = JSON.stringify(screen.toJSON());
-      expect(rendered).toContain(
-        "GrowPathAI is currently operated by John Collins, a sole proprietor in Maryland. Interactive Framework Builders LLC is the planned company and has not yet been formed."
-      );
+      expect(rendered).toContain("John Collins, who goes by Jay, founded GrowPathAI.");
+      expect(rendered).toContain("GrowPathAI is a product of Triple Bag Genetics, LLC.");
       expect(rendered).not.toMatch(
-        /Triplebag Genetics|registered in Maryland/i
+        /Triplebag Genetics|registered in Maryland|sole proprietor|Interactive Framework Builders/i
       );
       expect(screen.getByLabelText("Jay, founder of GrowPathAI")).toBeTruthy();
       expect(rendered).not.toContain("Exploring the Growing Universe");

@@ -324,7 +324,7 @@
         },
         {
           "title": "Meet Jay",
-          "body": "Jay is the founder behind GrowPathAI. GrowPathAI is currently operated by John Collins, a sole proprietor in Maryland. Interactive Framework Builders LLC is the planned company and has not yet been formed.",
+          "body": "John Collins, who goes by Jay, founded GrowPathAI. GrowPathAI is a product of Triple Bag Genetics, LLC.",
           "href": "/contact",
           "linkLabel": "Contact GrowPathAI"
         }
@@ -530,9 +530,9 @@
   "founder": {
     "photo": "/images/founder-jay.jpg",
     "photoAlt": "Jay, founder of GrowPathAI",
-    "homeMention": "Built by Jay, founder of GrowPathAI.",
+    "homeMention": "John Collins, who goes by Jay, founded GrowPathAI.",
     "homeStory": "I wanted practical tools, grow records, education and community in one place, instead of scattering a grow's history across ten apps.",
-    "businessLine": "GrowPathAI is currently operated by John Collins, a sole proprietor in Maryland. Interactive Framework Builders LLC is the planned company and has not yet been formed.",
+    "businessLine": "GrowPathAI is a product of Triple Bag Genetics, LLC.",
     "story": "I built GrowPathAI because I wanted social software and AI to empower the people using them, not feed arguments or turn their interests into someone else's product. I wanted a place for growers: community alongside practical tools of the trade. My longer-term goal is to bring that same approach to other industries. GrowPathAI is where I'm starting.",
     "historyTitle": "The GrowPathAI founder story",
     "historyNote": "In Jay's words, adapted from his founder story and clarifications supplied October 4, 2026. The dates describe remembered milestones, not a confirmed first-concept date or a public product launch. Future ambitions below are not a list of shipped features.",

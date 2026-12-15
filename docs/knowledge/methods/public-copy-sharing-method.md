@@ -17,7 +17,17 @@ reviewed public text. Preserve mandatory-remedy wording and the existing course
 withdrawal link. This copy alone does not complete jurisdiction-specific seller,
 tax, telephone/contact or statutory-invoice requirements and does not enable gifting.
 
-## Founder marketing correction — October 22, 2026
+## Founder and product attribution — December 15, 2026
+
+Use the owner-confirmed Home and About wording in the in-app and static exports.
+“John Collins, who goes by Jay, founded GrowPathAI.” “GrowPathAI is a product
+of Triple Bag Genetics, LLC.” This supersedes the operator and planned company
+sentences in the October founder marketing copy below. Preserve the crop-neutral
+presentation, portrait, chronology, professional profile and support contact.
+Product attribution establishes the public product relationship only. Terms,
+contracting-operator dates, account scope and transfer remain separate.
+
+## Historical founder marketing correction — October 22, 2026
 
 Keep the founder's identity, supplied portrait and remembered chronology accurate.
 Name John Collins as the current Maryland sole-proprietor operator; Interactive

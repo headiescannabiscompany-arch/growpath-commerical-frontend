@@ -14,14 +14,17 @@ const {
   marketing
 } = require("../scripts/public-marketing.cjs");
 for (const page of ["", "about"]) {
-  test(`operator correction exports the current sole proprietor on ${page || "home"}`, () => {
+  test(`exports the confirmed founder and product attribution on ${page || "home"}`, () => {
     const html = publicMarketingMarkup(page);
-    const operator =
-      "GrowPathAI is currently operated by John Collins, a sole proprietor in Maryland. Interactive Framework Builders LLC is the planned company and has not yet been formed.";
-    assert.equal(marketing.founder.businessLine, operator);
-    assert.ok(html.includes(operator));
-    assert.doesNotMatch(html, /Triplebag Genetics|registered in Maryland/i);
+    const attribution = "GrowPathAI is a product of Triple Bag Genetics, LLC.";
+    assert.equal(marketing.founder.businessLine, attribution);
+    assert.ok(html.includes(attribution));
+    assert.doesNotMatch(
+      html,
+      /Triplebag Genetics|registered in Maryland|sole proprietor|Interactive Framework Builders/i
+    );
     assert.ok(html.includes("Meet Jay"));
+    assert.ok(html.includes("John Collins, who goes by Jay, founded GrowPathAI."));
     assert.ok(!html.includes("Exploring the Growing Universe"));
     assert.ok(!html.includes("https://youtube.com/@etgujay"));
     assert.ok(!html.includes('href=""'));
