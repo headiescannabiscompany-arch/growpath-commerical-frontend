@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "course-media-replacement-detachment",
+        title: "Replace and detach course videos reliably",
+        date: "December 15, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, Commercial course lessons keep the selected library video after saving and reopening. Replacing a video requires a new review. Removing the video from the lesson preserves the library video and lesson text."
+      },
+      {
         id: "public-feedback-retry",
         title: "Retry feedback on the About page",
         date: "December 15, 2026",
@@ -23,6 +31,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
         dateLabel: "Released",
         summary:
           "The Home and About pages now name John Collins, who goes by Jay, as the founder and identify GrowPathAI as a product of Triple Bag Genetics, LLC."
+      },
+      {
+        id: "soil-mix-calculation-follow-up",
+        title: "Soil Mix calculation completion and ingredient amounts",
+        date: "December 15, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, you can see ingredient amounts for a Soil Mix calculation and reopen the result from Saved Runs."
       },
       {
         id: "product-label-clearing",
@@ -751,22 +767,6 @@ export const PUBLIC_UPDATE_SECTIONS = [
       "Work already underway. Existing features may be live; the improvements and checks below are not yet complete.",
     emptyMessage: "No additional updates are currently listed as in testing.",
     entries: [
-      {
-        id: "soil-mix-calculation-follow-up",
-        title: "Soil Mix calculation completion and ingredient amounts",
-        date: "December 6, 2026",
-        dateLabel: "Development reviewed",
-        summary:
-          "Soil Mix improvements for calculation completion, ingredient amounts and recovery have passed initial checks. Further testing remains, and these improvements are not released."
-      },
-      {
-        id: "course-media-replacement-detachment",
-        title: "Replace and detach course videos reliably",
-        date: "December 6, 2026",
-        dateLabel: "Development reviewed",
-        summary:
-          "Work in progress keeps video choices and review notes aligned when replacing a lesson video, and checks that detaching a library video preserves the reusable library item. These additional changes are not released. The December 6 Remove Video fix is already live."
-      },
       {
         id: "facility-records-manual-exports",
         title: "Facility records and manual file exports",

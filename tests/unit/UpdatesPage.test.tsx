@@ -93,14 +93,14 @@ describe("public Updates page", () => {
     expect(appReview.status).toBe("progress");
     expect(appReview.live).toContain("Nutrient Mix Builder on the website");
     expect(appReview.next).not.toContain("Nutrient");
-    expect(appReview.next).toContain("Soil Mix");
+    expect(appReview.next).not.toContain("Soil Mix");
     expect(appReview.next).toContain("app-store releases follow final acceptance");
-    expect(updateGroupSections(appReview)[0].entries[0]).toBe(nutrient);
+    expect(updateGroupSections(appReview)[0].entries).toContain(nutrient);
     expect(latestGroupRelease(appReview, releasedDay)).toBe("December 6, 2026");
     expect(removeVideo.id).toBe("commercial-lesson-video-removal");
     expect(removeVideo.summary).toContain("the video and its availability note stay cleared");
     const courses = PUBLIC_UPDATE_GROUPS.find(group => group.id === "courses")!;
-    expect(updateGroupSections(courses)[0].entries[0]).toBe(removeVideo);
+    expect(updateGroupSections(courses)[0].entries).toContain(removeVideo);
     expect(latestGroupRelease(courses, releasedDay)).toBe("December 6, 2026");
     const [genetics, assistant] = recentPublicReleases(new Date(2026, 11, 3, 12));
     expect(genetics.id).toBe("genetics-catalogs-cross-planning");
@@ -882,14 +882,6 @@ describe("public Updates page", () => {
   it("maps current TODO work to unreleased status without reopening verified releases", () => {
     const expected = [
   [
-    "soil-mix-calculation-follow-up",
-    "app-review"
-  ],
-  [
-    "course-media-replacement-detachment",
-    "courses"
-  ],
-  [
     "facility-records-manual-exports",
     "app-review"
   ]
@@ -919,8 +911,6 @@ describe("public Updates page", () => {
     expect(shopping.next).not.toContain("Release the reviewed product-label clearing");
     expect(shopping.next).toContain("remaining shopper and seller setup, publication and fulfillment paths");
     expect(latestGroupRelease(shopping, new Date(2026, 11, 12, 12))).toBe("December 12, 2026");
-    expect(testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary).toContain("passed initial checks");
-    expect(testing.entries.find(entry => entry.id === "soil-mix-calculation-follow-up")?.summary).toContain("Further testing remains");
     expect(testing.entries.some(entry => entry.id === "nutrient-mix-kitchen-measures")).toBe(false);
     expect(testing.entries.find(entry => entry.id === "facility-records-manual-exports")?.summary).toContain("do not provide direct external-system submission");
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")?.status).toBe("partial");
@@ -934,8 +924,10 @@ describe("public Updates page", () => {
     const recent = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "live")!.entries;
     const testing = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!.entries;
     for (const [id, groupId, status, date] of [
+      ["course-media-replacement-detachment", "courses", "partial", "December 15, 2026"],
       ["public-feedback-retry", "feedback", "complete", "December 15, 2026"],
-      ["public-founder-company-information", "public-website", "partial", "December 15, 2026"]
+      ["public-founder-company-information", "public-website", "partial", "December 15, 2026"],
+      ["soil-mix-calculation-follow-up", "app-review", "progress", "December 15, 2026"]
     ]) {
       const group = PUBLIC_UPDATE_GROUPS.find(item => item.id === groupId)!;
       const note = updateGroupSections(group)[0].entries.find(entry => entry.id === id);
@@ -944,7 +936,8 @@ describe("public Updates page", () => {
       expect(recent.filter(entry => entry.id === id)).toHaveLength(1);
       expect(testing.some(entry => entry.id === id)).toBe(false);
     }
-
+    expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "app-review")?.next).toContain("Facility records and manual file exports");
+    expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "courses")?.next).toContain("general public document availability and remaining mobile and sharing flows");
   });
 
   it("includes the remaining public work without presenting it as released", () => {
@@ -953,8 +946,6 @@ describe("public Updates page", () => {
       "store-discovery-review"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[1].entries.map((entry) => entry.id)).toEqual([
-      "soil-mix-calculation-follow-up",
-      "course-media-replacement-detachment",
       "facility-records-manual-exports",
       "offline-journal-drafts",
       "account-deletion-follow-up",
@@ -963,8 +954,10 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "course-media-replacement-detachment",
       "public-feedback-retry",
       "public-founder-company-information",
+      "soil-mix-calculation-follow-up",
       "product-label-clearing",
       "timeline-calendar-date-exports",
       "tissue-culture-owned-genetics",

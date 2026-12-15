@@ -71,8 +71,8 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Course authoring and learning",
     status: "partial",
     scope: "Reliable course discovery, authoring, lesson media and learner journeys.",
-    live: "Course discovery, authoring, media recovery and learner returns are live. Creator tools keep private drafts separate from reviewed publication. Course-to-discussion returns and bounded protected-document delivery have been verified. Choosing Pro offers a separate course return without activating paid access. Removed Commercial lesson videos and their availability notes stay cleared after saving and reopening.",
-    next: "Finish video replacement and library detachment, general public document availability, and remaining mobile and sharing flows. Course gifting is tracked separately.",
+    live: "Course discovery, authoring, media recovery and learner returns are live. Creator tools keep private drafts separate from reviewed publication. Course-to-discussion returns and bounded protected-document delivery have been verified. Choosing Pro offers a separate course return without activating paid access. Removed Commercial lesson videos and their availability notes stay cleared after saving and reopening. Commercial course lessons on the website keep saved library attachments, require a new review after replacement and preserve the library video when it is removed from the lesson.",
+    next: "Finish general public document availability and remaining mobile and sharing flows. Course gifting is tracked separately.",
     entryIds: [
       "course-media-replacement-detachment",
       "private-course-draft-files",
@@ -240,8 +240,8 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Final all-role app review",
     status: "progress",
     scope: "Remaining product work and final checks across personal, seller, Facility and Admin journeys.",
-    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection.",
-    next: "Finish product work first, including Soil Mix calculator improvements, Facility records and manual file exports. Then complete the remaining navigation, accessibility, sharing and role checks; app-store releases follow final acceptance.",
+    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection. Website Soil Mix calculations show ingredient amounts and can be reopened from Saved Runs.",
+    next: "Finish product work first, including Facility records and manual file exports. Then complete the remaining navigation, accessibility, sharing and role checks; app-store releases follow final acceptance.",
     entryIds: [
       "nutrient-mix-kitchen-measures",
       "soil-mix-calculation-follow-up",
