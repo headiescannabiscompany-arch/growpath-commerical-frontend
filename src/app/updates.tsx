@@ -36,6 +36,16 @@ export default function UpdatesPage() {
   };
   const tabs = [{ id: "overview", tab: "Overview" }, ...PUBLIC_UPDATE_GROUPS];
   const tabRefs = useRef<any[]>([]);
+  const keyboardTarget = useRef<number | null>(null);
+  useEffect(() => {
+    // Overview inserts the latest releases above the tabs. Focus after that layout change.
+    const index = keyboardTarget.current;
+    if (index === null) return;
+    keyboardTarget.current = null;
+    const tab = tabRefs.current[index];
+    tab?.focus?.({ preventScroll: true });
+    tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected]);
   const group = PUBLIC_UPDATE_GROUPS.find((item) => item.id === selected);
   const recent = recentPublicReleases(now);
   const selectTab = (id: string) => {
@@ -43,8 +53,9 @@ export default function UpdatesPage() {
     setExpanded(false);
   };
   const selectAndFocus = (index: number) => {
+    if (tabs[index].id === selected) return;
+    keyboardTarget.current = index;
     selectTab(tabs[index].id);
-    tabRefs.current[index]?.focus?.();
   };
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
