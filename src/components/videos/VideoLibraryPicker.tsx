@@ -112,6 +112,7 @@ export default function VideoLibraryPicker({
               key={option.value}
               accessibilityRole="radio"
               accessibilityLabel={`Show ${option.label.toLowerCase()} videos`}
+              aria-checked={selected}
               accessibilityState={{ checked: selected, disabled }}
               disabled={disabled}
               onPress={() => setScope(option.value)}
@@ -146,6 +147,7 @@ export default function VideoLibraryPicker({
                 key={video.id}
                 accessibilityLabel={`Use library video ${video.title}`}
                 accessibilityRole="radio"
+                aria-checked={selected}
                 accessibilityState={{ checked: selected, disabled }}
                 disabled={disabled}
                 onPress={() => onSelect(video)}

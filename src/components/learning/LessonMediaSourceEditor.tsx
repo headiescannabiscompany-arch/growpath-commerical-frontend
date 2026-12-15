@@ -24,6 +24,7 @@ type Props = {
   onPickUpload?: () => void;
   pendingUploadName?: string;
   onRemove?: () => void;
+  reviewMode?: { onOpenSource: () => void };
 };
 
 const AVAILABILITY_OPTIONS: Array<{
@@ -70,6 +71,7 @@ function ChoiceRow<T extends string>({
             <Pressable
               key={option.value}
               accessibilityRole="radio"
+              aria-checked={selected}
               accessibilityState={{ checked: selected, disabled: Boolean(disabled) }}
               accessibilityLabel={`${label}: ${option.label}`}
               disabled={disabled}
@@ -104,6 +106,7 @@ function AccessibleToggle({
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="switch"
+      aria-checked={value}
       accessibilityState={{ checked: value, disabled: Boolean(disabled) }}
       disabled={disabled}
       onPress={() => onChange(!value)}
@@ -122,7 +125,8 @@ export default function LessonMediaSourceEditor({
   disabled = false,
   onPickUpload,
   pendingUploadName,
-  onRemove
+  onRemove,
+  reviewMode
 }: Props) {
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
@@ -168,29 +172,35 @@ export default function LessonMediaSourceEditor({
   }
 
   function recordAvailability(availabilityStatus: LessonMediaAvailability) {
-    patch({ availabilityStatus, lastCheckedAt: new Date().toISOString() });
+    patch(reviewMode ? { availabilityStatus } : {
+      availabilityStatus,
+      lastCheckedAt: new Date().toISOString()
+    });
   }
 
   const sourceUrl = media?.externalLinkFallback || "";
   const sourceSelected = Boolean(media || pendingUploadName);
 
   return (
-    <View style={styles.card} accessibilityLabel="Lesson video source editor">
-      <Text style={styles.title}>Lesson video source</Text>
+    <View style={styles.card} accessibilityLabel={reviewMode ? "Saved video review" : "Lesson video source editor"}>
+      <Text style={styles.title}>{reviewMode ? "Review saved video" : "Lesson video source"}</Text>
       <Text style={styles.help}>
-        Choose where the video lives. GrowPath stores only GrowPath uploads; third-party
-        videos remain owned, hosted, and controlled by their provider.
+        {reviewMode
+          ? "Open the saved video, then record what learners can access and confirm your permission to use it."
+          : "Choose where the video lives. GrowPath stores only GrowPath uploads; third-party videos remain owned, hosted, and controlled by their provider."}
       </Text>
 
-      <ChoiceRow
-        label="Video provider"
-        options={LESSON_MEDIA_SOURCE_OPTIONS}
-        value={value.sourceType}
-        onChange={selectSource}
-        disabled={disabled}
-      />
+      {!reviewMode ? (
+        <ChoiceRow
+          label="Video provider"
+          options={LESSON_MEDIA_SOURCE_OPTIONS}
+          value={value.sourceType}
+          onChange={selectSource}
+          disabled={disabled}
+        />
+      ) : null}
 
-      {value.sourceType === "growpath_upload" ? (
+      {!reviewMode && (value.sourceType === "growpath_upload" ? (
         <View style={styles.fieldGroup}>
           {onPickUpload ? (
             <Pressable
@@ -243,7 +253,7 @@ export default function LessonMediaSourceEditor({
             </Text>
           ))}
         </View>
-      )}
+      ))}
 
       {media ? (
         <View style={styles.preview}>
@@ -267,14 +277,15 @@ export default function LessonMediaSourceEditor({
             {sourceUrl ? (
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel="Open lesson video source to verify it"
-                onPress={() => Linking.openURL(sourceUrl)}
+                accessibilityLabel={reviewMode ? "Open saved lesson video" : "Open lesson video source to verify it"}
+                disabled={Boolean(reviewMode && disabled)}
+                onPress={reviewMode?.onOpenSource || (() => Linking.openURL(sourceUrl))}
                 style={styles.secondaryButton}
               >
-                <Text style={styles.secondaryButtonText}>Open source to verify</Text>
+                <Text style={styles.secondaryButtonText}>{reviewMode ? "Open saved video" : "Open source to verify"}</Text>
               </Pressable>
             ) : null}
-            {onRemove ? (
+            {!reviewMode && onRemove ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Remove lesson video"
@@ -290,28 +301,32 @@ export default function LessonMediaSourceEditor({
             ) : null}
           </View>
 
-          <TextInput
-            accessibilityLabel="Lesson video display title"
-            editable={!disabled}
-            onChangeText={(title) => patch({ title })}
-            placeholder="Optional video title shown to learners"
-            placeholderTextColor={palette.textMuted}
-            selectionColor={palette.accent}
-            style={styles.input}
-            value={value.title}
-          />
-          <TextInput
-            accessibilityLabel="Lesson video thumbnail URL"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!disabled}
-            onChangeText={(thumbnailUrl) => patch({ thumbnailUrl })}
-            placeholder="Optional thumbnail URL (YouTube fills this automatically)"
-            placeholderTextColor={palette.textMuted}
-            selectionColor={palette.accent}
-            style={styles.input}
-            value={value.thumbnailUrl}
-          />
+          {!reviewMode ? (
+            <>
+              <TextInput
+                accessibilityLabel="Lesson video display title"
+                editable={!disabled}
+                onChangeText={(title) => patch({ title })}
+                placeholder="Optional video title shown to learners"
+                placeholderTextColor={palette.textMuted}
+                selectionColor={palette.accent}
+                style={styles.input}
+                value={value.title}
+              />
+              <TextInput
+                accessibilityLabel="Lesson video thumbnail URL"
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!disabled}
+                onChangeText={(thumbnailUrl) => patch({ thumbnailUrl })}
+                placeholder="Optional thumbnail URL (YouTube fills this automatically)"
+                placeholderTextColor={palette.textMuted}
+                selectionColor={palette.accent}
+                style={styles.input}
+                value={value.thumbnailUrl}
+              />
+            </>
+          ) : null}
 
           <ChoiceRow
             label="Current availability"
@@ -399,7 +414,7 @@ export default function LessonMediaSourceEditor({
             value={value.textSummary}
           />
 
-          {!media ? (
+          {!reviewMode && (!media ? (
             <View style={styles.warningBox}>
               <Text style={styles.warningTitle}>Upload validation happens on save</Text>
               <Text style={styles.warningText}>
@@ -422,7 +437,7 @@ export default function LessonMediaSourceEditor({
                 Video source is ready for course publishing.
               </Text>
             </View>
-          )}
+          ))}
         </>
       ) : null}
     </View>

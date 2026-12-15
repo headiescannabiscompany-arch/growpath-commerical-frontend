@@ -1,5 +1,6 @@
 import { apiRequest } from "./apiRequest";
 import { endpoints } from "./endpoints";
+import type { LessonMediaDraft } from "@/features/learning/lessonMedia";
 
 export type ProductLine = {
   id?: string;
@@ -163,6 +164,22 @@ export type SoilNutrientBatch = {
   updatedAt?: string;
 };
 
+export type CommercialCourseLesson = Record<string, any> & {
+  mediaSourceRevision?: string;
+  mediaReviewNeeded?: boolean;
+};
+
+export type CommercialLessonMediaReview = Pick<
+  LessonMediaDraft,
+  | "availabilityStatus"
+  | "availabilityNote"
+  | "creatorRightsConfirmed"
+  | "captionsStatus"
+  | "transcriptStatus"
+  | "textSummary"
+  | "allowEmbed"
+>;
+
 export type CommercialCourse = {
   id?: string;
   _id?: string;
@@ -189,7 +206,7 @@ export type CommercialCourse = {
   documentUrls?: string[];
   forumThreadId?: string;
   modules?: Array<Record<string, any>>;
-  lessons?: Array<Record<string, any>>;
+  lessons?: CommercialCourseLesson[];
   quizzes?: Array<Record<string, any>>;
   tasks?: Array<Record<string, any>>;
   status?: "draft" | "published" | "archived";
@@ -425,9 +442,11 @@ export async function createCommercialCourse(data: Partial<CommercialCourse>) {
 }
 
 export async function fetchCommercialCourse(
-  id: string
+  id: string,
+  signal?: AbortSignal
 ): Promise<CommercialCourse | null> {
-  const res = await apiRequest(`/api/commercial/courses/${encodeURIComponent(id)}`);
+  const path = `/api/commercial/courses/${encodeURIComponent(id)}`;
+  const res = signal ? await apiRequest(path, { signal }) : await apiRequest(path);
   return (
     res?.course ?? res?.commercialCourse ?? res?.data?.course ?? res?.data ?? res ?? null
   );
@@ -468,6 +487,35 @@ export async function updateCommercialCourseLesson(
     }
   );
   return res?.course ?? res?.commercialCourse ?? res?.updated ?? res;
+}
+
+export async function saveCommercialLessonMediaReview(
+  courseId: string,
+  lessonId: string,
+  sourceRevision: string,
+  review: CommercialLessonMediaReview,
+  signal: AbortSignal
+): Promise<CommercialCourseLesson> {
+  const result = await apiRequest<{
+    success: boolean;
+    lesson?: CommercialCourseLesson;
+  }>(
+    `/api/commercial/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/media-review`,
+    { method: "POST", body: { sourceRevision, review }, retries: 0, signal }
+  );
+  const lesson = result?.lesson;
+  if (
+    result?.success !== true ||
+    !lesson ||
+    String(lesson.id || lesson._id || "") !== lessonId ||
+    lesson.mediaSourceRevision !== sourceRevision ||
+    typeof lesson.mediaReviewNeeded !== "boolean" ||
+    !lesson.mediaSource ||
+    typeof lesson.mediaSource !== "object"
+  ) {
+    throw new Error("GrowPath could not confirm the saved video review.");
+  }
+  return lesson;
 }
 
 export async function deleteCommercialCourseLesson(id: string, lessonId: string) {

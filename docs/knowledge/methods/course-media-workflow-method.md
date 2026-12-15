@@ -1762,6 +1762,8 @@ Accept HTTP(S) video-page URLs, legacy first-party `/uploads/` paths, and protec
 
 ## Author review and publishing
 
+The Commercial saved-lesson review opens the persisted video separately from lesson editing. Use the author controls to record what learners can access and confirm rights or permission, captions or transcript status, and the fallback summary. Save review applies only to the server's current saved video revision. A changed revision calls for reloading that lesson and reviewing the current video. Ordinary lesson edits, Video Library selection, and publication remain separate actions. The author's confirmation does not independently verify external availability or permissions.
+
 A course-level thumbnail and banner are optional presentation media. When supplied, use
 the thumbnail for compact catalog/storefront cards and the banner once as the learner
 page hero; do not duplicate the same asset as multiple learner-page heroes. Authors may

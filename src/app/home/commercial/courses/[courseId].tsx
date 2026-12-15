@@ -7,6 +7,7 @@ import {
   addCommercialCourseLesson,
   archiveCommercialCourse,
   CommercialCourse,
+  type CommercialCourseLesson,
   deleteCommercialCourseLesson,
   fetchCommercialCourse,
   fetchProductLines,
@@ -18,6 +19,7 @@ import {
 } from "@/api/commercialWorkflows";
 import { uploadCourseMedia } from "@/api/uploads";
 import { InlineError } from "@/components/InlineError";
+import CommercialLessonMediaReview from "@/components/learning/CommercialLessonMediaReview";
 import LessonMediaCard from "@/components/learning/LessonMediaCard";
 import LessonMediaSourceEditor from "@/components/learning/LessonMediaSourceEditor";
 import VideoLibraryPicker from "@/components/videos/VideoLibraryPicker";
@@ -28,6 +30,7 @@ import {
   emptyLessonMediaDraft,
   lessonMediaDraftFromLesson,
   lessonMediaPublishIssues,
+  normalizeLessonMediaDraft,
   prepareLessonMediaSubmission,
   sameLessonMediaSource
 } from "@/features/learning/lessonMedia";
@@ -39,6 +42,15 @@ import CourseContentPolicyNotice from "@/components/learning/CourseContentPolicy
 
 function cleanId(value: unknown) {
   return String(Array.isArray(value) ? value[0] : value || "").trim();
+}
+
+function reviewableSourceRevision(lesson: CommercialCourseLesson | undefined) {
+  return typeof lesson?.mediaSourceRevision === "string" &&
+    lesson.mediaSourceRevision.trim() &&
+    typeof lesson.mediaReviewNeeded === "boolean" &&
+    normalizeLessonMediaDraft(lessonMediaDraftFromLesson(lesson)).mediaSource
+    ? lesson.mediaSourceRevision
+    : "";
 }
 
 function splitIds(value: string) {
@@ -121,6 +133,9 @@ function courseSetupWarnings(course: Partial<CommercialCourse>) {
     lessonMediaPublishIssues(lesson).forEach((issue) =>
       warnings.push(`lesson ${index + 1}: ${issue}`)
     );
+    if (lesson.mediaReviewNeeded === true) {
+      warnings.push(`lesson ${index + 1}: review the saved video`);
+    }
   });
   if (course.access === "paid") {
     if (!Number(course.price)) warnings.push("add paid price");
@@ -206,6 +221,11 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
   const addingLessonRef = useRef(false);
   const lessonVideoPickRef = useRef(0);
   const [editingLessonId, setEditingLessonId] = useState("");
+  const [mediaReviewTarget, setMediaReviewTarget] = useState<{
+    courseId: string;
+    lessonId: string;
+  } | null>(null);
+  const [mediaReviewBusy, setMediaReviewBusy] = useState(false);
   const [deleteLessonId, setDeleteLessonId] = useState("");
   const [lessonDocumentUrls, setLessonDocumentUrls] = useState("");
   const [lessonRelatedProductIds, setLessonRelatedProductIds] = useState("");
@@ -493,6 +513,58 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
     setLessonTaskDueOffsetDays("");
   }
 
+  function mergeSavedReviewLesson(
+    lessonId: string,
+    previousRevision: string,
+    patch: Partial<CommercialCourseLesson> | null,
+    latestStatus?: CommercialCourse["status"]
+  ) {
+    setCourse((current) => {
+      if (!current || cleanId(current.id || current._id) !== courseId) return current;
+      return {
+        ...current,
+        status: latestStatus ?? current.status,
+        lessons: current.lessons?.flatMap((lesson) => {
+          if (
+            cleanId(lesson.id || lesson._id) !== lessonId ||
+            lesson.mediaSourceRevision !== previousRevision
+          ) return [lesson];
+          return patch ? [{ ...lesson, ...patch }] : [];
+        })
+      };
+    });
+  }
+
+  async function reloadReviewLesson(
+    lessonId: string,
+    previousRevision: string,
+    signal: AbortSignal
+  ) {
+    const latest = await fetchCommercialCourse(courseId, signal);
+    if (signal.aborted) return null;
+    if (!latest || cleanId(latest.id || latest._id) !== courseId) {
+      throw new Error("Saved course not available.");
+    }
+    const lesson = latest.lessons?.find((item) => cleanId(item.id || item._id) === lessonId);
+    if (!lesson) {
+      mergeSavedReviewLesson(lessonId, previousRevision, null, latest.status);
+      setMediaReviewTarget(null);
+      setMessage("That lesson is no longer available for review.");
+      return null;
+    }
+    mergeSavedReviewLesson(lessonId, previousRevision, {
+      ...lesson,
+      mediaSourceRevision: lesson.mediaSourceRevision,
+      mediaReviewNeeded: lesson.mediaReviewNeeded
+    }, latest.status);
+    if (latest.status !== "draft" || !reviewableSourceRevision(lesson)) {
+      setMediaReviewTarget(null);
+      setMessage("There is no saved draft video available to review for this lesson.");
+      return null;
+    }
+    return lesson;
+  }
+
   async function removeLesson(lessonId: string) {
     if (!courseId || !lessonId) return;
     setAddingLesson(true);
@@ -582,7 +654,8 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
   });
   const publishBlocked = setupWarnings.some(blocksCoursePublish);
   const coursePublished = course?.status === "published";
-  const courseBusy = saving || addingLesson || publishing || archiving;
+  const ordinaryCourseBusy = saving || addingLesson || publishing || archiving;
+  const courseBusy = ordinaryCourseBusy || mediaReviewBusy;
 
   if (learnerPreview) {
     return (
@@ -696,7 +769,7 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
         courseId={course?.id || course?._id}
         requestedCourseId={courseId}
         mode="creator"
-        eligible={Boolean(course && !loading && !error && !courseBusy && !learnerPreview)}
+        eligible={Boolean(course && !loading && !error && !ordinaryCourseBusy && !learnerPreview)}
       />
 
       {learnerPreview && course ? (
@@ -1080,8 +1153,20 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
         ) : null}
         {lessons.length ? (
           <View style={styles.list}>
-            {lessons.map((lesson, index) => (
-              <View key={String(lesson.id || index)} style={styles.row}>
+            {lessons.map((lesson, index) => {
+              const lessonId = cleanId(lesson.id || lesson._id);
+              const sourceRevision = reviewableSourceRevision(lesson);
+              const canReview = Boolean(
+                course?.status === "draft" &&
+                cleanId(course.id || course._id) === courseId && lessonId && sourceRevision
+              );
+              const reviewOpen = canReview && mediaReviewTarget?.courseId === courseId &&
+                mediaReviewTarget.lessonId === lessonId;
+              const unsavedSource = editingLessonId === lessonId && Boolean(
+                lessonVideoFile || lessonVideoAssetId !== (lesson.videoAssetId || "") ||
+                !sameLessonMediaSource(lessonMediaDraft, lessonMediaDraftFromLesson(lesson))
+              );
+              return <View key={lessonId || String(index)} style={styles.row}>
                 <Text style={styles.rowTitle}>
                   {lesson.title || `Lesson ${index + 1}`}
                 </Text>
@@ -1116,6 +1201,11 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
                       .join(" | ")}
                   </Text>
                 ) : null}
+                {canReview ? (
+                  <Text style={styles.muted}>
+                    {lesson.mediaReviewNeeded ? "Video review needed" : "Current video reviewed"}
+                  </Text>
+                ) : null}
                 {!coursePublished ? (
                   <>
                     <View style={styles.actions}>
@@ -1128,6 +1218,20 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
                       >
                         <Text style={styles.secondaryActionText}>Edit</Text>
                       </Pressable>
+                      {canReview && !reviewOpen ? (
+                        <Pressable
+                          accessibilityLabel={`Review current video for ${lesson.title || `lesson ${index + 1}`}`}
+                          accessibilityRole="button"
+                          disabled={courseBusy || loading || unsavedSource}
+                          onPress={() => setMediaReviewTarget({ courseId, lessonId })}
+                          style={[
+                            styles.secondaryAction,
+                            (courseBusy || loading || unsavedSource) && styles.disabled
+                          ]}
+                        >
+                          <Text style={styles.secondaryActionText}>Review current video</Text>
+                        </Pressable>
+                      ) : null}
                       <Pressable
                         accessibilityLabel={`Remove lesson ${lesson.title || index + 1}`}
                         accessibilityRole="button"
@@ -1140,6 +1244,30 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
                         <Text style={styles.dangerActionText}>Remove</Text>
                       </Pressable>
                     </View>
+                    {canReview && unsavedSource ? (
+                      <Text style={styles.muted}>Save the video changes before reviewing it.</Text>
+                    ) : null}
+                    {reviewOpen ? (
+                      <CommercialLessonMediaReview
+                        key={JSON.stringify([courseId, lessonId, sourceRevision])}
+                        courseId={courseId}
+                        lessonId={lessonId}
+                        sourceRevision={sourceRevision}
+                        lesson={lesson}
+                        disabled={ordinaryCourseBusy || loading || unsavedSource}
+                        onBusyChange={setMediaReviewBusy}
+                        onCancel={() => setMediaReviewTarget(null)}
+                        onReload={(signal) => reloadReviewLesson(lessonId, sourceRevision, signal)}
+                        onSaved={(saved) => {
+                          mergeSavedReviewLesson(lessonId, sourceRevision, {
+                            mediaSource: saved.mediaSource,
+                            mediaReviewNeeded: saved.mediaReviewNeeded
+                          });
+                          setMediaReviewTarget(null);
+                          setMessage("Video review saved.");
+                        }}
+                      />
+                    ) : null}
                     {deleteLessonId === cleanId(lesson.id || lesson._id) ? (
                       <View style={styles.warningBox}>
                         <Text style={styles.warningTitle}>Remove this lesson?</Text>
@@ -1172,8 +1300,8 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
                     ) : null}
                   </>
                 ) : null}
-              </View>
-            ))}
+              </View>;
+            })}
           </View>
         ) : (
           <Text style={styles.muted}>No lessons yet.</Text>

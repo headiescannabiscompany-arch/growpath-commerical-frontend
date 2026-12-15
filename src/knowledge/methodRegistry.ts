@@ -1189,6 +1189,7 @@ export const methodRegistry: GrowPathMethod[] = [
       "On a distinct video replacement, clear prior rights, accessibility, video title/thumbnail/summary, embed preference and availability evidence; preserve equivalent canonical sources and metadata-only edits. New uploads start fresh; library selections use their own saved metadata. Keep lesson content, other rows, reusable assets and fresh subsequent review.",
       "During transient empty/invalid URL editing, keep prior source review only in editor memory for an equivalent canonical replacement. Blank saves omit the old library association; invalid sources block save. Distinct source, Remove, incoming replacement or unmount discards the editing context. Add/Edit Lesson locks media callbacks during save and ignores picker results arriving while saving.",
       "review rights and availability",
+      "Save a Commercial draft video review as a separate author action on the saved video revision. Reload a changed source before reviewing it again, and preserve ordinary lesson edits and Video Library selection.",
       "record accessibility fallback",
       "publish",
       "privacy-aware playback"
