@@ -80,7 +80,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 12, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 15, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -234,7 +234,6 @@ describe("public Updates page", () => {
   it("keeps the added product work out of released notes and release ages", () => {
     const expected = [
       ["offline-journal-drafts", "journals", "testing"],
-      ["public-founder-company-information", "public-website", "testing"],
       ["account-deletion-follow-up", "admin", "testing"]
     ];
     const released = PUBLIC_UPDATE_SECTIONS[0].entries.map(entry => entry.id);
@@ -443,6 +442,8 @@ describe("public Updates page", () => {
     const group = PUBLIC_UPDATE_GROUPS.find((entry) => entry.id === "public-website");
     expect(group?.status).toBe("partial");
     expect(group?.live).toContain("founder portrait and story");
+    expect(group?.live).toContain("Triple Bag Genetics, LLC");
+    expect(group?.next).not.toContain("Clarify founder");
     expect(group?.entryIds.filter((id) => id === "public-website-audit")).toHaveLength(1);
     const note = PUBLIC_UPDATE_SECTIONS[0].entries.find(
       (entry) => entry.id === "public-website-audit"
@@ -471,7 +472,8 @@ describe("public Updates page", () => {
     expect(group?.status).toBe("complete");
     expect(group?.live).toContain("separate publication permission");
     expect(group?.next).toContain("Collect genuine experiences");
-    expect(group?.entryIds).toEqual(["private-feedback-collection"]);
+    expect(group?.entryIds).toEqual(["public-feedback-retry", "private-feedback-collection"]);
+    expect(group?.live).toContain("retry loading feedback");
     const note = PUBLIC_UPDATE_SECTIONS[0].entries.find(
       (entry) => entry.id === "private-feedback-collection"
     );
@@ -928,6 +930,23 @@ describe("public Updates page", () => {
     expect(recentPublicReleases(new Date(2026, 11, 6, 12)).map(entry => entry.id)).toEqual(["nutrient-mix-kitchen-measures", "commercial-lesson-video-removal", "genetics-catalogs-cross-planning"]);
   });
 
+  it("groups the scoped website releases while retaining unfinished work", () => {
+    const recent = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "live")!.entries;
+    const testing = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!.entries;
+    for (const [id, groupId, status, date] of [
+      ["public-feedback-retry", "feedback", "complete", "December 15, 2026"],
+      ["public-founder-company-information", "public-website", "partial", "December 15, 2026"]
+    ]) {
+      const group = PUBLIC_UPDATE_GROUPS.find(item => item.id === groupId)!;
+      const note = updateGroupSections(group)[0].entries.find(entry => entry.id === id);
+      expect(note).toEqual(expect.objectContaining({ id, date, dateLabel: "Released" }));
+      expect(group.status).toBe(status);
+      expect(recent.filter(entry => entry.id === id)).toHaveLength(1);
+      expect(testing.some(entry => entry.id === id)).toBe(false);
+    }
+
+  });
+
   it("includes the remaining public work without presenting it as released", () => {
     expect(PUBLIC_UPDATE_SECTIONS[2].entries.map((entry) => entry.id)).toEqual([
       "timeline-improvements",
@@ -938,13 +957,14 @@ describe("public Updates page", () => {
       "course-media-replacement-detachment",
       "facility-records-manual-exports",
       "offline-journal-drafts",
-      "public-founder-company-information",
       "account-deletion-follow-up",
       "course-gifting",
       "recovery-release",
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "public-feedback-retry",
+      "public-founder-company-information",
       "product-label-clearing",
       "timeline-calendar-date-exports",
       "tissue-culture-owned-genetics",

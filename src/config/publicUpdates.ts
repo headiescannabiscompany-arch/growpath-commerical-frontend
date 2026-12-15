@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 12, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 15, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,22 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "public-feedback-retry",
+        title: "Retry feedback on the About page",
+        date: "December 15, 2026",
+        dateLabel: "Released",
+        summary:
+          "If feedback fails to load on the About page, you can retry in the feedback section and keep using the rest of the website."
+      },
+      {
+        id: "public-founder-company-information",
+        title: "Clearer founder and company information",
+        date: "December 15, 2026",
+        dateLabel: "Released",
+        summary:
+          "The Home and About pages now name John Collins, who goes by Jay, as the founder and identify GrowPathAI as a product of Triple Bag Genetics, LLC."
+      },
       {
         id: "product-label-clearing",
         title: "Keep cleared product-label fields empty",
@@ -766,14 +782,6 @@ export const PUBLIC_UPDATE_SECTIONS = [
         dateLabel: "Development reviewed",
         summary:
           "Work in testing includes keeping Personal Journal text and photo drafts on the device and sending queued text after reconnection. These offline features are not released."
-      },
-      {
-        id: "public-founder-company-information",
-        title: "Clearer founder and company information",
-        date: "December 5, 2026",
-        dateLabel: "Development reviewed",
-        summary:
-          "A clarification to founder information is prepared. Company details are being checked for consistent wording across public pages. These changes are not published yet."
       },
       {
         id: "account-deletion-follow-up",

@@ -41,9 +41,9 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     status: "complete",
     scope:
       "The feedback collection, exact-preview permission, Admin review and withdrawal workflow.",
-    live: "Private feedback, optional protected photos, separate publication permission, Admin review and withdrawal are live. Test submissions are excluded from the public feed. Feedback is not sent for AI use.",
+    live: "Private feedback, optional protected photos, separate publication permission, Admin review and withdrawal are live. Test submissions are excluded from the public feed. Feedback is not sent for AI use. You can retry loading feedback on the About page.",
     next: "Collect genuine experiences and review permissioned stories. No customer quotes, results or endorsements have been invented; collecting them is separate from completing this workflow.",
-    entryIds: ["private-feedback-collection"]
+    entryIds: ["public-feedback-retry", "private-feedback-collection"]
   },
   {
     id: "public-website",
@@ -52,8 +52,8 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     status: "partial",
     scope:
       "Grower-focused public pages, exact plan allowances and direct signup from Pricing and the demo.",
-    live: "Public pages explain plan limits, signup, sample journals and Facility features. The founder portrait and story are included. Guided examples remain labeled synthetic.",
-    next: "Clarify founder and company information, collect permissioned grow stories and a real timeline, verify usage counts, and gather genuine outside endorsements. Samples are not customer outcome evidence. Advertising concepts remain unpublished drafts; no paid campaign or expanded tracking has launched.",
+    live: "Public pages explain plan limits, signup, sample journals and Facility features. The founder portrait and story are included. Home and About identify the founder and Triple Bag Genetics, LLC. Guided examples remain labeled synthetic.",
+    next: "Collect permissioned grow stories and a real timeline, verify usage counts, and gather genuine outside endorsements. Samples are not customer outcome evidence. Advertising concepts remain unpublished drafts; no paid campaign or expanded tracking has launched.",
     entryIds: [
       "public-founder-company-information",
       "website-grower-start-and-facility-hardware",
