@@ -162,9 +162,10 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     status: "partial",
     scope:
       "Released Personal Home, grow navigation, journal photo and timeline improvements, plus offline drafts and remaining export work.",
-    live: "Larger journal-photo handling, adding photos to older entries, clearer grow limits, duplicate-looking timeline cleanup, visual multi-point/photo sharing, Personal web PDFs with saved photos, portable HTML downloads, phone headings and safe return paths are live. Personal Home on the website brings grow setup and active-grow shortcuts above the feed and gives you a way to retry or sign in again when needed. Website timeline HTML exports preserve saved calendar dates.",
+    live: "Larger journal-photo handling, adding photos to older entries, clearer grow limits, duplicate-looking timeline cleanup, visual multi-point/photo sharing, Personal web PDFs with saved photos, portable HTML downloads, phone headings and safe return paths are live. Personal Home on the website brings grow setup and active-grow shortcuts above the feed and gives you a way to retry or sign in again when needed. Website timeline HTML exports preserve saved calendar dates. Opening an earlier saved Personal Journal entry on the website keeps a newer draft on the device.",
     next: "Offline text drafts, photo drafts and queued text sending are in progress and not released. Other reported date mismatches, longer timelines, native PDF checks, Commercial exports and additional sharing destinations remain separate follow-ups. The completed fixes above stay live.",
     entryIds: [
+      "journal-newer-device-draft-preservation",
       "timeline-calendar-date-exports",
       "offline-journal-drafts",
       "mobile-grow-tools-and-run-comparison",

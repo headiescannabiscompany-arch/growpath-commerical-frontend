@@ -33,6 +33,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "The Home and About pages now name John Collins, who goes by Jay, as the founder and identify GrowPathAI as a product of Triple Bag Genetics, LLC."
       },
       {
+        id: "journal-newer-device-draft-preservation",
+        title: "Keep a newer draft when opening a saved journal entry",
+        date: "December 15, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, opening an earlier saved Personal Journal entry keeps a newer draft on the device."
+      },
+      {
         id: "soil-mix-calculation-follow-up",
         title: "Soil Mix calculation completion and ingredient amounts",
         date: "December 15, 2026",

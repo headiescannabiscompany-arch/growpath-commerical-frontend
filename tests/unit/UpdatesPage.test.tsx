@@ -927,6 +927,7 @@ describe("public Updates page", () => {
       ["course-media-replacement-detachment", "courses", "partial", "December 15, 2026"],
       ["public-feedback-retry", "feedback", "complete", "December 15, 2026"],
       ["public-founder-company-information", "public-website", "partial", "December 15, 2026"],
+      ["journal-newer-device-draft-preservation", "journals", "partial", "December 15, 2026"],
       ["soil-mix-calculation-follow-up", "app-review", "progress", "December 15, 2026"]
     ]) {
       const group = PUBLIC_UPDATE_GROUPS.find(item => item.id === groupId)!;
@@ -938,6 +939,7 @@ describe("public Updates page", () => {
     }
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "app-review")?.next).toContain("Facility records and manual file exports");
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "courses")?.next).toContain("general public document availability and remaining mobile and sharing flows");
+    expect(testing.find(entry => entry.id === "offline-journal-drafts")?.summary).toContain("These offline features are not released");
   });
 
   it("includes the remaining public work without presenting it as released", () => {
@@ -957,6 +959,7 @@ describe("public Updates page", () => {
       "course-media-replacement-detachment",
       "public-feedback-retry",
       "public-founder-company-information",
+      "journal-newer-device-draft-preservation",
       "soil-mix-calculation-follow-up",
       "product-label-clearing",
       "timeline-calendar-date-exports",
