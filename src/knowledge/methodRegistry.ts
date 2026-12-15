@@ -99,6 +99,7 @@ export const methodRegistry: GrowPathMethod[] = [
       "Admins cannot edit consented words, name or photo and must explicitly review generic-public-audience suitability before publication.",
       "Synthetic records never enter ordinary public proof; no AI training, incentives or separate advertising permission are included.",
       "Public photo reads recheck access and source version without exposing storage URLs; never bake testimonials into static public HTML.",
+      "Keep optional public feedback errors and retry in the feedback section. Its requests must never raise or clear site-wide connection alerts.",
       "Marketing and demo placements reuse the dynamic approved-only feed, hide empty results, and keep genuine feedback separate from synthetic examples; website consent does not grant outside advertising permission.",
       "Withdrawal and account quarantine revoke visibility without a republish shortcut; account restoration does not restore publicity permission."
     ],

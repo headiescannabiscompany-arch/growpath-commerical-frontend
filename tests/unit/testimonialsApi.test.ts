@@ -271,7 +271,7 @@ describe("testimonial API boundaries", () => {
     expect(JSON.stringify(result)).not.toMatch(/private@example|owner-1|secret/);
     expect(mockRequest).toHaveBeenCalledWith(
       "/api/public/testimonials",
-      expect.objectContaining({ auth: false, cache: "no-store" })
+      expect.objectContaining({ auth: false, cache: "no-store", notifyTransport: false })
     );
   });
   it("rejects a public photo bound to another testimonial", async () => {

@@ -40,6 +40,8 @@ ordinary public testimonial feed, including when an Admin approves them in a tes
    active account. Photo reads recheck the same authorization/version boundary and strip
    metadata; never return protected source URLs. Empty or failed reads cannot leave stale
    public proof. Do not bake real testimonials into static HTML or service-worker caches.
+   Show public feedback failures and retry in the feedback section. Loading this optional
+   list must never raise or clear a site-wide connection alert.
    Marketing and demo placements reuse the same dynamic approved-only feed; an empty
    successful response shows no testimonial section or placeholder endorsement. Keep
    real feedback separate from the demo's labeled synthetic records. Website permission

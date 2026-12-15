@@ -310,6 +310,7 @@ export async function getPublicTestimonials(
   const response = await apiRequest<any>("/api/public/testimonials", {
     auth: false,
     cache: "no-store",
+    notifyTransport: false,
     signal
   });
   if (!Array.isArray(response?.testimonials)) throw unavailable();
