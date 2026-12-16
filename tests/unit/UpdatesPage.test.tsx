@@ -52,6 +52,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "website-discovery-community-links",
       "commercial-marketing-product-lines",
       "website-navigation-and-draft-controls",
       "nutrient-mix-kitchen-measures",
@@ -927,6 +928,7 @@ describe("public Updates page", () => {
     const testing = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!.entries;
     for (const [id, groupId, status, date] of [
       ["course-media-replacement-detachment", "courses", "partial", "December 15, 2026"],
+      ["website-discovery-community-links", "app-review", "progress", "December 15, 2026"],
       ["website-navigation-and-draft-controls", "app-review", "progress", "December 15, 2026"],
       ["commercial-marketing-product-lines", "shopping", "partial", "December 15, 2026"],
       ["facility-external-plant-labels", "app-review", "progress", "December 15, 2026"],
@@ -944,6 +946,11 @@ describe("public Updates page", () => {
     }
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "app-review")?.next).toContain("Facility records and manual file exports");
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "courses")?.next).toContain("general public document availability and remaining mobile and sharing flows");
+    const navigation = recent.find(entry => entry.id === "website-discovery-community-links")!;
+    expect(navigation.title).toBe("Open Nature from Home and Feed from Brand Forum");
+    expect(navigation.summary).toContain("Personal Home globe to open Nature");
+    expect(navigation.summary).toContain("Open Feed takes you to Feed / Campaigns");
+    expect(navigation.summary).toContain("without creating a campaign");
     const controls = recent.find(entry => entry.id === "website-navigation-and-draft-controls")!;
     expect(controls.summary).toContain("scroll past Add Plant");
     expect(controls.summary).toContain("selected grow for assistive technology");
@@ -983,6 +990,7 @@ describe("public Updates page", () => {
       "soil-mix-calculation-follow-up",
       "website-navigation-and-draft-controls",
       "commercial-marketing-product-lines",
+      "website-discovery-community-links",
       "product-label-clearing",
       "timeline-calendar-date-exports",
       "tissue-culture-owned-genetics",

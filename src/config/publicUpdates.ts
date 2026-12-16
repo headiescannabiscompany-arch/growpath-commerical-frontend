@@ -73,6 +73,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "On the website, Commercial sellers can now choose any listed product line by name, including lines beyond the first four. Saving a plan does not publish a Feed campaign. Product Lines explains how to add products to a draft collection."
       },
       {
+        id: "website-discovery-community-links",
+        title: "Open Nature from Home and Feed from Brand Forum",
+        date: "December 15, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, select a marker on the Personal Home globe to open Nature and browse published observations. In Commercial Brand Forum / Q&A, Open Feed takes you to Feed / Campaigns without creating a campaign."
+      },
+      {
         id: "product-label-clearing",
         title: "Keep cleared product-label fields empty",
         date: "December 12, 2026",
