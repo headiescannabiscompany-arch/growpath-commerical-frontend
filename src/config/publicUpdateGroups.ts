@@ -125,6 +125,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     live: "Browsing, product editing and checkout recovery are live. Verified signup retains the product across browsers. Campaign owners can unpublish while retaining records and analytics, and scheduling follows the displayed timezone. The reviewed campaign copy now matches its saved trial prices. On the website, cleared product-label details stay blank after you save and reopen a product.",
     next: "Finish the remaining shopper and seller setup, publication and fulfillment paths. Larger design changes remain separate.",
     entryIds: [
+      "website-order-status-recovery",
       "commercial-marketing-product-lines",
       "product-label-clearing",
       "business-receipt-upload-readiness",
@@ -166,6 +167,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     live: "Larger journal-photo handling, adding photos to older entries, clearer grow limits, duplicate-looking timeline cleanup, visual multi-point/photo sharing, Personal web PDFs with saved photos, portable HTML downloads, phone headings and safe return paths are live. Personal Home on the website brings grow setup and active-grow shortcuts above the feed and gives you a way to retry or sign in again when needed. Website timeline HTML exports preserve saved calendar dates. Opening an earlier saved Personal Journal entry on the website keeps a newer draft on the device.",
     next: "Offline text drafts, photo drafts and queued text sending are in progress and not released. Other reported date mismatches, longer timelines, native PDF checks, Commercial exports and additional sharing destinations remain separate follow-ups. The completed fixes above stay live.",
     entryIds: [
+      "website-timeline-phone-downloads",
       "journal-newer-device-draft-preservation",
       "timeline-calendar-date-exports",
       "offline-journal-drafts",

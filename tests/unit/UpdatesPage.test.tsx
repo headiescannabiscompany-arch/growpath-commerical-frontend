@@ -52,6 +52,8 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "website-order-status-recovery",
+      "website-timeline-phone-downloads",
       "website-discovery-community-links",
       "commercial-marketing-product-lines",
       "website-navigation-and-draft-controls",
@@ -83,7 +85,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 15, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 16, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -927,6 +929,8 @@ describe("public Updates page", () => {
     const recent = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "live")!.entries;
     const testing = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!.entries;
     for (const [id, groupId, status, date] of [
+      ["website-order-status-recovery", "shopping", "partial", "December 16, 2026"],
+      ["website-timeline-phone-downloads", "journals", "partial", "December 16, 2026"],
       ["course-media-replacement-detachment", "courses", "partial", "December 15, 2026"],
       ["website-discovery-community-links", "app-review", "progress", "December 15, 2026"],
       ["website-navigation-and-draft-controls", "app-review", "progress", "December 15, 2026"],
@@ -946,6 +950,12 @@ describe("public Updates page", () => {
     }
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "app-review")?.next).toContain("Facility records and manual file exports");
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "courses")?.next).toContain("general public document availability and remaining mobile and sharing flows");
+    const order = recent.find(entry => entry.id === "website-order-status-recovery")!;
+    expect(order.summary).toContain("Status unconfirmed");
+    expect(order.summary).toContain("Check order status");
+    const timeline = recent.find(entry => entry.id === "website-timeline-phone-downloads")!;
+    expect(timeline.summary).toContain("Timeline HTML downloads from the website");
+    expect(timeline.summary).toContain("long labels wrap and photos fit inside their cards");
     const navigation = recent.find(entry => entry.id === "website-discovery-community-links")!;
     expect(navigation.title).toBe("Open Nature from Home and Feed from Brand Forum");
     expect(navigation.summary).toContain("Personal Home globe to open Nature");
@@ -963,7 +973,12 @@ describe("public Updates page", () => {
     expect(seller.summary).toContain("add products to a draft collection");
     const shopping = PUBLIC_UPDATE_GROUPS.find(group => group.id === "shopping")!;
     expect(latestGroupRelease(shopping, new Date(2026, 11, 15, 12))).toBe(seller.date);
-    expect(updateGroupSections(shopping)[0].entries[0]).toBe(seller);
+    const releaseDay = new Date(2026, 11, 16, 12);
+    expect(latestGroupRelease(shopping, releaseDay)).toBe(order.date);
+    expect(updateGroupSections(shopping)[0].entries.slice(0, 2)).toEqual([order, seller]);
+    const journals = PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")!;
+    expect(latestGroupRelease(journals, releaseDay)).toBe(timeline.date);
+    expect(updateGroupSections(journals)[0].entries[0]).toBe(timeline);
     expect(testing.find(entry => entry.id === "facility-records-manual-exports")?.summary).toContain("manual CSV downloads and editable waste records");
     expect(testing.find(entry => entry.id === "offline-journal-drafts")?.summary).toContain("These offline features are not released");
   });
@@ -982,6 +997,8 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "website-order-status-recovery",
+      "website-timeline-phone-downloads",
       "course-media-replacement-detachment",
       "facility-external-plant-labels",
       "public-feedback-retry",

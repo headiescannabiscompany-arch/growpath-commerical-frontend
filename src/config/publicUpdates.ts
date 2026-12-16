@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 15, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 16, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,22 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "website-order-status-recovery",
+        title: "Check an order after a connection problem",
+        date: "December 16, 2026",
+        dateLabel: "Released",
+        summary:
+          "If the website loses the reply to a fulfillment change, the order shows “Status unconfirmed.” Select “Check order status” to see what saved before making another change."
+      },
+      {
+        id: "website-timeline-phone-downloads",
+        title: "Read downloaded timelines on a phone",
+        date: "December 16, 2026",
+        dateLabel: "Released",
+        summary:
+          "In Timeline HTML downloads from the website, long labels wrap and photos fit inside their cards on narrow screens."
+      },
       {
         id: "course-media-replacement-detachment",
         title: "Replace and detach course videos reliably",
