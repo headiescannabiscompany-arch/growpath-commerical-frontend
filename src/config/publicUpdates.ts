@@ -834,10 +834,10 @@ export const PUBLIC_UPDATE_SECTIONS = [
       {
         id: "offline-journal-drafts",
         title: "Keep journal drafts when you are offline",
-        date: "December 5, 2026",
+        date: "December 16, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "Work in testing includes keeping Personal Journal text and photo drafts on the device and sending queued text after reconnection. These offline features are not released."
+          "We’re testing how Personal Journal text and photo drafts stay on your device and reopen after you reconnect. These offline features are not released."
       },
       {
         id: "account-deletion-follow-up",
@@ -864,12 +864,20 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "The recovery improvements have passed automated checks and staging verification. Production integration, a fresh backup and isolated restore check, and release verification remain unfinished. Staging success is not a live release; completed tests are not being listed as unfinished features."
       },
       {
-        id: "final-web-acceptance",
-        title: "Final web and operational checks",
-        date: "December 5, 2026",
+        id: "timeline-improvements",
+        title: "Journal dates and sharing from a phone",
+        date: "December 16, 2026",
         dateLabel: "Progress reviewed",
         summary:
-          "Remaining product work comes first, followed by final checks for navigation, accessibility, permissions, sharing and exports across the app. The broader review and final operational checks remain in progress. App-store releases follow that work."
+          "We’re checking other reported date mismatches, how PDFs show a saved Journal date and how sharing works on phones. These checks are separate from the released calendar-date and layout fixes in HTML downloads."
+      },
+      {
+        id: "final-web-acceptance",
+        title: "Website review and mobile checks",
+        date: "December 16, 2026",
+        dateLabel: "Progress reviewed",
+        summary:
+          "The website review covered navigation, accessibility and role-specific screens. Those checks are complete. We still need to verify permissions, sharing and offline drafts on Android and iPhone before store submission."
       }
     ]
   },
@@ -880,20 +888,12 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No planned updates are currently listed.",
     entries: [
       {
-        id: "timeline-improvements",
-        title: "Timeline and journal follow-up checks",
-        date: "September 22, 2026",
-        dateLabel: "Plan reviewed",
-        summary:
-          "Investigate reported calendar-date mismatches and finish checks for longer timelines and additional sharing destinations. These follow-up checks are separate from the released visual-story, photo, and creation-screen updates."
-      },
-      {
         id: "store-discovery-review",
         title: "Further storefront experience improvements",
-        date: "September 22, 2026",
+        date: "December 16, 2026",
         dateLabel: "Plan reviewed",
         summary:
-          "After the focused browsing and catalog fixes, review the broader shopping and seller journeys, collection organization, and campaign clarity. Any larger layout changes require separate approval and will be ordered against course gifting by estimated effort."
+          "A broader storefront layout review is planned for later. The existing product-line picker and campaign guidance are already available on the website."
       }
     ]
   },
@@ -907,10 +907,10 @@ export const PUBLIC_UPDATE_SECTIONS = [
       {
         id: "live-native-backstage",
         title: "Join a Live and wait backstage inside GrowPath",
-        date: "November 22, 2026",
+        date: "December 16, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "In private rehearsals with generated media, we verified that hosts could stop talkback and play a guest's audio and video after admission. We confirmed that every media session created for the playback rehearsal closed or expired. Backstage is still in development and unavailable to customers. Staging, physical-device and six-person checks are still pending."
+          "Backstage is in testing and unavailable to customers. Joining the guest queue worked in a rehearsal. Guest audio, video, session cleanup, physical-device and six-person checks are still pending."
       },
       {
         id: "live-host-safety",

@@ -6,6 +6,8 @@ import { PUBLIC_UPDATES_REVIEWED } from "@/config/publicUpdates";
 import {
   PUBLIC_UPDATE_GROUPS,
   UPDATE_STATUS_LABELS,
+  UPDATE_COUNTS,
+  UPDATE_PROGRESS,
   latestGroupRelease,
   recentPublicReleases,
   updateGroupSections
@@ -15,12 +17,31 @@ import { radius } from "@/theme/theme";
 import { personalMoreReturnHref } from "@/utils/personalMoreReturn";
 import { releaseAgeLabel } from "@/utils/releaseAge";
 
+type ProgressFilter = (typeof UPDATE_PROGRESS)[number]["id"];
+const remaining = PUBLIC_UPDATE_GROUPS.filter((item) => item.status !== "complete").length;
+const milestones = PUBLIC_UPDATE_GROUPS.map((item) => {
+  const history = updateGroupSections(item);
+  const sections = UPDATE_PROGRESS.flatMap(({ id }) =>
+    history.filter((section) => section.id === id)
+  );
+  return { item, sections };
+});
+
 export default function UpdatesPage() {
   const { from } = useLocalSearchParams<{ from?: string | string[] }>();
   const moreReturn = personalMoreReturnHref(from);
   const { palette } = useAppTheme();
   const styles = createUpdatesStyles(palette);
   const [selected, setSelected] = useState("overview");
+  const [filter, setFilter] = useState<ProgressFilter | null>(null);
+  const [openNote, setOpenNote] = useState<string | null>(null);
+  const groups = milestones
+    .map(({ item, sections }) => ({
+      item,
+      sections,
+      matches: sections.find((section) => section.id === filter)
+    }))
+    .filter(({ matches }) => !filter || matches);
   const [expanded, setExpanded] = useState(false);
   const [openRelease, setOpenRelease] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -50,6 +71,8 @@ export default function UpdatesPage() {
   const recent = recentPublicReleases(now);
   const selectTab = (id: string) => {
     setSelected(id);
+    setFilter(null);
+    setOpenNote(null);
     setExpanded(false);
   };
   const selectAndFocus = (index: number) => {
@@ -70,7 +93,7 @@ export default function UpdatesPage() {
         Updates
       </Text>
       <Text style={styles.intro}>
-        See what’s new and find something to try on GrowPathAI.
+        See what’s live, what we’re working on and what’s planned.
       </Text>
       <Text style={styles.date}>Last updated {PUBLIC_UPDATES_REVIEWED}</Text>
       <View style={styles.actions}>
@@ -173,18 +196,110 @@ export default function UpdatesPage() {
               Milestone overview
             </Text>
             <Text style={styles.body}>
-              “100% complete” applies to the named milestone. Plans are not a promise of a
-              release date.
+              {PUBLIC_UPDATE_GROUPS.length} milestones · {remaining} in progress ·{" "}
+              {PUBLIC_UPDATE_GROUPS.length - remaining} done
             </Text>
-            {PUBLIC_UPDATE_GROUPS.map((item) => (
+            <Text style={styles.body}>
+              Choose a status to see individual updates by milestone. Plans are not a
+              promise of a release date.
+            </Text>
+            <View style={styles.progress}>
+              {UPDATE_COUNTS.map(({ id, title, count }) => {
+                const active = filter === id;
+                return (
+                  <Pressable
+                    key={id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${title}, ${count} updates`}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      setFilter(active ? null : id);
+                      setOpenNote(null);
+                    }}
+                    style={[styles.progressButton, active && styles.selectedTab]}
+                  >
+                    <Text style={[styles.total, active && styles.selectedTabText]}>
+                      {count}
+                    </Text>
+                    <Text style={[styles.tabText, active && styles.selectedTabText]}>
+                      {title}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {filter ? (
+              <View style={styles.filterRow}>
+                <Text accessibilityLiveRegion="polite" style={styles.filterText}>
+                  {groups.length === 0
+                    ? filter === "paused"
+                      ? "No updates are on pause."
+                      : "No updates in this group."
+                    : `${groups.length} ${groups.length === 1 ? "milestone" : "milestones"} with matching updates`}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setFilter(null);
+                    setOpenNote(null);
+                  }}
+                  style={styles.detailButton}
+                >
+                  <Text style={styles.link}>Show all</Text>
+                </Pressable>
+              </View>
+            ) : null}
+            {groups.map(({ item, sections, matches }) => (
               <View key={item.id} style={styles.card}>
-                <Text style={styles.status}>{UPDATE_STATUS_LABELS[item.status]}</Text>
-                <Text style={styles.date}>{releaseSummary(item)}</Text>
+                <Text style={styles.status}>{item.tab}</Text>
                 <Text accessibilityRole="header" aria-level={3} style={styles.cardTitle}>
                   {item.title}
                 </Text>
-                <Text style={styles.body}>{item.scope}</Text>
-                <Text style={styles.body}>{item.live}</Text>
+                {matches ? (
+                  matches.entries.map((entry) => {
+                    const isOpen = openNote === entry.id;
+                    return (
+                      <View key={entry.id} style={styles.note}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={entry.title}
+                          accessibilityState={{ expanded: isOpen }}
+                          aria-expanded={isOpen}
+                          onPress={() => setOpenNote(isOpen ? null : entry.id)}
+                          style={styles.noteButton}
+                        >
+                          <Text style={[styles.releaseTitle, styles.releaseLabel]}>
+                            {entry.title}
+                          </Text>
+                          <Text aria-hidden style={styles.releaseTitle}>
+                            {isOpen ? "−" : "+"}
+                          </Text>
+                        </Pressable>
+                        {isOpen ? (
+                          <View style={styles.noteBody}>
+                            <Text style={styles.releaseDate}>
+                              {entry.dateLabel} {entry.date}
+                            </Text>
+                            <Text style={styles.body}>{entry.summary}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })
+                ) : (
+                  <>
+                    <Text style={styles.body}>{item.scope}</Text>
+                    <Text style={styles.summaryLine}>
+                      Milestone · {UPDATE_STATUS_LABELS[item.status]}
+                    </Text>
+                    <Text style={styles.releaseDate}>
+                      {sections.map((section) =>
+                        `${section.title} ${section.entries.length}`
+                      ).join("   ·   ")}
+                    </Text>
+                    <Text style={styles.releaseDate}>{releaseSummary(item)}</Text>
+                  </>
+                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`View ${item.tab} milestone`}
@@ -208,7 +323,9 @@ export default function UpdatesPage() {
             <Text style={styles.body}>{group.scope}</Text>
             <View style={styles.card}>
               <Text accessibilityRole="header" aria-level={3} style={styles.cardTitle}>
-                {group.status === "planned" ? "Not released yet" : "What is live"}
+                {group.status === "progress" || group.status === "planned"
+                  ? "Current status"
+                  : "What is live"}
               </Text>
               <Text style={styles.body}>{group.live}</Text>
               <Text accessibilityRole="header" aria-level={3} style={styles.cardTitle}>
@@ -231,7 +348,7 @@ export default function UpdatesPage() {
               </Text>
             </Pressable>
             {expanded
-              ? updateGroupSections(group).map((section) => (
+              ? milestones.find(({ item }) => item.id === group.id)?.sections.map((section) => (
                   <View key={section.id} style={styles.section}>
                     <Text
                       accessibilityRole="header"
@@ -240,7 +357,6 @@ export default function UpdatesPage() {
                     >
                       {section.title}
                     </Text>
-                    <Text style={styles.body}>{section.description}</Text>
                     {section.entries.map((entry) => (
                       <View key={entry.id} style={styles.card}>
                         <Text
@@ -333,6 +449,33 @@ export function createUpdatesStyles(palette: ThemePalette) {
       paddingHorizontal: 14,
       paddingBottom: 14
     },
+    progress: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    progressButton: {
+      flexGrow: 1,
+      flexBasis: 128,
+      minHeight: 78,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      backgroundColor: palette.surface,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      justifyContent: "center",
+      gap: 4
+    },
+    total: { color: palette.accent, fontWeight: "800", fontSize: 24 },
+    filterRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+    filterText: { flex: 1, color: palette.textSoft, fontSize: 15, lineHeight: 21 },
+    summaryLine: { color: palette.text, fontSize: 15, fontWeight: "700" },
+    note: { borderTopWidth: 1, borderColor: palette.border },
+    noteButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: 48,
+      paddingVertical: 8,
+      gap: 12
+    },
+    noteBody: { gap: 6, paddingBottom: 12 },
     tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 24 },
     tab: {
       borderWidth: 1,
