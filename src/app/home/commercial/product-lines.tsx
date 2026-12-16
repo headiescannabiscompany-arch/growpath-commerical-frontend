@@ -133,8 +133,8 @@ export default function CommercialProductLinesRoute() {
             Product Lines
           </Text>
           <Text style={styles.subtitle}>
-            Organize products into families: soil lines, nutrient lines, genetics lines,
-            plant lines, course lines, equipment lines, and garden-center categories.
+            Use a product line to group related items into a collection, such as soil
+            blends or garden tools.
           </Text>
           <View style={styles.headerActions}>
             <Link href="/home/commercial/products/new" asChild>
@@ -185,8 +185,9 @@ export default function CommercialProductLinesRoute() {
           Create Product Line
         </Text>
         <Text style={styles.body}>
-          Product family workflow: create the line first, then attach products, formulas,
-          product trial evidence runs, courses, feed campaigns, and storefront sections.
+          Each new line starts as a draft. To add an item, go to Products and choose
+          Open Detail for that item. Under Update Product, select the line and choose
+          Save Product Details.
         </Text>
         <TextInput
           value={name}

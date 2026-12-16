@@ -150,6 +150,40 @@ describe("Marketing Planner read readiness", () => {
     expect(screen.getByText(/No marketing plans yet/)).toBeTruthy();
   });
 
+  it("links the fifth product line by name when saving a draft plan", async () => {
+    mockLines.mockResolvedValueOnce([
+      { id: "line-1", name: "Soil blends" },
+      { id: "line-2", name: "Garden tools" },
+      { id: "line-3", name: "Planters" },
+      { id: "line-4", name: "Seeds" },
+      { id: "line-5", name: "Irrigation" }
+    ]);
+    const screen = await render(<CommercialMarketingRoute />);
+    const choice = { name: "Use marketing product line Irrigation" };
+    await screen.findByText("Choose Product Line");
+    expect(mockLines).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole("button", choice));
+    expect(screen.getByRole("button", { ...choice, selected: true })).toBeTruthy();
+    expect(screen.getByLabelText("Marketing plan linked product line").props.value).toBe(
+      "line-5"
+    );
+    expect(mockCreate).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText("Marketing plan name"), "Spring");
+    await act(async () => {
+      await fireEvent.press(screen.getByRole("button", { name: "Create marketing plan" }));
+    });
+    expect(mockLines).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Marketing plan name").props.value).toBe("");
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Spring",
+        status: "draft",
+        linkedProductLineId: "line-5"
+      })
+    );
+  });
+
   it("reloads after creation and preserves the original payload semantics", async () => {
     const screen = render(<CommercialMarketingRoute />);
     await waitFor(() => expect(screen.getByText(/No marketing plans yet/)).toBeTruthy());

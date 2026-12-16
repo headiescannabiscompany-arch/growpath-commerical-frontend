@@ -2099,7 +2099,12 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText("Content launch planner")).toBeTruthy();
     expect(screen.getByText("Plan a product launch")).toBeTruthy();
     expect(screen.getByText("Turn trial results into content")).toBeTruthy();
-    expect(screen.getByText("Create linked campaign")).toBeTruthy();
+    expect(screen.getByText(/Saving a plan does not publish a Feed campaign/)).toBeTruthy();
+    expect(screen.getByText(/choose Create Campaign on a published item/)).toBeTruthy();
+    expect(screen.getByText(/requires a published storefront/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Feed" }).props.href).toBe(
+      "/home/commercial/feed"
+    );
     expect(screen.getByText("Product Trials")).toBeTruthy();
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/commercial/product-lines")
@@ -2896,7 +2901,10 @@ describe("commercial workflow pages", () => {
     ].forEach((heading) => {
       expect(screen.getByRole("header", { name: heading }).props["aria-level"]).toBe(2);
     });
-    expect(screen.getByText(/Product family workflow:/)).toBeTruthy();
+    expect(screen.getByText(/group related items into a collection/)).toBeTruthy();
+    expect(screen.getByText(/Each new line starts as a draft/)).toBeTruthy();
+    expect(screen.getByText(/Products and choose Open Detail/)).toBeTruthy();
+    expect(screen.getByText(/select the line and choose Save Product Details/)).toBeTruthy();
     expect(screen.getByText("Line-level public page context")).toBeTruthy();
     expect(screen.getByText("Brand-type examples")).toBeTruthy();
     expect(screen.getByText("Marketing Planner")).toBeTruthy();

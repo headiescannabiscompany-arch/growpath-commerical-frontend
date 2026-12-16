@@ -281,9 +281,8 @@ export default function CommercialMarketingRoute() {
             <Text style={styles.kicker}>Commercial workspace</Text>
             <Text style={styles.title}>Marketing Planner</Text>
             <Text style={styles.subtitle}>
-              Plan content, product launches, course announcements, storefront updates,
-              ads, and promotional posts. Track clicks without pretending GrowPath
-              executes ad-platform spend.
+              Plan product launches, course announcements and store promotions. Review
+              click counts for saved plans.
             </Text>
           </View>
           <View style={styles.headerActions}>
@@ -298,9 +297,8 @@ export default function CommercialMarketingRoute() {
       <AppCard>
         <Text style={styles.cardTitle}>Content launch planner</Text>
         <Text style={styles.body}>
-          Campaigns should not imply ad-spend execution unless platform integrations
-          exist. For v1, track content plans, ad/link click counts, and launch tasks tied
-          to real GrowPath objects.
+          Saving a plan does not publish a Feed campaign or spend your ad budget.
+          Scheduled and active are planning statuses.
         </Text>
         <View style={styles.metricGrid}>
           <View style={styles.metric}>
@@ -454,13 +452,14 @@ export default function CommercialMarketingRoute() {
             <View style={styles.lineSelector}>
               <Text style={styles.selectorLabel}>Choose Product Line</Text>
               <View style={styles.selectorActions}>
-                {productLines.slice(0, 4).map((line) => {
+                {productLines.map((line) => {
                   const id = productLineId(line);
                   const name = line.name || "Product line";
                   return (
                     <Pressable
                       key={`marketing-line-${id || name}`}
                       accessibilityRole="button"
+                      accessibilityState={{ selected: form.linkedProductLineId === id }}
                       accessibilityLabel={`Use marketing product line ${name}`}
                       onPress={() =>
                         setForm((prev) => ({ ...prev, linkedProductLineId: id }))
@@ -579,12 +578,12 @@ export default function CommercialMarketingRoute() {
       <AppCard>
         <Text style={styles.cardTitle}>Plan a product launch</Text>
         <Text style={styles.body}>
-          A product drop should start from the product or product line, then create a
-          storefront update, linked feed campaign, support thread, and optional
-          course/lesson.
+          Open Feed to start a separate campaign. To start with a product already linked,
+          go to Products and choose Create Campaign on a published item. This requires
+          a published storefront.
         </Text>
         <View style={styles.actions}>
-          <ActionLink href="/home/commercial/feed" label="Create linked campaign" />
+          <ActionLink href="/home/commercial/feed" label="Open Feed" />
           <ActionLink href="/home/commercial/products/new" label="Create Product" />
           <ActionLink href="/home/commercial/community" label="Forum / Q&A Support" />
         </View>
