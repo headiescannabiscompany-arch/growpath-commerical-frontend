@@ -1,13 +1,20 @@
 "use strict";
 
 const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 
+const SDK58_EXPO_PIN = "~58.1.3";
+const SDK58_SPLASH_PIN = "~58.0.15";
+const SDK58_DESIGN_SHA = "e7dafb86b721ffc62d81a4a478676e7dba967e80";
+const APPROVED_SPLASH_PREIMAGE = "33903c1921c18d432d5d7956ac692a2892966c2e";
+const APPROVED_SPLASH_POSTIMAGE = "750613cfbbb299d22d80cce879a99b1e47372531";
+const dependencies = require("../package.json").dependencies;
 const BASE_SHA = String(
   process.env.GROWPATH_INTERFACE_BASE_SHA ||
     // The owner approved the live December 12 design for this SDK 58 migration only.
-    (require("../package.json").dependencies?.expo === "~58.1.3"
-      ? "e7dafb86b721ffc62d81a4a478676e7dba967e80"
+    (dependencies?.expo === SDK58_EXPO_PIN
+      ? SDK58_DESIGN_SHA
       : "302f5029ff824eee9ebf1627e249b25b6107fe29")
 ).trim();
 const REJECTED_REDESIGN_SHA = "df50bf581bedf22c9cea0095d1d9d23ac7f68281";
@@ -61,6 +68,35 @@ function git(args, { allowFailure = false, cwd = ROOT } = {}) {
 function protectedPath(path) {
   return PROTECTED_PATHS.some((entry) =>
     entry.endsWith("/") ? path.startsWith(entry) : path === entry
+  );
+}
+
+function allowsApprovedSplashMigration({ baseSha, cwd }) {
+  if (
+    baseSha !== SDK58_DESIGN_SHA ||
+    dependencies?.expo !== SDK58_EXPO_PIN ||
+    dependencies?.["expo-splash-screen"] !== SDK58_SPLASH_PIN
+  ) {
+    return false;
+  }
+
+  const baseline = git(["ls-tree", baseSha, "--", "app.json"], { cwd }).stdout.trim();
+  if (baseline !== `100644 blob ${APPROVED_SPLASH_PREIMAGE}\tapp.json`) return false;
+
+  const index = git(["ls-files", "--stage", "--", "app.json"], { cwd }).stdout.trim();
+  if (
+    index !== `100644 ${APPROVED_SPLASH_PREIMAGE} 0\tapp.json` &&
+    index !== `100644 ${APPROVED_SPLASH_POSTIMAGE} 0\tapp.json`
+  ) {
+    return false;
+  }
+
+  const stat = fs.lstatSync(path.join(cwd, "app.json"), { throwIfNoEntry: false });
+  return (
+    !!stat?.isFile() &&
+    !(stat.mode & 0o111) &&
+    git(["hash-object", "--no-filters", "--", "app.json"], { cwd }).stdout.trim() ===
+      APPROVED_SPLASH_POSTIMAGE
   );
 }
 
@@ -143,7 +179,17 @@ function main({
   verifyRedesignAncestry({ cwd, rejectedRedesignSha, exactRevertSha });
 
   const paths = changedPaths({ baseSha, cwd });
-  const protectedChanges = paths.filter(protectedPath);
+  if (!paths.includes("app.json")) {
+    // A worktree copy can conceal a different staged app.json from the ordinary diff.
+    const staged = git(["diff", "--cached", "--name-only", baseSha, "--", "app.json"], {
+      cwd
+    }).stdout.trim();
+    if (staged === "app.json") paths.push("app.json");
+  }
+  const protectedChanges = paths.filter(
+    (file) => protectedPath(file) &&
+      (file !== "app.json" || !allowsApprovedSplashMigration({ baseSha, cwd }))
+  );
   if (protectedChanges.length) {
     throw new Error(
       `Recovered-interface boundary violation:\n${protectedChanges
