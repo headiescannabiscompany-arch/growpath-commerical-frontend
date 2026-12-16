@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "website-checkout-return-billing",
+        title: "Check your plan after checkout",
+        date: "December 16, 2026",
+        dateLabel: "Released",
+        summary:
+          "When you return from Stripe to Offers on the website while signed in, choose “Check my plan in Billing” to see your current plan before trying checkout again."
+      },
+      {
         id: "website-order-status-recovery",
         title: "Check an order after a connection problem",
         date: "December 16, 2026",

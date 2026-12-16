@@ -53,6 +53,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "website-checkout-return-billing",
       "website-order-status-recovery",
       "website-timeline-phone-downloads",
       "website-discovery-community-links",
@@ -120,7 +121,11 @@ describe("public Updates page", () => {
     expect(mobileNote.summary).toContain("can’t confirm the photo update");
     expect(mobileNote.summary).toContain("open the Grow Dashboard to check your photos");
     const billingGroup = PUBLIC_UPDATE_GROUPS.find(group => group.id === "billing")!;
-    expect(updateGroupSections(billingGroup)[0].entries[0]).toBe(mobileNote);
+    expect(
+      updateGroupSections(billingGroup)[0].entries.filter(
+        (entry) => entry.id === mobileNote.id
+      )
+    ).toEqual([mobileNote]);
     expect(latestGroupRelease(billingGroup, now)).toBe("November 14, 2026");
     expect(growNote.id).toBe("mobile-grow-plans-and-automation");
     expect(growNote.summary).toContain("Compare plans in Grows or New Grow");
@@ -746,7 +751,7 @@ describe("public Updates page", () => {
       ["Not started", 3],
       ["On pause", 0],
       ["Working on it", 9],
-      ["Done", 100]
+      ["Done", 101]
     ]);
     const history = PUBLIC_UPDATE_GROUPS.flatMap(updateGroupSections);
     const ids = (id: string) =>
@@ -760,7 +765,7 @@ describe("public Updates page", () => {
       "final-web-acceptance", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
       "recovery-release", "timeline-improvements"
     ]);
-    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(112);
+    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(113);
     expect(PUBLIC_UPDATE_GROUPS.filter(item => item.status === "complete")).toHaveLength(4);
     expect(PUBLIC_UPDATE_GROUPS).toHaveLength(14);
   });
@@ -777,10 +782,15 @@ describe("public Updates page", () => {
     choose("Working on it, 9 updates");
     choose("Keep journal drafts when you are offline");
     expect(screen.getByText(/These offline features are not released/)).toBeTruthy();
-    choose("Done, 100 updates");
+    const checkoutNotes = () =>
+      screen.queryAllByRole("button", { name: "Check your plan after checkout" });
+    const beforeDone = checkoutNotes().length;
+    choose("Done, 101 updates");
+    expect(checkoutNotes()).toHaveLength(beforeDone + 1);
     expect(screen.queryByText(/These offline features are not released/)).toBeNull();
     expect(screen.getByRole("button", { name: "Larger journal photos and safer retries" })).toBeTruthy();
     choose("Show all");
+    expect(checkoutNotes()).toHaveLength(beforeDone);
     expect(screen.getByRole("button", { name: "View Courses milestone" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
   });
@@ -974,6 +984,33 @@ describe("public Updates page", () => {
     expect(recentPublicReleases(new Date(2026, 11, 6, 12)).map(entry => entry.id)).toEqual(["nutrient-mix-kitchen-measures", "commercial-lesson-video-removal", "genetics-catalogs-cross-planning"]);
   });
 
+  it("records the signed-in website checkout return in Done Billing history", () => {
+    const today = new Date(2026, 11, 16, 12);
+    const recent = recentPublicReleases(today);
+    expect(recent.map((entry) => entry.id)).toEqual([
+      "website-checkout-return-billing",
+      "website-order-status-recovery",
+      "website-timeline-phone-downloads"
+    ]);
+    const [note] = recent;
+    expect(note).toEqual({
+      id: "website-checkout-return-billing",
+      title: "Check your plan after checkout",
+      date: "December 16, 2026",
+      dateLabel: "Released",
+      summary:
+        "When you return from Stripe to Offers on the website while signed in, choose “Check my plan in Billing” to see your current plan before trying checkout again."
+    });
+    const billing = PUBLIC_UPDATE_GROUPS.find((group) => group.id === "billing")!;
+    const done = updateGroupSections(billing).find((section) => section.id === "live")!;
+    expect(done.title).toBe("Done");
+    expect(done.entries.filter((entry) => entry.id === note.id)).toEqual([note]);
+    expect(latestGroupRelease(billing, today)).toBe(note.date);
+    expect(latestGroupRelease(billing, new Date(2026, 11, 15, 12))).toBe(
+      "November 14, 2026"
+    );
+  });
+
   it("groups the scoped website releases while retaining unfinished work", () => {
     const recent = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "live")!.entries;
     const testing = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!.entries;
@@ -1046,6 +1083,7 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "website-checkout-return-billing",
       "website-order-status-recovery",
       "website-timeline-phone-downloads",
       "course-media-replacement-detachment",
