@@ -65,6 +65,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "On short screens, scroll past Add Plant to reach your Facility plants. The AI Assistant identifies the selected grow for assistive technology. On Updates, the focused tab stays in view as you use the keyboard. In Personal Journal, you can discard the selected text draft from this device."
       },
       {
+        id: "commercial-marketing-product-lines",
+        title: "Choose product lines by name in Marketing Planner",
+        date: "December 15, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, Commercial sellers can now choose any listed product line by name, including lines beyond the first four. Saving a plan does not publish a Feed campaign. Product Lines explains how to add products to a draft collection."
+      },
+      {
         id: "product-label-clearing",
         title: "Keep cleared product-label fields empty",
         date: "December 12, 2026",

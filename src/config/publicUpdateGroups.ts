@@ -125,6 +125,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     live: "Browsing, product editing and checkout recovery are live. Verified signup retains the product across browsers. Campaign owners can unpublish while retaining records and analytics, and scheduling follows the displayed timezone. The reviewed campaign copy now matches its saved trial prices. On the website, cleared product-label details stay blank after you save and reopen a product.",
     next: "Finish the remaining shopper and seller setup, publication and fulfillment paths. Larger design changes remain separate.",
     entryIds: [
+      "commercial-marketing-product-lines",
       "product-label-clearing",
       "business-receipt-upload-readiness",
       "commercial-brand-profile-readiness",

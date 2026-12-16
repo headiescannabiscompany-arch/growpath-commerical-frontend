@@ -52,6 +52,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "commercial-marketing-product-lines",
       "website-navigation-and-draft-controls",
       "nutrient-mix-kitchen-measures",
       "commercial-lesson-video-removal",
@@ -927,6 +928,7 @@ describe("public Updates page", () => {
     for (const [id, groupId, status, date] of [
       ["course-media-replacement-detachment", "courses", "partial", "December 15, 2026"],
       ["website-navigation-and-draft-controls", "app-review", "progress", "December 15, 2026"],
+      ["commercial-marketing-product-lines", "shopping", "partial", "December 15, 2026"],
       ["facility-external-plant-labels", "app-review", "progress", "December 15, 2026"],
       ["public-feedback-retry", "feedback", "complete", "December 15, 2026"],
       ["public-founder-company-information", "public-website", "partial", "December 15, 2026"],
@@ -947,6 +949,14 @@ describe("public Updates page", () => {
     expect(controls.summary).toContain("selected grow for assistive technology");
     expect(controls.summary).toContain("focused tab stays in view");
     expect(controls.summary).toContain("discard the selected text draft from this device");
+    const seller = recent.find(entry => entry.id === "commercial-marketing-product-lines")!;
+    expect(seller.title).toBe("Choose product lines by name in Marketing Planner");
+    expect(seller.summary).toContain("including lines beyond the first four");
+    expect(seller.summary).toContain("Saving a plan does not publish a Feed campaign");
+    expect(seller.summary).toContain("add products to a draft collection");
+    const shopping = PUBLIC_UPDATE_GROUPS.find(group => group.id === "shopping")!;
+    expect(latestGroupRelease(shopping, new Date(2026, 11, 15, 12))).toBe(seller.date);
+    expect(updateGroupSections(shopping)[0].entries[0]).toBe(seller);
     expect(testing.find(entry => entry.id === "facility-records-manual-exports")?.summary).toContain("manual CSV downloads and editable waste records");
     expect(testing.find(entry => entry.id === "offline-journal-drafts")?.summary).toContain("These offline features are not released");
   });
@@ -972,6 +982,7 @@ describe("public Updates page", () => {
       "journal-newer-device-draft-preservation",
       "soil-mix-calculation-follow-up",
       "website-navigation-and-draft-controls",
+      "commercial-marketing-product-lines",
       "product-label-clearing",
       "timeline-calendar-date-exports",
       "tissue-culture-owned-genetics",
