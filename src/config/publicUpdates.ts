@@ -17,6 +17,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "On the website, Commercial course lessons keep the selected library video after saving and reopening. Replacing a video requires a new review. Removing the video from the lesson preserves the library video and lesson text."
       },
       {
+        id: "facility-external-plant-labels",
+        title: "Edit external plant labels in Facility Plants",
+        date: "December 15, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, you can save or clear an external label in Facility Plants without changing the GrowPath tag."
+      },
+      {
         id: "public-feedback-retry",
         title: "Retry feedback on the About page",
         date: "December 15, 2026",
@@ -781,7 +789,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 6, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "Work in testing covers manual CSV downloads, editable waste records and separate plant labels. Broader dated movement records remain planned, and supported file formats remain under review. These changes are not released and do not provide direct external-system submission."
+          "Work in testing covers manual CSV downloads and editable waste records. Broader dated movement records remain planned, and supported file formats remain under review. These changes are not released and do not provide direct external-system submission."
       },
       {
         id: "offline-journal-drafts",

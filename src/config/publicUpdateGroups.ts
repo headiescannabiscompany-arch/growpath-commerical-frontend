@@ -241,9 +241,10 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Final all-role app review",
     status: "progress",
     scope: "Remaining product work and final checks across personal, seller, Facility and Admin journeys.",
-    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection. Website Soil Mix calculations show ingredient amounts and can be reopened from Saved Runs.",
+    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection. Facility Plants on the website supports saving and clearing an external label while keeping the GrowPath tag. Website Soil Mix calculations show ingredient amounts and can be reopened from Saved Runs.",
     next: "Finish product work first, including Facility records and manual file exports. Then complete the remaining navigation, accessibility, sharing and role checks; app-store releases follow final acceptance.",
     entryIds: [
+      "facility-external-plant-labels",
       "nutrient-mix-kitchen-measures",
       "soil-mix-calculation-follow-up",
       "facility-records-manual-exports",
