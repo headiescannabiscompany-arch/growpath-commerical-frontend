@@ -2,7 +2,9 @@ import React from "react";
 import { StyleSheet } from "react-native";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 
+import * as fieldStudies from "@/api/fieldStudies";
 import PersonalHomeRoute, { createPersonalHomeStyles } from "@/app/home/personal/(tabs)";
+import * as featuredFeed from "@/components/home/PersonalFeaturedFeed";
 import { getThemePalette } from "@/theme/appTheme";
 
 const mockListPersonalGrows = jest.fn();
@@ -13,6 +15,7 @@ const mockListToolRuns = jest.fn();
 const mockGetDiagnosisHistory = jest.fn();
 const mockListTelemetrySources = jest.fn();
 const mockUseAuth = jest.fn();
+const mockPush = jest.fn();
 
 jest.mock("@react-navigation/native", () => ({
   useFocusEffect: (callback: () => void) => {
@@ -24,6 +27,7 @@ jest.mock("@react-navigation/native", () => ({
 jest.mock("expo-router", () => {
   const React = require("react");
   return {
+    useRouter: () => ({ push: mockPush }),
     Link: ({ children }: any) => React.createElement(React.Fragment, null, children)
   };
 });
@@ -185,6 +189,47 @@ describe("PersonalHomeRoute", () => {
     expect(styles.inlineAction.backgroundColor).toBe(palette.surface);
     expect(styles.inlineActionText.color).toBe(palette.text);
     expect(styles.error.color).toBe(palette.danger);
+  });
+
+  it("opens Nature from a mapped Discovery preview without forwarding observation data", async () => {
+    const feed = jest.spyOn(featuredFeed, "default").mockReturnValue(<></>);
+    const preview = jest
+      .spyOn(fieldStudies, "listPublicFieldObservations")
+      .mockResolvedValue([
+        {
+          id: "unmapped",
+          title: "Missing location",
+          location: { latitude: null, longitude: null }
+        },
+        ...Array.from({ length: 9 }, (_, index) => ({
+          id: `public-${index}`,
+          title: index === 0 ? "Virginia creeper" : `Wildflower ${index}`,
+          location: {
+            latitude: 39 + index / 10,
+            longitude: -76,
+            precision: "approximate" as const
+          }
+        }))
+      ]);
+
+    try {
+      const screen = render(<PersonalHomeRoute />);
+      const finding = await screen.findByRole("button", { name: /Virginia creeper/i });
+      expect(screen.queryByText("Missing location")).toBeNull();
+      expect(screen.getByText("9 mapped shared locations")).toBeTruthy();
+      expect(mockPush).not.toHaveBeenCalled();
+
+      fireEvent.press(finding);
+
+      expect(mockPush.mock.calls).toEqual([["/field-observations"]]);
+      expect(preview.mock.calls).toEqual([[{ limit: 12 }]]);
+      expect(screen.getByText("Open Nature to browse more findings.")).toBeTruthy();
+      expect(screen.queryByText(/in the list below/)).toBeNull();
+      expect(screen.getByRole("button", { name: "Open Globe" })).toBeTruthy();
+    } finally {
+      preview.mockRestore();
+      feed.mockRestore();
+    }
   });
 
   it("renders the personal command surface with grow, task, and tool context", async () => {

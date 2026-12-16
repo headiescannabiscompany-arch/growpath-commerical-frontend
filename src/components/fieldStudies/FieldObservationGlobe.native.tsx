@@ -16,9 +16,14 @@ type Props = {
   observations: FieldObservation[];
   selectedObservationId?: string;
   onSelectObservations: (observationIds: string[]) => void;
-  onViewportChange: (viewport: FieldObservationViewport | null) => void;
   compact?: boolean;
-};
+} & (
+  | { opensNature: true; onViewportChange?: never }
+  | {
+      opensNature?: false;
+      onViewportChange: (viewport: FieldObservationViewport | null) => void;
+    }
+);
 
 function observationId(observation: FieldObservation) {
   return String(observation.id || observation._id || "");
@@ -41,6 +46,7 @@ function observationRegion(observation: FieldObservation) {
 export default function FieldObservationGlobe({
   observations,
   selectedObservationId,
+  opensNature = false,
   onSelectObservations,
   compact = false
 }: Props) {
@@ -65,7 +71,7 @@ export default function FieldObservationGlobe({
         {mapped.length} mapped shared locations
       </Text>
       <Text style={[styles.body, { color: palette.textMuted }]}>
-        {compact
+        {compact || opensNature
           ? "Open Nature to explore these shared findings."
           : "Select a mapped finding to open its public photos, identity, and review details."}
       </Text>
@@ -77,6 +83,7 @@ export default function FieldObservationGlobe({
             return (
               <Pressable
                 accessibilityRole="button"
+                accessibilityHint={opensNature ? "Opens Nature" : undefined}
                 accessibilityState={{ selected }}
                 key={id}
                 onPress={() => onSelectObservations([id])}
@@ -98,7 +105,9 @@ export default function FieldObservationGlobe({
           })}
           {mapped.length > visible.length ? (
             <Text style={[styles.more, { color: palette.textMuted }]}>
-              {mapped.length - visible.length} more mapped findings in the list below
+              {opensNature
+                ? "Open Nature to browse more findings."
+                : `${mapped.length - visible.length} more mapped findings in the list below`}
             </Text>
           ) : null}
         </View>
