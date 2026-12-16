@@ -13,9 +13,9 @@ const readJson = (relative) =>
 const lock = readJson("package-lock.json");
 const pkg = readJson("package.json");
 assert.equal(lock.lockfileVersion, 3);
-assert.equal(pkg.dependencies.expo, "~54.0.37", "Expo SDK must stay at 54");
-assert.equal(pkg.dependencies["react-native"], "0.81.5");
-assert.equal(pkg.devDependencies.jest, "~29.7.0");
+assert.equal(pkg.dependencies.expo, "~58.1.3", "Expo SDK must stay at 58");
+assert.equal(pkg.dependencies["react-native"], "0.88.2");
+assert.equal(pkg.devDependencies.jest, "~30.5.2");
 
 function entriesFor(name) {
   const suffix = `node_modules/${name}`;
@@ -90,8 +90,8 @@ const registryPackages = [
   [
     "undici",
     "undici",
-    "6.28.1",
-    "sha512-zWpdTVD54H48CIybL0rWQ3ukpb9d23wM7eH5RtfdmeP70cWHNjtfo7P4vZX+5CoDcO53J4Pu5uXp7lNfjc6DRA=="
+    "6.29.1",
+    "sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA=="
   ],
   [
     "brace-expansion-modern",
@@ -183,5 +183,5 @@ for (const [script, args = []] of [
   assert.equal(result.status, 0, `${script} failed`);
 }
 console.log(
-  "Verified SDK54 dependency repairs: exact registry versions, local sources, installed resolutions and regression checks."
+  "Verified SDK58 dependency repairs: exact registry versions, local sources, installed resolutions and regression checks."
 );
