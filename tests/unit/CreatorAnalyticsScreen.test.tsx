@@ -61,7 +61,7 @@ describe("CreatorAnalyticsScreen", () => {
   });
 
   it("renders real course funnel and engagement metrics", async () => {
-    const screen = render(<CreatorAnalyticsScreen />);
+    const screen = await render(<CreatorAnalyticsScreen />);
     await waitFor(() => expect(screen.getByText("Living Soil Analytics")).toBeTruthy());
     expect(screen.getByRole("header", { name: "Course Analytics" })).toBeTruthy();
     expect(
@@ -69,7 +69,7 @@ describe("CreatorAnalyticsScreen", () => {
         name: "View analytics for Living Soil Analytics"
       })
     ).toBeTruthy();
-    fireEvent.press(screen.getByText("Living Soil Analytics"));
+    await fireEvent.press(screen.getByText("Living Soil Analytics"));
 
     await waitFor(() => expect(screen.getByText("Views: 14 (8 unique)")).toBeTruthy());
     expect(screen.getByText("Enrollments: 6")).toBeTruthy();

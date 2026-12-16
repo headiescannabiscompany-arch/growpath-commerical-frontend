@@ -67,10 +67,10 @@ describe("lesson media authoring and playback", () => {
     }
   });
 
-  it("requires fresh consent for another lesson, even with the same provider URL", () => {
-    const screen = render(<LessonMediaCard lesson={providerLesson("one")} />);
-    fireEvent.press(screen.getByLabelText("Load YouTube lesson video"));
-    screen.rerender(<LessonMediaCard lesson={providerLesson("two")} />);
+  it("requires fresh consent for another lesson, even with the same provider URL", async () => {
+    const screen = await render(<LessonMediaCard lesson={providerLesson("one")} />);
+    await fireEvent.press(screen.getByLabelText("Load YouTube lesson video"));
+    await screen.rerender(<LessonMediaCard lesson={providerLesson("two")} />);
     expect(screen.queryByLabelText("Provider lesson player")).toBeNull();
     expect(screen.getByLabelText("Load YouTube lesson video")).toBeTruthy();
   });
@@ -82,11 +82,11 @@ describe("lesson media authoring and playback", () => {
         playbackUrl: "https://example.test/old"
       });
       mockGetVideoPlayback.mockImplementationOnce(() => new Promise(() => {}));
-      const screen = render(<LessonMediaCard lesson={protectedLesson("one")} />);
+      const screen = await render(<LessonMediaCard lesson={protectedLesson("one")} />);
       await screen.findByLabelText("Protected lesson player");
       if (change === "session") mockToken = "session-b";
       if (change === "workspace") mockFacility = "facility-b";
-      screen.rerender(
+      await screen.rerender(
         <LessonMediaCard lesson={protectedLesson(change === "asset" ? "two" : "one")} />
       );
       expect(screen.queryByLabelText("Protected lesson player")).toBeNull();
@@ -100,10 +100,10 @@ describe("lesson media authoring and playback", () => {
     mockGetVideoPlayback.mockResolvedValueOnce({
       playbackUrl: "https://example.test/current"
     });
-    const screen = render(<LessonMediaCard lesson={protectedLesson("one")} />);
+    const screen = await render(<LessonMediaCard lesson={protectedLesson("one")} />);
     const retry = await screen.findByLabelText("Retry protected video playback");
     expect(screen.getByText("Written summary")).toBeTruthy();
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
     await screen.findByLabelText("Protected lesson player");
     expect(mockGetVideoPlayback).toHaveBeenCalledTimes(2);
     expect(
@@ -120,28 +120,28 @@ describe("lesson media authoring and playback", () => {
         })
     );
     mockGetVideoPlayback.mockImplementationOnce(() => new Promise(() => {}));
-    const screen = render(<LessonMediaCard lesson={protectedLesson("one")} />);
+    const screen = await render(<LessonMediaCard lesson={protectedLesson("one")} />);
     await waitFor(() => expect(mockGetVideoPlayback).toHaveBeenCalledTimes(1));
-    screen.rerender(<LessonMediaCard lesson={protectedLesson("two")} />);
+    await screen.rerender(<LessonMediaCard lesson={protectedLesson("two")} />);
     await waitFor(() => expect(mockGetVideoPlayback).toHaveBeenCalledTimes(2));
     await act(async () => completeOld({ playbackUrl: "https://example.test/old" }));
     expect(screen.queryByLabelText("Protected lesson player")).toBeNull();
   });
 
-  it("retains consent on ordinary rerenders but resets it when the source changes", () => {
-    const screen = render(<LessonMediaCard lesson={providerLesson("one")} />);
-    fireEvent.press(screen.getByLabelText("Load YouTube lesson video"));
-    screen.rerender(<LessonMediaCard lesson={providerLesson("one")} />);
+  it("retains consent on ordinary rerenders but resets it when the source changes", async () => {
+    const screen = await render(<LessonMediaCard lesson={providerLesson("one")} />);
+    await fireEvent.press(screen.getByLabelText("Load YouTube lesson video"));
+    await screen.rerender(<LessonMediaCard lesson={providerLesson("one")} />);
     expect(screen.getByLabelText("Provider lesson player")).toBeTruthy();
     const next = providerLesson("one");
     next.mediaSource.originalUrl = "https://youtu.be/dQw4w9WgXcQ";
-    screen.rerender(<LessonMediaCard lesson={next} />);
+    await screen.rerender(<LessonMediaCard lesson={next} />);
     expect(screen.queryByLabelText("Provider lesson player")).toBeNull();
   });
 
   it("treats an empty authorized response as recoverable instead of a blank player", async () => {
     mockGetVideoPlayback.mockResolvedValue({});
-    const screen = render(<LessonMediaCard lesson={protectedLesson("one")} />);
+    const screen = await render(<LessonMediaCard lesson={protectedLesson("one")} />);
     expect(await screen.findByLabelText("Retry protected video playback")).toBeTruthy();
     expect(screen.queryByLabelText("Protected lesson player")).toBeNull();
   });
@@ -158,14 +158,14 @@ describe("lesson media authoring and playback", () => {
     expect(styles.choiceSelected.backgroundColor).toBe(palette.accentSoft);
   });
 
-  it("detects a provider while preserving author metadata controls", () => {
+  it("detects a provider while preserving author metadata controls", async () => {
     let value = emptyLessonMediaDraft("other_url");
     const onChange = jest.fn((next) => {
       value = next;
     });
-    const screen = render(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+    const screen = await render(<LessonMediaSourceEditor value={value} onChange={onChange} />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Lesson video page URL"),
       "https://youtu.be/QT7vv46368M"
     );
@@ -181,7 +181,7 @@ describe("lesson media authoring and playback", () => {
 
   it.each(["url", "provider"])(
     "replacement evidence is cleared for a distinct %s",
-    (change) => {
+    async (change) => {
       let value = {
         ...emptyLessonMediaDraft("youtube"),
         originalUrl: "https://youtu.be/abcdefghijk",
@@ -199,14 +199,14 @@ describe("lesson media authoring and playback", () => {
       const onChange = (next: any) => {
         value = next;
       };
-      const screen = render(
+      const screen = await render(
         <LessonMediaSourceEditor value={value} onChange={onChange} />
       );
       if (change === "provider") {
-        fireEvent.press(screen.getByLabelText("Video provider: Vimeo"));
-        screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+        await fireEvent.press(screen.getByLabelText("Video provider: Vimeo"));
+        await screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
       }
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Lesson video page URL"),
         change === "provider"
           ? "https://vimeo.com/123456789"
@@ -226,8 +226,8 @@ describe("lesson media authoring and playback", () => {
           allowEmbed: false
         })
       );
-      screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
-      fireEvent.press(screen.getByLabelText("Current availability: Available"));
+      await screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      await fireEvent.press(screen.getByLabelText("Current availability: Available"));
       const prepared = prepareLessonMediaSubmission(value);
       expect(lessonMediaPublishIssues(prepared.mediaSource)).toEqual(
         expect.arrayContaining([
@@ -236,14 +236,14 @@ describe("lesson media authoring and playback", () => {
           "add a learner-visible text summary"
         ])
       );
-      screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
-      fireEvent.press(
+      await screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      await fireEvent.press(
         screen.getByLabelText("Confirm rights or permission for lesson video")
       );
-      screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
-      fireEvent.press(screen.getByLabelText("Captions: Provided"));
-      screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
-      fireEvent.changeText(
+      await screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      await fireEvent.press(screen.getByLabelText("Captions: Provided"));
+      await screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      await fireEvent.changeText(
         screen.getByLabelText("Learner-visible lesson video summary"),
         "Video B reviewed"
       );
@@ -264,7 +264,7 @@ describe("lesson media authoring and playback", () => {
     ]
   ])(
     "replacement evidence stays with equivalent canonical identity %s",
-    (originalUrl, equivalent) => {
+    async (originalUrl, equivalent) => {
       let value = {
         ...emptyLessonMediaDraft(),
         originalUrl,
@@ -278,10 +278,10 @@ describe("lesson media authoring and playback", () => {
       const onChange = (next: any) => {
         value = next;
       };
-      const screen = render(
+      const screen = await render(
         <LessonMediaSourceEditor value={value} onChange={onChange} />
       );
-      fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), equivalent);
+      await fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), equivalent);
       expect(value).toEqual(
         expect.objectContaining({
           ...before,
@@ -289,8 +289,8 @@ describe("lesson media authoring and playback", () => {
           sourceType: originalUrl.includes("vimeo") ? "vimeo" : "youtube"
         })
       );
-      screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
-      fireEvent.changeText(
+      await screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+      await fireEvent.changeText(
         screen.getByLabelText("Learner-visible lesson video summary"),
         "Fresh same-video summary"
       );
@@ -306,7 +306,7 @@ describe("lesson media authoring and playback", () => {
       "https://vimeo.com/123456789/abc123",
       "https://player.vimeo.com/video/123456789?h=abc123"
     ]
-  ])("clear-and-paste preserves same-source evidence for %s", (originalUrl, alias) => {
+  ])("clear-and-paste preserves same-source evidence for %s", async (originalUrl, alias) => {
     let value = {
       ...emptyLessonMediaDraft(),
       originalUrl,
@@ -320,11 +320,11 @@ describe("lesson media authoring and playback", () => {
     const onChange = (next: any) => {
       value = next;
     };
-    const screen = render(<LessonMediaSourceEditor value={value} onChange={onChange} />);
-    fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), "");
+    const screen = await render(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+    await fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), "");
     expect(prepareLessonMediaSubmission(value).mediaSource).toBeNull();
-    screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
-    fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), alias);
+    await screen.rerender(<LessonMediaSourceEditor value={value} onChange={onChange} />);
+    await fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), alias);
     expect(value).toEqual(
       expect.objectContaining({
         ...original,
@@ -337,7 +337,7 @@ describe("lesson media authoring and playback", () => {
     ).toEqual([]);
   });
 
-  it("clear-and-paste discards prior evidence for a different video and after Remove", () => {
+  it("clear-and-paste discards prior evidence for a different video and after Remove", async () => {
     let value = {
       ...emptyLessonMediaDraft(),
       originalUrl: "https://youtu.be/abcdefghijk",
@@ -354,19 +354,19 @@ describe("lesson media authoring and playback", () => {
     const renderEditor = () => (
       <LessonMediaSourceEditor value={value} onChange={onChange} onRemove={onRemove} />
     );
-    const screen = render(renderEditor());
-    fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), "");
-    screen.rerender(renderEditor());
-    fireEvent.changeText(
+    const screen = await render(renderEditor());
+    await fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), "");
+    await screen.rerender(renderEditor());
+    await fireEvent.changeText(
       screen.getByLabelText("Lesson video page URL"),
       "https://youtu.be/lmnopqrstuv"
     );
     expect(value.creatorRightsConfirmed).toBe(false);
     expect(value.textSummary).toBe("");
-    screen.rerender(renderEditor());
-    fireEvent.press(screen.getByLabelText("Remove lesson video"));
-    screen.rerender(renderEditor());
-    fireEvent.changeText(
+    await screen.rerender(renderEditor());
+    await fireEvent.press(screen.getByLabelText("Remove lesson video"));
+    await screen.rerender(renderEditor());
+    await fireEvent.changeText(
       screen.getByLabelText("Lesson video page URL"),
       "https://youtu.be/abcdefghijk"
     );
@@ -374,12 +374,12 @@ describe("lesson media authoring and playback", () => {
     expect(value.textSummary).toBe("");
   });
 
-  it("does not show invalid embed code as publish-ready media", () => {
+  it("does not show invalid embed code as publish-ready media", async () => {
     const value = {
       ...emptyLessonMediaDraft("youtube"),
       originalUrl: '<iframe src="https://www.youtube.com/embed/QT7vv46368M"></iframe>'
     };
-    const screen = render(<LessonMediaSourceEditor value={value} onChange={jest.fn()} />);
+    const screen = await render(<LessonMediaSourceEditor value={value} onChange={jest.fn()} />);
 
     expect(
       screen.getByText("Paste a video page URL, not iframe, embed, script, or HTML code.")
@@ -388,8 +388,8 @@ describe("lesson media authoring and playback", () => {
     expect(screen.queryByLabelText("Current availability: Available")).toBeNull();
   });
 
-  it("requires learner consent before loading a third-party player", () => {
-    const screen = render(
+  it("requires learner consent before loading a third-party player", async () => {
+    const screen = await render(
       <LessonMediaCard
         lesson={{
           title: "Provider lesson",
@@ -415,7 +415,7 @@ describe("lesson media authoring and playback", () => {
       expect.objectContaining({ minHeight: 44 })
     );
     expect(screen.queryByLabelText("Provider lesson player")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Load YouTube lesson video"));
+    await fireEvent.press(screen.getByLabelText("Load YouTube lesson video"));
     expect(screen.getByLabelText("Provider lesson player")).toBeTruthy();
     expect(screen.getByText("Learn the application sequence.")).toBeTruthy();
     expect(
@@ -423,8 +423,8 @@ describe("lesson media authoring and playback", () => {
     ).toBeTruthy();
   });
 
-  it("keeps restricted sources usable through summary and fallback link", () => {
-    const screen = render(
+  it("keeps restricted sources usable through summary and fallback link", async () => {
+    const screen = await render(
       <LessonMediaCard
         lesson={{
           title: "Restricted provider lesson",
@@ -459,7 +459,7 @@ describe("lesson media authoring and playback", () => {
       playbackUrl: "https://r2.example/signed-playback",
       expiresInSeconds: 3600
     });
-    const screen = render(
+    const screen = await render(
       <LessonMediaCard
         lesson={{
           title: "Protected lesson",

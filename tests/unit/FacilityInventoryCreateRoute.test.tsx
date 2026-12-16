@@ -64,8 +64,8 @@ describe("FacilityCreateInventoryItemRoute", () => {
     mockReplace.mockReset();
   });
 
-  it("uses the shared back control for the canonical nested create route", () => {
-    const screen = render(<FacilityCreateInventoryItemRoute />);
+  it("uses the shared back control for the canonical nested create route", async () => {
+    const screen = await render(<FacilityCreateInventoryItemRoute />);
 
     expect(
       screen.getByRole("header", { name: "Create Inventory Item" }).props["aria-level"]
@@ -75,37 +75,37 @@ describe("FacilityCreateInventoryItemRoute", () => {
     expect(
       screen.getByLabelText("Create inventory item").props.accessibilityState
     ).toEqual({ disabled: true });
-    fireEvent.changeText(screen.getByLabelText("Inventory item name"), "Kelp meal");
+    await fireEvent.changeText(screen.getByLabelText("Inventory item name"), "Kelp meal");
     expect(
       screen.getByLabelText("Create inventory item").props.accessibilityState
     ).toEqual({ disabled: true });
-    fireEvent.changeText(screen.getByLabelText("Inventory item unit"), "lb");
+    await fireEvent.changeText(screen.getByLabelText("Inventory item unit"), "lb");
     expect(
       screen.getByLabelText("Create inventory item").props.accessibilityState
     ).toEqual({ disabled: false });
   });
 
   it("validates and sends canonical source and private workspace fields", async () => {
-    const screen = render(<FacilityCreateInventoryItemRoute />);
+    const screen = await render(<FacilityCreateInventoryItemRoute />);
 
-    fireEvent.changeText(screen.getByLabelText("Inventory item name"), "Kelp meal");
-    fireEvent.changeText(screen.getByLabelText("Inventory item SKU"), "KELP-1");
-    fireEvent.changeText(screen.getByLabelText("Inventory item quantity"), "5");
-    fireEvent.changeText(screen.getByLabelText("Inventory item unit"), "lb");
-    fireEvent.changeText(screen.getByLabelText("Inventory item reorder point"), "2");
-    fireEvent.changeText(screen.getByLabelText("Inventory item category"), "amendment");
-    fireEvent.changeText(screen.getByLabelText("Inventory item vendor"), "Vendor A");
-    fireEvent.changeText(screen.getByLabelText("Inventory item location"), "Shelf A");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Inventory item name"), "Kelp meal");
+    await fireEvent.changeText(screen.getByLabelText("Inventory item SKU"), "KELP-1");
+    await fireEvent.changeText(screen.getByLabelText("Inventory item quantity"), "5");
+    await fireEvent.changeText(screen.getByLabelText("Inventory item unit"), "lb");
+    await fireEvent.changeText(screen.getByLabelText("Inventory item reorder point"), "2");
+    await fireEvent.changeText(screen.getByLabelText("Inventory item category"), "amendment");
+    await fireEvent.changeText(screen.getByLabelText("Inventory item vendor"), "Vendor A");
+    await fireEvent.changeText(screen.getByLabelText("Inventory item location"), "Shelf A");
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory item authorized unit cost"),
       "12.50"
     );
-    fireEvent.changeText(screen.getByLabelText("Inventory item currency"), "USD");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Inventory item currency"), "USD");
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory item source freshness date"),
       "2026-08-01"
     );
-    fireEvent.press(screen.getByLabelText("Create inventory item"));
+    await fireEvent.press(screen.getByLabelText("Create inventory item"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -131,10 +131,10 @@ describe("FacilityCreateInventoryItemRoute", () => {
     expect(mockReplace).toHaveBeenCalledWith("/home/facility/inventory");
   });
 
-  it("renders a true read-only handoff without form fields for viewers", () => {
+  it("renders a true read-only handoff without form fields for viewers", async () => {
     mockCanWriteInventory = false;
 
-    const screen = render(<FacilityCreateInventoryItemRoute />);
+    const screen = await render(<FacilityCreateInventoryItemRoute />);
 
     expect(screen.getByText("Inventory is read-only")).toBeTruthy();
     expect(screen.getByLabelText("Return to facility inventory")).toBeTruthy();

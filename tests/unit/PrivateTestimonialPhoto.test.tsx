@@ -57,7 +57,7 @@ describe("private testimonial sanitized photo preview", () => {
   });
   it("uses authenticated noncached bytes and only confirms readiness after image load", async () => {
     const ready = jest.fn();
-    render(
+    await render(
       <PrivateTestimonialPhoto
         path={path}
         contextKey="account-1:preview-1"
@@ -76,7 +76,7 @@ describe("private testimonial sanitized photo preview", () => {
     expect(mockRequest.mock.calls[0][1].auth).not.toBe(false);
     expect(photo.props.source.uri).toBe("data:image/jpeg;base64,anBlZw==");
     expect(ready).toHaveBeenLastCalledWith(false);
-    fireEvent(photo, "load");
+    await fireEvent(photo, "load");
     expect(ready).toHaveBeenLastCalledWith(true);
   });
   it.each([
@@ -87,7 +87,7 @@ describe("private testimonial sanitized photo preview", () => {
   ])("rejects unavailable or non-sanitized bytes %#", async (blob) => {
     mockRequest.mockResolvedValue(blob);
     const ready = jest.fn();
-    render(
+    await render(
       <PrivateTestimonialPhoto path={path} contextKey="account-1" onReady={ready} />
     );
     await screen.findByText(/exact photo preview is unavailable/i);
@@ -97,13 +97,13 @@ describe("private testimonial sanitized photo preview", () => {
   it("ignores a captured old image event after the identity/preview changes", async () => {
     const oldReady = jest.fn();
     const nextReady = jest.fn();
-    const instance = render(
+    const instance = await render(
       <PrivateTestimonialPhoto path={path} contextKey="account-1" onReady={oldReady} />
     );
     const oldLoad = (
       await screen.findByLabelText("Exact selected feedback photo preview")
     ).props.onLoad;
-    instance.rerender(
+    await instance.rerender(
       <PrivateTestimonialPhoto path={path} contextKey="account-2" onReady={nextReady} />
     );
     await screen.findByLabelText("Exact selected feedback photo preview");
@@ -112,26 +112,26 @@ describe("private testimonial sanitized photo preview", () => {
   });
   it("aborts the private bytes request and rejects late image events after unmount", async () => {
     const ready = jest.fn();
-    const instance = render(
+    const instance = await render(
       <PrivateTestimonialPhoto path={path} contextKey="account-1" onReady={ready} />
     );
     const oldLoad = (
       await screen.findByLabelText("Exact selected feedback photo preview")
     ).props.onLoad;
     const signal = mockRequest.mock.calls[0][1].signal;
-    instance.unmount();
+    await instance.unmount();
     await act(async () => oldLoad());
     expect(signal.aborted).toBe(true);
     expect(ready).not.toHaveBeenCalledWith(true);
   });
   it("turns a decoded image failure back into an unready preview", async () => {
     const ready = jest.fn();
-    render(
+    await render(
       <PrivateTestimonialPhoto path={path} contextKey="account-1" onReady={ready} />
     );
     const image = await screen.findByLabelText("Exact selected feedback photo preview");
-    fireEvent(image, "load");
-    fireEvent(image, "error");
+    await fireEvent(image, "load");
+    await fireEvent(image, "error");
     expect(ready).toHaveBeenLastCalledWith(false);
     expect(screen.getByText(/exact photo preview is unavailable/i)).toBeTruthy();
   });

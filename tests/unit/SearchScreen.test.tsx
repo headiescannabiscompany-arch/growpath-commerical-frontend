@@ -39,9 +39,9 @@ describe("SearchScreen", () => {
     mockSearchEnabled = true;
   });
 
-  it("routes storefront discovery to Storefront instead of pricing", () => {
+  it("routes storefront discovery to Storefront instead of pricing", async () => {
     const navigate = jest.fn();
-    const screen = render(<SearchScreen navigation={{ navigate }} />);
+    const screen = await render(<SearchScreen navigation={{ navigate }} />);
 
     expect(screen.getByRole("header", { name: "Search" })).toHaveProp("aria-level", 1);
 
@@ -61,10 +61,10 @@ describe("SearchScreen", () => {
     expect(screen.getByText("Feed placement top personal_search")).toBeTruthy();
     expect(screen.getByText("Feed placement bottom personal_search")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Open Tools"));
-    fireEvent.press(screen.getByLabelText("Open Storefront"));
-    fireEvent.press(screen.getByLabelText("Open Feed / Campaigns"));
-    fireEvent.press(screen.getByLabelText("Open Forum"));
+    await fireEvent.press(screen.getByLabelText("Open Tools"));
+    await fireEvent.press(screen.getByLabelText("Open Storefront"));
+    await fireEvent.press(screen.getByLabelText("Open Feed / Campaigns"));
+    await fireEvent.press(screen.getByLabelText("Open Forum"));
 
     expect(navigate).toHaveBeenCalledWith("Tools");
     expect(navigate).toHaveBeenCalledWith("Storefront");
@@ -84,33 +84,33 @@ describe("SearchScreen", () => {
     expect(styles.arrow.color).toBe(palette.link);
   });
 
-  it("matches grow-interest and workflow keywords that are not visible titles", () => {
+  it("matches grow-interest and workflow keywords that are not visible titles", async () => {
     const navigate = jest.fn();
-    const screen = render(<SearchScreen navigation={{ navigate }} />);
+    const screen = await render(<SearchScreen navigation={{ navigate }} />);
 
-    fireEvent.changeText(screen.getByLabelText("Search GrowPath"), "npk");
+    await fireEvent.changeText(screen.getByLabelText("Search GrowPath"), "npk");
 
     expect(screen.getByText("Tools")).toBeTruthy();
     expect(screen.queryByText("Storefront")).toBeNull();
 
-    fireEvent.changeText(screen.getByLabelText("Search GrowPath"), "advertising");
+    await fireEvent.changeText(screen.getByLabelText("Search GrowPath"), "advertising");
 
     expect(screen.getByText("Feed / Campaigns")).toBeTruthy();
     expect(screen.queryByText("Forum")).toBeNull();
 
-    fireEvent.changeText(screen.getByLabelText("Search GrowPath"), "brands");
+    await fireEvent.changeText(screen.getByLabelText("Search GrowPath"), "brands");
 
     expect(screen.getByText("Storefront")).toBeTruthy();
     expect(screen.queryByText("Feed / Campaigns")).toBeNull();
   });
 
-  it("keeps navigation shortcuts usable while the full search upgrade is locked", () => {
+  it("keeps navigation shortcuts usable while the full search upgrade is locked", async () => {
     mockSearchEnabled = false;
     const navigate = jest.fn();
-    const screen = render(<SearchScreen navigation={{ navigate }} />);
+    const screen = await render(<SearchScreen navigation={{ navigate }} />);
 
-    fireEvent.press(screen.getByLabelText("Upgrade to unlock search"));
-    fireEvent.press(screen.getByLabelText("Open Storefront"));
+    await fireEvent.press(screen.getByLabelText("Upgrade to unlock search"));
+    await fireEvent.press(screen.getByLabelText("Open Storefront"));
 
     expect(navigate).toHaveBeenCalledWith("Subscription");
     expect(navigate).toHaveBeenCalledWith("Storefront");

@@ -43,7 +43,7 @@ export function validGiftSellerDisclosure(value: unknown): boolean {
     v.displayName.length > 0 &&
     v.displayName.length <= 80 &&
     v.displayName === v.displayName.trim() &&
-    !/[\u0000-\u001f\u007f-\u009f]/.test(v.displayName)
+    !/[^\u0020-\u007e\u00a0-\uffff]/.test(v.displayName)
   );
 }
 
@@ -62,7 +62,15 @@ export type GiftBuyerStatus = {
   checkoutStatus: string;
   paymentRecorded: boolean;
   recoveryRequired: boolean;
-  taxAmounts?: { version: "course-gift-tax-amounts-v1"; taxBehavior: "inclusive"; listedAmountCents: number; subtotalCents: number; taxAmountCents: number; totalCents: number; currency: "usd" };
+  taxAmounts?: {
+    version: "course-gift-tax-amounts-v1";
+    taxBehavior: "inclusive";
+    listedAmountCents: number;
+    subtotalCents: number;
+    taxAmountCents: number;
+    totalCents: number;
+    currency: "usd";
+  };
 };
 
 export type GiftClaimResult = {
@@ -103,7 +111,8 @@ export function usableGiftQuote(quote: GiftQuote | null): quote is GiftQuote {
     quote.currency === "usd" &&
     validGiftSellerDisclosure(quote.sellerDisclosure) &&
     (quote.market === undefined || validGiftMarket(quote.market)) &&
-    (quote.sellerFacts === undefined || Boolean(parseGiftSellerFacts(quote.sellerFacts))) &&
+    (quote.sellerFacts === undefined ||
+      Boolean(parseGiftSellerFacts(quote.sellerFacts))) &&
     quote.terms &&
     [
       quote.terms.version,
@@ -122,16 +131,28 @@ export function boundBuyerStatus(value: GiftBuyerStatus, attemptId: string): boo
     text(value.checkoutStatus) &&
     typeof value.paymentRecorded === "boolean" &&
     typeof value.recoveryRequired === "boolean" &&
-    (value.taxAmounts === undefined || (value.paymentRecorded && validGiftTaxAmounts(value.taxAmounts)))
+    (value.taxAmounts === undefined ||
+      (value.paymentRecorded && validGiftTaxAmounts(value.taxAmounts)))
   );
 }
-export function validGiftTaxAmounts(v: unknown): v is NonNullable<GiftBuyerStatus["taxAmounts"]> {
+export function validGiftTaxAmounts(
+  v: unknown
+): v is NonNullable<GiftBuyerStatus["taxAmounts"]> {
   if (!v || typeof v !== "object") return false;
   const a = v as NonNullable<GiftBuyerStatus["taxAmounts"]>;
-  return Object.keys(a).sort().join(",") === "currency,listedAmountCents,subtotalCents,taxAmountCents,taxBehavior,totalCents,version" &&
-    a.version === "course-gift-tax-amounts-v1" && a.taxBehavior === "inclusive" && a.currency === "usd" &&
-    [a.listedAmountCents,a.subtotalCents,a.taxAmountCents,a.totalCents].every(n => Number.isSafeInteger(n) && n >= 0) &&
-    a.totalCents > 0 && a.listedAmountCents === a.totalCents && a.subtotalCents + a.taxAmountCents === a.totalCents;
+  return (
+    Object.keys(a).sort().join(",") ===
+      "currency,listedAmountCents,subtotalCents,taxAmountCents,taxBehavior,totalCents,version" &&
+    a.version === "course-gift-tax-amounts-v1" &&
+    a.taxBehavior === "inclusive" &&
+    a.currency === "usd" &&
+    [a.listedAmountCents, a.subtotalCents, a.taxAmountCents, a.totalCents].every(
+      (n) => Number.isSafeInteger(n) && n >= 0
+    ) &&
+    a.totalCents > 0 &&
+    a.listedAmountCents === a.totalCents &&
+    a.subtotalCents + a.taxAmountCents === a.totalCents
+  );
 }
 
 export function buyerGiftMessage(status: GiftBuyerStatus): string {

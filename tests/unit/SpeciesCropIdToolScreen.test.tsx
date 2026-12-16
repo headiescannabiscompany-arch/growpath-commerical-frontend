@@ -49,32 +49,32 @@ let mockEntitlementFacilityId = "";
 
 // Existing acceptance cases exercise the detailed editor. Opening it explicitly
 // preserves those cases' intent; the new photo-first cases use renderScreen directly.
-function render(element: React.ReactElement) {
-  const screen = renderScreen(element);
-  const openDetails = () => {
+async function render(element: React.ReactElement) {
+  const screen = await renderScreen(element);
+  const openDetails = async () => {
     const toggle = screen.queryByRole("button", {
       name: "Optional details — add or review"
     });
-    if (toggle && !toggle.props.accessibilityState?.expanded) fireEvent.press(toggle);
+    if (toggle && !toggle.props.accessibilityState?.expanded) await fireEvent.press(toggle);
   };
-  openDetails();
+  await openDetails();
   return {
     ...screen,
-    rerender(next: React.ReactElement) {
-      screen.rerender(next);
-      openDetails();
+    async rerender(next: React.ReactElement) {
+      await screen.rerender(next);
+      await openDetails();
     }
   };
 }
 
-function openLocationAndSharing(screen: any) {
+async function openLocationAndSharing(screen: any) {
   const collapsedControl = screen.queryByText("Optional: add to a Field Study or Nature");
-  if (collapsedControl) fireEvent.press(collapsedControl);
+  if (collapsedControl) await fireEvent.press(collapsedControl);
 }
 
-function chooseObservationDate(screen: any, date = "2026-08-12") {
+async function chooseObservationDate(screen: any, date = "2026-08-12") {
   const label = "Species / Crop Identification Observation date";
-  fireEvent.press(screen.getByLabelText(label));
+  await fireEvent.press(screen.getByLabelText(label));
   const target = new Date(`${date}T12:00:00`);
   const today = new Date();
   const monthDifference =
@@ -84,17 +84,17 @@ function chooseObservationDate(screen: any, date = "2026-08-12") {
   const monthControl =
     monthDifference < 0 ? `${label} previous month` : `${label} next month`;
   for (let index = 0; index < Math.abs(monthDifference); index += 1) {
-    fireEvent.press(screen.getByLabelText(monthControl));
+    await fireEvent.press(screen.getByLabelText(monthControl));
   }
-  fireEvent.press(screen.getByLabelText(`${label} day ${date}`));
-  fireEvent.press(screen.getByLabelText(`${label} use selected date`));
+  await fireEvent.press(screen.getByLabelText(`${label} day ${date}`));
+  await fireEvent.press(screen.getByLabelText(`${label} use selected date`));
 }
 
-function enterNatureDescription(
+async function enterNatureDescription(
   screen: any,
   description = "Contributor-reviewed plant finding beside a public trail."
 ) {
-  fireEvent.changeText(screen.getByLabelText("Public Nature description"), description);
+  await fireEvent.changeText(screen.getByLabelText("Public Nature description"), description);
 }
 
 jest.mock("expo-router", () => ({
@@ -292,9 +292,9 @@ describe("SpeciesCropIdToolRoute", () => {
       imageAnalysis: { requested: true, performed: true, quality: "usable", confidence: "medium", photosAnalyzed: 1 },
       referenceLookup: { status: "matched", records: [], specimenVerified: false }
     }, toolRun: { id: "synthetic-saved-result" } });
-    const screen = renderScreen(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
-    expect(await screen.findByText("Best match (unconfirmed)")).toBeTruthy();
+    const screen = await renderScreen(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    expect(await screen.findByText("Unranked candidate · unconfirmed")).toBeTruthy();
     expect(screen.getByText("Candidate found: Lemon")).toBeTruthy();
     expect(screen.getByText(/tentative match, not a confirmed species or variety/)).toBeTruthy();
     expect(screen.queryByText("Working identity")).toBeNull();
@@ -499,17 +499,17 @@ describe("SpeciesCropIdToolRoute", () => {
       mockAskPersonalAssistant.mockClear();
       let finish!: (value: any) => void;
       mockAskPersonalAssistant.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-      const screen = renderScreen(<SpeciesCropIdToolRoute />);
-      fireEvent.press(screen.getByText("Identify Plant from Photos"));
+      const screen = await renderScreen(<SpeciesCropIdToolRoute />);
+      const pendingAction = fireEvent.press(screen.getByText("Identify Plant from Photos"));
       await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
       jest.useFakeTimers();
       await act(async () => { await jest.advanceTimersByTimeAsync(120000); });
       expect(screen.getByText(/Photo identification can take a few minutes/)).toBeTruthy();
       expect(screen.getByRole("button", { name: "Analyzing photos..." })).toBeDisabled();
       expect(screen.getByText("Evidence picker disabled: yes")).toBeTruthy();
-      fireEvent.press(screen.getByText("Analyzing photos..."));
+      await fireEvent.press(screen.getByText("Analyzing photos..."));
       expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
-      await act(async () => { finish(savedReply); });
+      await act(async () => { finish(savedReply); await pendingAction; });
       expect(screen.queryByText(/Photo identification can take a few minutes/)).toBeNull();
       expect(mockRunCalculator).toHaveBeenCalledTimes(1);
       expect(screen.getByText("Species / Crop Identification result")).toBeTruthy();
@@ -518,10 +518,10 @@ describe("SpeciesCropIdToolRoute", () => {
     it("ends a timed-out wait with retained evidence and explicit unconfirmed outcome", async () => {
       let fail!: (error: Error) => void;
       mockAskPersonalAssistant.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
-      const screen = renderScreen(<SpeciesCropIdToolRoute />);
-      fireEvent.press(screen.getByText("Identify Plant from Photos"));
+      const screen = await renderScreen(<SpeciesCropIdToolRoute />);
+      const pendingAction = fireEvent.press(screen.getByText("Identify Plant from Photos"));
       await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
-      await act(async () => { fail(Object.assign(new Error("Synthetic timeout"), { code: "TIMEOUT" })); });
+      await act(async () => { fail(Object.assign(new Error("Synthetic timeout"), { code: "TIMEOUT" })); await pendingAction; });
       expect(screen.queryByText(/Photo identification can take a few minutes/)).toBeNull();
       expect(screen.getByText(/cannot confirm whether the AI analysis completed or credits were used/)).toBeTruthy();
       expect(screen.getByText("Evidence picker disabled: no")).toBeTruthy();
@@ -534,14 +534,14 @@ describe("SpeciesCropIdToolRoute", () => {
       mockAskPersonalAssistant.mockClear();
       let finish!: (value: any) => void;
       mockAskPersonalAssistant.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-      const screen = renderScreen(<SpeciesCropIdToolRoute />);
-      fireEvent.press(screen.getByText("Identify Plant from Photos"));
+      const screen = await renderScreen(<SpeciesCropIdToolRoute />);
+      const pendingAction = fireEvent.press(screen.getByText("Identify Plant from Photos"));
       await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
       mockEvidenceAssets = [];
       mockEntitlementMode = "commercial";
-      await act(async () => { screen.rerender(<SpeciesCropIdToolRoute />); });
+      await act(async () => { await screen.rerender(<SpeciesCropIdToolRoute />); });
       expect(screen.queryByText(/Photo identification can take a few minutes/)).toBeNull();
-      await act(async () => { finish(savedReply); });
+      await act(async () => { finish(savedReply); await pendingAction; });
       expect(mockRunCalculator).not.toHaveBeenCalled();
       expect(screen.queryByText("Species / Crop Identification result")).toBeNull();
     });
@@ -555,7 +555,7 @@ describe("SpeciesCropIdToolRoute", () => {
 
     it("starts with photos and keeps the questionnaire and manual action optional", async () => {
       mockSearchParams = {};
-      const screen = renderScreen(<SpeciesCropIdToolRoute />);
+      const screen = await renderScreen(<SpeciesCropIdToolRoute />);
       expect(screen.queryByLabelText(nameLabel)).toBeNull();
       expect(screen.queryByText("Review entered details (no AI)")).toBeNull();
       expect(
@@ -567,14 +567,14 @@ describe("SpeciesCropIdToolRoute", () => {
       );
       expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
       expect(mockRequestCurrentCoordinates).not.toHaveBeenCalled();
-      fireEvent.press(screen.getByText("Identify Plant from Photos"));
+      await fireEvent.press(screen.getByText("Identify Plant from Photos"));
       await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
       expect(
         await screen.findByText("Species / Crop Identification result")
       ).toBeTruthy();
       expect(screen.queryByLabelText(nameLabel)).toBeNull();
       expect(screen.getByText(/details filled from photos/)).toBeTruthy();
-      fireEvent.press(screen.getByRole("button", { name: detailsLabel }));
+      await fireEvent.press(screen.getByRole("button", { name: detailsLabel }));
       expect(screen.getByLabelText(nameLabel).props.value).toBe("Cannabis");
       expect(
         screen.getByLabelText("Plant or crop name was filled by AI and needs review")
@@ -582,15 +582,15 @@ describe("SpeciesCropIdToolRoute", () => {
     });
 
     it("retains manual edits when details are closed and AI fills other fields", async () => {
-      const screen = renderScreen(<SpeciesCropIdToolRoute />);
-      const toggle = () =>
-        fireEvent.press(screen.getByRole("button", { name: detailsLabel }));
-      toggle();
-      fireEvent.changeText(screen.getByLabelText(nameLabel), "My recorded plant");
-      toggle();
-      fireEvent.press(screen.getByText("Identify Plant from Photos"));
+      const screen = await renderScreen(<SpeciesCropIdToolRoute />);
+      const toggle = async () =>
+        await fireEvent.press(screen.getByRole("button", { name: detailsLabel }));
+      await toggle();
+      await fireEvent.changeText(screen.getByLabelText(nameLabel), "My recorded plant");
+      await toggle();
+      await fireEvent.press(screen.getByText("Identify Plant from Photos"));
       await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
-      toggle();
+      await toggle();
       expect(screen.getByLabelText(nameLabel).props.value).toBe("My recorded plant");
       expect(
         screen.getByLabelText(
@@ -606,10 +606,10 @@ describe("SpeciesCropIdToolRoute", () => {
       "preserves manual inputs on %s without automatic retries",
       async (code) => {
         mockRunCalculator.mockRejectedValueOnce(networkError(code));
-        const screen = renderScreen(<SpeciesCropIdToolRoute />);
-        fireEvent.press(screen.getByRole("button", { name: detailsLabel }));
-        fireEvent.changeText(screen.getByLabelText(nameLabel), "Rose");
-        fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+        const screen = await renderScreen(<SpeciesCropIdToolRoute />);
+        await fireEvent.press(screen.getByRole("button", { name: detailsLabel }));
+        await fireEvent.changeText(screen.getByLabelText(nameLabel), "Rose");
+        await fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
         expect(
           await screen.findByText(
             /Check your connection and Saved Runs before trying again/
@@ -625,8 +625,8 @@ describe("SpeciesCropIdToolRoute", () => {
 
     it("reports uncertain AI completion without promising an unused credit or retrying", async () => {
       mockAskPersonalAssistant.mockRejectedValueOnce(networkError());
-      const screen = renderScreen(<SpeciesCropIdToolRoute />);
-      fireEvent.press(screen.getByText("Identify Plant from Photos"));
+      const screen = await renderScreen(<SpeciesCropIdToolRoute />);
+      await fireEvent.press(screen.getByText("Identify Plant from Photos"));
       expect(
         await screen.findByText(
           /cannot confirm whether the AI analysis completed or credits were used/
@@ -657,15 +657,15 @@ describe("SpeciesCropIdToolRoute", () => {
         }
       });
       mockRunCalculator.mockRejectedValueOnce(networkError());
-      const screen = renderScreen(<SpeciesCropIdToolRoute />);
-      fireEvent.press(screen.getByText("Identify Plant from Photos"));
+      const screen = await renderScreen(<SpeciesCropIdToolRoute />);
+      await fireEvent.press(screen.getByText("Identify Plant from Photos"));
       expect(
         await screen.findByText(/photo review returned, but saving it was not confirmed/)
       ).toBeTruthy();
       const firstSave = mockRunCalculator.mock.calls[0][1];
-      fireEvent.press(screen.getByRole("button", { name: detailsLabel }));
+      await fireEvent.press(screen.getByRole("button", { name: detailsLabel }));
       expect(screen.getByLabelText(nameLabel).props.value).toBe("");
-      fireEvent.press(screen.getByText("Review entered details (no AI)"));
+      await fireEvent.press(screen.getByText("Review entered details (no AI)"));
       await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(2));
       expect(mockRunCalculator.mock.calls[1][1]).toEqual(firstSave);
       expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
@@ -674,9 +674,9 @@ describe("SpeciesCropIdToolRoute", () => {
 
     it("does not treat an empty manual review as analyzed evidence", async () => {
       mockEvidenceAssets = [];
-      const screen = renderScreen(<SpeciesCropIdToolRoute />);
-      fireEvent.press(screen.getByRole("button", { name: detailsLabel }));
-      fireEvent.press(screen.getByText("Review entered details (no AI)"));
+      const screen = await renderScreen(<SpeciesCropIdToolRoute />);
+      await fireEvent.press(screen.getByRole("button", { name: detailsLabel }));
+      await fireEvent.press(screen.getByText("Review entered details (no AI)"));
       expect(await screen.findByText(/Enter at least one observed trait/)).toBeTruthy();
       expect(mockRunCalculator).not.toHaveBeenCalled();
       expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
@@ -690,22 +690,23 @@ describe("SpeciesCropIdToolRoute", () => {
             rejectAnalysis = reject;
           })
       );
-      const screen = renderScreen(<SpeciesCropIdToolRoute />);
-      fireEvent.press(screen.getByText("Identify Plant from Photos"));
+      const screen = await renderScreen(<SpeciesCropIdToolRoute />);
+      const pendingAction = fireEvent.press(screen.getByText("Identify Plant from Photos"));
       await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
       mockEntitlementMode = "commercial";
       mockEvidenceAssets = [];
-      screen.rerender(<SpeciesCropIdToolRoute />);
+      await screen.rerender(<SpeciesCropIdToolRoute />);
       await screen.findByText(/current commercial workspace's Saved Runs/i);
       await act(async () => {
         rejectAnalysis(networkError());
+        await pendingAction;
       });
       expect(screen.queryByText(/could not receive a reply from the server/)).toBeNull();
       expect(mockRunCalculator).not.toHaveBeenCalled();
     });
 
-    it("leaves other calculators' fields and manual action visible", () => {
-      const screen = renderScreen(
+    it("leaves other calculators' fields and manual action visible", async () => {
+      const screen = await renderScreen(
         <BackendCalculatorToolScreen
           tool="ph-ec-check"
           toolKey="ph-ec-check"
@@ -724,26 +725,26 @@ describe("SpeciesCropIdToolRoute", () => {
   });
 
   it("blocks identification until every selected evidence upload finishes", async () => {
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByLabelText("Set test evidence busy"));
+    await fireEvent.press(screen.getByLabelText("Set test evidence busy"));
 
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Identify Plant from Photos" })
       ).toBeDisabled()
     );
-    fireEvent.press(screen.getByRole("button", { name: "Identify Plant from Photos" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Identify Plant from Photos" }));
     expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
     expect(mockRunCalculator).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Finish test evidence upload"));
+    await fireEvent.press(screen.getByLabelText("Finish test evidence upload"));
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Identify Plant from Photos" })
       ).not.toBeDisabled()
     );
-    fireEvent.press(screen.getByRole("button", { name: "Identify Plant from Photos" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Identify Plant from Photos" }));
 
     await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
@@ -751,7 +752,7 @@ describe("SpeciesCropIdToolRoute", () => {
 
   it("identifies a cannabis flower without requiring a grow", async () => {
     mockSearchParams = {};
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     await waitFor(() =>
       expect(
@@ -773,7 +774,7 @@ describe("SpeciesCropIdToolRoute", () => {
       )
     ).toBeNull();
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
@@ -814,7 +815,7 @@ describe("SpeciesCropIdToolRoute", () => {
     expect(await screen.findByText("Species / Crop Identification result")).toBeTruthy();
     expect(screen.getByText("Still images inspected")).toBeTruthy();
     expect(screen.getByText("External verification")).toBeTruthy();
-    expect(screen.getByText("Candidate comparison")).toBeTruthy();
+    expect(screen.getByText("Candidates — ranking evidence unavailable")).toBeTruthy();
     expect(screen.getByText(/inspected 1 still image/i)).toBeTruthy();
     expect(screen.queryByText("Confirm & Save to Grow")).toBeNull();
 
@@ -831,12 +832,12 @@ describe("SpeciesCropIdToolRoute", () => {
       mediaAnalysis: { requested: true, photosAnalyzed: 1 },
       limitations: ["Reproductive structures are not resolved."]
     });
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Use suggested question: Male, female, intersex, or unclear from this evidence?"
       )
     );
-    fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
+    await fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
     await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(2));
     expect(mockAskPersonalAssistant.mock.calls[1][0]).toEqual(
       expect.objectContaining({
@@ -871,12 +872,12 @@ describe("SpeciesCropIdToolRoute", () => {
       toolRun: { id: "manual-no-media-run", _id: "manual-no-media-run" }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.changeText(
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Rose"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Run Species / Crop Identification" })
     );
 
@@ -960,7 +961,7 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     ]);
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     expect(
       await screen.findByText(
@@ -983,7 +984,7 @@ describe("SpeciesCropIdToolRoute", () => {
     expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
     expect(mockRunCalculator).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
@@ -1060,7 +1061,7 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     expect(
       await screen.findByText(
@@ -1071,7 +1072,7 @@ describe("SpeciesCropIdToolRoute", () => {
       screen.getByRole("button", { name: "Identify Plant from Photos" })
     ).toBeDisabled();
 
-    fireEvent.press(screen.getByRole("button", { name: "Extract video frames" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Extract video frames" }));
 
     await waitFor(() =>
       expect(mockExtractEvidenceVideoFrames).toHaveBeenCalledWith(
@@ -1103,7 +1104,7 @@ describe("SpeciesCropIdToolRoute", () => {
       ).not.toBeDisabled()
     );
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1152,9 +1153,9 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Extract video frames" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Extract video frames" }));
       await new Promise<void>((resolve) => setImmediate(resolve));
     });
 
@@ -1192,7 +1193,7 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     ];
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     expect(await screen.findByText("Evidence picker disabled: yes")).toBeTruthy();
     expect(
@@ -1250,14 +1251,14 @@ describe("SpeciesCropIdToolRoute", () => {
     });
     mockGetEvidenceAssetsByIds.mockResolvedValue([completedSource, restoredFrame]);
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
     const restore = await screen.findByRole("button", {
       name: "Restore extracted video frames"
     });
     expect(
       screen.getByRole("button", { name: "Identify Plant from Photos" })
     ).toBeDisabled();
-    fireEvent.press(restore);
+    await fireEvent.press(restore);
 
     await waitFor(() =>
       expect(mockExtractEvidenceVideoFrames).toHaveBeenCalledWith(
@@ -1279,7 +1280,7 @@ describe("SpeciesCropIdToolRoute", () => {
         screen.getByRole("button", { name: "Identify Plant from Photos" })
       ).not.toBeDisabled()
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1347,7 +1348,7 @@ describe("SpeciesCropIdToolRoute", () => {
       });
       mockGetEvidenceAssetsByIds.mockResolvedValue([completedSource, frame]);
 
-      const screen = render(<SpeciesCropIdToolRoute />);
+      const screen = await render(<SpeciesCropIdToolRoute />);
       expect(await screen.findByText("Evidence picker disabled: yes")).toBeTruthy();
       await act(async () => {
         jest.advanceTimersByTime(1500);
@@ -1397,14 +1398,14 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveExtraction = resolve;
       })
     );
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(await screen.findByRole("button", { name: "Extract video frames" }));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Extract video frames" }));
     await waitFor(() => expect(mockExtractEvidenceVideoFrames).toHaveBeenCalled());
     const signal = mockExtractEvidenceVideoFrames.mock.calls[0][2].signal as AbortSignal;
 
     mockEvidenceAssets = [];
     mockEntitlementMode = "commercial";
-    screen.rerender(<SpeciesCropIdToolRoute />);
+    await screen.rerender(<SpeciesCropIdToolRoute />);
     await waitFor(() => expect(signal.aborted).toBe(true));
     await act(async () => {
       resolveExtraction({
@@ -1467,14 +1468,14 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveAssistant = resolve;
       })
     );
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const pendingAction = fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
     const extract = screen.getByRole("button", { name: "Extract video frames" });
     expect(extract).toBeDisabled();
     expect(screen.getByLabelText("Replace test evidence")).toBeDisabled();
-    fireEvent.press(extract);
+    await fireEvent.press(extract);
     expect(mockExtractEvidenceVideoFrames).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -1489,6 +1490,7 @@ describe("SpeciesCropIdToolRoute", () => {
         evidenceUsed: ["identification-photo"],
         mediaAnalysis: { photosAnalyzed: 1 }
       });
+      await pendingAction;
     });
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
   });
@@ -1531,12 +1533,12 @@ describe("SpeciesCropIdToolRoute", () => {
         frames: []
       }
     });
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     expect(await screen.findByText("Confirm in Saved Run")).toBeTruthy();
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Extract video frames" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Extract video frames" }));
       await new Promise<void>((resolve) => setImmediate(resolve));
     });
     await screen.findByText(/processing on GrowPath \(attempt 3\)/i);
@@ -1595,7 +1597,7 @@ describe("SpeciesCropIdToolRoute", () => {
       { ...frame, frameExtractionVersion: "wrong-frame-v2" }
     ]);
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
     await act(async () => {
       await new Promise<void>((resolve) => setImmediate(resolve));
     });
@@ -1603,7 +1605,7 @@ describe("SpeciesCropIdToolRoute", () => {
       name: "Restore extracted video frames"
     });
     await act(async () => {
-      fireEvent.press(restoreFramesButton);
+      await fireEvent.press(restoreFramesButton);
       await new Promise<void>((resolve) => setImmediate(resolve));
     });
 
@@ -1619,7 +1621,7 @@ describe("SpeciesCropIdToolRoute", () => {
       { ...frame, frameExtractionAttempt: undefined }
     ]);
     await act(async () => {
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByRole("button", { name: "Retry restoring extracted video frames" })
       );
       await new Promise<void>((resolve) => setImmediate(resolve));
@@ -1641,7 +1643,7 @@ describe("SpeciesCropIdToolRoute", () => {
       { ...frame, frameIndex: undefined }
     ]);
     await act(async () => {
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByRole("button", { name: "Retry restoring extracted video frames" })
       );
       await new Promise<void>((resolve) => setImmediate(resolve));
@@ -1892,7 +1894,7 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     expect(
       await screen.findByText(
@@ -1903,7 +1905,7 @@ describe("SpeciesCropIdToolRoute", () => {
       screen.getByRole("button", { name: "Identify Plant from Photos" })
     ).toBeDisabled();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Check video frame extraction progress" })
     );
 
@@ -1941,8 +1943,8 @@ describe("SpeciesCropIdToolRoute", () => {
         frames: []
       }
     });
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(await screen.findByRole("button", { name: "Extract video frames" }));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Extract video frames" }));
 
     expect(
       await screen.findByText(/stored video format cannot be decoded/i)
@@ -1970,7 +1972,7 @@ describe("SpeciesCropIdToolRoute", () => {
         qualityWarnings: []
       }
     ];
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     expect(
       await screen.findByText(/source video upload failed.*Retry that video upload/i)
@@ -1980,7 +1982,7 @@ describe("SpeciesCropIdToolRoute", () => {
     });
     expect(unavailable).toBeDisabled();
     expect(screen.getByText("Video Frames Unavailable")).toBeTruthy();
-    fireEvent.press(unavailable);
+    await fireEvent.press(unavailable);
     expect(mockExtractEvidenceVideoFrames).not.toHaveBeenCalled();
   });
 
@@ -2028,7 +2030,7 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
     expect(await screen.findByText(/Recovered 1 private source video/i)).toBeTruthy();
     expect(mockGetToolRun).toHaveBeenCalledWith("facility-video-run", {
       workspaceType: "facility",
@@ -2041,7 +2043,7 @@ describe("SpeciesCropIdToolRoute", () => {
     });
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Extract video frames" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Extract video frames" }));
       await new Promise<void>((resolve) => setImmediate(resolve));
     });
 
@@ -2144,13 +2146,13 @@ describe("SpeciesCropIdToolRoute", () => {
         }
       ]);
 
-      const screen = render(<SpeciesCropIdToolRoute />);
+      const screen = await render(<SpeciesCropIdToolRoute />);
 
       expect(await screen.findByText(error)).toBeTruthy();
       expect(screen.queryByText(/Recovered 1 saved photo/i)).toBeNull();
       expect(screen.getByText("Retain on remove:")).toBeTruthy();
 
-      fireEvent.press(screen.getByText("Identify Plant from Photos"));
+      await fireEvent.press(screen.getByText("Identify Plant from Photos"));
       expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
       expect(mockRunCalculator).not.toHaveBeenCalled();
     }
@@ -2182,12 +2184,12 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     ]);
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     expect(await screen.findByText(/Recovered 1 saved photo/i)).toBeTruthy();
     expect(screen.queryByText(/belongs to another workflow/i)).toBeNull();
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
     expect(mockAskPersonalAssistant.mock.calls[0][0]).toEqual(
       expect.objectContaining({
@@ -2231,7 +2233,7 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     ]);
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     expect(await screen.findByText(/belongs to another workflow/i)).toBeTruthy();
     expect(screen.queryByText(/Recovered 1 saved photo/i)).toBeNull();
@@ -2266,7 +2268,7 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     ]);
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     expect(await screen.findByText(/Recovered 1 saved photo/i)).toBeTruthy();
     expect(screen.queryByText(/belongs to another workflow/i)).toBeNull();
@@ -2301,7 +2303,7 @@ describe("SpeciesCropIdToolRoute", () => {
         qualityWarnings: []
       }
     ];
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
     expect(
       await screen.findByRole("button", { name: "Identify Plant from Photos" })
     ).toBeDisabled();
@@ -2339,16 +2341,16 @@ describe("SpeciesCropIdToolRoute", () => {
         reviewPolicyVersion: "plant-id-night-light-detail-v2"
       }
     });
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Species / Crop Identification Growth habit: Herb")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Location or region"),
       "Baltimore County, Maryland"
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
@@ -2405,9 +2407,9 @@ describe("SpeciesCropIdToolRoute", () => {
       plantId: "personal-plant-secret",
       fieldStudyId: "personal-study-secret"
     };
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
@@ -2496,7 +2498,7 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
     expect(await screen.findByText(/Recovered 1 private source video/i)).toBeTruthy();
     expect(mockGetToolRun).toHaveBeenCalledWith("commercial-video-run", {
       workspaceType: "commercial"
@@ -2506,7 +2508,7 @@ describe("SpeciesCropIdToolRoute", () => {
     });
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Extract video frames" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Extract video frames" }));
       await new Promise<void>((resolve) => setImmediate(resolve));
     });
 
@@ -2530,13 +2532,13 @@ describe("SpeciesCropIdToolRoute", () => {
   });
 
   it("clears Personal state when authenticated mode changes on the mounted route", async () => {
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.changeText(
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Private personal draft"
     );
-    openLocationAndSharing(screen);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await openLocationAndSharing(screen);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(screen.getByText("Confirm & Save to Grow")).toBeTruthy());
     await waitFor(() => expect(mockListFieldStudies).toHaveBeenCalledTimes(1));
 
@@ -2545,7 +2547,7 @@ describe("SpeciesCropIdToolRoute", () => {
     mockEntitlementMode = "commercial";
     mockListPersonalGrows.mockClear();
     mockListFieldStudies.mockClear();
-    screen.rerender(<SpeciesCropIdToolRoute />);
+    await screen.rerender(<SpeciesCropIdToolRoute />);
 
     await waitFor(() => expect(screen.queryByText("Confirm & Save to Grow")).toBeNull());
     expect(
@@ -2571,8 +2573,8 @@ describe("SpeciesCropIdToolRoute", () => {
       requiredNextPhotos: ["Show the conflicting structure"], requiredNextQuestions: [],
       imageAnalysis: { requested: true, performed: true, quality: "unusable", retakeRequired: true, photosAnalyzed: 1 }
     }, toolRun: { id: "absence-recovery", _id: "absence-recovery" } });
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     expect((await screen.findAllByText(reason)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/diagnostic plant detail was hidden/i)).toBeNull();
     expect(screen.getByRole("button", { name: "Confirm in Saved Run" })).toBeDisabled();
@@ -2628,8 +2630,8 @@ describe("SpeciesCropIdToolRoute", () => {
       toolRun: { id: "toolrun-limited-1", _id: "toolrun-limited-1" }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -2702,8 +2704,8 @@ describe("SpeciesCropIdToolRoute", () => {
       toolRun: { id: "toolrun-provider-failure", _id: "toolrun-provider-failure" }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     expect(await screen.findByText("Images were not analyzed — try again")).toBeTruthy();
     expect(screen.getByText(/uploaded evidence is still attached/i)).toBeTruthy();
@@ -2712,13 +2714,13 @@ describe("SpeciesCropIdToolRoute", () => {
 
   it("removes the prior result when a same-evidence AI retry fails", async () => {
     mockSearchParams = {};
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Rose"
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     expect(await screen.findByText("Candidate found: Cannabis")).toBeTruthy();
     expect(
       screen.getByLabelText("Species / Crop Identification Scientific name, if known")
@@ -2733,7 +2735,7 @@ describe("SpeciesCropIdToolRoute", () => {
     mockAskPersonalAssistant.mockRejectedValueOnce(
       new Error("Nighttime image review could not be completed.")
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     expect(
       await screen.findByText("Nighttime image review could not be completed.")
@@ -2765,9 +2767,9 @@ describe("SpeciesCropIdToolRoute", () => {
         evidenceUsed: ["evidence-1"],
         mediaAnalysis: { photosAnalyzed: 1 }
       });
-      const screen = render(<SpeciesCropIdToolRoute />);
+      const screen = await render(<SpeciesCropIdToolRoute />);
 
-      fireEvent.press(screen.getByText("Identify Plant from Photos"));
+      await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
       expect(
         await screen.findByText(/could not read the AI identification response/i)
@@ -2836,8 +2838,8 @@ describe("SpeciesCropIdToolRoute", () => {
       toolRun: { id: "toolrun-medium-1", _id: "toolrun-medium-1" }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -2940,8 +2942,8 @@ describe("SpeciesCropIdToolRoute", () => {
       toolRun: { id: "limited-cannabis-candidate", _id: "limited-cannabis-candidate" }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     expect(
       await screen.findByText("Candidate found: Cannabis — more evidence needed")
@@ -2973,8 +2975,8 @@ describe("SpeciesCropIdToolRoute", () => {
       toolRun: { id: "toolrun-server-block-1", _id: "toolrun-server-block-1" }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     expect(
       await screen.findByText(
@@ -3002,12 +3004,12 @@ describe("SpeciesCropIdToolRoute", () => {
       toolRun: { id: "toolrun-user-rose-unseen", _id: "toolrun-user-rose-unseen" }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.changeText(
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Rose"
     );
-    fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+    await fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
 
     expect(
       await screen.findByText(
@@ -3016,7 +3018,7 @@ describe("SpeciesCropIdToolRoute", () => {
     ).toBeTruthy();
     const confirm = screen.getByRole("button", { name: "Confirm in Saved Run" });
     expect(confirm).not.toBeDisabled();
-    fireEvent.press(confirm);
+    await fireEvent.press(confirm);
     await waitFor(() =>
       expect(mockUpdatePlantIdCorrection).toHaveBeenCalledWith(
         "toolrun-user-rose-unseen",
@@ -3095,12 +3097,12 @@ describe("SpeciesCropIdToolRoute", () => {
       toolRun: { id: "toolrun-user-rose-medium", _id: "toolrun-user-rose-medium" }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.changeText(
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Rose"
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     expect(
       await screen.findByText(
@@ -3109,7 +3111,7 @@ describe("SpeciesCropIdToolRoute", () => {
     ).toBeTruthy();
     const confirm = screen.getByRole("button", { name: "Confirm in Saved Run" });
     expect(confirm).not.toBeDisabled();
-    fireEvent.press(confirm);
+    await fireEvent.press(confirm);
     await waitFor(() =>
       expect(mockUpdatePlantIdCorrection).toHaveBeenCalledWith(
         "toolrun-user-rose-medium",
@@ -3166,8 +3168,8 @@ describe("SpeciesCropIdToolRoute", () => {
         mediaAnalysis: { photosAnalyzed: 1 }
       });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
     expect(
       screen.getByLabelText("Species / Crop Identification Plant or crop name").props
@@ -3179,7 +3181,7 @@ describe("SpeciesCropIdToolRoute", () => {
         screen.getByRole("button", { name: "Identify Plant from Photos" })
       ).not.toBeDisabled()
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(2));
     expect(mockAskPersonalAssistant.mock.calls[1][0].message).not.toContain(
@@ -3239,10 +3241,10 @@ describe("SpeciesCropIdToolRoute", () => {
       .mockResolvedValueOnce(candidateReply(["Black pepper", "Pepper vine"]))
       .mockResolvedValueOnce(candidateReply(["Pepper vine", "Black pepper"]));
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(2));
     expect(mockRunCalculator.mock.calls[1][1]).toEqual(
@@ -3277,7 +3279,7 @@ describe("SpeciesCropIdToolRoute", () => {
             confidence: "low",
             evidenceUsed: ["evidence-1"],
             evidenceFingerprint: "evidence-1",
-            reviewPolicyVersion: "plant-id-night-light-detail-v2",
+            reviewPolicyVersion: "plant-id-best-match-v11",
             limitations: ["Direct flash hid diagnostic detail."]
           },
           identificationDraft: {
@@ -3315,8 +3317,8 @@ describe("SpeciesCropIdToolRoute", () => {
       mediaAnalysis: { photosAnalyzed: 1 }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() => expect(mockListToolRuns).toHaveBeenCalled());
     await waitFor(() =>
@@ -3410,8 +3412,8 @@ describe("SpeciesCropIdToolRoute", () => {
       toolRun: { id: "legacy-reassessment-run", _id: "legacy-reassessment-run" }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -3500,12 +3502,12 @@ describe("SpeciesCropIdToolRoute", () => {
       mediaAnalysis: { photosAnalyzed: 1 }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.changeText(
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Rose"
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
     const payload = mockRunCalculator.mock.calls[0][1];
@@ -3572,15 +3574,15 @@ describe("SpeciesCropIdToolRoute", () => {
         mediaAnalysis: { photosAnalyzed: 1 }
       });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Identify Plant from Photos" })
       ).not.toBeDisabled()
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(2));
 
     expect(mockRunCalculator.mock.calls[1][1]).toEqual(
@@ -3658,8 +3660,8 @@ describe("SpeciesCropIdToolRoute", () => {
       toolRun: { id: "toolrun-mint-1", _id: "toolrun-mint-1" }
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -3688,7 +3690,8 @@ describe("SpeciesCropIdToolRoute", () => {
       screen.getByLabelText("Species / Crop Identification Plant or crop name").props
         .value
     ).toBe("");
-    expect(await screen.findByText(/1\.\s*Mint/)).toBeTruthy();
+    expect(await screen.findAllByText(/^Mint$/)).not.toHaveLength(0);
+    expect(screen.getByText("Candidates — ranking evidence unavailable")).toBeTruthy();
     expect(await screen.findByText("Species / Crop Identification result")).toBeTruthy();
   });
 
@@ -3727,8 +3730,8 @@ describe("SpeciesCropIdToolRoute", () => {
       limitations: ["Exact identity requires leaf, flower, and fruit detail."]
     });
 
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -3755,13 +3758,13 @@ describe("SpeciesCropIdToolRoute", () => {
   });
 
   it("creates crop identity tasks from species identification output", async () => {
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Cannabis"
     );
-    fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+    await fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -3777,7 +3780,7 @@ describe("SpeciesCropIdToolRoute", () => {
       expect(screen.getByText("Species / Crop Identification result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Crop Identity Tasks"));
+    await fireEvent.press(screen.getByText("Create Crop Identity Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -3819,23 +3822,23 @@ describe("SpeciesCropIdToolRoute", () => {
   });
 
   it("explicitly confirms and saves the result to the selected grow", async () => {
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Cannabis"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Scientific name, if known"),
       "Cannabis sativa"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText(
         "Species / Crop Identification Cultivar / variety from a label or source"
       ),
       "Bruce Banner"
     );
-    fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+    await fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -3853,7 +3856,7 @@ describe("SpeciesCropIdToolRoute", () => {
       )
     );
     await waitFor(() => expect(screen.getByText("Confirm & Save to Grow")).toBeTruthy());
-    fireEvent.press(screen.getByText("Confirm & Save to Grow"));
+    await fireEvent.press(screen.getByText("Confirm & Save to Grow"));
 
     await waitFor(() =>
       expect(mockSavePersonalGrowCropIdentity).toHaveBeenCalledWith(
@@ -3879,15 +3882,15 @@ describe("SpeciesCropIdToolRoute", () => {
 
   it("does not mutate a Personal grow when the authoritative Saved Run decision fails", async () => {
     mockUpdatePlantIdCorrection.mockResolvedValueOnce(null);
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.changeText(
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Cannabis"
     );
-    fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+    await fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
     await waitFor(() => expect(screen.getByText("Confirm & Save to Grow")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Confirm & Save to Grow"));
+    await fireEvent.press(screen.getByText("Confirm & Save to Grow"));
 
     expect(
       await screen.findByText("Unable to save this identification decision.")
@@ -3905,15 +3908,15 @@ describe("SpeciesCropIdToolRoute", () => {
     "does not report success for %s when the Saved Run update returns null",
     async (label, decision) => {
       mockUpdatePlantIdCorrection.mockResolvedValueOnce(null);
-      const screen = render(<SpeciesCropIdToolRoute />);
-      fireEvent.changeText(
+      const screen = await render(<SpeciesCropIdToolRoute />);
+      await fireEvent.changeText(
         screen.getByLabelText("Species / Crop Identification Plant or crop name"),
         "Cannabis"
       );
-      fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+      await fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
       await waitFor(() => expect(screen.getByText(label)).toBeTruthy());
 
-      fireEvent.press(screen.getByText(label));
+      await fireEvent.press(screen.getByText(label));
 
       expect(
         await screen.findByText("Unable to save this identification decision.")
@@ -3928,23 +3931,23 @@ describe("SpeciesCropIdToolRoute", () => {
   );
 
   it("submits click-based morphology and private observation context", async () => {
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Species / Crop Identification Growth habit: Herb")
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Species / Crop Identification Wild or cultivated?: Wild")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Location or region"),
       "Baltimore, Maryland"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Habitat"),
       "Sunny disturbed roadside"
     );
-    fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+    await fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -3984,47 +3987,47 @@ describe("SpeciesCropIdToolRoute", () => {
       evidenceUsed: ["evidence-1"],
       mediaAnalysis: { photosAnalyzed: 1 }
     });
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Rose bush"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Scientific name, if known"),
       "Rosa"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText(
         "Species / Crop Identification Cultivar / variety from a label or source"
       ),
       "Nursery label 42"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Species / Crop Identification Wild or cultivated?: Wild")
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Species / Crop Identification Growth habit: Shrub")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Location or region"),
       "Baltimore County, Maryland"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Habitat"),
       "Sunny roadside edge"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Approximate plant size"),
       "User measured 90 cm"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText(
         "Species / Crop Identification Smell, sap, texture, or other direct observations"
       ),
       "User observed thorny stems"
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -4072,9 +4075,9 @@ describe("SpeciesCropIdToolRoute", () => {
       evidenceUsed: ["evidence-1"],
       mediaAnalysis: { photosAnalyzed: 1 }
     });
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -4115,9 +4118,9 @@ describe("SpeciesCropIdToolRoute", () => {
       evidenceUsed: ["evidence-1"],
       mediaAnalysis: { photosAnalyzed: 1 }
     });
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -4139,15 +4142,15 @@ describe("SpeciesCropIdToolRoute", () => {
   });
 
   it("invalidates AI results and restores manual-only fields when evidence changes", async () => {
-    const screen = render(<SpeciesCropIdToolRoute />);
-    fireEvent.changeText(
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Habitat"),
       "User-entered garden bed"
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(screen.getByText("Confirm & Save to Grow")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Replace test evidence"));
+    await fireEvent.press(screen.getByLabelText("Replace test evidence"));
 
     await waitFor(() => expect(screen.queryByText("Confirm & Save to Grow")).toBeNull());
     expect(
@@ -4166,16 +4169,16 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveAssistant = resolve;
       })
     );
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const pendingAction = fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
     expect(screen.getByLabelText("Replace test evidence")).toBeDisabled();
     expect(screen.getByText("Evidence picker disabled: yes")).toBeTruthy();
     mockEvidenceAssets = [];
     mockEntitlementMode = "commercial";
     await act(async () => {
-      screen.rerender(<SpeciesCropIdToolRoute />);
+      await screen.rerender(<SpeciesCropIdToolRoute />);
       await Promise.resolve();
     });
     await screen.findByText(/current commercial workspace's Saved Runs/i);
@@ -4189,6 +4192,7 @@ describe("SpeciesCropIdToolRoute", () => {
         evidenceUsed: ["evidence-1"],
         mediaAnalysis: { photosAnalyzed: 1 }
       });
+      await pendingAction;
     });
 
     await waitFor(() => expect(mockRunCalculator).not.toHaveBeenCalled());
@@ -4202,15 +4206,15 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveCalculator = resolve;
       })
     );
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const pendingAction = fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
     expect(screen.getByLabelText("Replace test evidence")).toBeDisabled();
     mockEvidenceAssets = [];
     mockEntitlementMode = "commercial";
     await act(async () => {
-      screen.rerender(<SpeciesCropIdToolRoute />);
+      await screen.rerender(<SpeciesCropIdToolRoute />);
       await Promise.resolve();
     });
     await screen.findByText(/current commercial workspace's Saved Runs/i);
@@ -4219,6 +4223,7 @@ describe("SpeciesCropIdToolRoute", () => {
         outputs: { likelyCrop: "Stale plant", confidence: "high" },
         toolRun: { id: "stale-run" }
       });
+      await pendingAction;
     });
 
     await waitFor(() => expect(screen.queryByText("Confirm & Save to Grow")).toBeNull());
@@ -4232,15 +4237,15 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveCalculator = resolve;
       })
     );
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Manual candidate"
     );
-    fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+    const pendingAction = fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
     await act(async () => {
@@ -4252,6 +4257,7 @@ describe("SpeciesCropIdToolRoute", () => {
         },
         toolRun: { id: "manual-run", _id: "manual-run" }
       });
+      await pendingAction;
     });
   });
 
@@ -4262,11 +4268,11 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveAssistant = resolve;
       })
     );
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    const pendingAction = fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+    await fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
 
     expect(mockRunCalculator).not.toHaveBeenCalled();
     await act(async () => {
@@ -4281,6 +4287,7 @@ describe("SpeciesCropIdToolRoute", () => {
         evidenceUsed: ["evidence-1"],
         mediaAnalysis: { photosAnalyzed: 1 }
       });
+      await pendingAction;
     });
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
   });
@@ -4339,14 +4346,14 @@ describe("SpeciesCropIdToolRoute", () => {
 
   it("geolocates a Plant ID privately without opening or creating a Field Study", async () => {
     mockSearchParams = {};
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     expect(screen.getByText("Private plant location")).toBeTruthy();
     expect(screen.getByText("Include Current Location Privately")).toBeTruthy();
     expect(screen.getByText("Identify Plant from Photos")).toBeTruthy();
     expect(mockListFieldStudies).not.toHaveBeenCalled();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
@@ -4354,7 +4361,7 @@ describe("SpeciesCropIdToolRoute", () => {
     expect(
       await screen.findByText(/Exact location is ready to save privately/)
     ).toBeTruthy();
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -4374,12 +4381,12 @@ describe("SpeciesCropIdToolRoute", () => {
   });
 
   it("allows a private manual pin when device geolocation is unavailable", async () => {
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Place Pin on Map"));
-    fireEvent.changeText(screen.getByLabelText("Plant latitude"), "39.2904");
-    fireEvent.changeText(screen.getByLabelText("Plant longitude"), "-76.6122");
-    fireEvent.press(screen.getByText("Use These Coordinates Privately"));
+    await fireEvent.press(screen.getByText("Place Pin on Map"));
+    await fireEvent.changeText(screen.getByLabelText("Plant latitude"), "39.2904");
+    await fireEvent.changeText(screen.getByLabelText("Plant longitude"), "-76.6122");
+    await fireEvent.press(screen.getByText("Use These Coordinates Privately"));
 
     expect(
       await screen.findByText(/selected point is ready to save privately/i)
@@ -4396,27 +4403,32 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveLocation = resolve;
       })
     );
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Rose"
     );
-    fireEvent.press(
+    const pendingAction = fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
     );
-    fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+    try {
+      await screen.findByText("Reading location...");
+      await fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
 
-    expect(mockRunCalculator).not.toHaveBeenCalled();
-    await act(async () => {
-      resolveLocation?.({
-        latitude: 39.301234,
-        longitude: -76.721234,
-        accuracyMeters: 24
+      expect(mockRunCalculator).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        resolveLocation?.({
+          latitude: 39.301234,
+          longitude: -76.721234,
+          accuracyMeters: 24
+        });
+        await pendingAction;
       });
-    });
+    }
     expect(
       await screen.findByText(/Exact location is ready to save privately/)
     ).toBeTruthy();
@@ -4434,27 +4446,32 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveIdentification = resolve;
       })
     );
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Rose"
     );
-    fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
-    await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
-    fireEvent.press(
-      screen.getByLabelText(
-        "Include or update current location privately with this Plant ID"
-      )
-    );
+    const pendingAction = fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+    try {
+      await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
+      await screen.findByText("Working...");
+      await fireEvent.press(
+        screen.getByLabelText(
+          "Include or update current location privately with this Plant ID"
+        )
+      );
 
-    expect(mockRequestCurrentCoordinates).not.toHaveBeenCalled();
-    await act(async () => {
-      resolveIdentification?.({
-        outputs: { likelyCrop: "Rose" },
-        toolRun: { id: "toolrun-1", _id: "toolrun-1" }
+      expect(mockRequestCurrentCoordinates).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        resolveIdentification?.({
+          outputs: { likelyCrop: "Rose" },
+          toolRun: { id: "toolrun-1", _id: "toolrun-1" }
+        });
+        await pendingAction;
       });
-    });
+    }
     expect(await screen.findByText("Species / Crop Identification result")).toBeTruthy();
   });
 
@@ -4471,7 +4488,7 @@ describe("SpeciesCropIdToolRoute", () => {
       }
     ]);
 
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
     expect(screen.getByText("Hide Field Study & Nature sharing")).toBeTruthy();
     expect(screen.getByText(/Field Study and Nature sharing/)).toBeTruthy();
@@ -4480,14 +4497,14 @@ describe("SpeciesCropIdToolRoute", () => {
 
   it("creates and selects a Field Study without leaving uploaded evidence", async () => {
     mockSearchParams = {};
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
-    fireEvent.changeText(
+    await openLocationAndSharing(screen);
+    await fireEvent.changeText(
       screen.getByLabelText("New Field Study name"),
       "Neighborhood plants"
     );
-    fireEvent.press(screen.getByText("Create & select"));
+    await fireEvent.press(screen.getByText("Create & select"));
 
     await waitFor(() =>
       expect(mockCreateFieldStudy).toHaveBeenCalledWith({
@@ -4514,27 +4531,27 @@ describe("SpeciesCropIdToolRoute", () => {
       obscureSensitiveSpecies: true,
       accessRole: "owner"
     });
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await screen.findByText(/You do not have an editable Field Study yet/);
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
     );
     await screen.findByText(/Exact location is ready to save privately/);
-    fireEvent.press(screen.getByText(/Nature map.*approximate pin/));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByText(/Nature map.*approximate pin/));
+    await fireEvent.changeText(
       screen.getByLabelText("Public Nature description"),
       "Native plants beside a shaded trail at Maydale Nature Classroom."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByText(/This is Cannabis\/hemp.*review public-context sharing/)
     );
-    chooseObservationDate(screen);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
-    fireEvent.press(await screen.findByText("Publish Approximate Pin to Nature"));
+    await chooseObservationDate(screen);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(await screen.findByText("Publish Approximate Pin to Nature"));
 
     await waitFor(() =>
       expect(mockCreateFieldStudy).toHaveBeenCalledWith({
@@ -4585,32 +4602,32 @@ describe("SpeciesCropIdToolRoute", () => {
       obscureSensitiveSpecies: true,
       accessRole: "owner"
     });
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Reuse this point for this park / trip"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByText("Reuse this point for this park / trip"));
+    await fireEvent.changeText(
       screen.getByLabelText("Shared park or trip pin name"),
       "Maydale Conservation Park"
     );
-    fireEvent.press(screen.getByText("Place Pin on Map"));
-    fireEvent.changeText(screen.getByLabelText("Plant latitude"), "39.10407");
-    fireEvent.changeText(screen.getByLabelText("Plant longitude"), "-76.973493");
-    fireEvent.press(screen.getByText("Use These Coordinates Privately"));
+    await fireEvent.press(screen.getByText("Place Pin on Map"));
+    await fireEvent.changeText(screen.getByLabelText("Plant latitude"), "39.10407");
+    await fireEvent.changeText(screen.getByLabelText("Plant longitude"), "-76.973493");
+    await fireEvent.press(screen.getByText("Use These Coordinates Privately"));
 
     expect(await screen.findByText(/Maydale Conservation Park is active/)).toBeTruthy();
 
-    openLocationAndSharing(screen);
-    fireEvent.press(screen.getByText("Nature map — approximate pin"));
-    enterNatureDescription(
+    await openLocationAndSharing(screen);
+    await fireEvent.press(screen.getByText("Nature map — approximate pin"));
+    await enterNatureDescription(
       screen,
       "Milkweed beside the public meadow path at Maydale Conservation Park."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByText(/This is Cannabis\/hemp.*review public-context sharing/)
     );
-    chooseObservationDate(screen, "2026-08-21");
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
-    fireEvent.press(await screen.findByText("Publish Approximate Pin to Nature"));
+    await chooseObservationDate(screen, "2026-08-21");
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(await screen.findByText("Publish Approximate Pin to Nature"));
 
     await waitFor(() =>
       expect(mockCreateFieldObservation).toHaveBeenCalledWith(
@@ -4633,7 +4650,7 @@ describe("SpeciesCropIdToolRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("Replace test evidence"));
+    await fireEvent.press(screen.getByLabelText("Replace test evidence"));
     expect(screen.getByText(/Maydale Conservation Park is active/)).toBeTruthy();
     expect(screen.getByLabelText("Shared park or trip pin name").props.value).toBe(
       "Maydale Conservation Park"
@@ -4652,23 +4669,23 @@ describe("SpeciesCropIdToolRoute", () => {
         accessRole: "owner"
       }
     ]);
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await waitFor(() => expect(screen.getByText(/Public survey/)).toBeTruthy());
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
     );
     await screen.findByText(/Exact location is ready to save privately/);
-    fireEvent.press(screen.getByText("Nature map — approximate pin"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByText("Nature map — approximate pin"));
+    await fireEvent.press(
       screen.getByText("This is Cannabis/hemp — review public-context sharing")
     );
-    chooseObservationDate(screen);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
-    fireEvent.press(await screen.findByText("Publish Approximate Pin to Nature"));
+    await chooseObservationDate(screen);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(await screen.findByText("Publish Approximate Pin to Nature"));
 
     expect(
       await screen.findByText(
@@ -4690,20 +4707,20 @@ describe("SpeciesCropIdToolRoute", () => {
         accessRole: "owner"
       }
     ]);
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await waitFor(() => expect(screen.getByText(/Private roadside survey/)).toBeTruthy());
-    fireEvent.press(screen.getByText("Nature map — approximate pin"));
-    fireEvent.press(screen.getByText("Review public Field Study sharing"));
+    await fireEvent.press(screen.getByText("Nature map — approximate pin"));
+    await fireEvent.press(screen.getByText("Review public Field Study sharing"));
     expect(
       screen.getByText(/Making this Field Study public affects the whole study/)
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Cancel"));
+    await fireEvent.press(screen.getByText("Cancel"));
     expect(mockUpdateFieldStudy).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByText("Review public Field Study sharing"));
-    fireEvent.press(screen.getByText("Confirm public Field Study"));
+    await fireEvent.press(screen.getByText("Review public Field Study sharing"));
+    await fireEvent.press(screen.getByText("Confirm public Field Study"));
 
     await waitFor(() =>
       expect(mockUpdateFieldStudy).toHaveBeenCalledWith("study-1", {
@@ -4724,11 +4741,11 @@ describe("SpeciesCropIdToolRoute", () => {
         accessRole: "owner"
       }
     ]);
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await waitFor(() => expect(screen.getByText(/Roadside survey/)).toBeTruthy());
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
@@ -4738,21 +4755,21 @@ describe("SpeciesCropIdToolRoute", () => {
         screen.getAllByText(/Exact location is ready to save privately/).length
       ).toBeGreaterThan(0)
     );
-    fireEvent.press(screen.getByText("Nature map — approximate pin"));
+    await fireEvent.press(screen.getByText("Nature map — approximate pin"));
     expect(
       screen.getByText("Needed: Public description added and reviewed")
     ).toBeTruthy();
-    enterNatureDescription(screen);
-    fireEvent.press(
+    await enterNatureDescription(screen);
+    await fireEvent.press(
       screen.getByText("This is Cannabis/hemp — review public-context sharing")
     );
-    chooseObservationDate(screen);
+    await chooseObservationDate(screen);
     await waitFor(() =>
       expect(
         screen.getByText("Ready to create an approximate map pin after AI review.")
       ).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "species-crop-id",
@@ -4769,7 +4786,7 @@ describe("SpeciesCropIdToolRoute", () => {
     await waitFor(() =>
       expect(screen.getByText("Publish Approximate Pin to Nature")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
+    await fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
 
     await waitFor(() =>
       expect(mockCreateFieldObservation).toHaveBeenCalledWith(
@@ -4801,9 +4818,9 @@ describe("SpeciesCropIdToolRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByText("Private draft"));
+    await fireEvent.press(screen.getByText("Private draft"));
     expect(screen.getByText("Withdraw Nature Pin & Save Privately")).toBeTruthy();
-    fireEvent.press(screen.getByText("Withdraw Nature Pin & Save Privately"));
+    await fireEvent.press(screen.getByText("Withdraw Nature Pin & Save Privately"));
 
     await waitFor(() =>
       expect(mockUpdateFieldObservation).toHaveBeenCalledWith(
@@ -4835,11 +4852,11 @@ describe("SpeciesCropIdToolRoute", () => {
     mockCreateFieldObservation
       .mockResolvedValueOnce({ observation: { id: "observation-1" } })
       .mockResolvedValueOnce({ observation: { id: "observation-2" } });
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await waitFor(() => expect(screen.getByText(/Public roadside survey/)).toBeTruthy());
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
@@ -4849,28 +4866,28 @@ describe("SpeciesCropIdToolRoute", () => {
         screen.getAllByText(/Exact location is ready to save privately/).length
       ).toBeGreaterThan(0)
     );
-    fireEvent.press(screen.getByText("Nature map — approximate pin"));
-    enterNatureDescription(screen);
-    fireEvent.press(
+    await fireEvent.press(screen.getByText("Nature map — approximate pin"));
+    await enterNatureDescription(screen);
+    await fireEvent.press(
       screen.getByText("This is Cannabis/hemp — review public-context sharing")
     );
-    chooseObservationDate(screen);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await chooseObservationDate(screen);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() =>
       expect(screen.getByText("Publish Approximate Pin to Nature")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
+    await fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
     await waitFor(() => expect(mockCreateFieldObservation).toHaveBeenCalledTimes(1));
 
-    fireEvent.press(screen.getByLabelText("Replace test evidence"));
+    await fireEvent.press(screen.getByLabelText("Replace test evidence"));
     await waitFor(() =>
       expect(screen.queryByText("Update Approximate Nature Pin")).toBeNull()
     );
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() =>
       expect(screen.getByText("Publish Approximate Pin to Nature")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
+    await fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
 
     await waitFor(() => expect(mockCreateFieldObservation).toHaveBeenCalledTimes(2));
     expect(mockUpdateFieldObservation).not.toHaveBeenCalled();
@@ -4888,31 +4905,31 @@ describe("SpeciesCropIdToolRoute", () => {
         accessRole: "owner"
       }
     ]);
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await waitFor(() => expect(screen.getByText(/Public survey/)).toBeTruthy());
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
     );
     await screen.findByText(/Exact location is ready to save privately/);
-    fireEvent.press(screen.getByText("Nature map — approximate pin"));
-    enterNatureDescription(screen);
-    fireEvent.press(
+    await fireEvent.press(screen.getByText("Nature map — approximate pin"));
+    await enterNatureDescription(screen);
+    await fireEvent.press(
       screen.getByText("This is Cannabis/hemp — review public-context sharing")
     );
-    chooseObservationDate(screen);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await chooseObservationDate(screen);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() =>
       expect(screen.getByText("Publish Approximate Pin to Nature")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
+    await fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
     await waitFor(() => expect(mockCreateFieldObservation).toHaveBeenCalledTimes(1));
     mockUpdateToolRun.mockClear();
 
-    fireEvent.press(screen.getByLabelText("Remove private location from this Plant ID"));
+    await fireEvent.press(screen.getByLabelText("Remove private location from this Plant ID"));
 
     await waitFor(() =>
       expect(mockUpdateToolRun).toHaveBeenCalledWith(
@@ -4944,31 +4961,31 @@ describe("SpeciesCropIdToolRoute", () => {
         accessRole: "owner"
       }
     ]);
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await waitFor(() => expect(screen.getByText(/Public survey/)).toBeTruthy());
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
     );
     await screen.findByText(/Exact location is ready to save privately/);
-    fireEvent.press(screen.getByText("Nature map — approximate pin"));
-    enterNatureDescription(screen);
-    fireEvent.press(
+    await fireEvent.press(screen.getByText("Nature map — approximate pin"));
+    await enterNatureDescription(screen);
+    await fireEvent.press(
       screen.getByText("This is Cannabis/hemp — review public-context sharing")
     );
-    chooseObservationDate(screen);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await chooseObservationDate(screen);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() =>
       expect(screen.getByText("Publish Approximate Pin to Nature")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
+    await fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
     await waitFor(() => expect(mockCreateFieldObservation).toHaveBeenCalledTimes(1));
     mockUpdateToolRun.mockResolvedValueOnce(null);
 
-    fireEvent.press(screen.getByLabelText("Remove private location from this Plant ID"));
+    await fireEvent.press(screen.getByLabelText("Remove private location from this Plant ID"));
 
     expect(
       await screen.findByText(
@@ -4994,11 +5011,11 @@ describe("SpeciesCropIdToolRoute", () => {
         accessRole: "owner"
       }
     ]);
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await waitFor(() => expect(screen.getByText(/Public cannabis survey/)).toBeTruthy());
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
@@ -5008,13 +5025,13 @@ describe("SpeciesCropIdToolRoute", () => {
         screen.getAllByText(/Exact location is ready to save privately/).length
       ).toBeGreaterThan(0)
     );
-    fireEvent.press(screen.getByText("Nature map — approximate pin"));
-    enterNatureDescription(screen);
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Nature map — approximate pin"));
+    await enterNatureDescription(screen);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() =>
       expect(screen.getByText("Publish Approximate Pin to Nature")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
+    await fireEvent.press(screen.getByText("Publish Approximate Pin to Nature"));
 
     expect(
       await screen.findByText(
@@ -5028,10 +5045,10 @@ describe("SpeciesCropIdToolRoute", () => {
     mockRequestCurrentCoordinates.mockRejectedValueOnce(
       new Error("Location permission was not granted.")
     );
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
-    fireEvent.press(
+    await openLocationAndSharing(screen);
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
@@ -5042,9 +5059,9 @@ describe("SpeciesCropIdToolRoute", () => {
   });
 
   it("can remove captured coordinates before saving or sharing", async () => {
-    const screen = render(<SpeciesCropIdToolRoute />);
-    openLocationAndSharing(screen);
-    fireEvent.press(
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await openLocationAndSharing(screen);
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
@@ -5053,7 +5070,7 @@ describe("SpeciesCropIdToolRoute", () => {
       await screen.findByLabelText("Remove private location from this Plant ID")
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Remove private location from this Plant ID"));
+    await fireEvent.press(screen.getByLabelText("Remove private location from this Plant ID"));
     await waitFor(() =>
       expect(screen.getByText("Include Current Location Privately")).toBeTruthy()
     );
@@ -5063,14 +5080,14 @@ describe("SpeciesCropIdToolRoute", () => {
   });
 
   it("synchronizes location additions and removals to an existing Saved Run", async () => {
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() =>
       expect(screen.getByText("Species / Crop Identification result")).toBeTruthy()
     );
-    openLocationAndSharing(screen);
-    fireEvent.press(
+    await openLocationAndSharing(screen);
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
@@ -5092,7 +5109,7 @@ describe("SpeciesCropIdToolRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("Remove private location from this Plant ID"));
+    await fireEvent.press(screen.getByLabelText("Remove private location from this Plant ID"));
     await waitFor(() =>
       expect(mockUpdateToolRun).toHaveBeenLastCalledWith(
         "toolrun-1",
@@ -5107,7 +5124,7 @@ describe("SpeciesCropIdToolRoute", () => {
       "Include or update current location privately with this Plant ID"
     );
     await waitFor(() => expect(privateLocationControl).toBeEnabled());
-    fireEvent.press(privateLocationControl);
+    await fireEvent.press(privateLocationControl);
     await waitFor(() => expect(mockUpdateToolRun).toHaveBeenCalledTimes(3));
     expect(
       screen.queryByText(
@@ -5125,17 +5142,17 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveLocationUpdate = resolve;
       })
     );
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     expect(await screen.findByText("Species / Crop Identification result")).toBeTruthy();
     const locationButton = screen.getByLabelText(
       "Include or update current location privately with this Plant ID"
     );
     await waitFor(() => expect(locationButton).not.toBeDisabled());
-    fireEvent.press(locationButton);
+    const pendingAction = fireEvent.press(locationButton);
     await waitFor(() => expect(mockUpdateToolRun).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByLabelText("Replace test evidence"));
+    await fireEvent.press(screen.getByLabelText("Replace test evidence"));
     await waitFor(() =>
       expect(screen.queryByText("Species / Crop Identification result")).toBeNull()
     );
@@ -5153,11 +5170,12 @@ describe("SpeciesCropIdToolRoute", () => {
           }
         }
       });
+      await pendingAction;
     });
     expect(screen.queryByText("Species / Crop Identification result")).toBeNull();
     expect(screen.getByText("Update Private Location")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(2));
     expect(mockRunCalculator).toHaveBeenLastCalledWith(
       "species-crop-id",
@@ -5176,15 +5194,15 @@ describe("SpeciesCropIdToolRoute", () => {
     let resolveLocationRemoval:
       | ((value: { id: string; _id: string; inputs: Record<string, any> }) => void)
       | undefined;
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     expect(await screen.findByText("Species / Crop Identification result")).toBeTruthy();
     const includeLocationButton = screen.getByLabelText(
       "Include or update current location privately with this Plant ID"
     );
     await waitFor(() => expect(includeLocationButton).not.toBeDisabled());
-    fireEvent.press(includeLocationButton);
+    await fireEvent.press(includeLocationButton);
     await waitFor(() => expect(mockUpdateToolRun).toHaveBeenCalledTimes(1));
     expect(
       await screen.findByLabelText("Remove private location from this Plant ID")
@@ -5195,9 +5213,9 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveLocationRemoval = resolve;
       })
     );
-    fireEvent.press(screen.getByLabelText("Remove private location from this Plant ID"));
+    await fireEvent.press(screen.getByLabelText("Remove private location from this Plant ID"));
     await waitFor(() => expect(mockUpdateToolRun).toHaveBeenCalledTimes(2));
-    fireEvent.press(screen.getByLabelText("Replace test evidence"));
+    await fireEvent.press(screen.getByLabelText("Replace test evidence"));
     await waitFor(() =>
       expect(screen.queryByText("Species / Crop Identification result")).toBeNull()
     );
@@ -5211,7 +5229,7 @@ describe("SpeciesCropIdToolRoute", () => {
     });
     expect(screen.getByText("Include Current Location Privately")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(2));
     expect(mockRunCalculator).toHaveBeenLastCalledWith(
       "species-crop-id",
@@ -5228,15 +5246,15 @@ describe("SpeciesCropIdToolRoute", () => {
       longitude: -74.006,
       accuracyMeters: 18
     };
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     expect(await screen.findByText("Species / Crop Identification result")).toBeTruthy();
     const locationButton = screen.getByLabelText(
       "Include or update current location privately with this Plant ID"
     );
     await waitFor(() => expect(locationButton).not.toBeDisabled());
-    fireEvent.press(locationButton);
+    await fireEvent.press(locationButton);
     await waitFor(() => expect(mockUpdateToolRun).toHaveBeenCalledTimes(1));
 
     mockRequestCurrentCoordinates.mockResolvedValueOnce(updatedCoordinates);
@@ -5245,13 +5263,13 @@ describe("SpeciesCropIdToolRoute", () => {
         resolveLocationUpdate = resolve;
       })
     );
-    fireEvent.press(
+    const pendingAction = fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
     );
     await waitFor(() => expect(mockUpdateToolRun).toHaveBeenCalledTimes(2));
-    fireEvent.press(screen.getByLabelText("Replace test evidence"));
+    await fireEvent.press(screen.getByLabelText("Replace test evidence"));
     await waitFor(() =>
       expect(screen.queryByText("Species / Crop Identification result")).toBeNull()
     );
@@ -5268,9 +5286,10 @@ describe("SpeciesCropIdToolRoute", () => {
           }
         }
       });
+      await pendingAction;
     });
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(2));
     expect(mockRunCalculator).toHaveBeenLastCalledWith(
       "species-crop-id",
@@ -5308,11 +5327,11 @@ describe("SpeciesCropIdToolRoute", () => {
         accessRole: "owner"
       }
     ]);
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await waitFor(() => expect(screen.getByText(/Public study/)).toBeTruthy());
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Include or update current location privately with this Plant ID"
       )
@@ -5322,7 +5341,7 @@ describe("SpeciesCropIdToolRoute", () => {
         screen.getAllByText(/Exact location is ready to save privately/).length
       ).toBeGreaterThan(0)
     );
-    fireEvent.press(screen.getByText("Nature map — approximate pin"));
+    await fireEvent.press(screen.getByText("Nature map — approximate pin"));
 
     expect(screen.getByText("Needed: Uploaded photo evidence added")).toBeTruthy();
     expect(
@@ -5353,22 +5372,22 @@ describe("SpeciesCropIdToolRoute", () => {
         accessRole: "owner"
       }
     ]);
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await waitFor(() => expect(screen.getByText(/Public study/)).toBeTruthy());
-    fireEvent.press(screen.getByText("Nature map — approximate pin"));
+    await fireEvent.press(screen.getByText("Nature map — approximate pin"));
 
     expect(screen.getByText("Needed: Uploaded photo evidence added")).toBeTruthy();
   });
 
   it("records confirmation in Saved Runs when no grow is attached", async () => {
     mockSearchParams = {};
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(screen.getByText("Confirm in Saved Run")).toBeTruthy());
-    fireEvent.press(screen.getByText("Confirm in Saved Run"));
+    await fireEvent.press(screen.getByText("Confirm in Saved Run"));
 
     await waitFor(() =>
       expect(mockUpdatePlantIdCorrection).toHaveBeenCalledWith("toolrun-1", {
@@ -5379,14 +5398,14 @@ describe("SpeciesCropIdToolRoute", () => {
 
   it("starts a grow with the confirmed identity and source run prefilled", async () => {
     mockSearchParams = {};
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() => expect(screen.getByText("Confirm & Start a Grow")).toBeTruthy());
     const startGrow = screen.getByRole("button", { name: "Confirm & Start a Grow" });
     expect(startGrow).not.toBeDisabled();
     await act(async () => {
-      fireEvent.press(startGrow);
+      await fireEvent.press(startGrow);
       await new Promise<void>((resolve) => setImmediate(resolve));
     });
 
@@ -5413,15 +5432,15 @@ describe("SpeciesCropIdToolRoute", () => {
         accessRole: "owner"
       }
     ]);
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    openLocationAndSharing(screen);
+    await openLocationAndSharing(screen);
     await waitFor(() => expect(screen.getByText(/Roadside survey/)).toBeTruthy());
-    fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
     await waitFor(() =>
       expect(screen.getByText("Save Draft to Field Study")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Save Draft to Field Study"));
+    await fireEvent.press(screen.getByText("Save Draft to Field Study"));
 
     await waitFor(() =>
       expect(mockCreateFieldObservation).toHaveBeenCalledWith(
@@ -5462,13 +5481,13 @@ describe("SpeciesCropIdToolRoute", () => {
       },
       toolRun: { id: "toolrun-low", _id: "toolrun-low" }
     });
-    const screen = render(<SpeciesCropIdToolRoute />);
+    const screen = await render(<SpeciesCropIdToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Species / Crop Identification Plant or crop name"),
       "Unknown shrub"
     );
-    fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
+    await fireEvent.press(screen.getByLabelText("Run Species / Crop Identification"));
 
     expect(
       await screen.findByText(

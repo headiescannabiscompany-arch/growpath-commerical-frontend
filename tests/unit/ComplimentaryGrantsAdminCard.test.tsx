@@ -72,7 +72,7 @@ describe("ComplimentaryGrantsAdminCard", () => {
   });
 
   it("loads recent nonpaid grants and states the Stripe boundary", async () => {
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
 
     await waitFor(() =>
       expect(screen.getByText("recipient@example.com · pro · month")).toBeTruthy()
@@ -93,26 +93,26 @@ describe("ComplimentaryGrantsAdminCard", () => {
       recipientEmail: "new@example.com"
     };
     mockIssue.mockResolvedValue({ grant: issued, deliveryAccepted: true });
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
     await waitFor(() => expect(mockList).toHaveBeenCalled());
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary recipient email"),
       " NEW@Example.com "
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary recipient name"),
       " New Recipient "
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary message"),
       " Welcome aboard "
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary audit reason"),
       " Influencer evaluation "
     );
-    fireEvent.press(screen.getByText("Issue complimentary access"));
+    await fireEvent.press(screen.getByText("Issue complimentary access"));
 
     await waitFor(() =>
       expect(mockIssue).toHaveBeenCalledWith({
@@ -133,7 +133,7 @@ describe("ComplimentaryGrantsAdminCard", () => {
   });
 
   it("hides paid-period timing when the server does not enable it", async () => {
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
     await waitFor(() => expect(screen.getByText(/pending · nonpaid/)).toBeTruthy());
     expect(screen.queryByLabelText("Complimentary start timing")).toBeNull();
   });
@@ -148,20 +148,20 @@ describe("ComplimentaryGrantsAdminCard", () => {
       grant: { ...pendingGrant, startMode: "after_paid_period" },
       deliveryAccepted: true
     });
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
     const timing = await screen.findByLabelText("Complimentary start timing");
     expect(screen.queryByText(/The invitation does not stop renewal/)).toBeNull();
-    fireEvent(timing, "valueChange", "after_paid_period");
+    await fireEvent(timing, "valueChange", "after_paid_period");
     expect(screen.getByText(/The invitation does not stop renewal/)).toBeTruthy();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary recipient email"),
       "recipient@example.com"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary audit reason"),
       "Approved paid-period gift"
     );
-    fireEvent.press(screen.getByText("Issue complimentary access"));
+    await fireEvent.press(screen.getByText("Issue complimentary access"));
     await waitFor(() =>
       expect(mockIssue).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -170,9 +170,9 @@ describe("ComplimentaryGrantsAdminCard", () => {
         })
       )
     );
-    fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "facility");
+    await fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "facility");
     expect(screen.queryByLabelText("Complimentary start timing")).toBeNull();
-    fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "commercial");
+    await fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "commercial");
     expect(screen.getByLabelText("Complimentary start timing")).toBeTruthy();
     expect(screen.queryByText(/The invitation does not stop renewal/)).toBeNull();
   });
@@ -191,17 +191,17 @@ describe("ComplimentaryGrantsAdminCard", () => {
       paidPeriodGiftsEnabled: true
     });
     mockRevoke.mockResolvedValue({ ...scheduled, status: "revoked" });
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
     expect(await screen.findByText(/Estimated gift start:/)).toBeTruthy();
     expect(screen.queryByText("Resend claim email")).toBeNull();
     expect(
       screen.getByText(/Canceling this gift does not restart Stripe renewal/)
     ).toBeTruthy();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Action reason for recipient@example.com"),
       "Recipient requested cancellation"
     );
-    fireEvent.press(screen.getByText("Cancel scheduled gift"));
+    await fireEvent.press(screen.getByText("Cancel scheduled gift"));
     await waitFor(() =>
       expect(mockRevoke).toHaveBeenCalledWith(
         "grant-1",
@@ -217,23 +217,23 @@ describe("ComplimentaryGrantsAdminCard", () => {
   });
 
   it("keeps issuance disabled until email and audit reason are valid", async () => {
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
     await waitFor(() => expect(mockList).toHaveBeenCalled());
 
     expect(
       screen.getByRole("button", { name: "Issue complimentary access" }).props
         .accessibilityState
     ).toEqual({ disabled: true });
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary recipient email"),
       "recipient@example.com"
     );
-    fireEvent.changeText(screen.getByLabelText("Complimentary audit reason"), "short");
+    await fireEvent.changeText(screen.getByLabelText("Complimentary audit reason"), "short");
     expect(
       screen.getByRole("button", { name: "Issue complimentary access" }).props
         .accessibilityState
     ).toEqual({ disabled: true });
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary audit reason"),
       "Valid reason"
     );
@@ -261,32 +261,32 @@ describe("ComplimentaryGrantsAdminCard", () => {
       ]
     });
     mockIssue.mockResolvedValue({ grant: facilityGrant, deliveryAccepted: true });
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
     await waitFor(() => expect(mockList).toHaveBeenCalled());
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary recipient email"),
       "recipient@example.com"
     );
-    fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "facility");
-    fireEvent.changeText(
+    await fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "facility");
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary audit reason"),
       "Approved Facility demonstration access"
     );
-    expect(screen.getByText("Issue complimentary access")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Issue complimentary access" })).toBeDisabled();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Find complimentary recipient Facility workspaces")
     );
     await waitFor(() =>
       expect(mockListFacilityWorkspaces).toHaveBeenCalledWith("recipient@example.com")
     );
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText("Complimentary Facility workspace"),
       "valueChange",
       facilityGrant.facilityId
     );
-    fireEvent.press(screen.getByText("Issue complimentary access"));
+    await fireEvent.press(screen.getByText("Issue complimentary access"));
 
     await waitFor(() =>
       expect(mockIssue).toHaveBeenCalledWith({
@@ -315,17 +315,17 @@ describe("ComplimentaryGrantsAdminCard", () => {
         resolveLookup = resolve;
       })
     );
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary recipient email"),
       "first@example.com"
     );
-    fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "facility");
-    fireEvent.press(
+    await fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "facility");
+    await fireEvent.press(
       screen.getByLabelText("Find complimentary recipient Facility workspaces")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary recipient email"),
       "second@example.com"
     );
@@ -342,7 +342,7 @@ describe("ComplimentaryGrantsAdminCard", () => {
 
     await waitFor(() => expect(mockListFacilityWorkspaces).toHaveBeenCalledTimes(1));
     expect(screen.queryByLabelText("Complimentary Facility workspace")).toBeNull();
-    expect(screen.getByText("Issue complimentary access")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Issue complimentary access" })).toBeDisabled();
   });
 
   it.each(["recipient", "plan"] as const)(
@@ -354,25 +354,25 @@ describe("ComplimentaryGrantsAdminCard", () => {
           rejectLookup = reject;
         })
       );
-      const screen = render(<ComplimentaryGrantsAdminCard />);
+      const screen = await render(<ComplimentaryGrantsAdminCard />);
       await waitFor(() => expect(mockList).toHaveBeenCalled());
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Complimentary recipient email"),
         "first@example.com"
       );
-      fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "facility");
-      fireEvent.press(
+      await fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "facility");
+      await fireEvent.press(
         screen.getByLabelText("Find complimentary recipient Facility workspaces")
       );
       expect(mockListFacilityWorkspaces).toHaveBeenCalledWith("first@example.com");
 
       if (change === "recipient") {
-        fireEvent.changeText(
+        await fireEvent.changeText(
           screen.getByLabelText("Complimentary recipient email"),
           "second@example.com"
         );
       } else {
-        fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "pro");
+        await fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "pro");
       }
       await act(async () => rejectLookup(new Error("Previous recipient lookup failed")));
 
@@ -396,20 +396,20 @@ describe("ComplimentaryGrantsAdminCard", () => {
           }
         ]
       });
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Complimentary recipient email"),
       "recipient@example.com"
     );
-    fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "facility");
-    fireEvent.press(
+    await fireEvent(screen.getByLabelText("Complimentary plan"), "valueChange", "facility");
+    await fireEvent.press(
       screen.getByLabelText("Find complimentary recipient Facility workspaces")
     );
 
     expect(await screen.findByText("Current recipient lookup failed")).toBeTruthy();
     expect(screen.queryByLabelText("Complimentary Facility workspace")).toBeNull();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Find complimentary recipient Facility workspaces")
     );
 
@@ -425,25 +425,25 @@ describe("ComplimentaryGrantsAdminCard", () => {
   it("passes an audited reason through resend and revoke actions", async () => {
     mockResend.mockResolvedValue({ grant: pendingGrant, deliveryAccepted: true });
     mockRevoke.mockResolvedValue({ ...pendingGrant, status: "revoked" });
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
     await waitFor(() =>
       expect(screen.getByText("recipient@example.com · pro · month")).toBeTruthy()
     );
 
     const reasonInput = screen.getByLabelText("Action reason for recipient@example.com");
-    fireEvent.changeText(reasonInput, " Retry after delivery repair ");
-    fireEvent.press(screen.getByText("Resend claim email"));
+    await fireEvent.changeText(reasonInput, " Retry after delivery repair ");
+    await fireEvent.press(screen.getByText("Resend claim email"));
 
     await waitFor(() =>
       expect(mockResend).toHaveBeenCalledWith("grant-1", "Retry after delivery repair")
     );
     expect(screen.getByText("The claim email was accepted for delivery.")).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Action reason for recipient@example.com"),
       " Recipient request "
     );
-    fireEvent.press(screen.getByText("Cancel invitation"));
+    await fireEvent.press(screen.getByText("Cancel invitation"));
 
     await waitFor(() =>
       expect(mockRevoke).toHaveBeenCalledWith("grant-1", "Recipient request")
@@ -465,12 +465,12 @@ describe("ComplimentaryGrantsAdminCard", () => {
       .mockResolvedValueOnce({ grants: [pendingGrant], nextCursor: "next-cursor" })
       .mockResolvedValueOnce({ grants: [olderGrant], nextCursor: null });
 
-    const screen = render(<ComplimentaryGrantsAdminCard />);
+    const screen = await render(<ComplimentaryGrantsAdminCard />);
     await waitFor(() =>
       expect(screen.getByText("recipient@example.com · pro · month")).toBeTruthy()
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Load more complimentary grants" })
     );
 

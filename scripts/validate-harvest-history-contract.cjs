@@ -295,7 +295,14 @@ requireText(
   ["export rows", /buildExportRows/],
   ["CSV export", /exportToCsv[\s\S]*Export CSV/],
   ["export package copy", /Export package[\s\S]*CSV export is available now/],
-  ["PDF limitation honesty", /PDF output is not exposed as a completed workflow/]
+  [
+    "PDF selected-grow scope disclosure",
+    /PDF covers this selected Personal grow's bounded timeline history, not a complete backup or compliance report\./
+  ],
+  [
+    "PDF eligibility disclosure",
+    /PDF is available only for a selected Personal grow\. HTML and CSV export are unchanged\./
+  ]
 ].forEach(([description, pattern]) => {
   requireText("PDF/export screen", exportScreen, pattern, description);
 });

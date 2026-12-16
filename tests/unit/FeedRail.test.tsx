@@ -119,12 +119,12 @@ describe("FeedRail", () => {
   it("keeps truthful first-party shortcuts on valid discovery routes without ad analytics", async () => {
     mockListCommercialFeedCampaigns.mockResolvedValue({ items: [], nextCursor: null });
 
-    const screen = render(<FeedRail slots={1} railMode="promo-only" placement="top" />);
+    const screen = await render(<FeedRail slots={1} railMode="promo-only" placement="top" />);
 
     await waitFor(() =>
       expect(screen.getByText("Explore grower storefronts")).toBeTruthy()
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Browse storefronts for Explore grower storefronts")
     );
 
@@ -137,7 +137,7 @@ describe("FeedRail", () => {
   it("uses Commercial workspace language for Commercial fallback shortcuts", async () => {
     mockListCommercialFeedCampaigns.mockResolvedValue({ items: [], nextCursor: null });
 
-    const screen = render(
+    const screen = await render(
       <FeedRail slots={1} mode="commercial" railMode="promo-only" placement="top" />
     );
 
@@ -147,10 +147,10 @@ describe("FeedRail", () => {
     expect(screen.queryByText(/facility workflow/i)).toBeNull();
   });
 
-  it("uses account-neutral fallback education instead of fabricated brand posts", () => {
+  it("uses account-neutral fallback education instead of fabricated brand posts", async () => {
     mockListCommercialFeedCampaigns.mockResolvedValue({ items: [], nextCursor: null });
 
-    const screen = render(
+    const screen = await render(
       <FeedRail slots={3} railMode="education-only" placement="top" />
     );
 
@@ -192,10 +192,10 @@ describe("FeedRail", () => {
       nextCursor: null
     });
 
-    const screen = render(<FeedRail slots={1} railMode="promo-only" placement="top" />);
+    const screen = await render(<FeedRail slots={1} railMode="promo-only" placement="top" />);
 
     await waitFor(() => expect(screen.getByText("NPK workshop Q&A")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Open Forum Q&A for NPK workshop Q&A"));
+    await fireEvent.press(screen.getByLabelText("Open Forum Q&A for NPK workshop Q&A"));
 
     expect(mockListCommercialFeedCampaigns).toHaveBeenCalledWith({
       limit: 20,
@@ -238,13 +238,13 @@ describe("FeedRail", () => {
       nextCursor: null
     });
 
-    const screen = render(<FeedRail slots={1} railMode="promo-only" placement="top" />);
+    const screen = await render(<FeedRail slots={1} railMode="promo-only" placement="top" />);
 
     await waitFor(() => expect(screen.getByText("3-1-1 Veg Mix")).toBeTruthy());
     expect(screen.getByLabelText("3-1-1 Veg Mix ad image").props.source).toEqual({
       uri: "https://example.com/banner.jpg"
     });
-    fireEvent.press(screen.getByLabelText("View Product for 3-1-1 Veg Mix"));
+    await fireEvent.press(screen.getByLabelText("View Product for 3-1-1 Veg Mix"));
 
     expect(recordCommercialAnalyticsEvent).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -285,10 +285,10 @@ describe("FeedRail", () => {
       nextCursor: null
     });
 
-    const screen = render(<FeedRail slots={1} railMode="promo-only" placement="top" />);
+    const screen = await render(<FeedRail slots={1} railMode="promo-only" placement="top" />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Line")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("View Product Line for Living Soil Line"));
+    await fireEvent.press(screen.getByLabelText("View Product Line for Living Soil Line"));
 
     expect(recordCommercialAnalyticsEvent).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -336,13 +336,13 @@ describe("FeedRail", () => {
       nextCursor: null
     });
 
-    const screen = render(<FeedRail slots={2} railMode="promo-only" placement="top" />);
+    const screen = await render(<FeedRail slots={2} railMode="promo-only" placement="top" />);
 
     await waitFor(() =>
       expect(screen.getByText("Soil Builder Masterclass")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("View Course for Soil Builder Masterclass"));
-    fireEvent.press(screen.getByLabelText("View Live for Live Soil Mixing Demo"));
+    await fireEvent.press(screen.getByLabelText("View Course for Soil Builder Masterclass"));
+    await fireEvent.press(screen.getByLabelText("View Live for Live Soil Mixing Demo"));
 
     expect(recordCommercialAnalyticsEvent).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -391,11 +391,11 @@ describe("FeedRail", () => {
       nextCursor: null
     });
 
-    const screen = render(<FeedRail slots={2} railMode="promo-only" placement="top" />);
+    const screen = await render(<FeedRail slots={2} railMode="promo-only" placement="top" />);
 
     await waitFor(() => expect(screen.getByText("Alias Veg Mix")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("View Product for Alias Veg Mix"));
-    fireEvent.press(screen.getByLabelText("View Course for Alias Course"));
+    await fireEvent.press(screen.getByLabelText("View Product for Alias Veg Mix"));
+    await fireEvent.press(screen.getByLabelText("View Course for Alias Course"));
 
     expect(recordCommercialAnalyticsEvent).toHaveBeenCalledWith(
       expect.objectContaining({

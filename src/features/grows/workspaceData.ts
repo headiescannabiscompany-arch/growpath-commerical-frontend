@@ -402,7 +402,9 @@ export async function createWorkspaceLog(
   journalSession?: Parameters<typeof createPersonalLog>[1]
 ): Promise<PersonalLog | null> {
   if (workspace === "personal")
-    return journalSession ? createPersonalLog(data, journalSession) : createPersonalLog(data);
+    return journalSession
+      ? createPersonalLog(data, journalSession)
+      : createPersonalLog(data);
   const response: any = await apiRequest(commercialGrowChildPath(data.growId, "logs"), {
     method: "POST",
     body: data

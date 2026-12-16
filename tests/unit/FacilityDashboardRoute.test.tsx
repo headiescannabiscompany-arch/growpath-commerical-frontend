@@ -1,5 +1,7 @@
 import React from "react";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 
 import FacilityDashboardTab from "@/app/home/facility/(tabs)/dashboard";
 
@@ -78,6 +80,18 @@ jest.mock("@/hooks/useApiErrorHandler", () => ({
   useApiErrorHandler: () => ({ toInlineError: mockToInlineError })
 }));
 
+async function beginPendingRefresh(button: Parameters<typeof findEventHandler>[0]) {
+  let completion: unknown;
+  await act(() => {
+    const handler = isInstanceMounted(button)
+      ? findEventHandler(button, "press", { bubbles: true }).handler
+      : null;
+    if (!handler) throw new Error("Expected the enabled dashboard refresh.");
+    completion = handler();
+  });
+  return { completion };
+}
+
 describe("FacilityDashboardTab", () => {
   it("counts the actual hosted plants envelope instead of reporting zero", async () => {
     mockApiRequest.mockImplementation((path: string) =>
@@ -87,14 +101,11 @@ describe("FacilityDashboardTab", () => {
           : []
       )
     );
-    const screen = render(<FacilityDashboardTab />);
+    const screen = await render(<FacilityDashboardTab />);
     await screen.findByText("No pending checks");
     expect(
-      screen
-        .getByLabelText("Open Plants")
-        .findAllByType(require("react-native").Text)
-        .map((node: any) => node.props.children)
-    ).toContain("12");
+      within(screen.getByLabelText("Open Plants")).getByText("12")
+    ).toBeTruthy();
   });
   beforeEach(() => {
     jest.clearAllMocks();
@@ -106,23 +117,31 @@ describe("FacilityDashboardTab", () => {
   });
 
   it("does not call unknown initial or failed counts Clear", async () => {
-    mockApiRequest.mockRejectedValue(new Error("unavailable"));
-    const screen = render(<FacilityDashboardTab />);
+    let rejectInitialRead!: (error: Error) => void;
+    const initialRead = new Promise<never>((_resolve, reject) => {
+      rejectInitialRead = reject;
+    });
+    mockApiRequest.mockReturnValue(initialRead);
+    const screen = await render(<FacilityDashboardTab />);
     expect(screen.queryByText("Clear")).toBeNull();
     expect(screen.queryByText("No pending checks")).toBeNull();
+    await act(async () => {
+      rejectInitialRead(new Error("unavailable"));
+      await initialRead.catch(() => undefined);
+    });
     await screen.findByText(
       "Facility dashboard unavailable. Retry to load current records."
     );
     expect(screen.queryByText("Clear")).toBeNull();
     expect(screen.queryByText("0 events captured")).toBeNull();
     mockApiRequest.mockResolvedValue([]);
-    fireEvent.press(screen.getByLabelText("Refresh facility dashboard"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility dashboard"));
     await screen.findByText("No pending checks");
   });
 
   it("keeps failed verification evidence unknown without hiding other reads", async () => {
     mockGetVerifications.mockRejectedValue(new Error("not readable"));
-    const screen = render(<FacilityDashboardTab />);
+    const screen = await render(<FacilityDashboardTab />);
     await screen.findByText(
       "Some dashboard records are unavailable. Refresh to retry; unavailable counts are not zero."
     );
@@ -130,12 +149,12 @@ describe("FacilityDashboardTab", () => {
     expect(screen.queryByText("No pending checks")).toBeNull();
     expect(screen.getByText("0 events captured")).toBeTruthy();
     mockGetVerifications.mockResolvedValue([]);
-    fireEvent.press(screen.getByLabelText("Refresh facility dashboard"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility dashboard"));
     await screen.findByText("No pending checks");
   });
 
   it("labels retained snapshots during refresh and after refresh failure", async () => {
-    const screen = render(<FacilityDashboardTab />);
+    const screen = await render(<FacilityDashboardTab />);
     await screen.findByText("No pending checks");
     let rejectRead!: (error: Error) => void;
     mockApiRequest.mockImplementation(
@@ -144,11 +163,14 @@ describe("FacilityDashboardTab", () => {
           rejectRead = reject;
         })
     );
-    fireEvent.press(screen.getByLabelText("Refresh facility dashboard"));
+    const refresh = await beginPendingRefresh(screen.getByLabelText("Refresh facility dashboard"));
     expect(
       screen.getByText("Previously loaded dashboard — refreshing current records.")
     ).toBeTruthy();
-    await act(async () => rejectRead(new Error("offline")));
+    await act(async () => {
+      rejectRead(new Error("offline"));
+      await refresh.completion;
+    });
     await screen.findByText(
       "Previously loaded dashboard — refresh failed. These are not current verified counts."
     );
@@ -162,12 +184,12 @@ describe("FacilityDashboardTab", () => {
         resolveOld = resolve;
       });
       mockApiRequest.mockImplementation(() => oldRead);
-      const screen = render(<FacilityDashboardTab />);
+      const screen = await render(<FacilityDashboardTab />);
       if (change === "facility") mockFacilityId = "facility-2";
       if (change === "role") mockRole = "VIEWER";
       if (change === "session") mockToken = "session-2";
       mockApiRequest.mockRejectedValue(new Error("new scope unavailable"));
-      screen.rerender(<FacilityDashboardTab />);
+      await screen.rerender(<FacilityDashboardTab />);
       await screen.findByText(
         "Facility dashboard unavailable. Retry to load current records."
       );
@@ -179,37 +201,46 @@ describe("FacilityDashboardTab", () => {
 
   it("clears already loaded totals before a new Facility read resolves", async () => {
     mockApiRequest.mockResolvedValue([{ id: "record" }]);
-    const screen = render(<FacilityDashboardTab />);
+    const screen = await render(<FacilityDashboardTab />);
     await screen.findByText("1 tasks / 1 logs");
     mockFacilityId = "facility-2";
     mockApiRequest.mockImplementation(() => new Promise(() => {}));
-    screen.rerender(<FacilityDashboardTab />);
+    await screen.rerender(<FacilityDashboardTab />);
     expect(screen.queryByText("1 tasks / 1 logs")).toBeNull();
     expect(screen.getByText("Task and log counts unavailable")).toBeTruthy();
-    screen.unmount();
+    await screen.unmount();
   });
 
   it("keeps read-only navigation and existing Viewer exclusions unchanged", async () => {
     mockRole = "VIEWER";
     mockGetVerifications.mockRejectedValue(new Error("unavailable"));
-    const screen = render(<FacilityDashboardTab />);
+    const screen = await render(<FacilityDashboardTab />);
     await screen.findByText("Verification records unavailable");
     expect(screen.queryByLabelText("Open Team")).toBeNull();
     expect(screen.queryByLabelText("Open Inventory")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Open Rooms"));
+    await fireEvent.press(screen.getByLabelText("Open Rooms"));
     expect(mockPush).toHaveBeenCalledWith("/home/facility/rooms");
-    fireEvent.press(screen.getByLabelText("Open Export packet"));
+    await fireEvent.press(screen.getByLabelText("Open Export packet"));
     expect(mockPush).toHaveBeenLastCalledWith("/home/facility/reports");
   });
 
   it("announces loading, exposes navigation as links, and prevents duplicate refreshes", async () => {
-    const screen = render(<FacilityDashboardTab />);
+    let resolveInitialRead!: (value: unknown[]) => void;
+    const initialRead = new Promise<unknown[]>((resolve) => {
+      resolveInitialRead = resolve;
+    });
+    mockApiRequest.mockReturnValueOnce(initialRead);
+    const screen = await render(<FacilityDashboardTab />);
 
     expect(screen.getByLabelText("Loading facility dashboard").props).toMatchObject({
       accessibilityLiveRegion: "polite",
       accessibilityRole: "progressbar"
     });
 
+    await act(async () => {
+      resolveInitialRead([]);
+      await initialRead;
+    });
     const refresh = await screen.findByLabelText("Refresh facility dashboard");
     await waitFor(() =>
       expect(refresh.props.accessibilityState).toMatchObject({
@@ -222,8 +253,8 @@ describe("FacilityDashboardTab", () => {
 
     const callsBeforeRefresh = mockApiRequest.mock.calls.length;
     mockApiRequest.mockImplementation(() => new Promise(() => {}));
-    fireEvent.press(refresh);
-    fireEvent.press(refresh);
+    await beginPendingRefresh(refresh);
+    const duplicatePress = await fireEvent.press(refresh);
 
     await waitFor(() =>
       expect(
@@ -231,6 +262,7 @@ describe("FacilityDashboardTab", () => {
       ).toMatchObject({ busy: true, disabled: true })
     );
     expect(mockApiRequest).toHaveBeenCalledTimes(callsBeforeRefresh + 6);
-    screen.unmount();
+    await screen.unmount();
+    await duplicatePress;
   });
 });

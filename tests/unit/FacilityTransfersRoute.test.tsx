@@ -45,7 +45,7 @@ describe("FacilityTransfersScreen", () => {
   });
 
   it("owns one accurate level-one workflow heading for a Viewer", async () => {
-    const screen = render(<FacilityTransfersScreen />);
+    const screen = await render(<FacilityTransfersScreen />);
 
     await act(async () => {
       await Promise.resolve();
@@ -98,18 +98,18 @@ describe("FacilityTransfersScreen", () => {
       }
     ]);
 
-    const screen = render(<FacilityTransfersScreen />);
+    const screen = await render(<FacilityTransfersScreen />);
 
     const newTransfer = await screen.findByRole("button", {
       name: "Create a new licensed transfer"
     });
-    fireEvent.press(newTransfer);
+    await fireEvent.press(newTransfer);
 
     const lot = screen.getByRole("button", {
       name: "Select inventory lot Flower lot A"
     });
     expect(lot.props.accessibilityState).toEqual({ selected: false });
-    fireEvent.press(lot);
+    await fireEvent.press(lot);
     expect(
       screen.getByRole("button", { name: "Select inventory lot Flower lot A" }).props
         .accessibilityState

@@ -92,13 +92,13 @@ describe("Commercial Analytics request state", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialAnalyticsRoute />);
+    const screen = await render(<CommercialAnalyticsRoute />);
 
     expect(await screen.findByText("Error: analytics unavailable")).toBeTruthy();
     expect(screen.queryByText("Overview Metrics")).toBeNull();
     expect(screen.queryByText("Ad clicks")).toBeNull();
 
-    fireEvent.press(screen.getByRole("button", { name: "Retry commercial analytics" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry commercial analytics" }));
 
     expect(await screen.findByText("Overview Metrics")).toBeTruthy();
     expect(screen.getByText("Ad clicks")).toBeTruthy();
@@ -122,14 +122,14 @@ describe("Commercial Analytics request state", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialAnalyticsRoute />);
+    const screen = await render(<CommercialAnalyticsRoute />);
     expect(await screen.findByText("11")).toBeTruthy();
 
     const refresh = screen.getByRole("button", {
       name: "Refresh commercial analytics"
     });
-    fireEvent.press(refresh);
-    fireEvent.press(refresh);
+    await fireEvent.press(refresh);
+    await fireEvent.press(refresh);
 
     expect(attempts).toBe(2);
     expect(screen.getByText("11")).toBeTruthy();
@@ -173,7 +173,7 @@ describe("Commercial Analytics request state", () => {
     "labels revenue evidence without a blank or combining currencies: %j",
     async (overview, expected) => {
       mockApiRequest.mockResolvedValue({ overview });
-      const screen = render(<CommercialAnalyticsRoute />);
+      const screen = await render(<CommercialAnalyticsRoute />);
       expect(await screen.findByText(expected)).toBeTruthy();
     }
   );
@@ -183,15 +183,15 @@ describe("Commercial Analytics request state", () => {
       .mockResolvedValueOnce({ overview: { productViews: 26 } })
       .mockRejectedValueOnce(new Error("refresh unavailable"))
       .mockResolvedValueOnce({ overview: { productViews: 27 } });
-    const screen = render(<CommercialAnalyticsRoute />);
+    const screen = await render(<CommercialAnalyticsRoute />);
     expect(await screen.findByText("26")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Refresh commercial analytics" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Refresh commercial analytics" }));
     expect(
       await screen.findByText(
         "Refresh failed. Showing previously loaded activity; retry to update."
       )
     ).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Retry commercial analytics" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry commercial analytics" }));
     expect(await screen.findByText("27")).toBeTruthy();
     expect(screen.queryByText(/Showing previously loaded activity/)).toBeNull();
     expect(screen.queryByText("26")).toBeNull();
@@ -200,7 +200,7 @@ describe("Commercial Analytics request state", () => {
   it("names its workflow links and exposes one page heading", async () => {
     mockApiRequest.mockResolvedValue({ overview: {} });
 
-    const screen = render(<CommercialAnalyticsRoute />);
+    const screen = await render(<CommercialAnalyticsRoute />);
     await waitFor(() => expect(screen.getByText("Overview Metrics")).toBeTruthy());
 
     expect(

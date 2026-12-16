@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { Link, useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
@@ -95,7 +95,12 @@ export const createGrowOverviewStyles = (palette: ThemePalette) =>
     timelineSummary: { marginTop: 3, color: palette.textSoft },
     sourceText: { marginTop: 6, fontWeight: "800", color: palette.link },
     empty: { marginTop: 8, color: palette.textMuted },
-    retry: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: 12 }
+    retry: {
+      alignSelf: "flex-start",
+      minHeight: 44,
+      justifyContent: "center",
+      marginTop: 12
+    }
   });
 
 type GrowOverviewStyles = ReturnType<typeof createGrowOverviewStyles>;
@@ -232,7 +237,7 @@ function GrowOverviewContent({
   useFocusEffect(
     useCallback(() => {
       if (!growId) return;
-      let current = true;
+      let activeAttempt: number | null = attempt;
       setRead({ status: "loading" });
 
       async function load() {
@@ -240,7 +245,7 @@ function GrowOverviewContent({
         try {
           grow = await getWorkspaceGrow(workspace, growId, { verifyRecords: true });
         } catch (error) {
-          if (!current) return;
+          if (activeAttempt !== attempt) return;
           const status = error instanceof ApiError ? error.status : null;
           if (workspace === "commercial" && status === 404) {
             setRead({ status: "unavailable", canRetry: true });
@@ -250,7 +255,7 @@ function GrowOverviewContent({
           return;
         }
 
-        if (!current) return;
+        if (activeAttempt !== attempt) return;
         if (!grow) {
           setRead({ status: "unavailable", canRetry: false });
           return;
@@ -263,7 +268,7 @@ function GrowOverviewContent({
             listToolRuns({ growId, workspaceType: workspace }),
             getWorkspaceGrowTimeline(workspace, growId)
           ]);
-          if (!current) return;
+          if (activeAttempt !== attempt) return;
           setRead({
             status: "ready",
             grow,
@@ -276,20 +281,22 @@ function GrowOverviewContent({
             timeline: Array.isArray(timeline) ? timeline.slice(0, 5) : []
           });
         } catch {
-          if (current) setRead({ status: "failed", accessDenied: false });
+          if (activeAttempt === attempt)
+            setRead({ status: "failed", accessDenied: false });
         }
       }
 
       void load();
       return () => {
-        current = false;
+        activeAttempt = null;
       };
     }, [attempt, growId, workspace])
   );
 
   if (!growId || read.status === "unavailable" || read.status === "failed") {
     const failed = read.status === "failed";
-    const canRetry = !!growId && (failed || (read.status === "unavailable" && read.canRetry));
+    const canRetry =
+      !!growId && (failed || (read.status === "unavailable" && read.canRetry));
     const message = failed
       ? read.accessDenied
         ? "Check that you’re signed in and have access to this grow, then try again."

@@ -19,6 +19,11 @@ jest.mock("@react-navigation/native", () => ({
   }
 }));
 
+// These SDK 58 routes use the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 jest.mock("@/components/feed/PersonalFeedPlacement", () => {
   const React = require("react");
   const { View } = require("react-native");
@@ -140,7 +145,7 @@ describe("IngredientLibraryRoute", () => {
   });
 
   it("saves reusable ingredient library fields for recipe math", async () => {
-    const screen = render(<IngredientLibraryRoute />);
+    const screen = await render(<IngredientLibraryRoute />);
 
     await waitFor(() => expect(screen.getByText("Kelp meal")).toBeTruthy());
     expect(screen.getByRole("header", { name: "Products & Label Library" })).toHaveProp(
@@ -164,37 +169,37 @@ describe("IngredientLibraryRoute", () => {
     expect(screen.getByText("Use: Topdress during veg.")).toBeTruthy();
     expect(screen.getByText("Micros: Contains trace minerals.")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("New Ingredient"));
-    fireEvent.changeText(screen.getByLabelText("Name"), "Fish bone meal");
-    fireEvent.changeText(screen.getByLabelText("Brand"), "Trusted Farm");
-    fireEvent.changeText(screen.getByLabelText("Category"), "dry amendment");
-    fireEvent.changeText(screen.getByLabelText("N"), "3");
-    fireEvent.changeText(screen.getByLabelText("P2O5"), "16");
-    fireEvent.changeText(screen.getByLabelText("K2O"), "0");
-    fireEvent.changeText(screen.getByLabelText("Density g/ml"), "0.8");
-    fireEvent.changeText(screen.getByLabelText("Cost"), "42");
-    fireEvent.press(screen.getByLabelText("Release speed slow"));
-    fireEvent.changeText(screen.getByLabelText("Release window"), "days_45_90");
-    fireEvent.changeText(screen.getByLabelText("Supplier"), "Trusted supplier");
-    fireEvent.changeText(screen.getByLabelText("Organic or synthetic"), "organic");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByText("New Ingredient"));
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Fish bone meal");
+    await fireEvent.changeText(screen.getByLabelText("Brand"), "Trusted Farm");
+    await fireEvent.changeText(screen.getByLabelText("Category"), "dry amendment");
+    await fireEvent.changeText(screen.getByLabelText("N"), "3");
+    await fireEvent.changeText(screen.getByLabelText("P2O5"), "16");
+    await fireEvent.changeText(screen.getByLabelText("K2O"), "0");
+    await fireEvent.changeText(screen.getByLabelText("Density g/ml"), "0.8");
+    await fireEvent.changeText(screen.getByLabelText("Cost"), "42");
+    await fireEvent.press(screen.getByLabelText("Release speed slow"));
+    await fireEvent.changeText(screen.getByLabelText("Release window"), "days_45_90");
+    await fireEvent.changeText(screen.getByLabelText("Supplier"), "Trusted supplier");
+    await fireEvent.changeText(screen.getByLabelText("Organic or synthetic"), "organic");
+    await fireEvent.changeText(
       screen.getByLabelText("Document / COA / SDS URL"),
       "https://example.com/coa.pdf"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Label photo URL"),
       "https://example.com/label.jpg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Micronutrient notes"),
       "Adds calcium and trace minerals."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Application notes"),
       "Better for established plants than seedlings."
     );
 
-    fireEvent.press(screen.getByText("Save Ingredient"));
+    await fireEvent.press(screen.getByText("Save Ingredient"));
 
     await waitFor(() =>
       expect(mockCreateProductIngredient).toHaveBeenCalledWith(
@@ -219,12 +224,12 @@ describe("IngredientLibraryRoute", () => {
   });
 
   it("fills a draft from durable label evidence and requires verification", async () => {
-    const screen = render(<IngredientLibraryRoute />);
+    const screen = await render(<IngredientLibraryRoute />);
     await waitFor(() => expect(screen.getByText("Kelp meal")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("New Ingredient"));
-    fireEvent.press(screen.getByLabelText("Mock label upload"));
-    fireEvent.press(screen.getByLabelText("Analyze ingredient label with AI"));
+    await fireEvent.press(screen.getByText("New Ingredient"));
+    await fireEvent.press(screen.getByLabelText("Mock label upload"));
+    await fireEvent.press(screen.getByLabelText("Analyze ingredient label with AI"));
 
     await waitFor(() =>
       expect(mockExtractIngredientLabel).toHaveBeenCalledWith("evidence-label-1")
@@ -238,8 +243,8 @@ describe("IngredientLibraryRoute", () => {
     expect(screen.getByText("1 photo inspected")).toBeTruthy();
     expect(screen.getByText(/One user-selected protected label photo/)).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Confirm extracted label values"));
-    fireEvent.press(screen.getByText("Save Ingredient"));
+    await fireEvent.press(screen.getByLabelText("Confirm extracted label values"));
+    await fireEvent.press(screen.getByText("Save Ingredient"));
 
     await waitFor(() =>
       expect(mockCreateProductIngredient).toHaveBeenCalledWith(

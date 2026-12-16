@@ -159,7 +159,9 @@ function BuyerPanel({
         </Text>
         {quote.market && (
           <Text style={{ color: palette.text }}>
-            Your country: {giftMarketLabel[quote.market.buyerCountry]}. Recipient country: {giftMarketLabel[quote.market.recipientCountry]}.
+            Your country: {giftMarketLabel[quote.market.buyerCountry]}
+            {". Recipient country: "}
+            {giftMarketLabel[quote.market.recipientCountry]}.
           </Text>
         )}
         <Text style={{ color: palette.text }}>
@@ -171,11 +173,15 @@ function BuyerPanel({
           Independent creators sell their own courses through GrowPathAI. GrowPathAI hosts
           the marketplace and sells its own courses and subscriptions.
         </Text>
-        {quote.sellerFacts ? <CourseGiftSellerFactsReview value={quote.sellerFacts} /> : <Text style={{ color: palette.textMuted }}>
-          A public profile name is not verified legal seller information. Verified seller
-          details are not available in this review. For questions before paying, contact
-          support@growpathai.com.
-        </Text>}
+        {quote.sellerFacts ? (
+          <CourseGiftSellerFactsReview value={quote.sellerFacts} />
+        ) : (
+          <Text style={{ color: palette.textMuted }}>
+            A public profile name is not verified legal seller information. Verified
+            seller details are not available in this review. For questions before paying,
+            contact support@growpathai.com.
+          </Text>
+        )}
         <Text style={{ color: palette.textMuted }}>
           You’re buying this course for the email address shown. The recipient must sign
           in with that verified address and claim it. This does not enroll you or change

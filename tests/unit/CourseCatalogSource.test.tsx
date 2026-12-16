@@ -122,7 +122,7 @@ function response(path: string) {
   if (path === COMMERCIAL) return { courses: commercialRows };
   return mockForbidden(path);
 }
-async function settled(screen: ReturnType<typeof render>) {
+async function settled(screen: Awaited<ReturnType<typeof render>>) {
   await waitFor(() => expect(screen.queryByText("Loading courses...")).toBeNull());
 }
 function deferred() {
@@ -156,8 +156,8 @@ describe("R09-04W catalog source selection", () => {
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("Real network forbidden"));
   });
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
     expect(mockForbidden).not.toHaveBeenCalled();
     expect(fetchGuard).not.toHaveBeenCalled();
     expect(JSON.stringify(mockAuth)).toBe(beforeAccount);
@@ -206,12 +206,12 @@ describe("R09-04W catalog source selection", () => {
     expect(mergeCourseCatalogSources([{}], [{ title: "No ID" }], [null])).toEqual([]);
   });
   test("same-ID public conflict stays unavailable and opens the shared learner detail", async () => {
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     await settled(screen);
     expect(screen.getByText("Paid — price unavailable")).toBeTruthy();
     expect(screen.queryByText("$25.00")).toBeNull();
     expect(screen.queryByText("Commercial preview")).toBeNull();
-    fireEvent.press(screen.getByText("Shared reader course"));
+    await fireEvent.press(screen.getByText("Shared reader course"));
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockDetail.mock.calls.at(-1)?.[0].route.params.course).toEqual({
       ...publicRows[0],
@@ -221,7 +221,7 @@ describe("R09-04W catalog source selection", () => {
   test("a free preview cannot smuggle its paid shared twin into free-only discovery", async () => {
     mockPaid = false;
     supply([shared()], [], [commercial({ access: "free", price: 0, priceCents: 0 })]);
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     await settled(screen);
     expect(screen.queryByText("Shared reader course")).toBeNull();
     expect(screen.queryByText("Commercial preview")).toBeNull();
@@ -231,13 +231,13 @@ describe("R09-04W catalog source selection", () => {
   test("owned Commercial draft retains its authoring action without generic publication controls", async () => {
     mockCreate = true;
     supply([shared()], [owned()], [commercial()]);
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     await settled(screen);
     expect(screen.getByText("Owner draft")).toBeTruthy();
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(screen.getByText("$15.00")).toBeTruthy();
     expect(screen.queryByText("Published")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Manage Owner draft in Commercial workspace"));
+    await fireEvent.press(screen.getByLabelText("Manage Owner draft in Commercial workspace"));
     expect(mockPush.mock.calls).toEqual([["/home/commercial/courses/same-course"]]);
     expect(screen.queryByLabelText("Unpublish Owner draft")).toBeNull();
   });
@@ -253,10 +253,10 @@ describe("R09-04W catalog source selection", () => {
         })
       ]
     );
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     await settled(screen);
     expect(screen.queryByText("Manage in Commercial Workspace")).toBeNull();
-    fireEvent.press(screen.getByText("Native course"));
+    await fireEvent.press(screen.getByText("Native course"));
     expect(mockPush).not.toHaveBeenCalled();
     expect(
       mockDetail.mock.calls.at(-1)?.[0].route.params.course.sourceType
@@ -271,10 +271,10 @@ describe("R09-04W catalog source selection", () => {
         commercial({ id: "standalone", title: "Standalone storefront course" })
       ]
     );
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     await settled(screen);
     expect(screen.getByText("Shared reader course")).toBeTruthy();
-    fireEvent.press(screen.getByText("Standalone storefront course"));
+    await fireEvent.press(screen.getByText("Standalone storefront course"));
     expect(mockPush.mock.calls).toEqual([["/store/synthetic-store/courses/standalone"]]);
     expect(screen.queryByText("Commercial preview")).toBeNull();
   });
@@ -283,10 +283,10 @@ describe("R09-04W catalog source selection", () => {
       if (path === SHARED) throw new Error("Synthetic unavailable");
       return response(path);
     });
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     await settled(screen);
     expect(screen.getByText(/Some course sources could not load/)).toBeTruthy();
-    fireEvent.press(screen.getByText("Commercial preview"));
+    await fireEvent.press(screen.getByText("Commercial preview"));
     expect(mockPush.mock.calls).toEqual([["/store/synthetic-store/courses/same-course"]]);
   });
   test("Commercial failure does not discard or combine the owned and shared same-ID records", async () => {
@@ -296,7 +296,7 @@ describe("R09-04W catalog source selection", () => {
       if (path === COMMERCIAL) throw new Error("Synthetic unavailable");
       return response(path);
     });
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     await settled(screen);
     expect(screen.getByText(/Some course sources could not load/)).toBeTruthy();
     expect(screen.getByText("Owner draft")).toBeTruthy();
@@ -310,15 +310,15 @@ describe("R09-04W catalog source selection", () => {
         throw new Error("Synthetic unavailable");
       return response(path);
     });
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     await settled(screen);
-    fireEvent.press(screen.getByLabelText("Retry course catalog"));
+    await fireEvent.press(screen.getByLabelText("Retry course catalog"));
     await screen.findByText("Shared reader course");
     await settled(screen);
     expect(screen.getByText("Paid — price unavailable")).toBeTruthy();
     expect(screen.queryByText("$25.00")).toBeNull();
     expect(screen.queryByText(/Some course sources could not load/)).toBeNull();
-    fireEvent.press(screen.getByText("Shared reader course"));
+    await fireEvent.press(screen.getByText("Shared reader course"));
     expect(mockPush).not.toHaveBeenCalled();
     expect(
       mockDetail.mock.calls.at(-1)?.[0].route.params.course.storefrontSlug
@@ -332,7 +332,7 @@ describe("R09-04W catalog source selection", () => {
       mockApi.mockImplementation((path) =>
         path === SHARED ? pub.promise : commercialRead.promise
       );
-      const screen = render(<CoursesScreen />);
+      const screen = await render(<CoursesScreen />);
       await act(async () => {
         if (order === "shared first") pub.resolve({ courses: publicRows });
         else commercialRead.resolve({ courses: commercialRows });
@@ -352,7 +352,7 @@ describe("R09-04W catalog source selection", () => {
     Object.assign(mockAuth, { isAuthed: false, token: null, user: null });
     beforeAccount = JSON.stringify(mockAuth);
     mockCreate = true;
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     await settled(screen);
     expect(screen.getByText("Paid — price unavailable")).toBeTruthy();
     expect(mockApi.mock.calls.map(([path]) => path)).toEqual([SHARED, COMMERCIAL]);

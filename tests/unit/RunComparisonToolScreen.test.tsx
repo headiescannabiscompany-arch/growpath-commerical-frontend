@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import React from "react";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { getCurrentFiber } from "@testing-library/react-native/dist/helpers/fiber";
 import { Pressable } from "react-native";
 
 import RunComparisonToolRoute, {
@@ -266,13 +267,13 @@ describe("RunComparisonToolRoute", () => {
 
   it("retries failed Personal grow reads without comparing or clearing the draft", async () => {
     mockListPersonalGrows.mockRejectedValueOnce(new Error("read unavailable"));
-    const screen = render(<RunComparisonToolRoute />);
+    const screen = await render(<RunComparisonToolRoute />);
 
     await screen.findByText("Unable to load saved grows.");
     expect(screen.queryByText(/No saved grows are available/)).toBeNull();
     expect(screen.getByLabelText("Compare saved grow histories")).toBeDisabled();
-    fireEvent.changeText(screen.getByLabelText("Run comparison report title"), "My draft");
-    fireEvent.press(screen.getByRole("button", { name: "Retry loading saved grows" }));
+    await fireEvent.changeText(screen.getByLabelText("Run comparison report title"), "My draft");
+    await fireEvent.press(screen.getByRole("button", { name: "Retry loading saved grows" }));
 
     const grow = await screen.findByLabelText("Compare saved grow Comparison grow");
     expect(screen.queryByText("Unable to load saved grows.")).toBeNull();
@@ -283,35 +284,46 @@ describe("RunComparisonToolRoute", () => {
       [{ verifyRecords: true }]
     ]);
     expect(mockListCommercialGrows).not.toHaveBeenCalled();
-    fireEvent.press(grow);
+    await fireEvent.press(grow);
     expect(screen.getByLabelText("Compare saved grow histories")).toBeEnabled();
     expect(mockCompareSavedGrows).not.toHaveBeenCalled();
   });
 
   it("excludes a route grow missing from the verified workspace list", async () => {
-    const screen = render(<RunComparisonWorkspace initialGrowId="missing-grow" />);
+    const screen = await render(<RunComparisonWorkspace initialGrowId="missing-grow" />);
 
     const grow = await screen.findByLabelText("Compare saved grow Comparison grow");
     expect(screen.getByText("0 selected · choose a reference")).toBeTruthy();
-    fireEvent.press(grow);
+    await fireEvent.press(grow);
     expect(screen.getByText("1 selected · reference chosen")).toBeTruthy();
     expect(screen.getByLabelText("Compare saved grow histories")).toBeDisabled();
     expect(mockCompareSavedGrows).not.toHaveBeenCalled();
   });
 
   it("exposes the checked state of saved grows and their reference controls on web", async () => {
-    const screen = render(<RunComparisonWorkspace initialGrowId="grow-1" />);
+    const screen = await render(<RunComparisonWorkspace initialGrowId="grow-1" />);
     const firstGrow = "Compare saved grow Reference grow";
     const secondGrow = "Compare saved grow Comparison grow";
     const firstReference = "Use Reference grow as reference run";
     const secondReference = "Use Comparison grow as reference run";
 
     function expectChecked(label: string, checked: boolean) {
-      const control = screen.UNSAFE_getAllByType(Pressable).find(
-        (node) => node.props.accessibilityLabel === label
-      );
-      expect(control?.props["aria-checked"]).toBe(checked);
-      expect(control?.props.accessibilityState?.checked).toBe(checked);
+      const role = label === firstGrow || label === secondGrow ? "checkbox" : "radio";
+      const host = screen.getByRole(role, { name: label, checked });
+      // Native Pressable merges aria-checked into accessibilityState. Check both
+      // original inputs on this control as well as its exposed checked state.
+      let owner = host.unstable_fiber;
+      while (owner) {
+        const current = getCurrentFiber(owner);
+        if (current.elementType === Pressable || current.type === Pressable) {
+          const props = current.memoizedProps;
+          expect(props["aria-checked"]).toBe(checked);
+          expect(props.accessibilityState?.checked).toBe(checked);
+          return;
+        }
+        owner = current.return;
+      }
+      throw new Error("Missing Pressable for " + label);
     }
 
     await screen.findByRole("checkbox", { name: secondGrow });
@@ -319,15 +331,15 @@ describe("RunComparisonToolRoute", () => {
     expectChecked(secondGrow, false);
     expectChecked(firstReference, true);
 
-    fireEvent.press(screen.getByRole("checkbox", { name: secondGrow }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: secondGrow }));
     expectChecked(secondGrow, true);
     expectChecked(secondReference, false);
 
-    fireEvent.press(screen.getByRole("radio", { name: secondReference }));
+    await fireEvent.press(screen.getByRole("radio", { name: secondReference }));
     expectChecked(firstReference, false);
     expectChecked(secondReference, true);
 
-    fireEvent.press(screen.getByRole("checkbox", { name: secondGrow }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: secondGrow }));
     expectChecked(secondGrow, false);
     expectChecked(firstReference, true);
     expect(screen.queryByRole("radio", { name: secondReference })).toBeNull();
@@ -335,22 +347,22 @@ describe("RunComparisonToolRoute", () => {
   });
 
   it("compares selected owned saved grows without demo rows and creates linked actions", async () => {
-    const screen = render(<RunComparisonToolRoute />);
+    const screen = await render(<RunComparisonToolRoute />);
 
     expect(screen.queryByText(/Run 1, Sour Diesel/)).toBeNull();
     expect(screen.getByText("Compare saved evidence—not demo rows")).toBeTruthy();
     await waitFor(() => expect(screen.getByText("Comparison grow")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Compare saved grow Comparison grow"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Compare saved grow Comparison grow"));
+    await fireEvent.press(
       screen.getByLabelText("Run comparison scope: Harvest / final outcome")
     );
-    fireEvent.press(screen.getByLabelText("Run comparison objective: Recorded yield"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Run comparison objective: Recorded yield"));
+    await fireEvent.changeText(
       screen.getByLabelText("Run comparison report title"),
       "Reference vs comparison"
     );
-    fireEvent.press(screen.getByLabelText("Compare saved grow histories"));
+    await fireEvent.press(screen.getByLabelText("Compare saved grow histories"));
 
     await waitFor(() =>
       expect(mockCompareSavedGrows).toHaveBeenCalledWith({
@@ -370,7 +382,7 @@ describe("RunComparisonToolRoute", () => {
     expect(screen.getByText("Possible associations—not causes")).toBeTruthy();
     expect(screen.getByText(/Excluded 1 synthetic telemetry/)).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Save Comparison to Grow Log"));
+    await fireEvent.press(screen.getByText("Save Comparison to Grow Log"));
     await waitFor(() =>
       expect(mockSaveToolRunToLog).toHaveBeenCalledWith(
         "toolrun-1",
@@ -382,7 +394,7 @@ describe("RunComparisonToolRoute", () => {
       expect(screen.getByText("Saved comparison to the reference grow log.")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Reviewed Next-Run Tasks"));
+    await fireEvent.press(screen.getByText("Create Reviewed Next-Run Tasks"));
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -406,14 +418,14 @@ describe("RunComparisonToolRoute", () => {
 
   it("keeps a Commercial-plan user's Personal comparison and follow-ups explicitly Personal", async () => {
     mockPlan = "commercial";
-    const screen = render(<RunComparisonToolRoute />);
+    const screen = await render(<RunComparisonToolRoute />);
     await screen.findByText("Comparison grow");
     expect(mockListPersonalGrows).toHaveBeenCalled();
     expect(mockListCommercialGrows).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Compare saved grow Comparison grow"));
-    fireEvent.press(screen.getByLabelText("Use Comparison grow as reference run"));
-    fireEvent.press(screen.getByLabelText("Compare saved grow histories"));
+    await fireEvent.press(screen.getByLabelText("Compare saved grow Comparison grow"));
+    await fireEvent.press(screen.getByLabelText("Use Comparison grow as reference run"));
+    await fireEvent.press(screen.getByLabelText("Compare saved grow histories"));
 
     await waitFor(() =>
       expect(mockCompareSavedGrows).toHaveBeenCalledWith({
@@ -426,7 +438,7 @@ describe("RunComparisonToolRoute", () => {
         workspaceType: "personal"
       })
     );
-    fireEvent.press(await screen.findByText("Save Comparison to Grow Log"));
+    await fireEvent.press(await screen.findByText("Save Comparison to Grow Log"));
     await waitFor(() =>
       expect(mockSaveToolRunToLog).toHaveBeenCalledWith(
         "toolrun-1",
@@ -435,7 +447,7 @@ describe("RunComparisonToolRoute", () => {
       )
     );
     await screen.findByText("Saved comparison to the reference grow log.");
-    fireEvent.press(screen.getByText("Create Reviewed Next-Run Tasks"));
+    await fireEvent.press(screen.getByText("Create Reviewed Next-Run Tasks"));
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -448,23 +460,23 @@ describe("RunComparisonToolRoute", () => {
     expect(mockCreateTaskFromToolRun).not.toHaveBeenCalled();
   });
 
-  it("keeps the workflow locked for Personal Free", () => {
+  it("keeps the workflow locked for Personal Free", async () => {
     mockPlan = "free";
-    const screen = render(<RunComparisonToolRoute />);
+    const screen = await render(<RunComparisonToolRoute />);
     expect(screen.getByText("Run-To-Run Comparison is a Pro tool")).toBeTruthy();
     expect(mockListPersonalGrows).not.toHaveBeenCalled();
   });
 
   it("keeps Commercial compare reads, runs, logs, and tasks in Commercial", async () => {
-    const screen = render(
+    const screen = await render(
       <RunComparisonWorkspace workspace="commercial" initialGrowId="grow-1" />
     );
     await waitFor(() => expect(screen.getByText("Commercial comparison")).toBeTruthy());
     expect(mockListCommercialGrows).toHaveBeenCalled();
     expect(mockListPersonalGrows).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Compare saved grow Commercial comparison"));
-    fireEvent.press(screen.getByLabelText("Compare saved grow histories"));
+    await fireEvent.press(screen.getByLabelText("Compare saved grow Commercial comparison"));
+    await fireEvent.press(screen.getByLabelText("Compare saved grow histories"));
 
     await waitFor(() =>
       expect(mockCompareSavedGrows).toHaveBeenCalledWith(
@@ -475,7 +487,7 @@ describe("RunComparisonToolRoute", () => {
         })
       )
     );
-    fireEvent.press(await screen.findByText("Save Comparison to Grow Log"));
+    await fireEvent.press(await screen.findByText("Save Comparison to Grow Log"));
     await waitFor(() =>
       expect(mockSaveToolRunToLog).toHaveBeenCalledWith(
         "toolrun-1",
@@ -487,7 +499,7 @@ describe("RunComparisonToolRoute", () => {
       expect(screen.getByText("Saved comparison to the reference grow log.")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Reviewed Next-Run Tasks"));
+    await fireEvent.press(screen.getByText("Create Reviewed Next-Run Tasks"));
     await waitFor(() =>
       expect(mockCreateTaskFromToolRun).toHaveBeenCalledWith(
         "toolrun-1",

@@ -5,6 +5,13 @@ import { ActivityIndicator, useWindowDimensions, View } from "react-native";
 import { useEntitlements } from "@/entitlements";
 import { useAppTheme } from "@/theme/appTheme";
 
+// Expo Router 58 redirects hidden screens. Hide only the button and its layout slot
+// so links and deep links still reach these screens after the workspace access check.
+const detailTabOptions = {
+  tabBarButton: () => null,
+  tabBarItemStyle: { display: "none" }
+} as const;
+
 export default function CommercialTabsLayout() {
   const ent = useEntitlements();
   const pathname = usePathname();
@@ -102,12 +109,12 @@ export default function CommercialTabsLayout() {
           title: "Grows",
           tabBarLabel: "Grows",
           headerShown: false,
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="tools/index"
-        options={{ title: "AI Tools", tabBarLabel: "AI Tools", href: null }}
+        options={{ title: "AI Tools", tabBarLabel: "AI Tools", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="discover"
@@ -115,18 +122,21 @@ export default function CommercialTabsLayout() {
           title: "Discover",
           tabBarLabel: "Discover",
           headerShown: false,
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="courses"
-        options={{ title: "Courses", tabBarLabel: "Courses", href: null }}
+        options={{ title: "Courses", tabBarLabel: "Courses", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="courses/[courseId]"
-        options={{ title: "Course", headerShown: false, href: null }}
+        options={{ title: "Course", headerShown: false, ...detailTabOptions }}
       />
-      <Tabs.Screen name="products/index" options={{ title: "Products", href: null }} />
+      <Tabs.Screen
+        name="products/index"
+        options={{ title: "Products", ...detailTabOptions }}
+      />
       <Tabs.Screen
         name="feed"
         options={{
@@ -143,12 +153,12 @@ export default function CommercialTabsLayout() {
           headerShown: false
         }}
       />
-      <Tabs.Screen name="lives" options={{ title: "Lives", href: null }} />
+      <Tabs.Screen name="lives" options={{ title: "Lives", ...detailTabOptions }} />
       <Tabs.Screen
         name="regulated-commerce"
         options={{
           title: "Regulated Commerce Permissions",
-          href: null,
+          ...detailTabOptions,
           headerShown: false
         }}
       />
@@ -156,7 +166,7 @@ export default function CommercialTabsLayout() {
         name="orders"
         options={{
           title: "Orders",
-          href: null,
+          ...detailTabOptions,
           headerShown: false
         }}
       />
@@ -164,7 +174,7 @@ export default function CommercialTabsLayout() {
         name="inventory"
         options={{
           title: "Inventory Support",
-          href: null,
+          ...detailTabOptions,
           headerShown: false
         }}
       />
@@ -173,53 +183,61 @@ export default function CommercialTabsLayout() {
         name="analytics"
         options={{
           title: "Analytics",
-          href: null,
+          ...detailTabOptions,
           headerShown: false
         }}
       />
       <Tabs.Screen
         name="business-desk/index"
-        options={{ title: "Business Desk", href: null, headerShown: false }}
+        options={{ title: "Business Desk", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="business-desk/price-margin"
-        options={{ title: "Price & Margin", href: null, headerShown: false }}
+        options={{ title: "Price & Margin", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="business-desk/quotes"
-        options={{ title: "Quote / Estimate", href: null, headerShown: false }}
+        options={{ title: "Quote / Estimate", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="business-desk/leads"
-        options={{ title: "Lead Follow-up", href: null, headerShown: false }}
+        options={{ title: "Lead Follow-up", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="business-desk/jobs"
-        options={{ title: "Job Notes", href: null, headerShown: false }}
+        options={{ title: "Job Notes", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="business-desk/expenses"
-        options={{ title: "Expense / Receipt Helper", href: null, headerShown: false }}
+        options={{
+          title: "Expense / Receipt Helper",
+          ...detailTabOptions,
+          headerShown: false
+        }}
       />
       <Tabs.Screen
         name="business-desk/vendors"
-        options={{ title: "Vendor Compare", href: null, headerShown: false }}
+        options={{ title: "Vendor Compare", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="business-desk/cash-flow"
-        options={{ title: "Cash-Flow Snapshot", href: null, headerShown: false }}
+        options={{ title: "Cash-Flow Snapshot", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="business-desk/ask-ai"
-        options={{ title: "Business Ask AI", href: null, headerShown: false }}
+        options={{ title: "Business Ask AI", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="business-desk/source"
-        options={{ title: "Business Ask AI Source", href: null, headerShown: false }}
+        options={{
+          title: "Business Ask AI Source",
+          ...detailTabOptions,
+          headerShown: false
+        }}
       />
       <Tabs.Screen
         name="horticulture"
-        options={{ title: "Horticulture", href: null, headerShown: false }}
+        options={{ title: "Horticulture", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="more"
@@ -237,7 +255,7 @@ export default function CommercialTabsLayout() {
         name="storefront/edit"
         options={{
           title: "Edit Storefront",
-          href: null,
+          ...detailTabOptions,
           headerShown: false
         }}
       />
@@ -245,20 +263,27 @@ export default function CommercialTabsLayout() {
         name="storefront/preview"
         options={{
           title: "Preview Storefront",
-          href: null,
+          ...detailTabOptions,
           headerShown: false
         }}
       />
       <Tabs.Screen
         name="storefront/offers"
-        options={{ title: "My Storefront Offers", href: null, headerShown: false }}
+        options={{
+          title: "My Storefront Offers",
+          ...detailTabOptions,
+          headerShown: false
+        }}
       />
-      <Tabs.Screen name="tools/library" options={{ title: "Tool Library", href: null }} />
+      <Tabs.Screen
+        name="tools/library"
+        options={{ title: "Tool Library", ...detailTabOptions }}
+      />
       <Tabs.Screen
         name="batch-planner"
         options={{
           title: "Product Batches",
-          href: null,
+          ...detailTabOptions,
           headerShown: false
         }}
       />
@@ -266,7 +291,7 @@ export default function CommercialTabsLayout() {
         name="product-lines"
         options={{
           title: "Product Lines",
-          href: null,
+          ...detailTabOptions,
           headerShown: false
         }}
       />
@@ -274,41 +299,47 @@ export default function CommercialTabsLayout() {
         name="trials"
         options={{
           title: "Product Trials",
-          href: null,
+          ...detailTabOptions,
           headerShown: false
         }}
       />
-      <Tabs.Screen name="tasks" options={{ title: "Tasks", href: null }} />
-      <Tabs.Screen name="tasks/[id]" options={{ title: "Task Detail", href: null }} />
-      <Tabs.Screen name="marketing" options={{ title: "Marketing", href: null }} />
+      <Tabs.Screen name="tasks" options={{ title: "Tasks", ...detailTabOptions }} />
+      <Tabs.Screen
+        name="tasks/[id]"
+        options={{ title: "Task Detail", ...detailTabOptions }}
+      />
+      <Tabs.Screen
+        name="marketing"
+        options={{ title: "Marketing", ...detailTabOptions }}
+      />
       <Tabs.Screen
         name="social-tools"
-        options={{ title: "External Channels", href: null, headerShown: false }}
+        options={{ title: "External Channels", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="links"
-        options={{ title: "Public Links", href: null, headerShown: false }}
+        options={{ title: "Public Links", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="inventory-create"
         options={{
           title: "Add Inventory Support Record",
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="inventory/new"
         options={{
           title: "Add Inventory Support Record",
-          href: null
+          ...detailTabOptions
         }}
       />
-      <Tabs.Screen name="inventory-item/[id]" options={{ href: null }} />
-      <Tabs.Screen name="inventory/[id]" options={{ href: null }} />
+      <Tabs.Screen name="inventory-item/[id]" options={detailTabOptions} />
+      <Tabs.Screen name="inventory/[id]" options={detailTabOptions} />
       <Tabs.Screen
         name="grows/new"
         options={{
-          href: null,
+          ...detailTabOptions,
           title: "Create Grow",
           headerShown: false
         }}
@@ -316,19 +347,19 @@ export default function CommercialTabsLayout() {
       <Tabs.Screen
         name="grows/[growId]"
         options={{
-          href: null,
+          ...detailTabOptions,
           title: "Grow Workspace",
           headerShown: false
         }}
       />
       <Tabs.Screen
         name="logs/new"
-        options={{ href: null, title: "New Journal Entry", headerShown: false }}
+        options={{ ...detailTabOptions, title: "New Journal Entry", headerShown: false }}
       />
       <Tabs.Screen
         name="evidence-runs/index"
         options={{
-          href: null,
+          ...detailTabOptions,
           title: "Product Trial Evidence Runs",
           headerShown: false
         }}
@@ -336,7 +367,7 @@ export default function CommercialTabsLayout() {
       <Tabs.Screen
         name="evidence-runs/new"
         options={{
-          href: null,
+          ...detailTabOptions,
           title: "Create Product Trial Evidence Run",
           headerShown: false
         }}
@@ -344,46 +375,52 @@ export default function CommercialTabsLayout() {
       <Tabs.Screen
         name="evidence-runs/[id]"
         options={{
-          href: null,
+          ...detailTabOptions,
           title: "Product Trial Evidence Run Detail",
           headerShown: false
         }}
       />
       <Tabs.Screen
         name="products/new"
-        options={{ title: "Create Product", href: null }}
+        options={{ title: "Create Product", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="products/import"
         options={{
           title: "Import Storefront Items",
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="products/[productId]"
-        options={{ title: "Product Detail", href: null }}
+        options={{ title: "Product Detail", ...detailTabOptions }}
       />
-      <Tabs.Screen name="batch-planner/[batchId]" options={{ href: null }} />
+      <Tabs.Screen name="batch-planner/[batchId]" options={detailTabOptions} />
       <Tabs.Screen
         name="product-lines/[lineId]"
-        options={{ title: "Product Line", href: null, headerShown: false }}
+        options={{ title: "Product Line", ...detailTabOptions, headerShown: false }}
       />
-      <Tabs.Screen name="trials/[trialId]" options={{ href: null, headerShown: false }} />
-      <Tabs.Screen name="tools/ask-ai" options={{ title: "Ask AI", href: null }} />
+      <Tabs.Screen
+        name="trials/[trialId]"
+        options={{ ...detailTabOptions, headerShown: false }}
+      />
+      <Tabs.Screen
+        name="tools/ask-ai"
+        options={{ title: "Ask AI", ...detailTabOptions }}
+      />
       <Tabs.Screen
         name="tools/diagnose"
-        options={{ title: "Diagnose", headerShown: false, href: null }}
+        options={{ title: "Diagnose", headerShown: false, ...detailTabOptions }}
       />
       <Tabs.Screen
         name="tools/environment"
-        options={{ title: "Environment Review", headerShown: false, href: null }}
+        options={{ title: "Environment Review", headerShown: false, ...detailTabOptions }}
       />
       <Tabs.Screen
         name="tools/recipe-builder"
         options={{
           title: "Soil & Nutrient Mix Builders",
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -391,7 +428,7 @@ export default function CommercialTabsLayout() {
         options={{
           title: "Nutrient Mix Builder",
           headerShown: false,
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -399,58 +436,61 @@ export default function CommercialTabsLayout() {
         options={{
           title: "Soil Mix Builder",
           headerShown: false,
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="tools/dry-amendment-mix"
-        options={{ title: "Dry Amendment Mix", href: null }}
+        options={{ title: "Dry Amendment Mix", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="tools/ingredient-library"
         options={{
           title: "Products & Label Library",
           headerShown: false,
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="tools/harvest-readiness"
-        options={{ title: "Harvest Readiness", href: null }}
+        options={{ title: "Harvest Readiness", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="tools/soil-nutrient-batch"
         options={{
           title: "Soil & Nutrient Batch Planner",
-          href: null
+          ...detailTabOptions
         }}
       />
-      <Tabs.Screen name="tools/report" options={{ title: "Export Report", href: null }} />
+      <Tabs.Screen
+        name="tools/report"
+        options={{ title: "Export Report", ...detailTabOptions }}
+      />
       <Tabs.Screen
         name="tools/integrations"
-        options={{ title: "Data Integrations", href: null, headerShown: false }}
+        options={{ title: "Data Integrations", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="tools/auto-grow-calendar"
-        options={{ title: "Auto Grow Calendar", href: null, headerShown: true }}
+        options={{ title: "Auto Grow Calendar", ...detailTabOptions, headerShown: true }}
       />
       <Tabs.Screen
         name="tools/history-import"
-        options={{ title: "Import Grow History", href: null }}
+        options={{ title: "Import Grow History", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="tools/ipm-scout"
-        options={{ title: "IPM Scout", href: null, headerShown: true }}
+        options={{ title: "IPM Scout", ...detailTabOptions, headerShown: true }}
       />
       <Tabs.Screen
         name="tools/saved-runs"
-        options={{ title: "Saved AI Runs", href: null, headerShown: false }}
+        options={{ title: "Saved AI Runs", ...detailTabOptions, headerShown: false }}
       />
       <Tabs.Screen
         name="tools/species-crop-id"
         options={{
           title: "Plant & Crop Identification",
-          href: null,
+          ...detailTabOptions,
           headerShown: true
         }}
       />

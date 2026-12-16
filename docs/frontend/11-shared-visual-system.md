@@ -37,10 +37,11 @@ theme palette.
 - Personal: Home, Grows, Forum, Discover, More, Profile.
 - Commercial: Dashboard, Storefront, Feed, Forum, More, Profile.
 - Facility: Dashboard, Grows, Tasks, Compliance, More, Profile.
-- Secondary and detail routes stay reachable from their owning page or More and
-  use Expo Router `href: null`. Never hide a route with an invisible
-  `tabBarButton`; invisible buttons still reserve blank or symbol-only slots on
-  web builds.
+- Secondary and detail routes stay reachable from their owning page or More.
+  Expo Router 58 redirects screens with `href: null` to the initial tab.
+  Use `detailTabOptions` to omit the button and the space it would occupy.
+  Pair `tabBarButton: () => null` with `tabBarItemStyle: { display: "none" }`.
+  Check both the six evenly spaced labels and navigation to the detail page.
 - Product management belongs under Storefront. Notifications belong in Profile
   and the shared Notification Center, not in Forum. Facility Logs/Journal belongs
   in its owning workflow, not as an extra primary tab.

@@ -13,7 +13,7 @@ export default function BrowseRail({
   children: React.ReactNode;
 }) {
   const { palette } = useAppTheme();
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [width, setWidth] = useState(0);
   const [contentWidth, setContentWidth] = useState(0);
   const [offset, setOffset] = useState(0);

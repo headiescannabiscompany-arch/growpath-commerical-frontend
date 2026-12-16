@@ -85,13 +85,13 @@ describe("NutrientSourceComparisonToolScreen", () => {
   });
 
   it("creates source review tasks from nutrient comparison output", async () => {
-    const screen = render(<NutrientSourceComparisonToolScreen />);
+    const screen = await render(<NutrientSourceComparisonToolScreen />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Nutrient Source Comparison Nutrient"),
       "calcium"
     );
-    fireEvent.press(screen.getByLabelText("Run Nutrient Source Comparison"));
+    await fireEvent.press(screen.getByLabelText("Run Nutrient Source Comparison"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -106,7 +106,7 @@ describe("NutrientSourceComparisonToolScreen", () => {
       expect(screen.getByText("Nutrient Source Comparison result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Source Review Tasks"));
+    await fireEvent.press(screen.getByText("Create Source Review Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(

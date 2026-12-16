@@ -32,6 +32,7 @@ const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockUseAuth = jest.fn();
 const mockCan = jest.fn((_capability?: string) => true);
+const mockWorkflowLinkMarker = (href: string) => `commercial-workflow-link:${href}`;
 const mockPickLessonMedia = jest.fn();
 const mockUploadCourseMedia = jest.fn();
 
@@ -42,7 +43,10 @@ jest.mock("expo-router", () => {
   const mockRouter = { replace: mockReplace, push: mockPush, back: mockBack };
   return {
     Link: ({ children, href }: any) =>
-      React.cloneElement(React.Children.only(children), { href }),
+      React.cloneElement(React.Children.only(children), {
+        href,
+        testID: mockWorkflowLinkMarker(href)
+      }),
     Redirect: ({ href }: any) => React.createElement("Redirect", { href }),
     useLocalSearchParams: () => ({
       growId: "grow-1",
@@ -858,7 +862,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("loads commercial home dashboard aggregation from backend", async () => {
-    const screen = render(<CommercialHome />);
+    const screen = await render(<CommercialHome />);
 
     expect(screen.getByText("Brand Dashboard")).toBeTruthy();
     await waitFor(() =>
@@ -892,22 +896,22 @@ describe("commercial workflow pages", () => {
     ).toBeTruthy();
     expect(screen.getByText("Shared core surfaces")).toBeTruthy();
     expect(
-      screen.UNSAFE_getAllByProps({ href: "/home/commercial" }).length
+      screen.getAllByTestId(mockWorkflowLinkMarker("/home/commercial")).length
     ).toBeGreaterThan(0);
     expect(
-      screen.UNSAFE_getAllByProps({ href: "/home/commercial/grows" }).length
+      screen.getAllByTestId(mockWorkflowLinkMarker("/home/commercial/grows")).length
     ).toBeGreaterThan(0);
     expect(
-      screen.UNSAFE_getAllByProps({ href: "/videos?tab=library" }).length
+      screen.getAllByTestId(mockWorkflowLinkMarker("/videos?tab=library")).length
     ).toBeGreaterThan(0);
     expect(
-      screen.UNSAFE_getAllByProps({ href: "/home/commercial/discover" }).length
+      screen.getAllByTestId(mockWorkflowLinkMarker("/home/commercial/discover")).length
     ).toBeGreaterThan(0);
     expect(
-      screen.UNSAFE_getAllByProps({ href: "/home/notifications" }).length
+      screen.getAllByTestId(mockWorkflowLinkMarker("/home/notifications")).length
     ).toBeGreaterThan(0);
     expect(
-      screen.UNSAFE_getAllByProps({ href: "/home/commercial/tasks" }).length
+      screen.getAllByTestId(mockWorkflowLinkMarker("/home/commercial/tasks")).length
     ).toBeGreaterThan(0);
     expect(screen.getByText("Action Items")).toBeTruthy();
     expect(screen.getByText("Bloom Topdress")).toBeTruthy();
@@ -922,7 +926,7 @@ describe("commercial workflow pages", () => {
     expect(screen.getAllByText("88").length).toBeGreaterThan(0);
     expect(screen.getAllByText("19").length).toBeGreaterThan(0);
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Create task for dashboard action Bloom Topdress")
     );
 
@@ -952,7 +956,7 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText("Commercial dashboard task created.")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Creating...")).toBeNull());
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Create task for dashboard action Restock base soil bags")
     );
     await waitFor(() =>
@@ -975,7 +979,7 @@ describe("commercial workflow pages", () => {
     );
     await waitFor(() => expect(screen.queryByText("Creating...")).toBeNull());
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Create task for dashboard action Review veg trial evidence")
     );
     await waitFor(() =>
@@ -999,7 +1003,7 @@ describe("commercial workflow pages", () => {
     );
     await waitFor(() => expect(screen.queryByText("Creating...")).toBeNull());
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Create task for dashboard action Fix launch campaign CTA")
     );
     await waitFor(() =>
@@ -1024,7 +1028,7 @@ describe("commercial workflow pages", () => {
 
     await waitFor(() => expect(screen.queryByText("Creating...")).toBeNull());
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Create task for dashboard action Fulfill wholesale order")
     );
     await waitFor(() =>
@@ -1048,7 +1052,7 @@ describe("commercial workflow pages", () => {
 
     await waitFor(() => expect(screen.queryByText("Creating...")).toBeNull());
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Create task for dashboard action Resolve storefront setup alert"
       )
@@ -1080,7 +1084,7 @@ describe("commercial workflow pages", () => {
         resolve = done;
       })
     );
-    const screen = render(<CommercialHome />);
+    const screen = await render(<CommercialHome />);
     expect(screen.getByText("Loading dashboard data...")).toBeTruthy();
     expect(screen.queryByText(/Draft shell:/)).toBeNull();
     expect(screen.queryByText("Missing")).toBeNull();
@@ -1106,7 +1110,7 @@ describe("commercial workflow pages", () => {
       mockApiRequest.mockRejectedValueOnce(
         Object.assign(new Error("Request failed"), { status })
       );
-      const screen = render(<CommercialHome />);
+      const screen = await render(<CommercialHome />);
       await waitFor(() => expect(screen.getByLabelText("Retry dashboard")).toBeTruthy());
       expect(
         screen.getByText("Dashboard unavailable. Your saved store has not been changed.")
@@ -1120,13 +1124,16 @@ describe("commercial workflow pages", () => {
         })
       );
       const retry = screen.getByLabelText("Retry dashboard");
-      act(() => {
-        fireEvent.press(retry);
-        fireEvent.press(retry);
-      });
-      expect(mockApiRequest).toHaveBeenCalledTimes(2);
-      expect(screen.getByText("Loading dashboard data...")).toBeTruthy();
-      await act(async () => resolve({ dashboard: { counts: { products: 0 } } }));
+      try {
+        await act(async () => {
+          await fireEvent.press(retry);
+          await fireEvent.press(retry);
+        });
+        expect(mockApiRequest).toHaveBeenCalledTimes(2);
+        expect(screen.getByText("Loading dashboard data...")).toBeTruthy();
+      } finally {
+        await act(async () => resolve({ dashboard: { counts: { products: 0 } } }));
+      }
       expect(screen.getByText("No products yet")).toBeTruthy();
       expect(screen.queryByLabelText("Retry dashboard")).toBeNull();
       expect(mockApiRequest.mock.calls.every((call) => call.length === 1)).toBe(true);
@@ -1137,7 +1144,7 @@ describe("commercial workflow pages", () => {
     "rejects an unverifiable dashboard response %j",
     async (response) => {
       mockApiRequest.mockResolvedValue(response);
-      const screen = render(<CommercialHome />);
+      const screen = await render(<CommercialHome />);
       await waitFor(() => expect(screen.getByLabelText("Retry dashboard")).toBeTruthy());
       expect(screen.queryByText("No products yet")).toBeNull();
     }
@@ -1157,12 +1164,12 @@ describe("commercial workflow pages", () => {
           currentResolve = done;
         })
       );
-    const screen = render(<CommercialHome />);
+    const screen = await render(<CommercialHome />);
     mockUseAuth.mockReturnValue({
       user: { email: "other@example.com" },
       token: "other-session"
     });
-    screen.rerender(<CommercialHome />);
+    await screen.rerender(<CommercialHome />);
     await act(async () =>
       oldResolve({
         dashboard: { storefront: { slug: "old-private", isPublished: true } }
@@ -1181,19 +1188,19 @@ describe("commercial workflow pages", () => {
       user: { email: "other@example.com" },
       token: "renewed-session"
     });
-    screen.rerender(<CommercialHome />);
+    await screen.rerender(<CommercialHome />);
     expect(screen.queryByText(/current-store/)).toBeNull();
     expect(screen.getByText("Loading dashboard data...")).toBeTruthy();
   });
 
   it("does not reuse a dashboard after leaving and remounting", async () => {
-    const first = render(<CommercialHome />);
+    const first = await render(<CommercialHome />);
     await waitFor(() =>
       expect(first.getByText(/Storefront: Living Soil Labs/)).toBeTruthy()
     );
-    first.unmount();
+    await first.unmount();
     mockApiRequest.mockReturnValueOnce(new Promise(() => {}));
-    const second = render(<CommercialHome />);
+    const second = await render(<CommercialHome />);
     expect(second.getByText("Loading dashboard data...")).toBeTruthy();
     expect(second.queryByText(/Storefront: Living Soil Labs/)).toBeNull();
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
@@ -1216,7 +1223,7 @@ describe("commercial workflow pages", () => {
         counts: { products: 1 }
       }
     });
-    const screen = render(<CommercialHome />);
+    const screen = await render(<CommercialHome />);
     const expected = fixture.live
       ? "Storefront is live at /qa-store."
       : "Storefront slug is set, but the public brand home is still draft.";
@@ -1235,13 +1242,13 @@ describe("commercial workflow pages", () => {
       logout: jest.fn()
     });
 
-    const screen = render(<CommercialHome />);
+    const screen = await render(<CommercialHome />);
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/commercial/dashboard")
     );
     expect(screen.getByText("Platform Administration")).toBeTruthy();
-    expect(screen.UNSAFE_getAllByProps({ href: "/admin" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId(mockWorkflowLinkMarker("/admin")).length).toBeGreaterThan(0);
   });
 
   it("shows a draft shell when the commercial storefront is not configured yet", async () => {
@@ -1260,7 +1267,7 @@ describe("commercial workflow pages", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialHome />);
+    const screen = await render(<CommercialHome />);
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/commercial/dashboard")
@@ -1285,7 +1292,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("creates brand forum support posts with product links", async () => {
-    const screen = render(<CommercialCommunityRoute />);
+    const screen = await render(<CommercialCommunityRoute />);
 
     const pageHeading = screen.getByRole("header", { name: "Brand Forum / Q&A" });
     expect(pageHeading.props["aria-level"]).toBe(1);
@@ -1311,56 +1318,50 @@ describe("commercial workflow pages", () => {
     await waitFor(() => expect(screen.getByText("How to use Bloom Mix")).toBeTruthy());
     expect(screen.getByText(/evidence run trial-1/)).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({
-        href: "/store/living-soil-labs/products/product-1"
-      })
+      screen.getByTestId(mockWorkflowLinkMarker("/store/living-soil-labs/products/product-1"))
     ).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({
-        href: "/store/living-soil-labs/courses/course-1"
-      })
+      screen.getByTestId(mockWorkflowLinkMarker("/store/living-soil-labs/courses/course-1"))
     ).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({
-        href: "/home/commercial/evidence-runs/trial-1"
-      })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/evidence-runs/trial-1"))
     ).toBeTruthy();
-    expect(screen.UNSAFE_getByProps({ href: "/store/living-soil-labs" })).toBeTruthy();
+    expect(screen.getByTestId(mockWorkflowLinkMarker("/store/living-soil-labs"))).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Brand support post title"),
       "Bloom Mix support"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Brand support post body"),
       "Apply after stretch and water in evenly."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Brand support linked product"),
       "product-2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Brand support linked course"),
       "course-2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Brand support linked evidence run"),
       "grow-2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Brand support storefront slug"),
       "living-soil-labs"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Brand support external link label"),
       "Product guide"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Brand support external link URL"),
       "https://example.com/guide"
     );
-    fireEvent.changeText(screen.getByLabelText("Brand support tags"), "support,bloom");
-    fireEvent.press(screen.getByLabelText("Create brand support post"));
+    await fireEvent.changeText(screen.getByLabelText("Brand support tags"), "support,bloom");
+    await fireEvent.press(screen.getByLabelText("Create brand support post"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -1386,7 +1387,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("manages commercial courses as product education and universal course creation", async () => {
-    const screen = render(<CommercialCoursesRoute />);
+    const screen = await render(<CommercialCoursesRoute />);
 
     expect(screen.getByText("Commercial Course Builder")).toBeTruthy();
     expect(screen.getByText("Create a course")).toBeTruthy();
@@ -1398,9 +1399,7 @@ describe("commercial workflow pages", () => {
     expect(screen.getAllByText("Create Course").length).toBeGreaterThan(0);
     expect(screen.getByText("Open Full Course Builder")).toBeTruthy();
     expect(
-      screen.UNSAFE_getAllByProps({
-        href: "/courses/create?from=%2Fhome%2Fcommercial%2Fcourses"
-      }).length
+      screen.getAllByTestId(mockWorkflowLinkMarker("/courses/create?from=%2Fhome%2Fcommercial%2Fcourses")).length
     ).toBeGreaterThan(0);
     expect(screen.getByText(/provider-aware GrowPath uploads/)).toBeTruthy();
     expect(
@@ -1429,12 +1428,10 @@ describe("commercial workflow pages", () => {
     expect(screen.getAllByText("Learner Preview").length).toBeGreaterThan(0);
     expect(screen.getByText("Course Discussion")).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({
-        href: "/home/commercial/courses/course-1?preview=1"
-      })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/courses/course-1?preview=1"))
     ).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Create setup task for Bloom Topdress Workshop")
     );
 
@@ -1473,75 +1470,75 @@ describe("commercial workflow pages", () => {
       screen.getByText("Created setup task for Bloom Topdress Workshop.")
     ).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course title"),
       "Bloom Topdress Training"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Set commercial course category to Facility training")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course thumbnail URL"),
       "https://example.com/bloom-course.jpg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course banner URL"),
       "https://example.com/bloom-banner.jpg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course grow interests"),
       "living soil, dry amendments"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course skill level"),
       "intermediate"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course description"),
       "How to use the bloom topdress blend"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course linked products"),
       "product-1, product-2"
     );
-    fireEvent.press(screen.getByLabelText("Use course product line Living Soil Line"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Use course product line Living Soil Line"));
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course linked evidence runs"),
       "grow-1"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course linked lives"),
       "live-1"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course linked videos"),
       "https://example.com/video-1, https://example.com/video-2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course documents"),
       "https://example.com/label.pdf"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course Forum Q&A thread"),
       "thread-bloom-course"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course module outline"),
       "How the product works\nApplication timing"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course lesson outline"),
       "Read the label\nApply and water in"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course quiz outline"),
       "When should you water in? | Immediately | One week later"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course task checklist"),
       "Watch lesson\nComplete product checklist"
     );
-    fireEvent.press(screen.getByLabelText("Set commercial course access to Paid"));
+    await fireEvent.press(screen.getByLabelText("Set commercial course access to Paid"));
     expect(
       screen.getByRole("radio", {
         name: "Set commercial course access to Paid"
@@ -1550,8 +1547,8 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText(/creates the Checkout price automatically/)).toBeTruthy();
     expect(screen.queryByLabelText("Commercial course Stripe product ID")).toBeNull();
     expect(screen.queryByLabelText("Commercial course Stripe price ID")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Commercial course price"), "49");
-    fireEvent.press(screen.getByLabelText("Create commercial course"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial course price"), "49");
+    await fireEvent.press(screen.getByLabelText("Create commercial course"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -1637,7 +1634,7 @@ describe("commercial workflow pages", () => {
       return baseline?.(path, options);
     });
 
-    const screen = render(<CommercialCoursesRoute />);
+    const screen = await render(<CommercialCoursesRoute />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Product Use")).toBeTruthy());
     expect(screen.queryByText("Choose Product Line")).toBeNull();
@@ -1667,7 +1664,7 @@ describe("commercial workflow pages", () => {
       return baseline?.(path, options);
     });
 
-    const screen = render(<CommercialCourseDetailRoute />);
+    const screen = await render(<CommercialCourseDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Structured Interest Course")).toBeTruthy()
@@ -1680,18 +1677,18 @@ describe("commercial workflow pages", () => {
   });
 
   it("labels and performs an existing lesson edit as an update", async () => {
-    const screen = render(<CommercialCourseDetailRoute />);
+    const screen = await render(<CommercialCourseDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Application rate")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit lesson Application rate"));
+    await fireEvent.press(screen.getByLabelText("Edit lesson Application rate"));
 
     expect(screen.getByLabelText("Save commercial course lesson changes")).toBeTruthy();
     expect(screen.queryByLabelText("Add commercial course lesson")).toBeNull();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course lesson body"),
       "Updated existing lesson body."
     );
-    fireEvent.press(screen.getByLabelText("Save commercial course lesson changes"));
+    await fireEvent.press(screen.getByLabelText("Save commercial course lesson changes"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -1713,19 +1710,19 @@ describe("commercial workflow pages", () => {
     mockUploadCourseMedia.mockResolvedValueOnce({
       url: "/uploads/old-lesson.mp4"
     });
-    const view = render(<CommercialCourseDetailRoute />);
+    const view = await render(<CommercialCourseDetailRoute />);
     await view.findByText("Application rate");
 
-    fireEvent.changeText(view.getByLabelText("Commercial course lesson title"), "Replacement lesson");
-    fireEvent.press(view.getByLabelText("Video provider: GrowPath upload"));
-    fireEvent.press(view.getByLabelText("Choose GrowPath lesson video upload"));
+    await fireEvent.changeText(view.getByLabelText("Commercial course lesson title"), "Replacement lesson");
+    await fireEvent.press(view.getByLabelText("Video provider: GrowPath upload"));
+    await fireEvent.press(view.getByLabelText("Choose GrowPath lesson video upload"));
     await view.findByText("Selected: old-lesson.mp4");
-    fireEvent.press(view.getByLabelText("Video provider: YouTube"));
-    fireEvent.changeText(
+    await fireEvent.press(view.getByLabelText("Video provider: YouTube"));
+    await fireEvent.changeText(
       view.getByLabelText("Lesson video page URL"),
       "https://www.youtube.com/watch?v=abcdefghijk"
     );
-    fireEvent.press(view.getByLabelText("Add commercial course lesson"));
+    await fireEvent.press(view.getByLabelText("Add commercial course lesson"));
 
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalledWith(
       "/api/commercial/courses/course-1/lessons",
@@ -1768,14 +1765,14 @@ describe("commercial workflow pages", () => {
         }
       };
     });
-    const view = render(<CommercialCourseDetailRoute />);
+    const view = await render(<CommercialCourseDetailRoute />);
     await view.findByText("Application rate");
-    fireEvent.press(view.getByLabelText("Edit lesson Application rate"));
+    await fireEvent.press(view.getByLabelText("Edit lesson Application rate"));
 
     const url = view.getByLabelText("Lesson video page URL");
-    fireEvent.changeText(url, "");
-    fireEvent.changeText(url, `https://youtu.be/${videoId}`);
-    fireEvent.press(view.getByLabelText("Save commercial course lesson changes"));
+    await fireEvent.changeText(url, "");
+    await fireEvent.changeText(url, `https://youtu.be/${videoId}`);
+    await fireEvent.press(view.getByLabelText("Save commercial course lesson changes"));
 
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalledWith(
       "/api/commercial/courses/course-1/lessons/lesson-1",
@@ -1790,7 +1787,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("opens and updates commercial course detail with lessons and publish", async () => {
-    const screen = render(<CommercialCourseDetailRoute />);
+    const screen = await render(<CommercialCourseDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Product Use")).toBeTruthy());
     expect(screen.getByText("Course Record")).toBeTruthy();
@@ -1805,27 +1802,27 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText("https://example.com/course-banner.jpg")).toBeTruthy();
     expect(screen.queryByText(/add banner/)).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Set commercial course detail access to Paid"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Set commercial course detail access to Paid"));
+    await fireEvent.press(
       screen.getByLabelText("Set commercial course detail category to Facility training")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course detail grow interests"),
       "living soil, dry amendments"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course detail thumbnail URL"),
       "https://example.com/course-updated-thumb.jpg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course detail banner URL"),
       "https://example.com/course-updated-banner.jpg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course detail description"),
       "Updated product course description."
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial course detail price"), "59");
+    await fireEvent.changeText(screen.getByLabelText("Commercial course detail price"), "59");
     expect(screen.getByText(/creates the Checkout price automatically/)).toBeTruthy();
     expect(
       screen.queryByLabelText("Commercial course detail Stripe product ID")
@@ -1843,22 +1840,22 @@ describe("commercial workflow pages", () => {
     expect(
       screen.getByLabelText("Use course detail product line Living Soil Line")
     ).toBeTruthy();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course detail linked products"),
       "product-1, product-2"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Use course detail product line Living Soil Line")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course detail linked evidence runs"),
       "grow-1"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course detail linked lives"),
       "live-1, live-2"
     );
-    fireEvent.press(screen.getByLabelText("Save commercial course detail"));
+    await fireEvent.press(screen.getByLabelText("Save commercial course detail"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -1889,9 +1886,9 @@ describe("commercial workflow pages", () => {
     expect(updateCourseCall?.[1]?.body).not.toHaveProperty("stripeProductId");
     expect(updateCourseCall?.[1]?.body).not.toHaveProperty("stripePriceId");
 
-    fireEvent.press(screen.getByLabelText("Clear commercial course detail thumbnail"));
-    fireEvent.press(screen.getByLabelText("Clear commercial course detail banner"));
-    fireEvent.press(screen.getByLabelText("Save commercial course detail"));
+    await fireEvent.press(screen.getByLabelText("Clear commercial course detail thumbnail"));
+    await fireEvent.press(screen.getByLabelText("Clear commercial course detail banner"));
+    await fireEvent.press(screen.getByLabelText("Save commercial course detail"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
@@ -1906,55 +1903,55 @@ describe("commercial workflow pages", () => {
       )
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course lesson title"),
       "Water-in schedule"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course lesson body"),
       "Water in the topdress and check response."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Set commercial course lesson type to Assignment")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course lesson related products"),
       "product-1, product-2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Lesson video page URL"),
       "https://example.com/water-in-demo"
     );
-    fireEvent.press(screen.getByLabelText("Current availability: Available"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Current availability: Available"));
+    await fireEvent.press(
       screen.getByLabelText("Confirm rights or permission for lesson video")
     );
-    fireEvent.press(screen.getByLabelText("Captions: Provided"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Captions: Provided"));
+    await fireEvent.changeText(
       screen.getByLabelText("Learner-visible lesson video summary"),
       "See the water-in sequence and expected soil response."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course lesson documents"),
       "https://example.com/water-in-sop.pdf, https://example.com/topdress-chart.pdf"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course lesson related lives"),
       "live-1"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course lesson Forum Q&A thread"),
       "thread-1"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course lesson task title"),
       "Upload topdress photo"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial course lesson task due offset days"),
       "7"
     );
-    fireEvent.press(screen.getByLabelText("Add commercial course lesson"));
+    await fireEvent.press(screen.getByLabelText("Add commercial course lesson"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -2006,7 +2003,7 @@ describe("commercial workflow pages", () => {
     );
     await waitFor(() => expect(screen.getByText("Lesson added.")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Publish commercial course"));
+    await fireEvent.press(screen.getByLabelText("Publish commercial course"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -2043,7 +2040,7 @@ describe("commercial workflow pages", () => {
     expect(screen.queryByLabelText("Add commercial course lesson")).toBeNull();
     expect(screen.queryByLabelText("Edit lesson Water-in schedule")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Unpublish commercial course"));
+    await fireEvent.press(screen.getByLabelText("Unpublish commercial course"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/commercial/courses/course-1/unpublish",
@@ -2055,13 +2052,13 @@ describe("commercial workflow pages", () => {
     );
     expect(screen.getByLabelText("Add commercial course lesson")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Archive commercial course"));
+    await fireEvent.press(screen.getByLabelText("Archive commercial course"));
     expect(mockApiRequest).not.toHaveBeenCalledWith(
       "/api/commercial/courses/course-1",
       expect.objectContaining({ method: "DELETE" })
     );
     expect(screen.getByText("Archive this draft course?")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Confirm archive commercial course"));
+    await fireEvent.press(screen.getByLabelText("Confirm archive commercial course"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/commercial/courses/course-1",
@@ -2076,7 +2073,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("renders the commercial owner learner preview for draft courses", async () => {
-    const screen = render(
+    const screen = await render(
       <CommercialCourseDetailRoute route={{ params: { preview: "1" } }} />
     );
 
@@ -2093,7 +2090,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("creates marketing plans with linked products and click tracking", async () => {
-    const screen = render(<CommercialMarketingRoute />);
+    const screen = await render(<CommercialMarketingRoute />);
 
     expect(screen.getByText("Marketing Planner")).toBeTruthy();
     expect(screen.getByText("Content launch planner")).toBeTruthy();
@@ -2102,8 +2099,8 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText(/Saving a plan does not publish a Feed campaign/)).toBeTruthy();
     expect(screen.getByText(/choose Create Campaign on a published item/)).toBeTruthy();
     expect(screen.getByText(/requires a published storefront/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open Feed" }).props.href).toBe(
-      "/home/commercial/feed"
+    expect(screen.getByRole("button", { name: "Open Feed" }).props.testID).toBe(
+      mockWorkflowLinkMarker("/home/commercial/feed")
     );
     expect(screen.getByText("Product Trials")).toBeTruthy();
     await waitFor(() =>
@@ -2119,68 +2116,64 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText(/Evidence run trial-1/)).toBeTruthy();
     expect(screen.getByText(/Product line line-1/)).toBeTruthy();
     expect(screen.getByText(/Storefront living-soil-labs/)).toBeTruthy();
-    expect(screen.UNSAFE_getByProps({ href: "/store/living-soil-labs" })).toBeTruthy();
+    expect(screen.getByTestId(mockWorkflowLinkMarker("/store/living-soil-labs"))).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({
-        href: "/store/living-soil-labs/products/product-1"
-      })
+      screen.getByTestId(mockWorkflowLinkMarker("/store/living-soil-labs/products/product-1"))
     ).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({
-        href: "/store/living-soil-labs/courses/course-1"
-      })
+      screen.getByTestId(mockWorkflowLinkMarker("/store/living-soil-labs/courses/course-1"))
     ).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Marketing plan name"), "Veg Mix Drop");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Marketing plan name"), "Veg Mix Drop");
+    await fireEvent.changeText(
       screen.getByLabelText("Marketing plan description"),
       "Launch the veg mix product page"
     );
-    fireEvent.changeText(screen.getByLabelText("Marketing plan objective"), "traffic");
-    fireEvent.changeText(screen.getByLabelText("Marketing plan platform"), "multi");
-    fireEvent.changeText(screen.getByLabelText("Marketing plan status"), "scheduled");
-    fireEvent.press(screen.getByLabelText("Marketing plan launch date"));
-    fireEvent(
+    await fireEvent.changeText(screen.getByLabelText("Marketing plan objective"), "traffic");
+    await fireEvent.changeText(screen.getByLabelText("Marketing plan platform"), "multi");
+    await fireEvent.changeText(screen.getByLabelText("Marketing plan status"), "scheduled");
+    await fireEvent.press(screen.getByLabelText("Marketing plan launch date"));
+    await fireEvent(
       screen.getByLabelText("Marketing plan launch date month"),
       "valueChange",
       8,
       7
     );
-    fireEvent.press(screen.getByLabelText("Marketing plan launch date day 2026-08-01"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Marketing plan launch date day 2026-08-01"));
+    await fireEvent.press(
       screen.getByLabelText("Marketing plan launch date use selected date")
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Marketing plan reminder preset 1 hour before")
     );
-    fireEvent.press(screen.getByLabelText("Marketing plan recurrence preset weekly"));
-    fireEvent.changeText(screen.getByLabelText("Marketing plan budget"), "150");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Marketing plan recurrence preset weekly"));
+    await fireEvent.changeText(screen.getByLabelText("Marketing plan budget"), "150");
+    await fireEvent.changeText(
       screen.getByLabelText("Marketing plan linked product"),
       "product-2"
     );
-    fireEvent.press(screen.getByLabelText("Use marketing product line Living Soil Line"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Use marketing product line Living Soil Line"));
+    await fireEvent.changeText(
       screen.getByLabelText("Marketing plan linked course"),
       "course-2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Marketing plan linked evidence run"),
       "grow-2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Marketing plan storefront slug"),
       "living-soil-labs"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Marketing plan target URL"),
       "https://example.com/veg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Marketing plan platform notes"),
       "Campaign placement and email list"
     );
-    fireEvent.press(screen.getByLabelText("Create marketing plan"));
+    await fireEvent.press(screen.getByLabelText("Create marketing plan"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -2240,7 +2233,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("manages products with public storefront fields", async () => {
-    const screen = render(<CommercialProductsRoute />);
+    const screen = await render(<CommercialProductsRoute />);
 
     expect(screen.getAllByText("Products").length).toBeGreaterThan(0);
     expect(screen.getByText("Product catalog")).toBeTruthy();
@@ -2273,7 +2266,7 @@ describe("commercial workflow pages", () => {
       screen.getByLabelText("Toggle commercial product publish status").props
         .accessibilityState?.disabled
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Create setup task for Living Soil Base"));
+    await fireEvent.press(screen.getByLabelText("Create setup task for Living Soil Base"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/tasks",
@@ -2305,66 +2298,66 @@ describe("commercial workflow pages", () => {
     );
     expect(screen.getByText("Created setup task for Living Soil Base.")).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Commercial product name"), "Bloom Mix");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial product name"), "Bloom Mix");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product category"),
       "dry_amendment"
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial product SKU"), "BLOOM-1");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial product SKU"), "BLOOM-1");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product image URL"),
       "https://example.com/bloom.jpg"
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial product price"), "29.99");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial product price"), "29.99");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product size or weight"),
       "5 lb bag"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product grow interests"),
       "living soil, dry amendments"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product label N-P2O5-K2O"),
       "3-1-1"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product application rate"),
       "1 cup per cubic foot"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product batch or lot"),
       "LOT-BLOOM-2026"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product external purchase URL"),
       "https://example.com/bloom"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product Stripe price ID"),
       "price_bloom_mix"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product Stripe product ID"),
       "prod_bloom_mix"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product guaranteed analysis"),
       "N 3\nP2O5 1\nK2O 1"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product ingredients"),
       "Alfalfa meal\nFish bone meal"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product directions"),
       "Topdress and water in."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product document URLs"),
       "https://example.com/bloom-label.pdf\nhttps://example.com/bloom-sds.pdf"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product short description"),
       "Flower topdress blend"
     );
@@ -2372,8 +2365,8 @@ describe("commercial workflow pages", () => {
       screen.getByLabelText("Toggle commercial product publish status").props
         .accessibilityState?.disabled
     ).toBe(false);
-    fireEvent.press(screen.getByLabelText("Toggle commercial product publish status"));
-    fireEvent.press(screen.getByLabelText("Create commercial product"));
+    await fireEvent.press(screen.getByLabelText("Toggle commercial product publish status"));
+    await fireEvent.press(screen.getByLabelText("Create commercial product"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -2419,33 +2412,33 @@ describe("commercial workflow pages", () => {
   });
 
   it("allows commercial product publish setup with Stripe price instead of external URL", async () => {
-    const screen = render(<CommercialProductsRoute />);
+    const screen = await render(<CommercialProductsRoute />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Base")).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText("Commercial product name"), "Stripe Mix");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial product name"), "Stripe Mix");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product image URL"),
       "https://example.com/stripe-mix.jpg"
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial product price"), "34");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial product price"), "34");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product size or weight"),
       "2 lb bag"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product grow interests"),
       "living soil"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product short description"),
       "Checkout-ready product"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product Stripe price ID"),
       "price_only_checkout"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product Stripe product ID"),
       "prod_only_checkout"
     );
@@ -2455,8 +2448,8 @@ describe("commercial workflow pages", () => {
         .accessibilityState?.disabled
     ).toBe(false);
 
-    fireEvent.press(screen.getByLabelText("Toggle commercial product publish status"));
-    fireEvent.press(screen.getByLabelText("Create commercial product"));
+    await fireEvent.press(screen.getByLabelText("Toggle commercial product publish status"));
+    await fireEvent.press(screen.getByLabelText("Create commercial product"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -2524,14 +2517,14 @@ describe("commercial workflow pages", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialProductsRoute />);
+    const screen = await render(<CommercialProductsRoute />);
 
     await waitFor(() => expect(screen.getByText("Ready Hat One")).toBeTruthy());
     expect(
       screen.getByText(/2 private drafts are fully configured and ready/)
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Publish all ready commercial products"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Publish all ready commercial products"));
+    await fireEvent.press(
       screen.getByLabelText("Confirm publish all ready commercial products")
     );
 
@@ -2555,16 +2548,16 @@ describe("commercial workflow pages", () => {
   });
 
   it("keeps a blank draft product price unset instead of converting it to zero", async () => {
-    const screen = render(<CommercialProductsRoute />);
+    const screen = await render(<CommercialProductsRoute />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Base")).toBeTruthy());
     expect(screen.getByText(/Price TBD/)).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product name"),
       "Prelaunch Placeholder"
     );
-    fireEvent.press(screen.getByLabelText("Create commercial product"));
+    await fireEvent.press(screen.getByLabelText("Create commercial product"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -2581,7 +2574,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("opens and updates commercial product detail with effectiveness snapshot", async () => {
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/commercial/products/product-1")
@@ -2597,7 +2590,7 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText("batch-1")).toBeTruthy();
     expect(screen.getByText(/opened from a batch-linked task/)).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/batch-planner/batch-1" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/batch-planner/batch-1"))
     ).toBeTruthy();
     expect(screen.getByText("Label / Use Specs")).toBeTruthy();
     expect(screen.getByText("soil-builder")).toBeTruthy();
@@ -2629,76 +2622,76 @@ describe("commercial workflow pages", () => {
       screen.getByLabelText("Use product detail product line Living Soil Line")
     ).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail image URL"),
       "https://example.com/base-updated.jpg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail product line"),
       ""
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Use product detail product line Living Soil Line")
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial product detail price"), "39");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial product detail price"), "39");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail size or weight"),
       "2 cu ft bag"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail label N-P2O5-K2O"),
       "4-2-3"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail grow interests"),
       "living soil, dry amendments"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail external URL"),
       "https://example.com/new-base"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail Stripe price ID"),
       "price_product_updated"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail Stripe product ID"),
       "prod_product_updated"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail short description"),
       "Updated product copy."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail guaranteed analysis"),
       "N 4\nP2O5 2\nK2O 3"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail ingredients"),
       "Compost\nKelp meal\nFish bone meal"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail application rate"),
       "2 cups per cubic foot"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail directions"),
       "Mix evenly and rest before transplant."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail warnings"),
       "Compost values are estimates\nDo not overapply"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail document URLs"),
       "https://example.com/base-label.pdf\nhttps://example.com/base-coa.pdf"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product detail batch or lot"),
       "LOT-BASE-2026"
     );
-    fireEvent.press(screen.getByLabelText("Unpublish commercial product"));
-    fireEvent.press(screen.getByLabelText("Confirm unpublish commercial product"));
+    await fireEvent.press(screen.getByLabelText("Unpublish commercial product"));
+    await fireEvent.press(screen.getByLabelText("Confirm unpublish commercial product"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -2774,10 +2767,10 @@ describe("commercial workflow pages", () => {
       }
       return Promise.resolve({});
     });
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
     await waitFor(() => expect(screen.getByText("Saved-price service")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Commercial product detail price"), "0");
-    fireEvent.press(screen.getByLabelText("Publish commercial product"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial product detail price"), "0");
+    await fireEvent.press(screen.getByLabelText("Publish commercial product"));
     expect(screen.getByText(/Product publish blocked: missing price/)).toBeTruthy();
     expect(
       mockApiRequest.mock.calls.some(
@@ -2785,8 +2778,8 @@ describe("commercial workflow pages", () => {
           path === "/api/commercial/products/product-1" && options?.method === "PATCH"
       )
     ).toBe(false);
-    fireEvent.changeText(screen.getByLabelText("Commercial product detail price"), "10");
-    fireEvent.press(screen.getByLabelText("Publish commercial product"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial product detail price"), "10");
+    await fireEvent.press(screen.getByLabelText("Publish commercial product"));
     const publicationCalls = () =>
       mockApiRequest.mock.calls.filter(
         ([path, options]) =>
@@ -2827,11 +2820,11 @@ describe("commercial workflow pages", () => {
       }
       return Promise.resolve({});
     });
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Incomplete Product")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Publish commercial product"));
+    await fireEvent.press(screen.getByLabelText("Publish commercial product"));
 
     await waitFor(() =>
       expect(screen.getByText(/Product publish blocked: missing/)).toBeTruthy()
@@ -2854,7 +2847,7 @@ describe("commercial workflow pages", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Product unavailable")).toBeTruthy());
     expect(
@@ -2863,9 +2856,9 @@ describe("commercial workflow pages", () => {
       )
     ).toBeTruthy();
     expect(screen.getByText("Choose a safe next step")).toBeTruthy();
-    expect(screen.UNSAFE_getByProps({ href: "/home/commercial/products" })).toBeTruthy();
+    expect(screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/products"))).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/storefront" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/storefront"))
     ).toBeTruthy();
     expect(screen.queryByText("Update Product")).toBeNull();
     expect(screen.queryByLabelText("Save commercial product detail")).toBeNull();
@@ -2873,7 +2866,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("routes create-product to the real product form", async () => {
-    const screen = render(<NewCommercialProductRoute />);
+    const screen = await render(<NewCommercialProductRoute />);
 
     expect(screen.getAllByText("Create Product").length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Commercial product name")).toBeTruthy();
@@ -2884,7 +2877,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("manages product lines as public storefront and brand families", async () => {
-    const screen = render(<CommercialProductLinesRoute />);
+    const screen = await render(<CommercialProductLinesRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Product Lines").length).toBeGreaterThan(0)
@@ -2909,9 +2902,9 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText("Brand-type examples")).toBeTruthy();
     expect(screen.getByText("Marketing Planner")).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/products/new" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/products/new"))
     ).toBeTruthy();
-    expect(() => screen.UNSAFE_getByProps({ href: "/storefront" })).toThrow();
+    expect(() => screen.getByTestId(mockWorkflowLinkMarker("/storefront"))).toThrow();
 
     await waitFor(() => expect(screen.getByText("Living Soil Line")).toBeTruthy());
     expect(
@@ -2919,17 +2912,17 @@ describe("commercial workflow pages", () => {
     ).toBe(3);
     expect(screen.getByText("Open Detail")).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Product line name"), "Bloom Line");
-    fireEvent.changeText(screen.getByLabelText("Product line category"), "nutrient");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Product line name"), "Bloom Line");
+    await fireEvent.changeText(screen.getByLabelText("Product line category"), "nutrient");
+    await fireEvent.changeText(
       screen.getByLabelText("Product line public summary"),
       "Flower support products"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product line grow interests"),
       "flower, dry amendments"
     );
-    fireEvent.press(screen.getByLabelText("Create product line"));
+    await fireEvent.press(screen.getByLabelText("Create product line"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -2949,7 +2942,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("opens and updates commercial product line detail", async () => {
-    const screen = render(<CommercialProductLineDetailRoute />);
+    const screen = await render(<CommercialProductLineDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Line")).toBeTruthy());
     expect(screen.getByText("Commercial Links")).toBeTruthy();
@@ -2963,7 +2956,7 @@ describe("commercial workflow pages", () => {
       screen.getAllByText(/Interests living soil, seedlings/).length
     ).toBeGreaterThan(0);
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/products/product-1" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/products/product-1"))
     ).toBeTruthy();
     expect(screen.getByText("Public Use")).toBeTruthy();
     expect(
@@ -2973,27 +2966,27 @@ describe("commercial workflow pages", () => {
     ).toBeTruthy();
     expect(screen.getByText("Purpose-built soil products")).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product line detail status"),
       "active"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product line detail public summary"),
       "Updated public line summary."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product line detail cover image URL"),
       "https://example.com/new-line.jpg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product line detail grow interests"),
       "living soil, topdress"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product line detail description"),
       "Updated line description."
     );
-    fireEvent.press(screen.getByLabelText("Save commercial product line detail"));
+    await fireEvent.press(screen.getByLabelText("Save commercial product line detail"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3013,7 +3006,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("manages product trials as evidence collection with claim guardrails", async () => {
-    const screen = render(<CommercialTrialsRoute />);
+    const screen = await render(<CommercialTrialsRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Product Trials").length).toBeGreaterThan(0)
@@ -3037,9 +3030,9 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText(/Run Comparison when/)).toBeTruthy();
     expect(screen.getByText("Create Evidence Run")).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/evidence-runs/new" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/evidence-runs/new"))
     ).toBeTruthy();
-    expect(screen.UNSAFE_getByProps({ href: "/home/commercial/products" })).toBeTruthy();
+    expect(screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/products"))).toBeTruthy();
     expect(screen.queryByText("Create Personal Grow")).toBeNull();
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/commercial/product-lines")
@@ -3053,7 +3046,7 @@ describe("commercial workflow pages", () => {
     expect(screen.getByLabelText("Trial batch: Seedling Soil Batch")).toBeTruthy();
     expect(screen.getByLabelText("Trial evidence run: Bloom Formula Trial")).toBeTruthy();
     expect(screen.queryByLabelText("Trial product id")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Show advanced trial record ID fields"));
+    await fireEvent.press(screen.getByLabelText("Show advanced trial record ID fields"));
     expect(screen.getByLabelText("Trial product id")).toBeTruthy();
 
     await waitFor(() => expect(screen.getByText("Seedling Safety")).toBeTruthy());
@@ -3063,20 +3056,20 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText("Open Detail")).toBeTruthy();
     expect(screen.getByText("Open Evidence Run")).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/evidence-runs/grow-1" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/evidence-runs/grow-1"))
     ).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Product trial name"), "Bloom Trial");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Product trial name"), "Bloom Trial");
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial purpose"),
       "flower_performance"
     );
-    fireEvent.press(screen.getByLabelText("Trial product: Living Soil Base"));
-    fireEvent.press(screen.getByLabelText("Trial product line: Living Soil Line"));
-    fireEvent.press(screen.getByLabelText("Trial batch: Seedling Soil Batch"));
-    fireEvent.press(screen.getByLabelText("Trial evidence run: Bloom Formula Trial"));
-    fireEvent.changeText(screen.getByLabelText("Trial plant count"), "8");
-    fireEvent.press(screen.getByLabelText("Create product trial"));
+    await fireEvent.press(screen.getByLabelText("Trial product: Living Soil Base"));
+    await fireEvent.press(screen.getByLabelText("Trial product line: Living Soil Line"));
+    await fireEvent.press(screen.getByLabelText("Trial batch: Seedling Soil Batch"));
+    await fireEvent.press(screen.getByLabelText("Trial evidence run: Bloom Formula Trial"));
+    await fireEvent.changeText(screen.getByLabelText("Trial plant count"), "8");
+    await fireEvent.press(screen.getByLabelText("Create product trial"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3106,19 +3099,17 @@ describe("commercial workflow pages", () => {
       .mockResolvedValueOnce({ batches: [] })
       .mockResolvedValueOnce({ grows: [] });
 
-    const screen = render(<CommercialTrialsRoute />);
+    const screen = await render(<CommercialTrialsRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("No saved trial product records yet.")).toBeTruthy()
     );
-    const createProductLink = screen.UNSAFE_getByProps({
-      href: "/home/commercial/products/new"
-    });
+    const createProductLink = screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/products/new"));
     expect(Array.isArray(createProductLink.props.style)).toBe(false);
   });
 
   it("opens and updates commercial product trial detail evidence", async () => {
-    const screen = render(<CommercialTrialDetailRoute />);
+    const screen = await render(<CommercialTrialDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Seedling Safety")).toBeTruthy());
     expect(screen.getByText("Linked Commercial Evidence")).toBeTruthy();
@@ -3129,9 +3120,9 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText("Claim-Safe AI Review")).toBeTruthy();
     expect(screen.getByText("Publish Path")).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/product-lines/line-1" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/product-lines/line-1"))
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Create trial evidence task"));
+    await fireEvent.press(screen.getByLabelText("Create trial evidence task"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3170,24 +3161,24 @@ describe("commercial workflow pages", () => {
       "Seedling safety crop completed cleanly with good final quality."
     );
 
-    fireEvent.changeText(screen.getByLabelText("Commercial trial status"), "complete");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial trial status"), "complete");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial trial effectiveness summary"),
       "Completed trial with clean seedling response."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial trial harvest quality notes"),
       "Strong aroma, clean dry, no mold, good bag appeal."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial trial crop summary"),
       "Crop summary supports a cautious public proof point."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial trial notes"),
       "Ready for cautious storefront proof."
     );
-    fireEvent.press(screen.getByLabelText("Save commercial trial detail"));
+    await fireEvent.press(screen.getByLabelText("Save commercial trial detail"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3205,19 +3196,19 @@ describe("commercial workflow pages", () => {
       )
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial trial AI review summary"),
       "Strong result with limited sample size."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial trial AI review evidence"),
       "No burn\nGood vigor"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial trial AI review limitations"),
       "Small sample size"
     );
-    fireEvent.press(screen.getByLabelText("Save commercial trial AI review"));
+    await fireEvent.press(screen.getByLabelText("Save commercial trial AI review"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3242,7 +3233,7 @@ describe("commercial workflow pages", () => {
       isHydrating: false,
       logout: jest.fn()
     });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Kelp Meal")).toBeTruthy());
     expect(screen.getByLabelText("Back")).toBeTruthy();
@@ -3262,11 +3253,11 @@ describe("commercial workflow pages", () => {
       screen.getByLabelText("Open linked commercial product trial evidence run")
     ).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial detail notes"),
       "Restocked for trial batches."
     );
-    fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
+    await fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3289,7 +3280,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("manages commercial batches as formula-to-product-to-trial workflow", async () => {
-    const screen = render(<CommercialBatchPlannerRoute />);
+    const screen = await render(<CommercialBatchPlannerRoute />);
 
     expect(
       screen.getByRole("header", { name: "Soil & Nutrient Batch Planner" }).props[
@@ -3312,7 +3303,7 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText("Product Lines")).toBeTruthy();
     expect(screen.getByText("Create Product Draft")).toBeTruthy();
     expect(
-      screen.UNSAFE_getAllByProps({ href: "/home/commercial/products/new" }).length
+      screen.getAllByTestId(mockWorkflowLinkMarker("/home/commercial/products/new")).length
     ).toBeGreaterThan(0);
     expect(screen.queryByText("Open Personal Batch Tool")).toBeNull();
     await waitFor(() =>
@@ -3322,7 +3313,7 @@ describe("commercial workflow pages", () => {
     expect(screen.getByLabelText("Batch product line: Living Soil Line")).toBeTruthy();
     expect(screen.getByLabelText("Batch evidence run: Bloom Formula Trial")).toBeTruthy();
     expect(screen.queryByLabelText("Commercial batch product id")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Show advanced batch record ID fields"));
+    await fireEvent.press(screen.getByLabelText("Show advanced batch record ID fields"));
     expect(screen.getByLabelText("Commercial batch product id")).toBeTruthy();
     await waitFor(() => expect(screen.getByText("Seedling Soil Batch")).toBeTruthy());
     expect(
@@ -3331,28 +3322,28 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText(/trial trial-1/)).toBeTruthy();
     expect(screen.getByText("Open Detail")).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Commercial batch name"), "Bloom Batch");
-    fireEvent.changeText(screen.getByLabelText("Commercial batch code"), "BB-001");
-    fireEvent.changeText(screen.getByLabelText("Commercial batch purpose"), "flower");
-    fireEvent.changeText(screen.getByLabelText("Commercial batch formula version"), "v3");
-    fireEvent.press(screen.getByLabelText("Batch product: Living Soil Base"));
-    fireEvent.press(screen.getByLabelText("Batch product line: Living Soil Line"));
-    fireEvent.press(screen.getByLabelText("Batch evidence run: Bloom Formula Trial"));
-    fireEvent.changeText(screen.getByLabelText("Commercial batch volume"), "40");
-    fireEvent.changeText(screen.getByLabelText("Commercial batch estimated cost"), "250");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial batch name"), "Bloom Batch");
+    await fireEvent.changeText(screen.getByLabelText("Commercial batch code"), "BB-001");
+    await fireEvent.changeText(screen.getByLabelText("Commercial batch purpose"), "flower");
+    await fireEvent.changeText(screen.getByLabelText("Commercial batch formula version"), "v3");
+    await fireEvent.press(screen.getByLabelText("Batch product: Living Soil Base"));
+    await fireEvent.press(screen.getByLabelText("Batch product line: Living Soil Line"));
+    await fireEvent.press(screen.getByLabelText("Batch evidence run: Bloom Formula Trial"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial batch volume"), "40");
+    await fireEvent.changeText(screen.getByLabelText("Commercial batch estimated cost"), "250");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch guaranteed analysis notes"),
       "3-1-1 label target"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch release timeline notes"),
       "1-1-1 slow background plus fast nitrogen"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch ingredient summary"),
       "Compost, aeration, dry amendments"
     );
-    fireEvent.press(screen.getByLabelText("Create commercial batch"));
+    await fireEvent.press(screen.getByLabelText("Create commercial batch"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3381,7 +3372,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("opens and updates commercial batch detail formula evidence", async () => {
-    const screen = render(<CommercialBatchDetailRoute />);
+    const screen = await render(<CommercialBatchDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Seedling Soil Batch")).toBeTruthy());
     expect(screen.getByText("Formula Evidence")).toBeTruthy();
@@ -3393,7 +3384,7 @@ describe("commercial workflow pages", () => {
       screen.getByLabelText("Commercial batch detail guaranteed analysis notes").props
         .value
     ).toBe("3-1-1 label target with elemental estimate.");
-    fireEvent.press(screen.getByLabelText("Create batch production task"));
+    await fireEvent.press(screen.getByLabelText("Create batch production task"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3427,32 +3418,32 @@ describe("commercial workflow pages", () => {
       screen.getByText("Created production task for Seedling Soil Batch.")
     ).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Commercial batch detail status"), "used");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial batch detail status"), "used");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch detail estimated cost"),
       "275"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch detail guaranteed analysis notes"),
       "Updated guaranteed analysis notes."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch detail release timeline notes"),
       "Updated release timeline notes."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch detail ingredient summary"),
       "Updated ingredient pull sheet."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch detail mixing instructions"),
       "Updated mixing instructions."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch detail notes"),
       "Updated batch notes."
     );
-    fireEvent.press(screen.getByLabelText("Save commercial batch detail"));
+    await fireEvent.press(screen.getByLabelText("Save commercial batch detail"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3474,7 +3465,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("manages product trial evidence runs as private evidence source for public claims", async () => {
-    const screen = render(<CommercialEvidenceRunsRoute />);
+    const screen = await render(<CommercialEvidenceRunsRoute />);
 
     expect(
       screen.getByRole("header", { name: "Product Trial Evidence Runs" }).props[
@@ -3495,7 +3486,7 @@ describe("commercial workflow pages", () => {
     expect(screen.getAllByText("Batch Planner").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Create Evidence Run").length).toBeGreaterThan(0);
     expect(
-      screen.UNSAFE_getAllByProps({ href: "/home/commercial/evidence-runs/new" }).length
+      screen.getAllByTestId(mockWorkflowLinkMarker("/home/commercial/evidence-runs/new")).length
     ).toBeGreaterThan(0);
     expect(screen.queryByText("Open Grow Workspace")).toBeNull();
     expect(screen.queryByText("Open grow list")).toBeNull();
@@ -3517,13 +3508,13 @@ describe("commercial workflow pages", () => {
         .accessibilityState
     ).toEqual(expect.objectContaining({ checked: true }));
     expect(screen.queryByLabelText("Product trial evidence run product id")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Show advanced evidence run record ID fields"));
+    await fireEvent.press(screen.getByLabelText("Show advanced evidence run record ID fields"));
     expect(screen.getByLabelText("Product trial evidence run product id")).toBeTruthy();
     expect(
       screen.getByLabelText("Product trial evidence run product line id")
     ).toBeTruthy();
     expect(screen.getByLabelText("Product trial evidence run batch id")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Hide advanced evidence run record ID fields"));
+    await fireEvent.press(screen.getByLabelText("Hide advanced evidence run record ID fields"));
     expect(screen.queryByLabelText("Product trial evidence run product id")).toBeNull();
     await waitFor(() => expect(screen.getByText("Bloom Formula Trial")).toBeTruthy());
     expect(
@@ -3531,45 +3522,45 @@ describe("commercial workflow pages", () => {
     ).toBe(3);
     expect(screen.getByText("Open Detail")).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run name"),
       "Veg Mix Trial"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run purpose"),
       "soil_trial"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run crop type"),
       "tomato"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run cultivar"),
       "Cherokee Purple"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run medium"),
       "raised_bed"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run plant count"),
       "12"
     );
-    fireEvent.press(screen.getByLabelText("Evidence run product: Living Soil Base"));
-    fireEvent.press(screen.getByLabelText("Evidence run product line: Living Soil Line"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Evidence run product: Living Soil Base"));
+    await fireEvent.press(screen.getByLabelText("Evidence run product line: Living Soil Line"));
+    await fireEvent.press(
       screen.getByLabelText("Evidence run product batch: Seedling Soil Batch")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run formula version"),
       "v2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run measurement plan"),
       "Weekly vigor and pH checks"
     );
-    fireEvent.press(screen.getByLabelText("Public share status: Public ready"));
-    fireEvent.press(screen.getByLabelText("Create product trial evidence run"));
+    await fireEvent.press(screen.getByLabelText("Public share status: Public ready"));
+    await fireEvent.press(screen.getByLabelText("Create product trial evidence run"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3597,7 +3588,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("opens and updates product trial evidence run detail as evidence workspace", async () => {
-    const screen = render(<CommercialEvidenceRunDetailRoute />);
+    const screen = await render(<CommercialEvidenceRunDetailRoute />);
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/commercial/grows/grow-1")
@@ -3610,15 +3601,15 @@ describe("commercial workflow pages", () => {
     expect(screen.getByText("Harvest Quality Notes")).toBeTruthy();
     expect(screen.getByText("Product Trial Crop Summary")).toBeTruthy();
     expect(screen.queryByText("Pro Grow Workspace")).toBeNull();
-    expect(screen.UNSAFE_getByProps({ href: "/home/commercial/products" })).toBeTruthy();
+    expect(screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/products"))).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/products/product-1" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/products/product-1"))
     ).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/batch-planner/batch-1" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/batch-planner/batch-1"))
     ).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/product-lines/line-1" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/product-lines/line-1"))
     ).toBeTruthy();
     expect(
       screen.getByLabelText("Product trial evidence run harvest quality notes").props
@@ -3629,22 +3620,10 @@ describe("commercial workflow pages", () => {
     ).toBe("Bloom formula trial finished with strong aroma and no major burn.");
     expect(screen.getByText("Create Feed Campaign")).toBeTruthy();
 
-    act(() => {
-      const event = {
-        currentTarget: 1,
-        nativeEvent: { pageX: 0, pageY: 0 },
-        persist: jest.fn(),
-        target: 1
-      };
-      const statusNode = screen.getByLabelText("Evidence run status: Completed");
-      statusNode.props.onResponderGrant(event);
-      statusNode.props.onResponderRelease(event);
-      const shareNode = screen.getByLabelText(
-        "Evidence run public share status: Public ready"
-      );
-      shareNode.props.onResponderGrant(event);
-      shareNode.props.onResponderRelease(event);
-    });
+    await fireEvent.press(screen.getByLabelText("Evidence run status: Completed"));
+    await fireEvent.press(
+      screen.getByLabelText("Evidence run public share status: Public ready")
+    );
     await waitFor(() =>
       expect(
         screen.getByLabelText("Evidence run status: Completed").props.accessibilityState
@@ -3657,19 +3636,19 @@ describe("commercial workflow pages", () => {
           .accessibilityState.checked
       ).toBe(true)
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run detail notes"),
       "Ready for public trial summary."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run harvest quality notes"),
       "High aroma, clean burn, dense flower."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run crop summary"),
       "Product trial crop finished with strong quality and clear next-run notes."
     );
-    fireEvent.press(screen.getByLabelText("Save product trial evidence run detail"));
+    await fireEvent.press(screen.getByLabelText("Save product trial evidence run detail"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -3690,7 +3669,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("routes product trial evidence run creation to the real evidence form", async () => {
-    const screen = render(<NewCommercialEvidenceRunRoute />);
+    const screen = await render(<NewCommercialEvidenceRunRoute />);
 
     expect(
       screen.getAllByText("Create Product Trial Evidence Run").length
@@ -3712,29 +3691,29 @@ describe("commercial workflow pages", () => {
       .mockResolvedValueOnce({ productLines: [] })
       .mockResolvedValueOnce({ batches: [] });
 
-    const screen = render(<NewCommercialEvidenceRunRoute />);
+    const screen = await render(<NewCommercialEvidenceRunRoute />);
 
     await waitFor(() => expect(screen.getByText("No saved products yet.")).toBeTruthy());
     expect(screen.getByText("No saved product lines yet.")).toBeTruthy();
     expect(screen.getByText("No saved product batches yet.")).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/products/new" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/products/new"))
     ).toBeTruthy();
     expect(
-      screen.UNSAFE_getByProps({ href: "/home/commercial/product-lines" })
+      screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/product-lines"))
     ).toBeTruthy();
     expect(
-      screen.UNSAFE_getAllByProps({ href: "/home/commercial/batch-planner" }).length
+      screen.getAllByTestId(mockWorkflowLinkMarker("/home/commercial/batch-planner")).length
     ).toBeGreaterThan(0);
     expect(
       Array.isArray(
-        screen.UNSAFE_getByProps({ href: "/home/commercial/products/new" }).props.style
+        screen.getByTestId(mockWorkflowLinkMarker("/home/commercial/products/new")).props.style
       )
     ).toBe(false);
   });
 
   it("describes analytics as event-backed external clicks and trial outcomes", async () => {
-    const screen = render(<CommercialAnalyticsRoute />);
+    const screen = await render(<CommercialAnalyticsRoute />);
 
     await waitFor(() =>
       expect(screen.getByRole("header", { name: "Overview Metrics" })).toBeTruthy()
@@ -3778,7 +3757,7 @@ describe("commercial workflow pages", () => {
   });
 
   it("loads commercial orders from the commercial workspace route", async () => {
-    const screen = render(<CommercialOrdersRoute />);
+    const screen = await render(<CommercialOrdersRoute />);
 
     expect(screen.getAllByText("Orders").length).toBeGreaterThan(0);
     await waitFor(() =>
@@ -3792,8 +3771,8 @@ describe("commercial workflow pages", () => {
     expect(screen.getAllByText("$84.00").length).toBeGreaterThan(0);
   });
 
-  it("keeps every secondary Commercial workspace reachable from compact navigation", () => {
-    const screen = render(<CommercialMoreRoute />);
+  it("keeps every secondary Commercial workspace reachable from compact navigation", async () => {
+    const screen = await render(<CommercialMoreRoute />);
 
     expect(
       screen.getByRole("header", { name: "More Commercial Workspaces" }).props[
@@ -3847,33 +3826,33 @@ describe("commercial workflow pages", () => {
     );
   });
 
-  it("does not advertise Business Desk without own-workspace access", () => {
+  it("does not advertise Business Desk without own-workspace access", async () => {
     mockCan.mockImplementation((capability) => capability !== "business_desk_read");
 
-    const screen = render(<CommercialMoreRoute />);
+    const screen = await render(<CommercialMoreRoute />);
 
     expect(screen.queryByRole("link", { name: "Open Business Desk" })).toBeNull();
     expect(screen.getByRole("link", { name: "Open Analytics" })).toBeTruthy();
   });
 
-  it("exposes platform administration only to a platform admin", () => {
-    const memberScreen = render(<CommercialMoreRoute />);
+  it("exposes platform administration only to a platform admin", async () => {
+    const memberScreen = await render(<CommercialMoreRoute />);
     expect(memberScreen.queryByRole("link", { name: "Open Admin Tools" })).toBeNull();
-    memberScreen.unmount();
+    await memberScreen.unmount();
 
     mockUseAuth.mockReturnValue({
       user: { email: "admin@growpathai.com", role: "admin" },
       logout: jest.fn()
     });
 
-    const adminScreen = render(<CommercialMoreRoute />);
+    const adminScreen = await render(<CommercialMoreRoute />);
     expect(adminScreen.getByRole("link", { name: "Open Admin Tools" }).props.href).toBe(
       "/admin"
     );
   });
 
   it("loads commercial analytics overview including ad clicks", async () => {
-    const screen = render(<CommercialAnalyticsRoute />);
+    const screen = await render(<CommercialAnalyticsRoute />);
 
     await waitFor(() => expect(screen.getByText("Ad clicks")).toBeTruthy());
     expect(screen.getAllByText("42").length).toBeGreaterThan(0);
@@ -3901,14 +3880,14 @@ describe("commercial workflow pages", () => {
       }
       return baseline?.(path, options);
     });
-    const screen = render(<CommercialAnalyticsRoute />);
+    const screen = await render(<CommercialAnalyticsRoute />);
 
     expect(await screen.findByText("No recorded activity yet")).toBeTruthy();
     expect(
       screen.getByText(/Draft setup and owner workspace previews are not counted/i)
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByRole("button", { name: "Refresh commercial analytics" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Refresh commercial analytics" }));
     await waitFor(() =>
       expect(
         mockApiRequest.mock.calls.filter(

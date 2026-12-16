@@ -132,7 +132,7 @@ describe("CoursesScreen route params", () => {
   });
 
   it("opens a linked personal course from the courseId query", async () => {
-    const screen = render(<CoursesRoute />);
+    const screen = await render(<CoursesRoute />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Selected course course-2")).toBeTruthy()
@@ -145,7 +145,7 @@ describe("CoursesScreen route params", () => {
       retries: 0
     });
 
-    fireEvent.press(screen.getByText("Back to courses"));
+    await fireEvent.press(screen.getByText("Back to courses"));
 
     await waitFor(() => expect(screen.getByText("Courses")).toBeTruthy());
     expect(screen.queryByText("Course detail course-2")).toBeNull();
@@ -182,7 +182,7 @@ describe("CoursesScreen route params", () => {
       role: "STAFF",
       api: { list: facilityList, get: facilityGet }
     };
-    const screen = render(
+    const screen = await render(
       <CoursesScreen
         catalogHref="/home/facility/courses"
         facilityWorkspace={facilityWorkspace}
@@ -196,7 +196,7 @@ describe("CoursesScreen route params", () => {
     expect(initialListCalls).toBeGreaterThan(0);
 
     includeOwnedCourse = false;
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Complete embedded course archive" })
     );
 
@@ -219,15 +219,15 @@ describe("CoursesScreen route params", () => {
 
   it("accepts the Checkout course key and recovers a stored selection when omitted", async () => {
     mockSearchParams = { checkout: "success", course: "course-1" };
-    const returned = render(<CoursesRoute />);
+    const returned = await render(<CoursesRoute />);
     await waitFor(() =>
       expect(returned.getByLabelText("Selected course course-1")).toBeTruthy()
     );
-    returned.unmount();
+    await returned.unmount();
 
     mockSearchParams = { checkout: "success" };
     await rememberPendingBuyerCheckout("course", "course-1", "/courses");
-    const recovered = render(<CoursesRoute />);
+    const recovered = await render(<CoursesRoute />);
     await waitFor(() =>
       expect(recovered.getByLabelText("Selected course course-1")).toBeTruthy()
     );
@@ -247,7 +247,7 @@ describe("CoursesScreen route params", () => {
       return { courses: [] };
     });
 
-    const screen = render(<CoursesRoute />);
+    const screen = await render(<CoursesRoute />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Selected course reported-course")).toBeTruthy()
@@ -265,13 +265,13 @@ describe("CoursesScreen route params", () => {
       return { courses: [] };
     });
 
-    const screen = render(<CoursesRoute />);
+    const screen = await render(<CoursesRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Reported course is unavailable")).toBeTruthy()
     );
     expect(screen.queryByText("No courses found")).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Return to moderation queue" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Return to moderation queue" }));
     expect(mockReplace).toHaveBeenCalledWith("/admin?moderationCaseId=case-2");
   });
 });

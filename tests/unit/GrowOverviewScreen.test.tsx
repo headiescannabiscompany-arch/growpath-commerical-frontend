@@ -155,7 +155,7 @@ describe("GrowOverviewScreen", () => {
       rejectRead = reject;
     }));
 
-    const screen = render(<GrowOverviewScreen />);
+    const screen = await render(<GrowOverviewScreen />);
     await act(async () => {
       rejectRead(new ApiError("NETWORK_ERROR", null));
     });
@@ -166,7 +166,7 @@ describe("GrowOverviewScreen", () => {
     expect(mockGetPersonalGrowTimeline).not.toHaveBeenCalled();
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
     });
 
     expect(screen.getByText("Connected Run")).toBeTruthy();
@@ -182,7 +182,7 @@ describe("GrowOverviewScreen", () => {
   it("shows unavailability when the verified Personal list has no matching grow", async () => {
     mockListPersonalGrows.mockResolvedValueOnce([{ id: "grow-2", name: "Other grow" }]);
 
-    const screen = render(<GrowOverviewScreen />);
+    const screen = await render(<GrowOverviewScreen />);
     expect(await screen.findByText("Grow unavailable")).toBeTruthy();
     expect(screen.queryByText("Other grow")).toBeNull();
     expect(screen.queryByText(/^Status:/)).toBeNull();
@@ -196,11 +196,11 @@ describe("GrowOverviewScreen", () => {
       finishPreviousRead = resolve;
     }));
 
-    const screen = render(<GrowOverviewScreen />);
+    const screen = await render(<GrowOverviewScreen />);
     await waitFor(() => expect(mockListPersonalGrows).toHaveBeenCalledTimes(1));
 
     mockAccountId = "account-2";
-    screen.rerender(<GrowOverviewScreen />);
+    await screen.rerender(<GrowOverviewScreen />);
     expect(await screen.findByText("Connected Run")).toBeTruthy();
 
     await act(async () => {
@@ -212,7 +212,7 @@ describe("GrowOverviewScreen", () => {
   });
 
   it("opens explicit linked timeline preview sources with the shared source resolver", async () => {
-    const screen = render(<GrowOverviewScreen />);
+    const screen = await render(<GrowOverviewScreen />);
 
     await waitFor(() =>
       expect(mockGetPersonalGrowTimeline).toHaveBeenCalledWith("grow-1")
@@ -266,7 +266,7 @@ describe("GrowOverviewScreen", () => {
       }
     ]);
 
-    const screen = render(<GrowOverviewScreen />);
+    const screen = await render(<GrowOverviewScreen />);
 
     await waitFor(() => expect(screen.getByText("Harvest / Diagnosis")).toBeTruthy());
     expect(
@@ -274,3 +274,8 @@ describe("GrowOverviewScreen", () => {
     ).toBeTruthy();
   });
 });
+
+// SDK 58 routes consume the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);

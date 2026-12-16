@@ -33,13 +33,13 @@ describe("PaywallScreen", () => {
 
   it("keeps pro benefits aligned with storefront discovery and pricing navigation", async () => {
     const navigate = jest.fn();
-    const screen = render(<PaywallScreen navigation={{ navigate, goBack: jest.fn() }} />);
+    const screen = await render(<PaywallScreen navigation={{ navigate, goBack: jest.fn() }} />);
 
     expect(screen.getByText("Grow templates and storefront discovery")).toBeTruthy();
     expect(screen.queryByText("Grow Templates and Storefront Offers")).toBeNull();
 
     await waitFor(() => expect(screen.getByText("View Plans & Pricing")).toBeTruthy());
-    fireEvent.press(screen.getByText("View Plans & Pricing"));
+    await fireEvent.press(screen.getByText("View Plans & Pricing"));
 
     expect(navigate).toHaveBeenCalledWith("PricingMatrix");
   });
@@ -51,7 +51,7 @@ describe("PaywallScreen", () => {
       source: "admin",
       stripeSubscriptionId: "stale-stripe-id"
     });
-    const screen = render(
+    const screen = await render(
       <PaywallScreen navigation={{ navigate: jest.fn(), goBack: jest.fn() }} />
     );
 
@@ -62,3 +62,8 @@ describe("PaywallScreen", () => {
     expect(screen.queryByText(/Subscribe Now/)).toBeNull();
   });
 });
+
+// SDK 58 ScreenContainer consumes the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);

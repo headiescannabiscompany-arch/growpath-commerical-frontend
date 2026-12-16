@@ -53,16 +53,16 @@ describe("StartGrowWizard", () => {
   });
 
   it("preselects and submits only the room that launched grow setup", async () => {
-    const screen = render(<StartGrowWizard />);
+    const screen = await render(<StartGrowWizard />);
 
     await waitFor(() => expect(screen.getByText("1 room selected")).toBeTruthy());
     expect(screen.getByLabelText("Remove room Flower Room")).toBeTruthy();
     expect(screen.getByLabelText("Select room Veg Room")).toBeTruthy();
     expect(screen.getByText(/Create a production cycle in Flower Room/)).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Select crop Cannabis"));
+    await fireEvent.press(screen.getByLabelText("Select crop Cannabis"));
 
-    fireEvent.press(screen.getByLabelText("Start grow"));
+    await fireEvent.press(screen.getByLabelText("Start grow"));
 
     await waitFor(() =>
       expect(mockMutateAsync).toHaveBeenCalledWith(
@@ -89,20 +89,20 @@ describe("StartGrowWizard", () => {
   });
 
   it("persists reviewed tomato identity and lifecycle without cannabis timing", async () => {
-    const screen = render(<StartGrowWizard />);
+    const screen = await render(<StartGrowWizard />);
 
     await waitFor(() => expect(screen.getByText("1 room selected")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Crop common name"), "tomato");
-    fireEvent.changeText(screen.getByLabelText("Cultivar"), "Brandywine");
-    fireEvent.press(screen.getByLabelText("Grow start type Transplant"));
-    fireEvent.changeText(screen.getByLabelText("Plant count"), "12");
-    fireEvent.changeText(screen.getByLabelText("Establishment weeks"), "3");
-    fireEvent.changeText(screen.getByLabelText("Expected days to first harvest"), "78");
+    await fireEvent.changeText(screen.getByLabelText("Crop common name"), "tomato");
+    await fireEvent.changeText(screen.getByLabelText("Cultivar"), "Brandywine");
+    await fireEvent.press(screen.getByLabelText("Grow start type Transplant"));
+    await fireEvent.changeText(screen.getByLabelText("Plant count"), "12");
+    await fireEvent.changeText(screen.getByLabelText("Establishment weeks"), "3");
+    await fireEvent.changeText(screen.getByLabelText("Expected days to first harvest"), "78");
     await waitFor(() =>
       expect(screen.getByLabelText("Crop common name").props.value).toBe("tomato")
     );
-    fireEvent.press(screen.getByLabelText("Match crop guidance"));
-    fireEvent.press(screen.getByLabelText("Select crop Vegetables"));
+    await fireEvent.press(screen.getByLabelText("Match crop guidance"));
+    await fireEvent.press(screen.getByLabelText("Select crop Vegetables"));
 
     expect(screen.getByText(/Solanum lycopersicum \(reviewed lifecycle\)/)).toBeTruthy();
     expect(
@@ -111,7 +111,7 @@ describe("StartGrowWizard", () => {
     expect(screen.queryByText(/vegetative weeks/i)).toBeNull();
     expect(screen.queryByText(/flower days/i)).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Start grow"));
+    await fireEvent.press(screen.getByLabelText("Start grow"));
 
     await waitFor(() =>
       expect(mockMutateAsync).toHaveBeenCalledWith(
@@ -141,11 +141,11 @@ describe("StartGrowWizard", () => {
   });
 
   it("opens Facility AI with crop-specific setup context", async () => {
-    const screen = render(<StartGrowWizard />);
+    const screen = await render(<StartGrowWizard />);
 
     await waitFor(() => expect(screen.getByText("1 room selected")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Crop common name"), "lettuce");
-    fireEvent.press(screen.getByLabelText("Ask AI for crop setup help"));
+    await fireEvent.changeText(screen.getByLabelText("Crop common name"), "lettuce");
+    await fireEvent.press(screen.getByLabelText("Ask AI for crop setup help"));
 
     expect(mockPush).toHaveBeenCalledWith(
       expect.stringContaining("/home/facility/ai-ask?prompt=")
@@ -156,19 +156,19 @@ describe("StartGrowWizard", () => {
   });
 
   it("keeps a mushroom grow out of plant-only lifecycle language", async () => {
-    const screen = render(<StartGrowWizard />);
+    const screen = await render(<StartGrowWizard />);
 
     await waitFor(() => expect(screen.getByText("1 room selected")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Crop common name"), "button mushroom");
-    fireEvent.press(screen.getByLabelText("Match crop guidance"));
-    fireEvent.press(
+    await fireEvent.changeText(screen.getByLabelText("Crop common name"), "button mushroom");
+    await fireEvent.press(screen.getByLabelText("Match crop guidance"));
+    await fireEvent.press(
       screen.getByLabelText("Grow start type Culture / spawn / inoculated block")
     );
-    fireEvent.press(screen.getByLabelText("Select crop Mushrooms"));
+    await fireEvent.press(screen.getByLabelText("Select crop Mushrooms"));
 
     expect(screen.getByText(/Agaricus bisporus \(reviewed lifecycle\)/)).toBeTruthy();
     expect(screen.getByText(/finite fungal substrate cycle/)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Start grow"));
+    await fireEvent.press(screen.getByLabelText("Start grow"));
 
     await waitFor(() =>
       expect(mockMutateAsync).toHaveBeenCalledWith(
@@ -187,10 +187,10 @@ describe("StartGrowWizard", () => {
   });
 
   it("returns to the originating room without starting a grow", async () => {
-    const screen = render(<StartGrowWizard />);
+    const screen = await render(<StartGrowWizard />);
 
     await waitFor(() => expect(screen.getByText("1 room selected")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Back to room grows"));
+    await fireEvent.press(screen.getByLabelText("Back to room grows"));
 
     expect(mockCanGoBack).toHaveBeenCalled();
     expect(mockBack).toHaveBeenCalled();
@@ -206,10 +206,10 @@ describe("StartGrowWizard", () => {
     });
 
     try {
-      const screen = render(<StartGrowWizard />);
+      const screen = await render(<StartGrowWizard />);
 
       await waitFor(() => expect(screen.getByText("1 room selected")).toBeTruthy());
-      fireEvent.press(screen.getByLabelText("Back to room grows"));
+      await fireEvent.press(screen.getByLabelText("Back to room grows"));
 
       expect(mockAssign).toHaveBeenCalledWith(
         "/home/facility/grows?roomId=room-1&roomName=Flower+Room"
@@ -231,7 +231,7 @@ describe("StartGrowWizard", () => {
 
   it("does not select every room when a room-scoped link is stale", async () => {
     mockParams = { roomId: "deleted-room", roomName: "Deleted Room" };
-    const screen = render(<StartGrowWizard />);
+    const screen = await render(<StartGrowWizard />);
 
     await waitFor(() => expect(screen.getByText("0 rooms selected")).toBeTruthy());
     expect(
@@ -246,9 +246,9 @@ describe("StartGrowWizard", () => {
     expect(screen.getByLabelText("Select room Veg Room")).toBeTruthy();
   });
 
-  it("removes all grow creation controls from a Viewer direct route", () => {
+  it("removes all grow creation controls from a Viewer direct route", async () => {
     mockEntitlements = { ready: true, facilityRole: "VIEWER" };
-    const screen = render(<StartGrowWizard />);
+    const screen = await render(<StartGrowWizard />);
 
     expect(screen.getByRole("header", { name: "Grow setup is read-only" })).toBeTruthy();
     expect(screen.queryByLabelText("Grow or batch name")).toBeNull();

@@ -34,8 +34,8 @@ jest.mock("@/utils/feedPolicy", () => ({
 }));
 
 describe("AppPage back behavior", () => {
-  it("shows the shared back button on workspace root pages", () => {
-    const screen = render(
+  it("shows the shared back button on workspace root pages", async () => {
+    const screen = await render(
       <AppPage routeKey="commercial-products">
         <Text>Products root</Text>
       </AppPage>
@@ -45,8 +45,8 @@ describe("AppPage back behavior", () => {
     expect(screen.getByText("Products root")).toBeTruthy();
   });
 
-  it("shows the shared back button on the commercial dashboard", () => {
-    const screen = render(
+  it("shows the shared back button on the commercial dashboard", async () => {
+    const screen = await render(
       <AppPage routeKey="commercial_home">
         <Text>Commercial dashboard</Text>
       </AppPage>
@@ -56,8 +56,8 @@ describe("AppPage back behavior", () => {
     expect(screen.getByText("Commercial dashboard")).toBeTruthy();
   });
 
-  it("shows the shared back button on commercial orders root page", () => {
-    const screen = render(
+  it("shows the shared back button on commercial orders root page", async () => {
+    const screen = await render(
       <AppPage routeKey="orders">
         <Text>Orders root</Text>
       </AppPage>
@@ -67,8 +67,8 @@ describe("AppPage back behavior", () => {
     expect(screen.getByText("Orders root")).toBeTruthy();
   });
 
-  it("shows the shared back button on the canonical evidence-runs root page", () => {
-    const screen = render(
+  it("shows the shared back button on the canonical evidence-runs root page", async () => {
+    const screen = await render(
       <AppPage routeKey="commercial-evidence-runs">
         <Text>Evidence runs root</Text>
       </AppPage>
@@ -78,8 +78,8 @@ describe("AppPage back behavior", () => {
     expect(screen.getByText("Evidence runs root")).toBeTruthy();
   });
 
-  it("shows the shared back button on nested pages by default", () => {
-    const screen = render(
+  it("shows the shared back button on nested pages by default", async () => {
+    const screen = await render(
       <AppPage routeKey="commercial-product-detail">
         <Text>Product detail</Text>
       </AppPage>
@@ -89,8 +89,8 @@ describe("AppPage back behavior", () => {
     expect(screen.getByText("Product detail")).toBeTruthy();
   });
 
-  it("passes nested fallback destinations into the shared back button", () => {
-    const screen = render(
+  it("passes nested fallback destinations into the shared back button", async () => {
+    const screen = await render(
       <AppPage
         routeKey="commercial-product-detail"
         backFallbackHref="/home/commercial/products"
@@ -102,15 +102,15 @@ describe("AppPage back behavior", () => {
     expect(screen.getByText("Shared Back /home/commercial/products")).toBeTruthy();
   });
 
-  it("shows the shared back button on commercial create pages", () => {
-    const productScreen = render(
+  it("shows the shared back button on commercial create pages", async () => {
+    const productScreen = await render(
       <AppPage routeKey="commercial-product-create">
         <Text>Create product</Text>
       </AppPage>
     );
     expect(productScreen.getByText("Shared Back /account/workspace")).toBeTruthy();
 
-    const evidenceRunScreen = render(
+    const evidenceRunScreen = await render(
       <AppPage routeKey="commercial-evidence-run-create">
         <Text>Create evidence run</Text>
       </AppPage>

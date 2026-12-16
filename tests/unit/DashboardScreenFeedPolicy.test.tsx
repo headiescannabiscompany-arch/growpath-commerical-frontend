@@ -53,8 +53,8 @@ jest.mock("@/theme/theme.js", () => ({
 }));
 
 describe("DashboardScreen feed policy", () => {
-  it("uses campaign placements and sends discussion to Forum/Q&A", () => {
-    const screen = render(<DashboardScreen />);
+  it("uses campaign placements and sends discussion to Forum/Q&A", async () => {
+    const screen = await render(<DashboardScreen />);
 
     expect(screen.getByText("Grower Dashboard")).toBeTruthy();
     expect(screen.getByText(/Feed placements here are promotional campaigns/)).toBeTruthy();

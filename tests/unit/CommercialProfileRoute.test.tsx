@@ -13,8 +13,12 @@ let mockAuthUser: any = {
 
 jest.mock("expo-router", () => {
   const React = require("react");
+  const { Text } = require("react-native");
   return {
-    Link: ({ children }: any) => React.createElement(React.Fragment, null, children),
+    Link: ({ asChild, children, href }: any) =>
+      asChild
+        ? React.createElement(React.Fragment, null, children)
+        : React.createElement(Text, { accessibilityRole: "link", href }, children),
     useRouter: () => ({ push: mockPush }),
     usePathname: () => "/home/commercial/profile"
   };
@@ -66,6 +70,17 @@ jest.mock("@/components/layout/AppCard", () => {
   return ({ children }: any) => React.createElement(View, null, children);
 });
 
+function holdNextStorefrontRead() {
+  const respond = mockApiRequest.getMockImplementation()!;
+  let finish!: () => void;
+  mockApiRequest.mockImplementationOnce((...args: unknown[]) =>
+    new Promise((resolve) => {
+      finish = () => resolve(respond(...args));
+    })
+  );
+  return () => finish();
+}
+
 describe("CommercialProfileRoute", () => {
   beforeEach(() => {
     mockApiRequest.mockReset();
@@ -102,7 +117,8 @@ describe("CommercialProfileRoute", () => {
   });
 
   it("separates brand identity from account controls", async () => {
-    const screen = render(<CommercialProfileRoute />);
+    const finishRead = holdNextStorefrontRead();
+    const screen = await render(<CommercialProfileRoute />);
 
     expect(screen.getByText("Brand Profile & Billing")).toBeTruthy();
     expect(screen.getByText("Brand identity checklist")).toBeTruthy();
@@ -123,6 +139,7 @@ describe("CommercialProfileRoute", () => {
     expect(screen.getByText("Open Account Profile")).toBeTruthy();
     expect(screen.getByText("Stripe seller payouts")).toBeTruthy();
     expect(screen.queryByText("Report Bug")).toBeNull();
+    await act(async () => finishRead());
     await waitFor(() => expect(screen.getByText("Living Soil Labs")).toBeTruthy());
     expect(screen.getByDisplayValue("support@growpathai.com")).toBeTruthy();
     expect(screen.getByText("Public storefront: /store/living-soil-labs")).toBeTruthy();
@@ -133,37 +150,37 @@ describe("CommercialProfileRoute", () => {
     ).toBeTruthy();
     expect(screen.queryByText(/Legacy brand profile:/)).toBeNull();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial brand name"),
       "Triple Bag Genetics"
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial public slug"), "triple-bag");
-    fireEvent.changeText(screen.getByLabelText("Commercial brand type"), "breeder");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial public slug"), "triple-bag");
+    await fireEvent.changeText(screen.getByLabelText("Commercial brand type"), "breeder");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial storefront visibility"),
       "published"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial website URL"),
       "https://triple.example"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial support email"),
       "help@triple.example"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial forum display name"),
       "Triple Bag Support"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial external links"),
       "https://instagram.com/triple, https://youtube.com/triple"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial public bio"),
       "Seed line and evidence run support"
     );
-    fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
+    await fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -200,7 +217,7 @@ describe("CommercialProfileRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialProfileRoute />);
+    const screen = await render(<CommercialProfileRoute />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Labs")).toBeTruthy());
     expect(screen.getAllByDisplayValue("Living Soil Labs").length).toBeGreaterThanOrEqual(
@@ -222,7 +239,7 @@ describe("CommercialProfileRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialProfileRoute />);
+    const screen = await render(<CommercialProfileRoute />);
 
     await waitFor(() => expect(screen.getByText("Not set")).toBeTruthy());
     expect(screen.queryByText(/Living Soil Labs/i)).toBeNull();
@@ -238,20 +255,22 @@ describe("CommercialProfileRoute", () => {
           rejectRead = reject;
         })
     );
-    const screen = render(<CommercialProfileRoute />);
+    const screen = await render(<CommercialProfileRoute />);
     expect(screen.queryByText("Not set")).toBeNull();
     expect(screen.queryByText("draft")).toBeNull();
     expect(screen.getByLabelText("Commercial brand name").props.editable).toBe(false);
     await act(async () => rejectRead(new Error("offline")));
     expect(screen.queryByText("Not set")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Commercial brand name"), "Unsaved test");
-    fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial brand name"), "Unsaved test");
+    await fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
     expect(mockApiRequest).toHaveBeenCalledTimes(1);
     const retry = screen.getByLabelText("Retry brand profile");
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
+    const finishRead = holdNextStorefrontRead();
+    await act(async () => {
+      await fireEvent.press(retry);
+      await fireEvent.press(retry);
     });
+    await act(async () => finishRead());
     await waitFor(() => expect(screen.getByText("Living Soil Labs")).toBeTruthy());
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
     expect(screen.getByLabelText("Commercial brand name").props.editable).toBe(true);
@@ -268,17 +287,17 @@ describe("CommercialProfileRoute", () => {
           status: isPublished ? "draft" : "published"
         }
       });
-      const screen = render(<CommercialProfileRoute />);
+      const screen = await render(<CommercialProfileRoute />);
       await waitFor(() => expect(screen.getByText("Saved brand")).toBeTruthy());
       expect(screen.getByText(isPublished ? "published" : "draft")).toBeTruthy();
     }
   );
 
   it("keeps public address and summary tied to the saved record, not the unfinished draft", async () => {
-    const screen = render(<CommercialProfileRoute />);
+    const screen = await render(<CommercialProfileRoute />);
     await waitFor(() => expect(screen.getByText("Living Soil Labs")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Commercial public slug"), "not-saved");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial public slug"), "not-saved");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial brand name"),
       "Not saved name"
     );
@@ -289,7 +308,7 @@ describe("CommercialProfileRoute", () => {
   });
 
   it("prevents duplicate saves and preserves the draft when a write fails", async () => {
-    const screen = render(<CommercialProfileRoute />);
+    const screen = await render(<CommercialProfileRoute />);
     await waitFor(() => expect(screen.getByText("Living Soil Labs")).toBeTruthy());
     let rejectWrite!: (error: Error) => void;
     mockApiRequest.mockImplementationOnce(
@@ -298,26 +317,30 @@ describe("CommercialProfileRoute", () => {
           rejectWrite = reject;
         })
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial public bio"), "Unsaved bio");
-    fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
-    fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial public bio"), "Unsaved bio");
+    const saving = fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
+    await screen.findByText("Saving...");
+    await fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
     expect(screen.getByLabelText("Commercial public bio").props.editable).toBe(false);
-    await act(async () => rejectWrite(new Error("write failed")));
+    await act(async () => {
+      rejectWrite(new Error("write failed"));
+      await saving;
+    });
     expect(screen.getByDisplayValue("Unsaved bio")).toBeTruthy();
     expect(screen.getByLabelText("Commercial public bio").props.editable).toBe(true);
   });
 
   it("distinguishes confirmed save from failed refresh and requires read-only recovery", async () => {
-    const screen = render(<CommercialProfileRoute />);
+    const screen = await render(<CommercialProfileRoute />);
     await waitFor(() => expect(screen.getByText("Living Soil Labs")).toBeTruthy());
     mockApiRequest.mockResolvedValueOnce({ storefront: { id: "storefront-1" } });
     mockApiRequest.mockRejectedValueOnce(new Error("refresh failed"));
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial public bio"),
       "Retained draft"
     );
-    fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
+    await fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
     await waitFor(() =>
       expect(screen.getByLabelText("Retry brand profile")).toBeTruthy()
     );
@@ -325,11 +348,11 @@ describe("CommercialProfileRoute", () => {
     expect(screen.getByText(/Showing previously loaded brand details/)).toBeTruthy();
     expect(screen.getByDisplayValue("Retained draft")).toBeTruthy();
     expect(screen.getByLabelText("Commercial public bio").props.editable).toBe(false);
-    fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
+    await fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
     expect(
       mockApiRequest.mock.calls.filter(([, options]) => options?.method === "PATCH")
     ).toHaveLength(1);
-    fireEvent.press(screen.getByLabelText("Retry brand profile"));
+    await fireEvent.press(screen.getByLabelText("Retry brand profile"));
     await waitFor(() =>
       expect(screen.queryByText(/Showing previously loaded brand details/)).toBeNull()
     );
@@ -339,7 +362,7 @@ describe("CommercialProfileRoute", () => {
   });
 
   it("ignores a completed write after unmount without starting another read", async () => {
-    const screen = render(<CommercialProfileRoute />);
+    const screen = await render(<CommercialProfileRoute />);
     await waitFor(() => expect(screen.getByText("Living Soil Labs")).toBeTruthy());
     let resolveWrite!: (value: unknown) => void;
     mockApiRequest.mockImplementationOnce(
@@ -348,9 +371,13 @@ describe("CommercialProfileRoute", () => {
           resolveWrite = resolve;
         })
     );
-    fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
-    screen.unmount();
-    await act(async () => resolveWrite({ storefront: { id: "storefront-1" } }));
+    const saving = fireEvent.press(screen.getByLabelText("Save commercial brand profile"));
+    await screen.findByText("Saving...");
+    await screen.unmount();
+    await act(async () => {
+      resolveWrite({ storefront: { id: "storefront-1" } });
+      await saving;
+    });
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
   });
 });

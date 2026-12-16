@@ -1,5 +1,6 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import BackendCalculatorToolScreen, {
   createBackendCalculatorStyles
@@ -174,14 +175,14 @@ describe("BackendCalculatorToolScreen beta access", () => {
     mockFetchCommercialGrows.mockResolvedValue([]);
   });
 
-  it("locks beta packet tools for free personal users", () => {
+  it("locks beta packet tools for free personal users", async () => {
     mockUseEntitlements.mockReturnValue({
       mode: "personal",
       plan: "free",
       can: jest.fn(() => true)
     });
 
-    renderCloneRootingTool();
+    await renderCloneRootingTool();
 
     expect(screen.getByText("Shared Back /home/personal/tools")).toBeTruthy();
     expect(screen.getByText("Clone Rooting Troubleshooter is a Pro tool")).toBeTruthy();
@@ -189,14 +190,14 @@ describe("BackendCalculatorToolScreen beta access", () => {
     expect(mockRunCalculator).not.toHaveBeenCalled();
   });
 
-  it("lets free personal users open Plant ID with their weekly AI allowance", () => {
+  it("lets free personal users open Plant ID with their weekly AI allowance", async () => {
     mockUseEntitlements.mockReturnValue({
       mode: "personal",
       plan: "free",
       can: jest.fn(() => true)
     });
 
-    renderPlantIdTool();
+    await renderPlantIdTool();
 
     expect(screen.queryByText("Species / Crop Identification is a Pro tool")).toBeNull();
     expect(screen.getByText("Habitat")).toBeTruthy();
@@ -213,10 +214,10 @@ describe("BackendCalculatorToolScreen beta access", () => {
       can: jest.fn(() => false)
     });
 
-    renderCloneRootingTool();
+    await renderCloneRootingTool();
 
     expect(screen.queryByText("Clone Rooting Troubleshooter is a Pro tool")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
+    await fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
 
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalled());
   });
@@ -228,10 +229,10 @@ describe("BackendCalculatorToolScreen beta access", () => {
       can: jest.fn(() => true)
     });
 
-    renderCloneRootingTool();
+    await renderCloneRootingTool();
 
     expect(screen.getByText("Shared Back /home/personal/tools")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
+    await fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
 
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalled());
     expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -262,7 +263,7 @@ describe("BackendCalculatorToolScreen beta access", () => {
       { id: "grow-1", name: "Owned Commercial grow" }
     ]);
 
-    render(
+    await render(
       <BackendCalculatorToolScreen
         tool="clone-rooting"
         toolKey="clone-rooting"
@@ -279,7 +280,7 @@ describe("BackendCalculatorToolScreen beta access", () => {
     );
 
     await waitFor(() => expect(screen.getByText("Grow context: grow-1")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Run Commercial calculator"));
+    await fireEvent.press(screen.getByLabelText("Run Commercial calculator"));
 
     await waitFor(() => expect(mockRunCalculator).toHaveBeenCalledTimes(1));
     expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -314,8 +315,8 @@ describe("BackendCalculatorToolScreen beta access", () => {
       }
     });
 
-    renderCloneRootingTool();
-    fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
+    await renderCloneRootingTool();
+    await fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
 
     await waitFor(() =>
       expect(mockGetGrowpathModuleRecord).toHaveBeenCalledWith("module-backend-1")
@@ -339,8 +340,8 @@ describe("BackendCalculatorToolScreen beta access", () => {
       }
     });
 
-    renderCloneRootingTool();
-    fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
+    await renderCloneRootingTool();
+    await fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
 
     expect(
       await screen.findByText(
@@ -366,7 +367,7 @@ describe("BackendCalculatorToolScreen beta access", () => {
       missingInformation: []
     });
 
-    render(
+    await render(
       <BackendCalculatorToolScreen
         tool="ipm-scout"
         toolKey="ipm-scout"
@@ -387,7 +388,7 @@ describe("BackendCalculatorToolScreen beta access", () => {
       />
     );
 
-    fireEvent.press(screen.getByText("Test photo prefill"));
+    await fireEvent.press(screen.getByText("Test photo prefill"));
 
     await waitFor(() =>
       expect(
@@ -405,7 +406,7 @@ describe("BackendCalculatorToolScreen beta access", () => {
     expect(screen.getByLabelText("IPM Scout Direct evidence").props.value).toBe("");
     expect(screen.getByLabelText("IPM Scout Scout location").props.value).toBe("");
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Pest seen"),
       "one slender insect directly observed"
     );
@@ -413,7 +414,7 @@ describe("BackendCalculatorToolScreen beta access", () => {
       screen.queryByLabelText("Pest seen was filled by AI and needs review")
     ).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Run IPM Scout"));
+    await fireEvent.press(screen.getByLabelText("Run IPM Scout"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "ipm-scout",
@@ -447,7 +448,7 @@ describe("BackendCalculatorToolScreen beta access", () => {
       })
     });
 
-    render(
+    await render(
       <BackendCalculatorToolScreen
         tool="ipm-scout"
         toolKey="ipm-scout"
@@ -468,11 +469,11 @@ describe("BackendCalculatorToolScreen beta access", () => {
       />
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Crop context"),
       "user-recorded tomato, flowering"
     );
-    fireEvent.press(screen.getByText("Test protected prefill"));
+    await fireEvent.press(screen.getByText("Test protected prefill"));
 
     await waitFor(() =>
       expect(screen.getByLabelText("IPM Scout Leaf damage").props.value).toBe(
@@ -496,7 +497,7 @@ describe("BackendCalculatorToolScreen beta access", () => {
       plan: "pro",
       can: jest.fn(() => true)
     });
-    render(
+    await render(
       <BackendCalculatorToolScreen
         tool="harvest-readiness"
         toolKey="harvest-readiness"
@@ -511,8 +512,8 @@ describe("BackendCalculatorToolScreen beta access", () => {
         defaultLogTitle={() => "Harvest readiness"}
       />
     );
-    fireEvent.changeText(screen.getByLabelText("Harvest Readiness Clear percent"), "20");
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness"));
+    await fireEvent.changeText(screen.getByLabelText("Harvest Readiness Clear percent"), "20");
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "harvest-readiness",
@@ -538,7 +539,7 @@ describe("BackendCalculatorToolScreen beta access", () => {
           resolveAssistant = resolve;
         })
     );
-    render(
+    await render(
       <BackendCalculatorToolScreen
         tool="ipm-scout"
         toolKey="ipm-scout"
@@ -554,11 +555,22 @@ describe("BackendCalculatorToolScreen beta access", () => {
       />
     );
     await waitFor(() => expect(screen.getByText("Second grow")).toBeTruthy());
-    fireEvent.press(screen.getByText("Inspect evidence"));
-    fireEvent.press(screen.getByLabelText("Select grow Second grow"));
-    resolveAssistant({
-      success: true,
-      reply: JSON.stringify({ leafDamage: "silver streaking" })
+    // Await the press update without waiting for the assistant's pending reply.
+    const { handler } = findEventHandler(screen.getByText("Inspect evidence"), "press", {
+      bubbles: true
+    });
+    if (!handler) throw new Error("Expected an enabled Inspect evidence button");
+    let prefill: unknown;
+    await act(() => {
+      prefill = handler();
+    });
+    await fireEvent.press(screen.getByLabelText("Select grow Second grow"));
+    await act(async () => {
+      resolveAssistant({
+        success: true,
+        reply: JSON.stringify({ leafDamage: "silver streaking" })
+      });
+      await prefill;
     });
     await waitFor(() =>
       expect(screen.getByLabelText("IPM Scout Leaf damage").props.value).toBe("")
@@ -595,13 +607,13 @@ describe("BackendCalculatorToolScreen beta access", () => {
         defaultLogTitle={() => "IPM scout"}
       />
     );
-    const view = render(renderTool("scope-1", null));
+    const view = await render(renderTool("scope-1", null));
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Crop context"),
       "user-recorded tomato"
     );
-    view.rerender(
+    await view.rerender(
       renderTool("scope-1", {
         scopeKey: "scope-1",
         revisionKey: "analysis-1::receipt-1",
@@ -630,11 +642,11 @@ describe("BackendCalculatorToolScreen beta access", () => {
       screen.getByLabelText("Leaf damage was filled by AI and needs review")
     ).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Leaf damage"),
       "user confirmed silver streaking"
     );
-    view.rerender(renderTool("scope-2", null));
+    await view.rerender(renderTool("scope-2", null));
 
     await waitFor(() =>
       expect(screen.getByLabelText("IPM Scout Scout location").props.value).toBe("")
@@ -649,7 +661,7 @@ describe("BackendCalculatorToolScreen beta access", () => {
       screen.queryByLabelText("Leaf damage was filled by AI and needs review")
     ).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Run IPM Scout"));
+    await fireEvent.press(screen.getByLabelText("Run IPM Scout"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "ipm-scout",

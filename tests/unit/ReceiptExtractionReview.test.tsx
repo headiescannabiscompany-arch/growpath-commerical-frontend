@@ -70,8 +70,8 @@ function result(
 }
 
 describe("Receipt extraction review", () => {
-  it("stages exact safe-integer money and quantity text without rounding", () => {
-    const screen = render(
+  it("stages exact safe-integer money and quantity text without rounding", async () => {
+    const screen = await render(
       <ReceiptExtractionReview
         result={result(
           {
@@ -106,9 +106,9 @@ describe("Receipt extraction review", () => {
     );
   });
 
-  it("requires explicit Apply and returns reviewed title and notes with exact values", () => {
+  it("requires explicit Apply and returns reviewed title and notes with exact values", async () => {
     const onApply = jest.fn();
-    const screen = render(
+    const screen = await render(
       <ReceiptExtractionReview
         result={result()}
         selectedRecordVersion={4}
@@ -119,15 +119,15 @@ describe("Receipt extraction review", () => {
       />
     );
     expect(onApply).not.toHaveBeenCalled();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Reviewed expense title"),
       "Reviewed August receipt"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Reviewer notes"),
       "Matched the protected PDF."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Apply reviewed receipt extraction as a new expense revision")
     );
 
@@ -141,9 +141,9 @@ describe("Receipt extraction review", () => {
     );
   });
 
-  it("keeps missing extracted tax unknown unless the reviewer explicitly enters zero", () => {
+  it("keeps missing extracted tax unknown unless the reviewer explicitly enters zero", async () => {
     const onApply = jest.fn();
-    const screen = render(
+    const screen = await render(
       <ReceiptExtractionReview
         result={result({
           taxMinor: { value: null, confidenceBasisPoints: 0 }
@@ -157,21 +157,21 @@ describe("Receipt extraction review", () => {
     );
 
     expect(screen.getByLabelText("Extracted tax shown").props.value).toBe("");
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Apply reviewed receipt extraction as a new expense revision")
     );
     expect(onApply).toHaveBeenLastCalledWith(expect.objectContaining({ taxMinor: null }));
 
-    fireEvent.changeText(screen.getByLabelText("Extracted tax shown"), "0");
-    fireEvent.press(
+    await fireEvent.changeText(screen.getByLabelText("Extracted tax shown"), "0");
+    await fireEvent.press(
       screen.getByLabelText("Apply reviewed receipt extraction as a new expense revision")
     );
     expect(onApply).toHaveBeenLastCalledWith(expect.objectContaining({ taxMinor: 0 }));
   });
 
-  it("keeps a missing provider date staged until the reviewer supplies it", () => {
+  it("keeps a missing provider date staged until the reviewer supplies it", async () => {
     const onApply = jest.fn();
-    const screen = render(
+    const screen = await render(
       <ReceiptExtractionReview
         result={result({
           occurredAt: { value: null, confidenceBasisPoints: 0 }
@@ -185,17 +185,17 @@ describe("Receipt extraction review", () => {
     );
 
     expect(screen.getByLabelText("Reviewed extracted expense date").props.value).toBe("");
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Apply reviewed receipt extraction as a new expense revision")
     );
     expect(onApply).not.toHaveBeenCalled();
     expect(screen.getByText("Review and choose the expense date.")).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Reviewed extracted expense date"),
       "2026-08-21"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Apply reviewed receipt extraction as a new expense revision")
     );
     expect(onApply).toHaveBeenCalledWith(
@@ -203,8 +203,8 @@ describe("Receipt extraction review", () => {
     );
   });
 
-  it("disables Apply when the result is not bound to the selected READY source", () => {
-    const screen = render(
+  it("disables Apply when the result is not bound to the selected READY source", async () => {
+    const screen = await render(
       <ReceiptExtractionReview
         result={result()}
         selectedRecordVersion={4}

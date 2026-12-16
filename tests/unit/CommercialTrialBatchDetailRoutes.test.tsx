@@ -1,8 +1,18 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import CommercialBatchDetailRoute from "@/app/home/commercial/batch-planner/[batchId]";
 import CommercialTrialDetailRoute from "@/app/home/commercial/trials/[trialId]";
+
+async function pressTwiceWhilePending(action: { props: Record<string, unknown> }) {
+  const { onClick } = action.props;
+  if (typeof onClick !== "function") throw new Error("Expected a native Pressable click handler");
+  const event = { nativeEvent: {}, target: action, currentTarget: action };
+  await act(async () => {
+    onClick(event);
+    onClick(event);
+  });
+}
 
 const mockFetchProductTrial = jest.fn();
 const mockUpdateProductTrial = jest.fn();
@@ -97,18 +107,17 @@ describe("Commercial Trial and Batch detail routes", () => {
           resolveSave = resolve;
         })
     );
-    const screen = render(<CommercialTrialDetailRoute />);
+    const screen = await render(<CommercialTrialDetailRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Commercial trial effectiveness summary")).toBeTruthy()
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial trial effectiveness summary"),
       "Updated response"
     );
     const saveAction = screen.getByLabelText("Save commercial trial detail");
 
-    fireEvent.press(saveAction);
-    fireEvent.press(saveAction);
+    await pressTwiceWhilePending(saveAction);
 
     expect(mockUpdateProductTrial).toHaveBeenCalledTimes(1);
     expect(
@@ -122,7 +131,9 @@ describe("Commercial Trial and Batch detail routes", () => {
         .disabled
     ).toBe(true);
 
-    resolveSave?.({ ...trialRecord, effectivenessSummary: "Updated response" });
+    await act(async () => {
+      resolveSave?.({ ...trialRecord, effectivenessSummary: "Updated response" });
+    });
     await waitFor(() => expect(screen.getByText("Product trial updated.")).toBeTruthy());
   });
 
@@ -134,18 +145,17 @@ describe("Commercial Trial and Batch detail routes", () => {
           resolveReview = resolve;
         })
     );
-    const screen = render(<CommercialTrialDetailRoute />);
+    const screen = await render(<CommercialTrialDetailRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Commercial trial AI review evidence")).toBeTruthy()
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial trial AI review evidence"),
       "Measured pH\nSaved photos"
     );
     const reviewAction = screen.getByLabelText("Save commercial trial AI review");
 
-    fireEvent.press(reviewAction);
-    fireEvent.press(reviewAction);
+    await pressTwiceWhilePending(reviewAction);
 
     expect(mockSaveProductTrialAIReview).toHaveBeenCalledTimes(1);
     expect(mockSaveProductTrialAIReview).toHaveBeenCalledWith(
@@ -156,9 +166,11 @@ describe("Commercial Trial and Batch detail routes", () => {
       screen.getByLabelText("Saving commercial trial AI review in progress")
     ).toBeTruthy();
 
-    resolveReview?.({
-      ...trialRecord,
-      AIReview: { summary: "Reviewed", evidence: ["Measured pH"], limitations: [] }
+    await act(async () => {
+      resolveReview?.({
+        ...trialRecord,
+        AIReview: { summary: "Reviewed", evidence: ["Measured pH"], limitations: [] }
+      });
     });
     await waitFor(() =>
       expect(screen.getByText("Claim-safe AI review saved.")).toBeTruthy()
@@ -173,20 +185,21 @@ describe("Commercial Trial and Batch detail routes", () => {
           resolveTask = resolve;
         })
     );
-    const screen = render(<CommercialTrialDetailRoute />);
+    const screen = await render(<CommercialTrialDetailRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Create trial evidence task")).toBeTruthy()
     );
     const taskAction = screen.getByLabelText("Create trial evidence task");
 
-    fireEvent.press(taskAction);
-    fireEvent.press(taskAction);
+    await pressTwiceWhilePending(taskAction);
 
     expect(mockApiRequest).toHaveBeenCalledTimes(1);
     expect(
       screen.getByLabelText("Creating trial evidence task in progress")
     ).toBeTruthy();
-    resolveTask?.({ id: "task-2" });
+    await act(async () => {
+      resolveTask?.({ id: "task-2" });
+    });
     await waitFor(() =>
       expect(
         screen.getByText(/Created evidence task for Flower Response Trial/)
@@ -195,15 +208,15 @@ describe("Commercial Trial and Batch detail routes", () => {
   });
 
   it("rejects a negative Batch cost without silently clearing it", async () => {
-    const screen = render(<CommercialBatchDetailRoute />);
+    const screen = await render(<CommercialBatchDetailRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Commercial batch detail estimated cost")).toBeTruthy()
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch detail estimated cost"),
       "-8"
     );
-    fireEvent.press(screen.getByLabelText("Save commercial batch detail"));
+    await fireEvent.press(screen.getByLabelText("Save commercial batch detail"));
 
     expect(
       screen.getByText("Estimated cost must be a number that is zero or greater.")
@@ -222,18 +235,17 @@ describe("Commercial Trial and Batch detail routes", () => {
           resolveSave = resolve;
         })
     );
-    const screen = render(<CommercialBatchDetailRoute />);
+    const screen = await render(<CommercialBatchDetailRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Commercial batch detail notes")).toBeTruthy()
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch detail notes"),
       "Updated batch notes"
     );
     const saveAction = screen.getByLabelText("Save commercial batch detail");
 
-    fireEvent.press(saveAction);
-    fireEvent.press(saveAction);
+    await pressTwiceWhilePending(saveAction);
 
     expect(mockUpdateSoilNutrientBatch).toHaveBeenCalledTimes(1);
     expect(
@@ -247,7 +259,9 @@ describe("Commercial Trial and Batch detail routes", () => {
         .disabled
     ).toBe(true);
 
-    resolveSave?.({ ...batchRecord, notes: "Updated batch notes" });
+    await act(async () => {
+      resolveSave?.({ ...batchRecord, notes: "Updated batch notes" });
+    });
     await waitFor(() =>
       expect(screen.getByText("Commercial batch updated.")).toBeTruthy()
     );
@@ -255,15 +269,15 @@ describe("Commercial Trial and Batch detail routes", () => {
 
   it("retains a failed Batch draft and reports the failure in page", async () => {
     mockUpdateSoilNutrientBatch.mockRejectedValue(new Error("Batch update unavailable"));
-    const screen = render(<CommercialBatchDetailRoute />);
+    const screen = await render(<CommercialBatchDetailRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Commercial batch detail notes")).toBeTruthy()
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial batch detail notes"),
       "Keep this batch note"
     );
-    fireEvent.press(screen.getByLabelText("Save commercial batch detail"));
+    await fireEvent.press(screen.getByLabelText("Save commercial batch detail"));
 
     await waitFor(() =>
       expect(screen.getByText("Batch update unavailable")).toBeTruthy()

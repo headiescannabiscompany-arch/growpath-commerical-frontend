@@ -95,10 +95,10 @@ describe("WateringToolScreen", () => {
   });
 
   it("creates watering tasks with shared Schedule metadata", async () => {
-    const screen = render(<WateringToolScreen />);
+    const screen = await render(<WateringToolScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("Watering interval days"), "3");
-    fireEvent.press(screen.getByText("Create Watering Task"));
+    await fireEvent.changeText(screen.getByLabelText("Watering interval days"), "3");
+    await fireEvent.press(screen.getByText("Create Watering Task"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(

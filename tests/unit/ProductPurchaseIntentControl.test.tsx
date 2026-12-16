@@ -48,13 +48,13 @@ describe("ProductPurchaseIntentControl", () => {
   });
 
   it("records revisable interest and never presents commerce as completed", async () => {
-    const screen = render(<ProductPurchaseIntentControl product={product} />);
+    const screen = await render(<ProductPurchaseIntentControl product={product} />);
 
     expect(screen.getByText("25-customer production goal")).toBeTruthy();
     expect(screen.getByText("4 yes · goal 25")).toBeTruthy();
     expect(screen.getByText(/does not reserve a hat/i)).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("yes — purchase interest for GrowPathAI Night Script Cord")
     );
     await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith("product-1", "yes"));
@@ -62,17 +62,17 @@ describe("ProductPurchaseIntentControl", () => {
     expect(screen.queryByText(/order created/i)).toBeNull();
   });
 
-  it("requires sign-in", () => {
+  it("requires sign-in", async () => {
     mockUser = null;
-    const screen = render(<ProductPurchaseIntentControl product={product} />);
+    const screen = await render(<ProductPurchaseIntentControl product={product} />);
     expect(screen.getByText("Sign in to opt in")).toBeTruthy();
     expect(screen.getByRole("link").props.href).toBe("/login");
   });
 
-  it("returns existing customers to the exact public product after sign-in", () => {
+  it("returns existing customers to the exact public product after sign-in", async () => {
     mockUser = null;
     const next = "/store/growpathai/products/6a90f76bf113936857750634";
-    const screen = render(
+    const screen = await render(
       <ProductPurchaseIntentControl product={product} returnPath={next} />
     );
     expect(screen.getByRole("link").props.href).toBe(

@@ -43,8 +43,8 @@ describe("existing offer author route", () => {
     mockEnt.ready = true;
     mockEnt.can.mockImplementation(actualPlanCan("commercial"));
   });
-  it("reuses the owner screen and the existing purchase-aware public detail", () => {
-    render(<OwnerRoute />);
+  it("reuses the owner screen and the existing purchase-aware public detail", async () => {
+    await render(<OwnerRoute />);
     expect(mockOwnerProps.initialTab).toBe("uploads");
     mockOwnerProps.onBack();
     expect(mockReplace).toHaveBeenCalledWith("/home/commercial/more");
@@ -56,12 +56,12 @@ describe("existing offer author route", () => {
   });
   it.each(["active", "trialing"])(
     "permits the existing Commercial owner capability for %s access without an admin-only WRITE key",
-    (status) => {
+    async (status) => {
       const can = actualPlanCan("commercial", status);
       expect(can(CAPABILITY_KEYS.STORE_FRONT_VIEW)).toBe(true);
       expect(can(CAPABILITY_KEYS.STORE_FRONT_WRITE)).toBe(false);
       mockEnt.can.mockImplementation(can);
-      render(<OwnerRoute />);
+      await render(<OwnerRoute />);
       expect(mockOwnerProps?.initialTab).toBe("uploads");
     }
   );
@@ -75,18 +75,18 @@ describe("existing offer author route", () => {
       "utf8"
     );
     expect(layout).toMatch(
-      /name="storefront\/offers"\s+options=\{\{[^}]*href: null[^}]*headerShown: false/
+      /name="storefront\/offers"\s+options=\{\{(?=[^}]*\.\.\.detailTabOptions\b)(?=[^}]*title: "My Storefront Offers")(?=[^}]*headerShown: false)[^}]*\}\}/
     );
     expect(more).toContain('href: "/home/commercial/storefront/offers"');
     expect(more).toContain('label: "My Storefront Offers"');
   });
-  it("does not mount authoring before entitlements are ready or without owner capability", () => {
+  it("does not mount authoring before entitlements are ready or without owner capability", async () => {
     mockEnt.ready = false;
-    const screen = render(<OwnerRoute />);
+    const screen = await render(<OwnerRoute />);
     expect(mockOwnerProps).toBeNull();
     mockEnt.ready = true;
     mockEnt.can.mockReturnValue(false);
-    screen.rerender(<OwnerRoute />);
+    await screen.rerender(<OwnerRoute />);
     expect(mockOwnerProps).toBeNull();
     expect(mockEnt.can).toHaveBeenCalledWith("STORE_FRONT_VIEW");
   });
@@ -96,19 +96,19 @@ describe("existing offer author route", () => {
     ["commercial", "canceled"],
     ["commercial", "expired"],
     ["facility", "canceled"]
-  ])("does not broaden owner access for %s/%s", (plan, status) => {
+  ])("does not broaden owner access for %s/%s", async (plan, status) => {
     mockEnt.can.mockImplementation(actualPlanCan(plan, status));
-    render(<OwnerRoute />);
+    await render(<OwnerRoute />);
     expect(mockOwnerProps).toBeNull();
   });
-  it("matches existing owner access for an active individual Facility plan in Commercial", () => {
+  it("matches existing owner access for an active individual Facility plan in Commercial", async () => {
     mockEnt.can.mockImplementation(actualPlanCan("facility"));
-    render(<OwnerRoute />);
+    await render(<OwnerRoute />);
     expect(mockOwnerProps?.initialTab).toBe("uploads");
   });
-  it("requires an authenticated owner identity even with an owner capability", () => {
+  it("requires an authenticated owner identity even with an owner capability", async () => {
     mockUser = { _id: "" };
-    render(<OwnerRoute />);
+    await render(<OwnerRoute />);
     expect(mockOwnerProps).toBeNull();
   });
   it("keys owner state to the authenticated identity rather than reusing another seller's draft", () => {

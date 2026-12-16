@@ -4,7 +4,11 @@ const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 
 const BASE_SHA = String(
-  process.env.GROWPATH_INTERFACE_BASE_SHA || "302f5029ff824eee9ebf1627e249b25b6107fe29"
+  process.env.GROWPATH_INTERFACE_BASE_SHA ||
+    // The owner approved the live December 12 design for this SDK 58 migration only.
+    (require("../package.json").dependencies?.expo === "~58.1.1"
+      ? "e7dafb86b721ffc62d81a4a478676e7dba967e80"
+      : "302f5029ff824eee9ebf1627e249b25b6107fe29")
 ).trim();
 const REJECTED_REDESIGN_SHA = "df50bf581bedf22c9cea0095d1d9d23ac7f68281";
 const EXACT_REVERT_SHA = "5958ca6bc7d22abc73569db38ec7b104c7ae1b14";

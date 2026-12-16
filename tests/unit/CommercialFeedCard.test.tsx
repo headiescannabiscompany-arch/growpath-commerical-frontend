@@ -27,8 +27,8 @@ describe("CommercialFeedCard", () => {
     createdAt: "2026-07-07T12:00:00Z"
   };
 
-  it("renders commercial feed as a campaign card, not a discussion card", () => {
-    const screen = render(<CommercialFeedCard post={basePost} />);
+  it("renders commercial feed as a campaign card, not a discussion card", async () => {
+    const screen = await render(<CommercialFeedCard post={basePost} />);
 
     expect(screen.getByText("Live soil demo")).toBeTruthy();
     expect(screen.getByText("View Live")).toBeTruthy();
@@ -37,8 +37,8 @@ describe("CommercialFeedCard", () => {
     expect(screen.queryByText(/comments/i)).toBeNull();
   });
 
-  it("recognizes storefront slug aliases as storefront campaign destinations", () => {
-    const screen = render(
+  it("recognizes storefront slug aliases as storefront campaign destinations", async () => {
+    const screen = await render(
       <CommercialFeedCard
         post={{
           ...basePost,

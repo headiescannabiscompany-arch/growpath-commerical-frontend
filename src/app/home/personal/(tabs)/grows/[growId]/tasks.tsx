@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { Link, useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
@@ -488,7 +488,7 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
   const rawGrowId = params.growId;
   const growId = useMemo(() => coerceParam(rawGrowId), [rawGrowId]);
   const focusedTaskId = useMemo(() => coerceParam(params.taskId), [params.taskId]);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrolledTaskIdRef = useRef("");
 
   const [tasks, setTasks] = useState<PersonalTask[]>([]);

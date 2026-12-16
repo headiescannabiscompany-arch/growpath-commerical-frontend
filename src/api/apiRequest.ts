@@ -430,9 +430,17 @@ export async function apiRequest<T = any>(
         result && typeof result === "object"
           ? ((result as any).aiCreditsUsed ?? (result as any).data?.aiCreditsUsed)
           : undefined;
-      if (opts.notifyTokenBalance !== false && reportedBalance !== undefined && reportedBalance !== null) {
+      if (
+        opts.notifyTokenBalance !== false &&
+        reportedBalance !== undefined &&
+        reportedBalance !== null
+      ) {
         publishTokenBalanceChange(reportedBalance);
-      } else if (opts.notifyTokenBalance !== false && consumedCredits !== undefined && consumedCredits !== null) {
+      } else if (
+        opts.notifyTokenBalance !== false &&
+        consumedCredits !== undefined &&
+        consumedCredits !== null
+      ) {
         publishTokenBalanceChange(0);
       }
       if (opts.notifyTransport !== false) emitTransportEvent({ type: "recovered" });

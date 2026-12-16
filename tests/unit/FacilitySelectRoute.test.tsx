@@ -1,5 +1,7 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 
 import FacilitySelectRoute from "@/app/home/facility/select";
 
@@ -64,8 +66,8 @@ describe("FacilitySelectRoute", () => {
 
   it("opens billing for the workspace explicitly selected from a billing review", async () => {
     mockParams = { reviewBilling: "1" };
-    const screen = render(<FacilitySelectRoute />);
-    fireEvent.press(await screen.findByLabelText("Select facility Next Facility"));
+    const screen = await render(<FacilitySelectRoute />);
+    await fireEvent.press(await screen.findByLabelText("Select facility Next Facility"));
 
     expect(mockSelectFacility).toHaveBeenCalledWith({
       id: "facility-next",
@@ -75,18 +77,31 @@ describe("FacilitySelectRoute", () => {
   });
 
   it("announces loading and exposes current and pending facility selection", async () => {
-    const screen = render(<FacilitySelectRoute />);
+    const facilities = [
+      { id: "facility-current", name: "Current Facility" },
+      { id: "facility-next", name: "Next Facility" }
+    ];
+    let finishRead!: (value: typeof facilities) => void;
+    mockApiRequest.mockReturnValueOnce(
+      new Promise<typeof facilities>((resolve) => {
+        finishRead = resolve;
+      })
+    );
+    const screen = await render(<FacilitySelectRoute />);
 
     expect(screen.getByLabelText("Loading facilities").props).toMatchObject({
       accessibilityLiveRegion: "polite",
       accessibilityRole: "progressbar"
     });
 
+    await act(async () => {
+      finishRead(facilities);
+    });
     const current = await screen.findByLabelText("Select facility Current Facility");
     expect(current.props.accessibilityState).toMatchObject({ selected: true });
 
     const next = screen.getByLabelText("Select facility Next Facility");
-    fireEvent.press(next);
+    await fireEvent.press(next);
 
     expect(mockSelectFacility).toHaveBeenCalledWith({
       id: "facility-next",
@@ -99,7 +114,7 @@ describe("FacilitySelectRoute", () => {
     expect(
       screen.getByLabelText("Select facility Current Facility").props.accessibilityState
     ).toMatchObject({ disabled: true, selected: true });
-    screen.unmount();
+    await screen.unmount();
   });
 
   it("prevents duplicate logout actions while logout is pending", async () => {
@@ -110,19 +125,29 @@ describe("FacilitySelectRoute", () => {
           finishLogout = resolve;
         })
     );
-    const screen = render(<FacilitySelectRoute />);
+    const screen = await render(<FacilitySelectRoute />);
     const logout = screen.getByLabelText("Log out");
 
-    fireEvent.press(logout);
-    fireEvent.press(logout);
+    let firstPress: unknown;
+    await act(() => {
+      const handler = isInstanceMounted(logout)
+        ? findEventHandler(logout, "press", { bubbles: true }).handler
+        : null;
+      if (!handler) throw new Error("Expected the enabled logout control.");
+      firstPress = handler();
+    });
+    const duplicatePress = fireEvent.press(logout);
 
     expect(mockLogout).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Log out").props.accessibilityState).toMatchObject({
       busy: true,
       disabled: true
     });
-    finishLogout?.();
+    await act(async () => {
+      finishLogout?.();
+      await Promise.all([firstPress, duplicatePress]);
+    });
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/login"));
-    screen.unmount();
+    await screen.unmount();
   });
 });

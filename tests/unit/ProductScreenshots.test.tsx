@@ -1,10 +1,20 @@
 import React from "react";
+import { Text } from "react-native";
 import { render } from "@testing-library/react-native";
-import { Link } from "expo-router";
 import ProductScreenshots from "@/components/marketing/ProductScreenshots";
 import shots from "@/components/marketing/productScreenshots.json";
 
 describe("reviewed public product screenshots", () => {
+  const router = jest.requireMock<typeof import("expo-router")>("expo-router");
+
+  beforeEach(() => {
+    jest.spyOn(router, "Link").mockImplementation(({ children }) => <Text>{children}</Text>);
+  });
+
+  afterEach(() => {
+    jest.mocked(router.Link).mockRestore();
+  });
+
   it.each([
     "features",
     "personal-grower",
@@ -14,8 +24,8 @@ describe("reviewed public product screenshots", () => {
     "demo",
     "about",
     "pricing"
-  ])("shows only the reviewed images for %s", (page) => {
-    const screen = render(<ProductScreenshots page={page} />);
+  ])("shows only the reviewed images for %s", async (page) => {
+    const screen = await render(<ProductScreenshots page={page} />);
     for (const shot of shots) {
       if (shot.pages.includes(page)) {
         expect(screen.getByLabelText(shot.alt)).toBeTruthy();
@@ -25,13 +35,13 @@ describe("reviewed public product screenshots", () => {
   });
   it.each(["features", "commercial-cultivation", "grow-stores"])(
     "opens only the bundled screenshots shown on %s, never private app routes or supplied IDs",
-    (page) => {
-      const screen = render(<ProductScreenshots page={page} />);
-      const links = screen.UNSAFE_getAllByType(Link);
-      expect(links.map((link) => link.props.href)).toEqual(
+    async (page) => {
+      const screen = await render(<ProductScreenshots page={page} />);
+      const destinations = jest.mocked(router.Link).mock.calls.map(([props]) => props);
+      expect(destinations.map((destination) => destination.href)).toEqual(
         shots.filter((shot) => shot.pages.includes(page)).map((shot) => shot.image)
       );
-      expect(links.every((link) => link.props.target === "_blank")).toBe(true);
+      expect(destinations.every((destination) => destination.target === "_blank")).toBe(true);
       expect(screen.queryByText("Run Diagnosis")).toBeNull();
       expect(screen.queryByText("Refresh")).toBeNull();
     }

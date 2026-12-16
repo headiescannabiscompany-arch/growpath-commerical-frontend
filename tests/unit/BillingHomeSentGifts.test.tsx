@@ -85,7 +85,7 @@ describe("BillingHome gifts sent by the purchaser", () => {
       })
     );
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     expect(screen.getByText("Gifts you sent")).toBeTruthy();
     expect(screen.getByText("Checking gift history...")).toBeTruthy();
@@ -108,7 +108,7 @@ describe("BillingHome gifts sent by the purchaser", () => {
       canCancelSubscription: true
     });
 
-    const screen = render(<BillingHome purchaserHistoryOnly />);
+    const screen = await render(<BillingHome purchaserHistoryOnly />);
 
     expect(await screen.findByText("Gifts you sent")).toBeTruthy();
     expect(
@@ -140,7 +140,7 @@ describe("BillingHome gifts sent by the purchaser", () => {
       nextCursor: "later-page"
     });
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(screen.getByText("Casey - c***@example.com")).toBeTruthy()
@@ -164,7 +164,7 @@ describe("BillingHome gifts sent by the purchaser", () => {
       nextCursor: null
     });
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     expect(await screen.findByText("Amount unavailable")).toBeTruthy();
     expect(screen.queryByText("$0.00")).toBeNull();
@@ -213,8 +213,8 @@ describe("BillingHome gifts sent by the purchaser", () => {
         nextCursor: null
       });
 
-    const screen = render(<BillingHome />);
-    fireEvent.press(await screen.findByLabelText("Load more gifts"));
+    const screen = await render(<BillingHome />);
+    await fireEvent.press(await screen.findByLabelText("Load more gifts"));
 
     await waitFor(() =>
       expect(listSentGifts).toHaveBeenNthCalledWith(2, {
@@ -234,8 +234,8 @@ describe("BillingHome gifts sent by the purchaser", () => {
       .mockResolvedValueOnce({ gifts: [sentGift()], nextCursor: "cursor-2" })
       .mockRejectedValueOnce(new Error("next page unavailable"));
 
-    const screen = render(<BillingHome />);
-    fireEvent.press(await screen.findByLabelText("Load more gifts"));
+    const screen = await render(<BillingHome />);
+    await fireEvent.press(await screen.findByLabelText("Load more gifts"));
 
     expect(
       await screen.findByText(
@@ -264,12 +264,12 @@ describe("BillingHome gifts sent by the purchaser", () => {
     });
     (resendSentGift as jest.Mock).mockResolvedValue({ sent: true, gift: updatedGift });
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
     const resend = await screen.findByLabelText(
       "Resend gift to Casey - c***@example.com"
     );
 
-    fireEvent.press(resend);
+    await fireEvent.press(resend);
 
     await waitFor(() =>
       expect(resendSentGift).toHaveBeenCalledWith("gift-123", {
@@ -299,8 +299,8 @@ describe("BillingHome gifts sent by the purchaser", () => {
       sent: true,
       gift: sentGift({ state: "delivery_in_progress" })
     });
-    const screen = render(<BillingHome />);
-    fireEvent.press(
+    const screen = await render(<BillingHome />);
+    await fireEvent.press(
       await screen.findByLabelText("Resend gift to Casey - c***@example.com")
     );
 
@@ -308,7 +308,7 @@ describe("BillingHome gifts sent by the purchaser", () => {
     expect(screen.getByText(/could create a duplicate/)).toBeTruthy();
     expect(resendSentGift).not.toHaveBeenCalled();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Confirm resend gift to Casey - c***@example.com")
     );
 
@@ -335,11 +335,11 @@ describe("BillingHome gifts sent by the purchaser", () => {
       nextCursor: null
     });
 
-    const screen = render(<BillingHome />);
-    fireEvent.press(
+    const screen = await render(<BillingHome />);
+    await fireEvent.press(
       await screen.findByLabelText("Resend gift to Casey - c***@example.com")
     );
-    fireEvent.press(screen.getByLabelText("Cancel resend to Casey - c***@example.com"));
+    await fireEvent.press(screen.getByLabelText("Cancel resend to Casey - c***@example.com"));
 
     expect(screen.queryByText("Send this gift email again?")).toBeNull();
     expect(resendSentGift).not.toHaveBeenCalled();
@@ -366,8 +366,8 @@ describe("BillingHome gifts sent by the purchaser", () => {
     resendError.data = { gift: savedGift };
     (resendSentGift as jest.Mock).mockRejectedValue(resendError);
 
-    const screen = render(<BillingHome />);
-    fireEvent.press(
+    const screen = await render(<BillingHome />);
+    await fireEvent.press(
       await screen.findByLabelText("Resend gift to Casey - c***@example.com")
     );
 
@@ -392,15 +392,15 @@ describe("BillingHome gifts sent by the purchaser", () => {
       })
     );
 
-    const screen = render(<BillingHome />);
-    fireEvent.press(
+    const screen = await render(<BillingHome />);
+    await fireEvent.press(
       await screen.findByLabelText("Resend gift to Casey - c***@example.com")
     );
     await waitFor(() => expect(resendSentGift).toHaveBeenCalledTimes(1));
 
     const refresh = screen.getByLabelText("Refresh gifts you sent");
     expect(refresh.props.accessibilityState).toEqual({ disabled: true });
-    fireEvent.press(refresh);
+    await fireEvent.press(refresh);
     expect(listSentGifts).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -429,14 +429,14 @@ describe("BillingHome gifts sent by the purchaser", () => {
         })
       );
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
     await screen.findByLabelText("Resend gift to Casey - c***@example.com");
-    fireEvent.press(screen.getByLabelText("Refresh gifts you sent"));
+    await fireEvent.press(screen.getByLabelText("Refresh gifts you sent"));
     await waitFor(() => expect(listSentGifts).toHaveBeenCalledTimes(2));
 
     const resend = screen.getByLabelText("Resend gift to Casey - c***@example.com");
     expect(resend.props.accessibilityState).toEqual({ disabled: true });
-    fireEvent.press(resend);
+    await fireEvent.press(resend);
     expect(resendSentGift).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -455,7 +455,7 @@ describe("BillingHome gifts sent by the purchaser", () => {
     });
     (listSentGifts as jest.Mock).mockRejectedValue(new Error("endpoint unavailable"));
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     expect(
       await screen.findByText(

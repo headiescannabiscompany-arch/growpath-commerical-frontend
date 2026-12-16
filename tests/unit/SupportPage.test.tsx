@@ -24,8 +24,8 @@ describe("SupportPage", () => {
     mockParams = {};
   });
 
-  it("routes support request topics to the confirmed specialized inboxes", () => {
-    const screen = render(<SupportPage />);
+  it("routes support request topics to the confirmed specialized inboxes", async () => {
+    const screen = await render(<SupportPage />);
 
     expect(screen.getByText("Support")).toBeTruthy();
     expect(
@@ -78,7 +78,7 @@ describe("SupportPage", () => {
     expect(styles.body.color).toBe(palette.textSoft);
   });
 
-  it("prefills structured bug report details from query params", () => {
+  it("prefills structured bug report details from query params", async () => {
     mockParams = {
       topic: "technical",
       name: "Grower",
@@ -89,7 +89,7 @@ describe("SupportPage", () => {
         "Bug report\n\nWho:\n- Account email: account@example.com\n\nWhat is wrong:\n- "
     };
 
-    const screen = render(<SupportPage />);
+    const screen = await render(<SupportPage />);
 
     expect(screen.getByDisplayValue("Grower")).toBeTruthy();
     expect(screen.getByDisplayValue("grower@example.com")).toBeTruthy();

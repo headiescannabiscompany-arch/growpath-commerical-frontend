@@ -25,8 +25,8 @@ const status = {
 };
 
 describe("BuyerPaymentReviewCard", () => {
-  test("stays collapsed and is absent without an exact paid local record", () => {
-    const hidden = render(
+  test("stays collapsed and is absent without an exact paid local record", async () => {
+    const hidden = await render(
       <BuyerPaymentReviewCard
         status={{ ...status, recordId: null }}
         onRequestRefund={jest.fn()}
@@ -35,7 +35,7 @@ describe("BuyerPaymentReviewCard", () => {
     );
     expect(hidden.queryByText("Payment support")).toBeNull();
 
-    const collapsed = render(
+    const collapsed = await render(
       <BuyerPaymentReviewCard
         status={status}
         onRequestRefund={jest.fn()}
@@ -55,7 +55,7 @@ describe("BuyerPaymentReviewCard", () => {
         "Payment issue recorded for GrowPath support review. This does not create a bank or card dispute."
     });
     const refresh = jest.fn().mockResolvedValue(status);
-    const screen = render(
+    const screen = await render(
       <BuyerPaymentReviewCard
         status={status}
         onRequestRefund={requestRefund}
@@ -64,12 +64,12 @@ describe("BuyerPaymentReviewCard", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Open payment support"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Open payment support"));
+    await fireEvent.changeText(
       screen.getByLabelText("Refund request reason"),
       "The delivered item did not match its description."
     );
-    fireEvent.press(screen.getByText("Request refund review"));
+    await fireEvent.press(screen.getByText("Request refund review"));
     await waitFor(() =>
       expect(requestRefund).toHaveBeenCalledWith({
         recordId: status.recordId,
@@ -78,11 +78,11 @@ describe("BuyerPaymentReviewCard", () => {
       })
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Payment issue reason"),
       "The card activity shows an unexpected payment entry."
     );
-    fireEvent.press(screen.getByText("Report payment issue"));
+    await fireEvent.press(screen.getByText("Report payment issue"));
     await waitFor(() =>
       expect(reportIssue).toHaveBeenCalledWith({
         recordId: status.recordId,
@@ -99,24 +99,24 @@ describe("BuyerPaymentReviewCard", () => {
   test.each([
     ["resolved", "Payment issue resolved"],
     ["declined", "Payment issue report declined"]
-  ])("shows final support status %s and prevents duplicate reporting", (state, label) => {
+  ])("shows final support status %s and prevents duplicate reporting", async (state, label) => {
     const reportIssue = jest.fn();
-    const screen = render(
+    const screen = await render(
       <BuyerPaymentReviewCard
         status={{ ...status, disputeReportStatus: state }}
         onRequestRefund={jest.fn()}
         onReportPaymentIssue={reportIssue}
       />
     );
-    fireEvent.press(screen.getByLabelText("Open payment support"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Open payment support"));
+    await fireEvent.changeText(
       screen.getByLabelText("Payment issue reason"),
       "This duplicate report must remain blocked."
     );
     expect(screen.getByText(label)).toBeTruthy();
     const button = screen.getByLabelText("Submit payment issue report");
     expect(button).toBeDisabled();
-    fireEvent.press(button);
+    await fireEvent.press(button);
     expect(reportIssue).not.toHaveBeenCalled();
   });
 });

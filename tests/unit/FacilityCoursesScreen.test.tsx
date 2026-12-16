@@ -37,6 +37,10 @@ jest.mock("@/api/courses", () => ({
 }));
 
 jest.mock("@/api/uploads", () => ({
+  courseMediaAccessPath: (url: string) =>
+    url === "/api/course-media/64f000000000000000000901/file"
+      ? "/api/course-media/64f000000000000000000901/access"
+      : "",
   getCourseMediaAccessUrl: (...args: any[]) => mockGetCourseMediaAccessUrl(...args)
 }));
 
@@ -100,7 +104,7 @@ describe("CoursesScreen Facility workspace", () => {
       get: jest.fn()
     };
 
-    const screen = render(
+    const screen = await render(
       <CoursesScreen
         catalogHref="/home/facility/courses"
         facilityWorkspace={{ facilityId: "facility-1", role: "VIEWER", api }}
@@ -143,7 +147,7 @@ describe("CoursesScreen Facility workspace", () => {
       unpublish: jest.fn().mockResolvedValue({})
     };
 
-    const screen = render(
+    const screen = await render(
       <CoursesScreen
         catalogHref="/home/facility/courses"
         facilityWorkspace={{ facilityId: "facility-1", role: "MANAGER", api }}
@@ -156,10 +160,10 @@ describe("CoursesScreen Facility workspace", () => {
     expect(screen.queryAllByTestId("personal-feed-placement")).toHaveLength(0);
     expect(mockGlobalApiRequest).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByRole("button", { name: "Create Course" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Create Course" }));
     expect(mockPush).toHaveBeenCalledWith("/home/facility/courses?action=create");
 
-    fireEvent.press(screen.getByRole("button", { name: "Unpublish Workspace Training" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Unpublish Workspace Training" }));
     await waitFor(() => expect(api.unpublish).toHaveBeenCalledWith("facility-course-1"));
     expect(mockGenericUnpublish).not.toHaveBeenCalled();
   });
@@ -181,7 +185,7 @@ describe("CoursesScreen Facility workspace", () => {
       get: jest.fn()
     };
 
-    const screen = render(
+    const screen = await render(
       <CoursesScreen
         catalogHref="/home/facility/courses"
         facilityWorkspace={{ facilityId: "facility-1", role: "VIEWER", api }}
@@ -228,17 +232,17 @@ describe("CoursesScreen Facility workspace", () => {
       }),
       get: jest.fn()
     };
-    const screen = render(
+    const screen = await render(
       <CoursesScreen
         catalogHref="/home/facility/courses"
         facilityWorkspace={{ facilityId: "facility-a", role: "VIEWER", api: firstApi }}
       />
     );
 
-    fireEvent.press(await screen.findByText("Facility A private training"));
+    await fireEvent.press(await screen.findByText("Facility A private training"));
     expect(screen.getByText("Course detail: Facility A private training")).toBeTruthy();
 
-    screen.rerender(
+    await screen.rerender(
       <CoursesScreen
         catalogHref="/home/facility/courses"
         facilityWorkspace={{
@@ -270,7 +274,7 @@ describe("CoursesScreen Facility workspace", () => {
       return Promise.resolve([]);
     });
 
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
 
     expect(await screen.findByText("Public Facility Training")).toBeTruthy();
     expect(mockGlobalApiRequest).toHaveBeenCalledWith("/api/courses", expect.any(Object));

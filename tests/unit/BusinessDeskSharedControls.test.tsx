@@ -30,8 +30,8 @@ jest.mock("@/components/layout/AppCard", () => {
 });
 
 describe("Business Desk shared record controls", () => {
-  it("shows a load failure without falsely claiming there are no records", () => {
-    const screen = render(
+  it("shows a load failure without falsely claiming there are no records", async () => {
+    const screen = await render(
       <RecordToolScaffold
         title="Job Notes"
         workspaceLabel="Commercial"
@@ -53,7 +53,7 @@ describe("Business Desk shared record controls", () => {
     expect(screen.queryByText("No saved records yet.")).toBeNull();
   });
 
-  it("keeps selection, refresh, and new-record actions explicit", () => {
+  it("keeps selection, refresh, and new-record actions explicit", async () => {
     const onNew = jest.fn();
     const onRetry = jest.fn();
     const onSelect = jest.fn();
@@ -66,7 +66,7 @@ describe("Business Desk shared record controls", () => {
       payload: {}
     };
     const second = { ...first, _id: "record-2", title: "Second job", version: 1 };
-    const screen = render(
+    const screen = await render(
       <RecordToolScaffold
         title="Job Notes"
         workspaceLabel="Facility"
@@ -87,21 +87,21 @@ describe("Business Desk shared record controls", () => {
     expect(
       screen.getByLabelText("Open job notes First job").props.accessibilityState.selected
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Open job notes Second job"));
-    fireEvent.press(screen.getByLabelText("Start new job notes record"));
-    fireEvent.press(screen.getByLabelText("Refresh job notes records"));
+    await fireEvent.press(screen.getByLabelText("Open job notes Second job"));
+    await fireEvent.press(screen.getByLabelText("Start new job notes record"));
+    await fireEvent.press(screen.getByLabelText("Refresh job notes records"));
 
     expect(onSelect).toHaveBeenCalledWith(second);
     expect(onNew).toHaveBeenCalledTimes(1);
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it("hides archive for an unsaved record and reports selected statuses", () => {
+  it("hides archive for an unsaved record and reports selected statuses", async () => {
     const onSave = jest.fn();
     const onArchive = jest.fn();
     const onArchiveReasonChange = jest.fn();
     const onStatusChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <>
         <StatusSelector
           label="Lead status"
@@ -127,8 +127,8 @@ describe("Business Desk shared record controls", () => {
     expect(
       screen.getByLabelText("Lead status New").props.accessibilityState.checked
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Lead status Contacted"));
-    fireEvent.press(screen.getByLabelText("Save lead"));
+    await fireEvent.press(screen.getByLabelText("Lead status Contacted"));
+    await fireEvent.press(screen.getByLabelText("Save lead"));
     expect(screen.queryByLabelText("Archive Business Desk record")).toBeNull();
     expect(onStatusChange).toHaveBeenCalledWith("contacted");
     expect(onSave).toHaveBeenCalledTimes(1);

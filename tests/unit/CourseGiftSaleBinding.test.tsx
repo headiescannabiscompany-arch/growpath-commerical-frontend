@@ -134,7 +134,11 @@ beforeEach(() => {
     data: {
       ...clone(replies[url.replace("/api/course-gifts/", "")]),
       ...(url === path("buyer/review") && options.body.buyerCountry && !replies["buyer/review"].market
-        ? { market: { buyerCountry: options.body.buyerCountry, recipientCountry: options.body.recipientCountry } } : {}),
+        ? { market: {
+            buyerCountry: options.body.buyerCountry,
+            recipientCountry: options.body.recipientCountry,
+            ...(options.body.buyerRegion ? { buyerRegion: options.body.buyerRegion } : {})
+          } } : {}),
       ...(url === path("creator/review") && options.body.sellerFacts
         ? { sellerFacts: options.body.sellerFacts, sellerFactsFingerprint: HASH } : {})
     }
@@ -155,18 +159,17 @@ afterEach(() => {
   fetchGuard.mockRestore();
   jest.useRealTimers();
 });
-async function press(view: ReturnType<typeof render>, label: string) {
-  // Flush country state before invoking the newly enabled review button.
+async function press(view: Awaited<ReturnType<typeof render>>, label: string, buyerRegion?: string) {
+  // Commit each billing location field before pressing the gated review button.
   // One batched act would press the previous render's disabled control.
   if (["Get current gift review", "Review original recipient for retry"].includes(label)) {
-    await act(async () => {
-      fireEvent.press(view.getByLabelText("Your country: United States"));
-      fireEvent.press(view.getByLabelText("Recipient country: United States"));
-    });
+    await fireEvent.press(view.getByLabelText("Your country: United States"));
+    await fireEvent.press(view.getByLabelText("Recipient country: United States"));
+    if (buyerRegion) {
+      await fireEvent.changeText(view.getByLabelText("Your state or territory"), buyerRegion);
+    }
   }
-  await act(async () => {
-    fireEvent.press(view.getByText(label));
-  });
+  await fireEvent.press(view.getByText(label));
 }
 function screen(mode: "creator" | "buyer") {
   return render(
@@ -183,15 +186,15 @@ async function reserve() {
 }
 describe("R09 launch country session and screens", () => {
   it("requires both country choices without guessing from email or account", async () => {
-    const view = screen("buyer");
-    fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
-    await act(async () => fireEvent.press(view.getByText("Get current gift review")));
+    const view = await screen("buyer");
+    await fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    await fireEvent.press(view.getByText("Get current gift review"));
     expect(calls("buyer/review")).toHaveLength(0);
-    fireEvent.press(view.getByLabelText("Your country: Germany"));
-    await act(async () => fireEvent.press(view.getByText("Get current gift review")));
+    await fireEvent.press(view.getByLabelText("Your country: Germany"));
+    await fireEvent.press(view.getByText("Get current gift review"));
     expect(calls("buyer/review")).toHaveLength(0);
-    fireEvent.press(view.getByLabelText("Recipient country: Thailand"));
-    await act(async () => fireEvent.press(view.getByText("Get current gift review")));
+    await fireEvent.press(view.getByLabelText("Recipient country: Thailand"));
+    await fireEvent.press(view.getByText("Get current gift review"));
     expect(calls("buyer/review")[0][1].body).toMatchObject({ buyerCountry: "DE", recipientCountry: "TH" });
     expect(view.getByText("Your country: Germany. Recipient country: Thailand.")).toBeTruthy();
     expect(view.getByLabelText("I reviewed the recipient and gift terms").props.accessibilityState.checked).toBe(false);
@@ -264,9 +267,9 @@ describe("R09-03E internal creator and buyer screens", () => {
       source: "published_creator_profile",
       displayName: "Synthetic teacher"
     };
-    const view = screen("buyer");
-    fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
-    await press(view, "Get current gift review");
+    const view = await screen("buyer");
+    await fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    await press(view, "Get current gift review", "MD");
     expect(view.getByText("Course creator: Synthetic teacher")).toBeTruthy();
     expect(
       view.getByLabelText("I reviewed the recipient and gift terms").props
@@ -276,11 +279,11 @@ describe("R09-03E internal creator and buyer screens", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
   it("hides a private form when the host rerenders after a session change", async () => {
-    const view = screen("buyer");
-    fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    const view = await screen("buyer");
+    await fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
     await press(view, "Get current gift review");
     auth.sessionKey = "changed-session";
-    view.rerender(
+    await view.rerender(
       <InternalCourseGiftSaleScreen
         mode="buyer"
         session={session}
@@ -290,15 +293,15 @@ describe("R09-03E internal creator and buyer screens", () => {
     expect(view.toJSON()).toBeNull();
     expect(calls("buyer/reserve")).toHaveLength(0);
   });
-  it("keeps public/native entries inert and construction request-free", () => {
-    expect(render(<CourseGiftEntry />).toJSON()).toBeNull();
+  it("keeps public/native entries inert and construction request-free", async () => {
+    expect((await render(<CourseGiftEntry />)).toJSON()).toBeNull();
     jest.replaceProperty(Platform, "OS", "android");
-    expect(screen("buyer").toJSON()).toBeNull();
+    expect((await screen("buyer")).toJSON()).toBeNull();
     expect(api).not.toHaveBeenCalled();
     expect(token).not.toHaveBeenCalled();
   });
   it("loads creator terms, requires explicit acceptance and saves through the HTTP binding", async () => {
-    const view = screen("creator");
+    const view = await screen("creator");
     expect(api).not.toHaveBeenCalled();
     await press(view, "Review current gift permission");
     expect(view.getByText("Synthetic creator terms")).toBeTruthy();
@@ -309,17 +312,17 @@ describe("R09-03E internal creator and buyer screens", () => {
       ["Seller contact email (shown to buyers)", "seller@example.invalid"],
       ["Seller contact telephone, including country code (shown to buyers)", "+1 202 555 0100"],
       ["Course access duration, start / delivery schedule and support commitments", "Prerecorded gardening lessons, twelve months access. Weekly group Q&A."]
-    ]) fireEvent.changeText(view.getByLabelText(label), value);
+    ]) await fireEvent.changeText(view.getByLabelText(label), value);
     for (const label of ["Seller status: Selling as a business or sole proprietor", "Course delivery: Prerecorded audio/video — streaming only",
       "Learner support / instructor Q&A: Group support / Q&A", "Assignments / assessment: None",
       "I authorize these seller and course details to be shown to prospective buyers and retained with their transaction evidence.",
       "I appoint GrowPathAI to receive and timestamp withdrawal notices for this course on my behalf. I remain responsible for required remedies and deadlines."])
-      fireEvent.press(view.getByLabelText(label));
+      await fireEvent.press(view.getByLabelText(label));
     await press(view, "Review seller and course details");
     expect(view.getByText("Save gift consent").parent).toBeTruthy();
     await press(view, "Save gift consent");
     expect(calls("creator/accept")).toHaveLength(0);
-    fireEvent.press(view.getByLabelText("I agree to these gift terms and seller/course details, including the tax-inclusive listed price"));
+    await fireEvent.press(view.getByLabelText("I agree to these gift terms and seller/course details, including the tax-inclusive listed price"));
     await press(view, "Save gift consent");
     expect(calls("creator/accept")[0][1].body).toEqual({
       courseId: COURSE,
@@ -340,12 +343,12 @@ describe("R09-03E internal creator and buyer screens", () => {
       canAccept: false,
       consent: consent()
     };
-    const view = screen("creator");
+    const view = await screen("creator");
     await press(view, "Review current gift permission");
     expect(view.queryByText("Save gift consent")).toBeNull();
     await press(view, "Revoke gift consent");
     expect(calls("creator/revoke")).toHaveLength(0);
-    fireEvent.press(view.getByLabelText("I want to revoke gift consent for this course"));
+    await fireEvent.press(view.getByLabelText("I want to revoke gift consent for this course"));
     await press(view, "Revoke gift consent");
     expect(calls("creator/revoke")[0][1].body).toEqual({
       courseId: COURSE,
@@ -360,22 +363,23 @@ describe("R09-03E internal creator and buyer screens", () => {
     expect(view.queryByText(/cancel issued checkout links/)).toBeNull();
   });
   it("renders server recipient/price/all terms and separates reservation from checkout", async () => {
-    const view = screen("buyer");
-    fireEvent.changeText(
+    const view = await screen("buyer");
+    await fireEvent.changeText(
       view.getByLabelText("Gift recipient email"),
       " Synthetic@Example.invalid "
     );
-    await press(view, "Get current gift review");
+    await press(view, "Get current gift review", "MD");
     expect(view.getByText(`Recipient: ${EMAIL}`)).toBeTruthy();
     expect(view.getByText("Refunds: Synthetic refund terms")).toBeTruthy();
     expect(view.getByText("One course: USD 25.00")).toBeTruthy();
     expect(calls("buyer/reserve")).toHaveLength(0);
-    fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
+    await fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
     await press(view, "Continue to checkout");
     expect(calls("buyer/reserve")[0][1].body).toEqual({
       ...request(),
       buyerCountry: "US",
       recipientCountry: "US",
+      buyerRegion: "MD",
       reviewFingerprint: HASH,
       accepted: true
     });
@@ -392,13 +396,13 @@ describe("R09-03E internal creator and buyer screens", () => {
     expect(JSON.stringify(storage.setItem.mock.calls)).not.toContain(URL);
   });
   it("requires a new server review after editing recipient", async () => {
-    const view = screen("buyer");
-    fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
-    await press(view, "Get current gift review");
-    fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
+    const view = await screen("buyer");
+    await fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    await press(view, "Get current gift review", "MD");
+    await fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
     await press(view, "Edit recipient");
     expect(view.queryByText("Continue to checkout")).toBeNull();
-    await press(view, "Get current gift review");
+    await press(view, "Get current gift review", "MD");
     expect(
       view.getByLabelText("I reviewed the recipient and gift terms").props
         .accessibilityState.checked
@@ -409,24 +413,25 @@ describe("R09-03E internal creator and buyer screens", () => {
     storage.setItem.mockImplementation(() => {
       throw new Error("storage blocked");
     });
-    const view = screen("buyer");
-    fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
-    await press(view, "Get current gift review");
-    fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
+    const view = await screen("buyer");
+    await fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    await press(view, "Get current gift review", "MD");
+    await fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
     await press(view, "Continue to checkout");
     expect(view.getByText(/Reload recovery was not saved/)).toBeTruthy();
     expect(calls("buyer/reserve")).toHaveLength(1);
   });
   it("does not navigate from a late checkout reply after leaving the screen", async () => {
-    const view = screen("buyer");
-    fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
-    await press(view, "Get current gift review");
-    fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
+    const view = await screen("buyer");
+    await fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    await press(view, "Get current gift review", "MD");
+    await fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
     await press(view, "Continue to checkout");
     const pending = deferred();
     api.mockImplementation(() => pending.promise);
-    fireEvent.press(view.getByText("Open secure checkout"));
-    view.unmount();
+    await fireEvent.press(view.getByText("Open secure checkout"));
+    expect(calls("buyer/checkout")).toHaveLength(1);
+    await view.unmount();
     await act(async () => {
       pending.resolve({ success: true, data: replies["buyer/checkout"] });
     });
@@ -434,7 +439,7 @@ describe("R09-03E internal creator and buyer screens", () => {
   });
   it("preserves the affected legacy panel's explicit confirmation path", async () => {
     const onCheckout = jest.fn().mockResolvedValue(status());
-    const view = render(
+    const view = await render(
       <CourseGiftBuyerPanel
         scopeKey="legacy-synthetic"
         availability="ready"
@@ -443,9 +448,9 @@ describe("R09-03E internal creator and buyer screens", () => {
         onRefresh={jest.fn()}
       />
     );
-    fireEvent.changeText(view.getByLabelText("Recipient email"), EMAIL);
+    await fireEvent.changeText(view.getByLabelText("Recipient email"), EMAIL);
     await press(view, "Review gift");
-    fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
+    await fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
     await press(view, "Continue to checkout");
     expect(onCheckout).toHaveBeenCalledWith(request());
     expect(view.queryByText("Open secure checkout")).toBeNull();

@@ -30,7 +30,11 @@ export default function GlobalReportBugButton() {
 export const createGlobalReportBugButtonStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     layer: {
-      ...StyleSheet.absoluteFillObject,
+      bottom: 0,
+      left: 0,
+      position: "absolute",
+      right: 0,
+      top: 0,
       zIndex: 10000,
       elevation: 10000
     },

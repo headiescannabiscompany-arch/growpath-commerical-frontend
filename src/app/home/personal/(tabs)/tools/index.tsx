@@ -477,9 +477,12 @@ export default function ToolsHubScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: palette.accent }]}>Garden and crop genetics</Text>
+        <Text style={[styles.sectionTitle, { color: palette.accent }]}>
+          Garden and crop genetics
+        </Text>
         <Text style={{ color: palette.textSoft }}>
-          Save seed lots, add species and grow observations, and plan crosses from your plant library.
+          Save seed lots, add species and grow observations, and plan crosses from your
+          plant library.
         </Text>
         <Link
           href="/home/personal/tools/plant-genetics"
@@ -490,7 +493,9 @@ export default function ToolsHubScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: palette.accent }]}>Crop references</Text>
+        <Text style={[styles.sectionTitle, { color: palette.accent }]}>
+          Crop references
+        </Text>
         <Link
           href="/home/personal/tools/genetics-inventory"
           style={[styles.utilityText, { color: palette.link, paddingVertical: 12 }]}

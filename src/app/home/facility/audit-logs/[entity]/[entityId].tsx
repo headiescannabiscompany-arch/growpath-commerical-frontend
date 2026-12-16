@@ -93,7 +93,7 @@ export default function FacilityAuditLogEntityRoute() {
         </View>
       }
       ListEmptyComponent={
-        hasLoaded ? <Text style={styles.sub}>No matching audit logs.</Text> : null
+        hasLoaded ? <Text style={styles.sub}>No matching audit logs.</Text> : undefined
       }
       renderItem={({ item, index }) => {
         const id = pickId(item, index);

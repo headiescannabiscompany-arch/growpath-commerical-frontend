@@ -18,7 +18,10 @@ export function browserJournalPhotoScope(
     )
       return null;
     const apiTarget = target.origin + target.pathname.replace(/\/+$/, "");
-    return "personal-journal-browser-photos-v2:" + JSON.stringify([apiTarget, accountId, growId]);
+    return (
+      "personal-journal-browser-photos-v2:" +
+      JSON.stringify([apiTarget, accountId, growId])
+    );
   } catch {
     return null;
   }

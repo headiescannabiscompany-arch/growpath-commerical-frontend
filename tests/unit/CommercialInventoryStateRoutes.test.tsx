@@ -1,6 +1,7 @@
 import React from "react";
-import { FlatList, RefreshControl } from "react-native";
+import { RefreshControl } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import CommercialInventoryItemDetailRoute from "@/app/home/commercial/inventory/[id]";
 import CommercialInventoryRoute from "@/app/home/commercial/inventory";
@@ -26,7 +27,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter
 }));
 
-jest.mock("@react-navigation/native", () => {
+jest.mock("expo-router/react-navigation", () => {
   const React = require("react");
   return {
     useFocusEffect: (callback: () => void) => {
@@ -124,10 +125,53 @@ describe("Commercial Inventory workflow state", () => {
     }));
   });
 
-  afterEach(() => {
-    act(() => jest.runOnlyPendingTimers());
-    jest.useRealTimers();
+  afterEach(async () => {
+    try {
+      await act(() => {
+        jest.runOnlyPendingTimers();
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
+
+  function getInventoryRefresh(screen: Awaited<ReturnType<typeof render>>): () => unknown {
+    type RefreshProps = React.ComponentProps<typeof RefreshControl>;
+    const controls = screen.container
+      .queryAll((node) => node.type === "RCTScrollView")
+      .map((node) => node.props.refreshControl)
+      .filter((control): control is React.ReactElement<RefreshProps> =>
+        React.isValidElement<RefreshProps>(control) && control.type === RefreshControl
+      );
+    const refresh = controls[0]?.props.onRefresh;
+    if (controls.length !== 1 || !refresh) {
+      throw new Error("Expected one rendered inventory scroll view with its refresh callback.");
+    }
+    return refresh;
+  }
+
+  async function startPendingInteraction(action: () => unknown) {
+    let completion: unknown;
+    await act(() => {
+      completion = action();
+    });
+    return { completion };
+  }
+
+  async function startPendingPress(button: Parameters<typeof findEventHandler>[0]) {
+    const { handler } = findEventHandler(button, "press", { bubbles: true });
+    if (!handler) {
+      throw new Error("Expected the enabled pending inventory action.");
+    }
+    return startPendingInteraction(handler);
+  }
+
+  async function settlePending(completion: unknown, respond: () => void) {
+    await act(async () => {
+      respond();
+      await completion;
+    });
+  }
 
   it("keeps overlapping mount and focus inventory loads single-flight", async () => {
     let resolveLoad: ((value: any) => void) | undefined;
@@ -138,14 +182,16 @@ describe("Commercial Inventory workflow state", () => {
         })
     );
 
-    const screen = render(<CommercialInventoryRoute />);
+    const screen = await render(<CommercialInventoryRoute />);
 
-    await waitFor(() => expect(mockApiRequest).toHaveBeenCalledTimes(1));
-    expect(screen.getByLabelText("Loading commercial inventory support")).toBeTruthy();
-    expect(screen.queryByText("0 items")).toBeNull();
-    expect(screen.queryAllByText("0")).toHaveLength(0);
-
-    act(() => resolveLoad?.({ items: [inventoryItem] }));
+    try {
+      await waitFor(() => expect(mockApiRequest).toHaveBeenCalledTimes(1));
+      expect(screen.getByLabelText("Loading commercial inventory support")).toBeTruthy();
+      expect(screen.queryByText("0 items")).toBeNull();
+      expect(screen.queryAllByText("0")).toHaveLength(0);
+    } finally {
+      await act(() => resolveLoad?.({ items: [inventoryItem] }));
+    }
     await waitFor(() => expect(screen.getByText("Kelp Meal")).toBeTruthy());
   });
 
@@ -154,7 +200,7 @@ describe("Commercial Inventory workflow state", () => {
       .mockRejectedValueOnce(new Error("Inventory service unavailable"))
       .mockResolvedValueOnce({ items: [inventoryItem] });
 
-    const screen = render(<CommercialInventoryRoute />);
+    const screen = await render(<CommercialInventoryRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Inventory service unavailable")).toBeTruthy()
@@ -165,7 +211,7 @@ describe("Commercial Inventory workflow state", () => {
     expect(
       screen.getByText("Inventory totals are unavailable. Retry to load current stock.")
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Retry commercial inventory support"));
+    await fireEvent.press(screen.getByLabelText("Retry commercial inventory support"));
 
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByText("Kelp Meal")).toBeTruthy());
@@ -175,12 +221,10 @@ describe("Commercial Inventory workflow state", () => {
     mockApiRequest
       .mockResolvedValueOnce({ items: [inventoryItem] })
       .mockRejectedValueOnce(new Error("Refresh unavailable"));
-    const screen = render(<CommercialInventoryRoute />);
+    const screen = await render(<CommercialInventoryRoute />);
     await screen.findByText("Kelp Meal");
-    fireEvent.changeText(screen.getByLabelText("Search commercial inventory"), "kelp");
-    await act(async () =>
-      screen.UNSAFE_getByType(FlatList).props.refreshControl.props.onRefresh()
-    );
+    await fireEvent.changeText(screen.getByLabelText("Search commercial inventory"), "kelp");
+    await act(async () => getInventoryRefresh(screen)());
     await screen.findByText("Refresh unavailable");
     expect(
       screen.getByText(
@@ -194,14 +238,14 @@ describe("Commercial Inventory workflow state", () => {
 
   it("keeps a truthful empty state even when an empty ledger has search text", async () => {
     mockApiRequest.mockResolvedValue({ items: [] });
-    const screen = render(<CommercialInventoryRoute />);
+    const screen = await render(<CommercialInventoryRoute />);
 
     await screen.findByText("No inventory support records yet");
     const search = screen.getByLabelText("Search commercial inventory");
     expect(search.props.placeholder).toBe(
       "Search SKU, name, category, vendor, or location"
     );
-    fireEvent.changeText(search, "kelp");
+    await fireEvent.changeText(search, "kelp");
 
     expect(screen.getByText("No inventory support records yet")).toBeTruthy();
     expect(screen.queryByText(/No inventory records match/)).toBeNull();
@@ -218,7 +262,7 @@ describe("Commercial Inventory workflow state", () => {
       location: "Bay 7"
     };
     mockApiRequest.mockResolvedValue({ items: [inventoryItem, otherItem] });
-    const screen = render(<CommercialInventoryRoute />);
+    const screen = await render(<CommercialInventoryRoute />);
 
     await screen.findByText("Kelp Meal");
     expect(screen.getByText("Coir Brick")).toBeTruthy();
@@ -230,14 +274,14 @@ describe("Commercial Inventory workflow state", () => {
       "cOaStAl InPuTs",
       "sHeLf A"
     ]) {
-      fireEvent.changeText(screen.getByLabelText("Search commercial inventory"), query);
+      await fireEvent.changeText(screen.getByLabelText("Search commercial inventory"), query);
       await waitFor(() => {
         expect(screen.getByText("Kelp Meal")).toBeTruthy();
         expect(screen.queryByText("Coir Brick")).toBeNull();
       });
     }
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Search commercial inventory"),
       "not stocked"
     );
@@ -270,7 +314,7 @@ describe("Commercial Inventory workflow state", () => {
         }
       ]
     });
-    const screen = render(<CommercialInventoryRoute />);
+    const screen = await render(<CommercialInventoryRoute />);
 
     await screen.findByText("Kelp Meal");
     expect(screen.getByText(/Vendor: Coastal Inputs/)).toBeTruthy();
@@ -303,7 +347,7 @@ describe("Commercial Inventory workflow state", () => {
         }
       });
     });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Commercial detail item name");
 
     expect(screen.queryByLabelText("Commercial detail item quantity")).toBeNull();
@@ -323,19 +367,19 @@ describe("Commercial Inventory workflow state", () => {
     ].forEach((label) => expect(screen.queryByLabelText(label)).toBeNull());
     expect(screen.getByText("Authorized unit cost: USD 10")).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Commercial detail item name"), "Kelp");
-    fireEvent.changeText(screen.getByLabelText("Commercial detail item SKU"), "K-1");
-    fireEvent.changeText(screen.getByLabelText("Commercial detail item unit"), "kg");
-    fireEvent.changeText(screen.getByLabelText("Commercial detail reorder point"), "3");
-    fireEvent.changeText(screen.getByLabelText("Commercial detail vendor"), "Vendor B");
-    fireEvent.changeText(screen.getByLabelText("Commercial detail category"), "input");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail item name"), "Kelp");
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail item SKU"), "K-1");
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail item unit"), "kg");
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail reorder point"), "3");
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail vendor"), "Vendor B");
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail category"), "input");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial detail authorized unit cost"),
       "12.5"
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial detail currency"), "USD");
-    fireEvent.changeText(screen.getByLabelText("Commercial detail notes"), "Reviewed");
-    fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail currency"), "USD");
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail notes"), "Reviewed");
+    await fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
 
     await waitFor(() =>
       expect(
@@ -372,19 +416,19 @@ describe("Commercial Inventory workflow state", () => {
         }
       });
     });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Commercial detail item name");
 
-    fireEvent.changeText(screen.getByLabelText("Commercial detail reorder point"), "");
-    fireEvent.changeText(screen.getByLabelText("Commercial detail vendor"), "");
-    fireEvent.changeText(screen.getByLabelText("Commercial detail category"), "");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail reorder point"), "");
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail vendor"), "");
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail category"), "");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial detail authorized unit cost"),
       ""
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial detail currency"), "");
-    fireEvent.changeText(screen.getByLabelText("Commercial detail notes"), "");
-    fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail currency"), "");
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail notes"), "");
+    await fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
 
     await waitFor(() =>
       expect(
@@ -407,12 +451,12 @@ describe("Commercial Inventory workflow state", () => {
 
   it("does not allow a required SKU or unit to be erased", async () => {
     mockApiRequest.mockResolvedValue({ item: inventoryItem });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Commercial detail item SKU");
 
-    fireEvent.changeText(screen.getByLabelText("Commercial detail item SKU"), "  ");
-    fireEvent.changeText(screen.getByLabelText("Commercial detail item unit"), "");
-    fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail item SKU"), "  ");
+    await fireEvent.changeText(screen.getByLabelText("Commercial detail item unit"), "");
+    await fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
 
     expect(
       screen.getByText("Name, SKU, and stock-counting unit are required.")
@@ -433,27 +477,28 @@ describe("Commercial Inventory workflow state", () => {
       }
       return Promise.resolve(null);
     });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     const notes = await screen.findByLabelText("Commercial detail notes");
-    fireEvent.changeText(notes, "Retained reviewed notes");
+    await fireEvent.changeText(notes, "Retained reviewed notes");
     const save = screen.getByLabelText("Save commercial inventory changes");
 
-    fireEvent.press(save);
-    fireEvent.press(save);
-
-    expect(
-      mockApiRequest.mock.calls.filter(([, options]) => options?.method === "PATCH")
-    ).toHaveLength(1);
-    expect(
-      screen.getByLabelText("Saving commercial inventory record in progress")
-    ).toBeTruthy();
-    expect(screen.getByLabelText("Commercial detail notes").props.editable).toBe(false);
-
-    act(() =>
-      resolveSave?.({
-        item: { ...inventoryItem, notes: "Retained reviewed notes" }
-      })
-    );
+    const saveInProgress = await startPendingPress(save);
+    try {
+      await fireEvent.press(save);
+      expect(
+        mockApiRequest.mock.calls.filter(([, options]) => options?.method === "PATCH")
+      ).toHaveLength(1);
+      expect(
+        screen.getByLabelText("Saving commercial inventory record in progress")
+      ).toBeTruthy();
+      expect(screen.getByLabelText("Commercial detail notes").props.editable).toBe(false);
+    } finally {
+      await settlePending(saveInProgress.completion, () =>
+        resolveSave?.({
+          item: { ...inventoryItem, notes: "Retained reviewed notes" }
+        })
+      );
+    }
     await waitFor(() =>
       expect(screen.getByText("Inventory support record updated.")).toBeTruthy()
     );
@@ -467,10 +512,10 @@ describe("Commercial Inventory workflow state", () => {
       }
       return Promise.resolve(null);
     });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     const notes = await screen.findByLabelText("Commercial detail notes");
-    fireEvent.changeText(notes, "Keep this failed inventory note");
-    fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
+    await fireEvent.changeText(notes, "Keep this failed inventory note");
+    await fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
 
     await waitFor(() =>
       expect(screen.getByText("Inventory update unavailable")).toBeTruthy()
@@ -516,10 +561,10 @@ describe("Commercial Inventory workflow state", () => {
         movementPage: { limit: 50, hasMore: true, nextCursor: "cursor/1" }
       });
     });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByText("Newest delivery");
 
-    fireEvent.press(screen.getByLabelText("Load older inventory movements"));
+    await fireEvent.press(screen.getByLabelText("Load older inventory movements"));
 
     await screen.findByText("Older use");
     expect(screen.getAllByText("Newest delivery")).toHaveLength(1);
@@ -532,7 +577,7 @@ describe("Commercial Inventory workflow state", () => {
 
   it("uses one H1 and explicit H2 sections on inventory detail", async () => {
     mockApiRequest.mockResolvedValue({ item: inventoryItem });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
 
     await screen.findByLabelText("Commercial detail item name");
     expect(
@@ -545,21 +590,21 @@ describe("Commercial Inventory workflow state", () => {
 
   it("confirms archiving the saved zero-stock item and cancels without losing edits", async () => {
     mockApiRequest.mockResolvedValue({ item: { ...inventoryItem, quantity: 0 } });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Commercial detail notes");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial detail item name"),
       "Unsaved name"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial detail notes"),
       "Keep my draft"
     );
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
     expect(screen.getByText('Archive "Kelp Meal"?')).toBeTruthy();
     expect(screen.getByText(/retains its record and audit history/)).toBeTruthy();
     expect(mockApiRequest).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByLabelText("Cancel commercial inventory archive"));
+    await fireEvent.press(screen.getByLabelText("Cancel commercial inventory archive"));
     expect(screen.queryByText('Archive "Kelp Meal"?')).toBeNull();
     expect(screen.getByLabelText("Commercial detail notes").props.value).toBe(
       "Keep my draft"
@@ -579,23 +624,26 @@ describe("Commercial Inventory workflow state", () => {
           })
         : Promise.resolve({ item: { ...inventoryItem, quantity: 0 } })
     );
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Archive commercial inventory item");
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
     const confirm = screen.getByLabelText("Confirm archive commercial inventory item");
-    fireEvent.press(confirm);
-    fireEvent.press(confirm);
-    fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
-    fireEvent(screen.UNSAFE_getByType(RefreshControl), "refresh");
-    expect(screen.getByLabelText("Commercial detail notes").props.editable).toBe(false);
-    expect(screen.getByLabelText("New inventory lot code").props.editable).toBe(false);
-    expect(mockApiRequest).toHaveBeenCalledTimes(2);
-    expect(mockApiRequest).toHaveBeenLastCalledWith(
-      "/api/business-inventory/inventory-1",
-      { method: "DELETE" }
-    );
-    expect(mockReplace).not.toHaveBeenCalled();
-    await act(async () => resolveArchive({ success: true }));
+    const archiveInProgress = await startPendingPress(confirm);
+    try {
+      await fireEvent.press(confirm);
+      await fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
+      await act(async () => getInventoryRefresh(screen)());
+      expect(screen.getByLabelText("Commercial detail notes").props.editable).toBe(false);
+      expect(screen.getByLabelText("New inventory lot code").props.editable).toBe(false);
+      expect(mockApiRequest).toHaveBeenCalledTimes(2);
+      expect(mockApiRequest).toHaveBeenLastCalledWith(
+        "/api/business-inventory/inventory-1",
+        { method: "DELETE" }
+      );
+      expect(mockReplace).not.toHaveBeenCalled();
+    } finally {
+      await settlePending(archiveInProgress.completion, () => resolveArchive({ success: true }));
+    }
     expect(mockReplace).toHaveBeenCalledTimes(1);
     expect(mockReplace).toHaveBeenCalledWith("/home/commercial/inventory");
     expect(screen.queryByLabelText("Archive commercial inventory item")).toBeNull();
@@ -612,20 +660,20 @@ describe("Commercial Inventory workflow state", () => {
           : Promise.resolve({ success: true });
       return Promise.resolve({ item: inventoryItem });
     });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Commercial detail notes");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial detail notes"),
       "Retain after refusal"
     );
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
-    fireEvent.press(screen.getByLabelText("Confirm archive commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Confirm archive commercial inventory item"));
     await screen.findByText("Inventory with an on-hand balance cannot be removed");
     expect(mockReplace).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Commercial detail notes").props.value).toBe(
       "Retain after refusal"
     );
-    fireEvent.press(screen.getByLabelText("Confirm archive commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Confirm archive commercial inventory item"));
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith("/home/commercial/inventory")
     );
@@ -645,7 +693,7 @@ describe("Commercial Inventory workflow state", () => {
     "does not expose archive or writes for an unavailable/mismatched record (%j)",
     async (item) => {
       mockApiRequest.mockResolvedValue({ item });
-      const screen = render(<CommercialInventoryItemDetailRoute />);
+      const screen = await render(<CommercialInventoryItemDetailRoute />);
       await screen.findByLabelText("Retry commercial inventory record");
       expect(screen.queryByLabelText("Archive commercial inventory item")).toBeNull();
       expect(screen.queryByLabelText("Save commercial inventory changes")).toBeNull();
@@ -656,14 +704,14 @@ describe("Commercial Inventory workflow state", () => {
   it("does not offer archive to a read-only account or for an archived record", async () => {
     mockCanWrite = false;
     mockApiRequest.mockResolvedValue({ item: inventoryItem });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByText("You do not have permission to update inventory items.");
     expect(screen.queryByLabelText("Archive commercial inventory item")).toBeNull();
     mockCanWrite = true;
     mockApiRequest.mockResolvedValue({
       item: { ...inventoryItem, itemStatus: "archived" }
     });
-    screen.rerender(<CommercialInventoryItemDetailRoute />);
+    await screen.rerender(<CommercialInventoryItemDetailRoute />);
     await screen.findByText(
       "This archived item is read-only. Its record and audit history are retained."
     );
@@ -676,14 +724,14 @@ describe("Commercial Inventory workflow state", () => {
 
   it("invalidates confirmation on refresh while preserving unsaved edits", async () => {
     mockApiRequest.mockResolvedValue({ item: { ...inventoryItem, quantity: 0 } });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Commercial detail notes");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial detail notes"),
       "Preserve while reloading"
     );
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
-    fireEvent(screen.UNSAFE_getByType(RefreshControl), "refresh");
+    await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+    await act(async () => getInventoryRefresh(screen)());
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalledTimes(2));
     expect(
       screen.queryByLabelText("Confirm archive commercial inventory item")
@@ -701,21 +749,33 @@ describe("Commercial Inventory workflow state", () => {
           resolveRead = resolve;
         })
     );
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Archive commercial inventory item");
-    fireEvent(screen.UNSAFE_getByType(RefreshControl), "refresh");
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
-    expect(
-      screen.queryByLabelText("Confirm archive commercial inventory item")
-    ).toBeNull();
-    await act(async () => resolveRead({ item: inventoryItem }));
-    mockApiRequest.mockImplementation(() => new Promise(() => {}));
-    fireEvent.press(screen.getByLabelText("Save commercial inventory changes"));
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
-    expect(
-      screen.queryByLabelText("Confirm archive commercial inventory item")
-    ).toBeNull();
-    expect(mockApiRequest).toHaveBeenCalledTimes(3);
+    const refreshInProgress = await startPendingInteraction(getInventoryRefresh(screen));
+    try {
+      await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+      expect(
+        screen.queryByLabelText("Confirm archive commercial inventory item")
+      ).toBeNull();
+    } finally {
+      await settlePending(refreshInProgress.completion, () => resolveRead({ item: inventoryItem }));
+    }
+    let resolveSave: (value: any) => void = () => {};
+    mockApiRequest.mockImplementation(() => new Promise((resolve) => {
+      resolveSave = resolve;
+    }));
+    const saveInProgress = await startPendingPress(
+      screen.getByLabelText("Save commercial inventory changes")
+    );
+    try {
+      await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+      expect(
+        screen.queryByLabelText("Confirm archive commercial inventory item")
+      ).toBeNull();
+      expect(mockApiRequest).toHaveBeenCalledTimes(3);
+    } finally {
+      await settlePending(saveInProgress.completion, () => resolveSave({ item: inventoryItem }));
+    }
   });
 
   it("blocks archive during an existing lot operation and preserves edits through its reload", async () => {
@@ -727,20 +787,23 @@ describe("Commercial Inventory workflow state", () => {
           })
         : Promise.resolve({ item: inventoryItem })
     );
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Commercial detail notes");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial detail notes"),
       "Still unsaved"
     );
-    fireEvent.changeText(screen.getByLabelText("New inventory lot code"), "LOT-1");
-    fireEvent.press(screen.getByLabelText("Create inventory lot"));
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
-    expect(
-      screen.queryByLabelText("Confirm archive commercial inventory item")
-    ).toBeNull();
-    expect(screen.getByLabelText("Commercial detail notes").props.editable).toBe(false);
-    await act(async () => resolveLot({ lot: { id: "lot-1" } }));
+    await fireEvent.changeText(screen.getByLabelText("New inventory lot code"), "LOT-1");
+    const lotInProgress = await startPendingPress(screen.getByLabelText("Create inventory lot"));
+    try {
+      await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+      expect(
+        screen.queryByLabelText("Confirm archive commercial inventory item")
+      ).toBeNull();
+      expect(screen.getByLabelText("Commercial detail notes").props.editable).toBe(false);
+    } finally {
+      await settlePending(lotInProgress.completion, () => resolveLot({ lot: { id: "lot-1" } }));
+    }
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalledTimes(3));
     expect(screen.getByLabelText("Commercial detail notes").props.value).toBe(
       "Still unsaved"
@@ -758,17 +821,22 @@ describe("Commercial Inventory workflow state", () => {
             })
           : Promise.resolve({ item: { ...inventoryItem, id: mockParams.id } })
       );
-      const screen = render(<CommercialInventoryItemDetailRoute />);
+      const screen = await render(<CommercialInventoryItemDetailRoute />);
       await screen.findByLabelText("Archive commercial inventory item");
-      fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
-      fireEvent.press(screen.getByLabelText("Confirm archive commercial inventory item"));
-      if (context === "account") mockAuth = { ...mockAuth, user: { id: "owner-2" } };
-      if (context === "session") mockAuth = { ...mockAuth, token: "session-2" };
-      if (context === "route") mockParams = { id: "inventory-2" };
-      if (context === "capability") mockCanWrite = false;
-      if (context === "unmount") screen.unmount();
-      else screen.rerender(<CommercialInventoryItemDetailRoute />);
-      await act(async () => resolveArchive({ success: true }));
+      await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+      const archiveInProgress = await startPendingPress(
+        screen.getByLabelText("Confirm archive commercial inventory item")
+      );
+      try {
+        if (context === "account") mockAuth = { ...mockAuth, user: { id: "owner-2" } };
+        if (context === "session") mockAuth = { ...mockAuth, token: "session-2" };
+        if (context === "route") mockParams = { id: "inventory-2" };
+        if (context === "capability") mockCanWrite = false;
+        if (context === "unmount") await screen.unmount();
+        else await screen.rerender(<CommercialInventoryItemDetailRoute />);
+      } finally {
+        await settlePending(archiveInProgress.completion, () => resolveArchive({ success: true }));
+      }
       expect(mockReplace).not.toHaveBeenCalled();
     }
   );
@@ -777,22 +845,22 @@ describe("Commercial Inventory workflow state", () => {
     mockApiRequest.mockImplementation(() =>
       Promise.resolve({ item: { ...inventoryItem, notes: `Saved ${mockAuth.user.id}` } })
     );
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Commercial detail notes");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial detail notes"),
       "Private A draft"
     );
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
     mockAuth = { ...mockAuth, user: { id: "owner-2" } };
-    screen.rerender(<CommercialInventoryItemDetailRoute />);
+    await screen.rerender(<CommercialInventoryItemDetailRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Commercial detail notes").props.value).toBe(
         "Saved owner-2"
       )
     );
     mockAuth = { ...mockAuth, user: { id: "owner-1" } };
-    screen.rerender(<CommercialInventoryItemDetailRoute />);
+    await screen.rerender(<CommercialInventoryItemDetailRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Commercial detail notes").props.value).toBe(
         "Saved owner-1"
@@ -828,10 +896,10 @@ describe("Commercial Inventory workflow state", () => {
         <CommercialInventoryItemDetailRoute />
       );
     }
-    const screen = render(<RouteHarness />);
+    const screen = await render(<RouteHarness />);
     await screen.findByLabelText("Archive commercial inventory item");
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
-    fireEvent.press(screen.getByLabelText("Confirm archive commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Confirm archive commercial inventory item"));
     await screen.findByText("No inventory support records yet");
     expect(screen.queryByText("Kelp Meal")).toBeNull();
     expect(mockApiRequest).toHaveBeenLastCalledWith("/api/business-inventory", {
@@ -844,23 +912,23 @@ describe("Commercial Inventory workflow state", () => {
       .mockResolvedValueOnce({ item: inventoryItem })
       .mockRejectedValueOnce(new Error("Inventory temporarily unavailable"))
       .mockResolvedValueOnce({ item: inventoryItem });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Commercial detail notes");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial detail notes"),
       "Keep through recovery"
     );
-    fireEvent(screen.UNSAFE_getByType(RefreshControl), "refresh");
+    await act(async () => getInventoryRefresh(screen)());
     await screen.findByLabelText("Retry commercial inventory record");
     expect(
       screen.getByLabelText("Archive commercial inventory item").props.accessibilityState
         .disabled
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
     expect(
       screen.queryByLabelText("Confirm archive commercial inventory item")
     ).toBeNull();
-    fireEvent.press(screen.getByLabelText("Retry commercial inventory record"));
+    await fireEvent.press(screen.getByLabelText("Retry commercial inventory record"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Archive commercial inventory item").props
@@ -885,21 +953,26 @@ describe("Commercial Inventory workflow state", () => {
             resolveHistory = resolve;
           })
       );
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
     await screen.findByLabelText("Load older inventory movements");
-    fireEvent.press(screen.getByLabelText("Load older inventory movements"));
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
-    expect(
-      screen.queryByLabelText("Confirm archive commercial inventory item")
-    ).toBeNull();
-    await act(async () =>
-      resolveHistory({
-        movements: [],
-        movementPage: { hasMore: true, nextCursor: "older-still" }
-      })
+    const historyInProgress = await startPendingPress(
+      screen.getByLabelText("Load older inventory movements")
     );
-    fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
-    fireEvent.press(screen.getByLabelText("Load older inventory movements"));
+    try {
+      await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+      expect(
+        screen.queryByLabelText("Confirm archive commercial inventory item")
+      ).toBeNull();
+    } finally {
+      await settlePending(historyInProgress.completion, () =>
+        resolveHistory({
+          movements: [],
+          movementPage: { hasMore: true, nextCursor: "older-still" }
+        })
+      );
+    }
+    await fireEvent.press(screen.getByLabelText("Archive commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Load older inventory movements"));
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
   });
 });

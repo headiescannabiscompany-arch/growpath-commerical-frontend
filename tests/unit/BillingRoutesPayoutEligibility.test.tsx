@@ -43,10 +43,10 @@ describe.each([
     mockFrom = undefined;
   });
 
-  it("only gives Personal Billing an explicit More return without changing payout eligibility", () => {
+  it("only gives Personal Billing an explicit More return without changing payout eligibility", async () => {
     mockFrom = "personal-more";
     mockCan.mockReturnValue(false);
-    render(<Route />);
+    await render(<Route />);
     expect(mockBillingHome).toHaveBeenCalledWith({ showCreatorPayouts: false });
     expect(mockScreenBoundary).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -57,12 +57,12 @@ describe.each([
     );
   });
 
-  it.each([true, false])("passes paid-course seller capability %p", (allowed) => {
+  it.each([true, false])("passes paid-course seller capability %p", async (allowed) => {
     mockCan.mockImplementation(
       (capability: string) => capability === "COURSES_SELL_PAID" && allowed
     );
 
-    render(<Route />);
+    await render(<Route />);
 
     expect(mockCan).toHaveBeenCalledWith("COURSES_SELL_PAID");
     expect(mockBillingHome).toHaveBeenCalledWith({ showCreatorPayouts: allowed });

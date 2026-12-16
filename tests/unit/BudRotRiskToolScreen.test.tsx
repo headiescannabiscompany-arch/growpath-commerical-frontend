@@ -17,8 +17,8 @@ describe("Bud Rot Risk legacy route", () => {
     mockParams = {};
   });
 
-  it("redirects the retired heuristic to the supported Environment Review", () => {
-    render(<BudRotRiskLegacyRoute />);
+  it("redirects the retired heuristic to the supported Environment Review", async () => {
+    await render(<BudRotRiskLegacyRoute />);
 
     expect(mockRedirect).toHaveBeenCalledWith({
       href: {
@@ -28,10 +28,10 @@ describe("Bud Rot Risk legacy route", () => {
     });
   });
 
-  it("preserves grow and plant context from old bookmarks", () => {
+  it("preserves grow and plant context from old bookmarks", async () => {
     mockParams = { growId: ["grow-1"], plantId: "plant-2" };
 
-    render(<BudRotRiskLegacyRoute />);
+    await render(<BudRotRiskLegacyRoute />);
 
     expect(mockRedirect).toHaveBeenCalledWith({
       href: {

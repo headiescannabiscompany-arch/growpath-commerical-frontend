@@ -43,11 +43,11 @@ const panel = (q: GiftSaleQuote, onCheckout = jest.fn()) => (
   />
 );
 describe("seller disclosure buyer copy", () => {
-  test("shows published name, marketplace roles and legal-identity limitation without acting", () => {
+  test("shows published name, marketplace roles and legal-identity limitation without acting", async () => {
     const q = quote(),
       before = JSON.stringify(q),
       checkout = jest.fn();
-    const view = render(panel(q, checkout));
+    const view = await render(panel(q, checkout));
     expect(view.getByText("Course creator: Synthetic teacher")).toBeTruthy();
     expect(
       view.getByText(
@@ -69,23 +69,23 @@ describe("seller disclosure buyer copy", () => {
   });
   test.each([null, undefined])(
     "missing public name stays explicit (%s)",
-    (disclosure) => {
-      const view = render(panel({ ...quote(), sellerDisclosure: disclosure }));
+    async (disclosure) => {
+      const view = await render(panel({ ...quote(), sellerDisclosure: disclosure }));
       expect(
         view.getByText("Course creator: public profile name unavailable.")
       ).toBeTruthy();
       expect(view.getByText(/Verified seller details are not available/)).toBeTruthy();
     }
   );
-  test("a changed displayed name resets the existing unchecked review boundary", () => {
+  test("a changed displayed name resets the existing unchecked review boundary", async () => {
     const q = quote();
-    const view = render(panel(q));
-    fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
+    const view = await render(panel(q));
+    await fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
     expect(
       view.getByLabelText("I reviewed the recipient and gift terms").props
         .accessibilityState.checked
     ).toBe(true);
-    view.rerender(
+    await view.rerender(
       panel({
         ...q,
         sellerDisclosure: {
@@ -135,6 +135,6 @@ describe("seller disclosure buyer copy", () => {
       "does not limit any refund, cancellation or other remedy required by applicable law"
     );
     expect(section.body).not.toMatch(/no liability|Stripe.approved|merchant of record/i);
-    expect(props.updated).toBe("October 21, 2026");
+    expect(props.updated).toBe("November 6, 2026");
   });
 });

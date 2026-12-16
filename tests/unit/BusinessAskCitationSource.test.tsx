@@ -178,7 +178,7 @@ describe("Business Ask citation source inspector", () => {
 
   it("never fetches an arbitrary source until the authorized operation verifies it", async () => {
     mockGetOperation.mockRejectedValue(new Error("Not authorized"));
-    const screen = render(
+    const screen = await render(
       <BusinessAskCitationSource
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -199,7 +199,7 @@ describe("Business Ask citation source inspector", () => {
       revisionNumber: 3,
       snapshot: { customer: "Authorized customer" }
     });
-    const screen = render(
+    const screen = await render(
       <BusinessAskCitationSource
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -223,7 +223,7 @@ describe("Business Ask citation source inspector", () => {
   it("does not substitute the current record when the exact revision is unavailable", async () => {
     mockGetOperation.mockResolvedValue(operationPacket());
     mockGetRevision.mockRejectedValue(new Error("Exact cited revision is unavailable."));
-    const screen = render(
+    const screen = await render(
       <BusinessAskCitationSource
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -273,7 +273,7 @@ describe("Business Ask citation source inspector", () => {
       movementPage: null
     });
 
-    const screen = render(
+    const screen = await render(
       <BusinessAskCitationSource
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -315,7 +315,7 @@ describe("Business Ask citation source inspector", () => {
       movementPage: null
     });
 
-    const screen = render(
+    const screen = await render(
       <BusinessAskCitationSource
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -352,7 +352,7 @@ describe("Business Ask citation source inspector", () => {
       }
     });
 
-    const screen = render(
+    const screen = await render(
       <BusinessAskCitationSource
         workspace={{ workspaceType: "facility", facilityId: "facility-1" }}
         workspaceLabel="Facility"
@@ -390,7 +390,7 @@ describe("Business Ask citation source inspector", () => {
       snapshot: { customer: "Must remain hidden" }
     });
 
-    const screen = render(
+    const screen = await render(
       <BusinessAskCitationSource
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"

@@ -44,8 +44,8 @@ describe("CommercialToolsIndex", () => {
     mockTokenBalanceWidget.mockReset();
   });
 
-  it("surfaces the soil and nutrient batch planner only through Commercial", () => {
-    const screen = render(<CommercialToolsIndex />);
+  it("surfaces the soil and nutrient batch planner only through Commercial", async () => {
+    const screen = await render(<CommercialToolsIndex />);
 
     expect(mockTokenBalanceWidget).toHaveBeenCalledWith(
       expect.objectContaining({ workspaceType: "commercial" })
@@ -60,13 +60,13 @@ describe("CommercialToolsIndex", () => {
 
     const batchPlannerLink = screen.getByLabelText("Open batch planner");
 
-    fireEvent.press(batchPlannerLink);
+    await fireEvent.press(batchPlannerLink);
 
     expect(mockPush).toHaveBeenCalledWith("/home/commercial/tools/soil-nutrient-batch");
   });
 
-  it("shows truthful Commercial ownership and only supported general hub routes", () => {
-    const screen = render(<CommercialToolsIndex />);
+  it("shows truthful Commercial ownership and only supported general hub routes", async () => {
+    const screen = await render(<CommercialToolsIndex />);
 
     expect(screen.getByText("Commercial workspace boundary")).toBeTruthy();
     expect(
@@ -118,18 +118,18 @@ describe("CommercialToolsIndex", () => {
     ).toBe("/home/commercial/tools/saved-runs?workspace=commercial");
   });
 
-  it("routes mix builders with explicit Commercial workspace context", () => {
-    const screen = render(<CommercialToolsIndex />);
+  it("routes mix builders with explicit Commercial workspace context", async () => {
+    const screen = await render(<CommercialToolsIndex />);
 
-    fireEvent.press(screen.getByLabelText("Choose a mix builder"));
+    await fireEvent.press(screen.getByLabelText("Choose a mix builder"));
 
     expect(mockPush).toHaveBeenCalledWith(
       "/home/commercial/tools/recipe-builder?workspace=commercial"
     );
   });
 
-  it("keeps every web-linked action on a visible theme accent background", () => {
-    const screen = render(<CommercialToolsIndex />);
+  it("keeps every web-linked action on a visible theme accent background", async () => {
+    const screen = await render(<CommercialToolsIndex />);
     const allItems = [...COMMERCIAL_CORE_TOOLS, ...COMMERCIAL_PRODUCTION_TOOLS];
 
     for (const item of allItems) {

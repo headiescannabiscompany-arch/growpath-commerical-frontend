@@ -87,9 +87,9 @@ describe("Commercial shared AI tool aliases", () => {
     mockSoilBuilderRoute.mockClear();
   });
 
-  it("keeps Plant ID and IPM back navigation in Commercial", () => {
-    render(<CommercialSpeciesCropIdToolRoute />);
-    render(<CommercialIpmScoutToolRoute />);
+  it("keeps Plant ID and IPM back navigation in Commercial", async () => {
+    await render(<CommercialSpeciesCropIdToolRoute />);
+    await render(<CommercialIpmScoutToolRoute />);
 
     expect(mockSpeciesCropIdRoute).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -105,22 +105,22 @@ describe("Commercial shared AI tool aliases", () => {
     );
   });
 
-  it("reuses the workspace-scoped Saved Runs screen without a Personal redirect", () => {
-    render(<CommercialSavedRunsToolRoute />);
+  it("reuses the workspace-scoped Saved Runs screen without a Personal redirect", async () => {
+    await render(<CommercialSavedRunsToolRoute />);
 
     expect(mockSavedRunsRoute).toHaveBeenCalledWith({
       workspaceTypeOverride: "commercial"
     });
   });
 
-  it("forces every grow-aware shared calculator and report into Commercial scope", () => {
-    render(<CommercialAutoGrowCalendarToolRoute />);
-    render(<CommercialDryAmendmentMixToolRoute />);
-    render(<CommercialEnvironmentToolRoute />);
-    render(<CommercialDataIntegrationsRoute />);
-    render(<CommercialNpkToolRoute />);
-    render(<CommercialReportToolRoute />);
-    render(<CommercialSoilBuilderToolRoute />);
+  it("forces every grow-aware shared calculator and report into Commercial scope", async () => {
+    await render(<CommercialAutoGrowCalendarToolRoute />);
+    await render(<CommercialDryAmendmentMixToolRoute />);
+    await render(<CommercialEnvironmentToolRoute />);
+    await render(<CommercialDataIntegrationsRoute />);
+    await render(<CommercialNpkToolRoute />);
+    await render(<CommercialReportToolRoute />);
+    await render(<CommercialSoilBuilderToolRoute />);
 
     for (const routeMock of [
       mockAutoGrowCalendarRoute,

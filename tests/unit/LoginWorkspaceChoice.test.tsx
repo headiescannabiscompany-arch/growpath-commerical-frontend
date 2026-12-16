@@ -84,7 +84,7 @@ describe("login workspace choice", () => {
     ).toEqual(["personal", "commercial"]);
   });
 
-  it("sends a single-workspace account directly to Personal", () => {
+  it("sends a single-workspace account directly to Personal", async () => {
     mockUseEntitlements.mockReturnValue({
       ready: true,
       mode: "personal",
@@ -94,13 +94,13 @@ describe("login workspace choice", () => {
       can: () => false
     });
 
-    const screen = render(<LoginWorkspaceChoiceContent />);
+    const screen = await render(<LoginWorkspaceChoiceContent />);
 
     expect(screen.getByText("Redirect:/home/personal")).toBeTruthy();
     expect(screen.queryByText("Available workspaces")).toBeNull();
   });
 
-  it("shows an explicit chooser when the login has Personal and Facility access", () => {
+  it("shows an explicit chooser when the login has Personal and Facility access", async () => {
     mockUseEntitlements.mockReturnValue({
       ready: true,
       mode: "facility",
@@ -110,7 +110,7 @@ describe("login workspace choice", () => {
       can: (capability: string) => capability === "FACILITY_ACCESS"
     });
 
-    const screen = render(<LoginWorkspaceChoiceContent />);
+    const screen = await render(<LoginWorkspaceChoiceContent />);
 
     expect(screen.getByText("Choose where you are working")).toBeTruthy();
     expect(screen.getByText("Available workspaces")).toBeTruthy();

@@ -52,13 +52,13 @@ describe("Business Desk workspace switching", () => {
     const second = deferred<ReturnType<typeof record>[]>();
     mockList.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
 
-    const screen = render(
+    const screen = await render(
       <Probe workspace={{ workspaceType: "facility", facilityId: "facility-a" }} />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(1));
     const firstSignal = mockList.mock.calls[0][2]?.signal;
 
-    screen.rerender(
+    await screen.rerender(
       <Probe workspace={{ workspaceType: "facility", facilityId: "facility-b" }} />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2));

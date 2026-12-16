@@ -5,6 +5,13 @@ import { ActivityIndicator, useWindowDimensions, View } from "react-native";
 import { useEntitlements } from "@/entitlements";
 import { useAppTheme } from "@/theme/appTheme";
 
+// Expo Router 58 redirects hidden screens. Hide only the button and its layout slot
+// so links and deep links still reach these screens after the workspace access check.
+const detailTabOptions = {
+  tabBarButton: () => null,
+  tabBarItemStyle: { display: "none" }
+} as const;
+
 export default function PersonalTabsLayout() {
   const ent = useEntitlements();
   const pathname = usePathname();
@@ -49,7 +56,9 @@ export default function PersonalTabsLayout() {
           fontSize: compactTabs ? 10 : 11,
           fontWeight: "700",
           lineHeight: compactTabs ? 12 : 13,
-          textAlign: "center"
+          textAlign: "center",
+          marginStart: 0,
+          marginEnd: 0
         },
         tabBarItemStyle: { flex: 1, minWidth: 0, paddingHorizontal: 0 },
         tabBarStyle: hideTabBar
@@ -76,21 +85,21 @@ export default function PersonalTabsLayout() {
         name="profile"
         options={{ title: "Profile", tabBarLabel: "Profile" }}
       />
-      <Tabs.Screen name="tools" options={{ href: null }} />
-      <Tabs.Screen name="courses" options={{ href: null }} />
+      <Tabs.Screen name="tools" options={detailTabOptions} />
+      <Tabs.Screen name="courses" options={detailTabOptions} />
       <Tabs.Screen
         name="field-studies/index"
-        options={{ href: null, title: "Field Studies" }}
+        options={{ ...detailTabOptions, title: "Field Studies" }}
       />
       <Tabs.Screen
         name="field-studies/[studyId]"
-        options={{ href: null, title: "Field Study" }}
+        options={{ ...detailTabOptions, title: "Field Study" }}
       />
-      <Tabs.Screen name="ai" options={{ href: null, title: "AI Assistant" }} />
-      <Tabs.Screen name="forum" options={{ href: null, title: "Forum / Q&A" }} />
-      <Tabs.Screen name="diagnose" options={{ href: null, title: "Diagnose" }} />
-      <Tabs.Screen name="logs" options={{ href: null }} />
-      <Tabs.Screen name="tasks" options={{ href: null }} />
+      <Tabs.Screen name="ai" options={{ ...detailTabOptions, title: "AI Assistant" }} />
+      <Tabs.Screen name="forum" options={{ ...detailTabOptions, title: "Forum / Q&A" }} />
+      <Tabs.Screen name="diagnose" options={{ ...detailTabOptions, title: "Diagnose" }} />
+      <Tabs.Screen name="logs" options={detailTabOptions} />
+      <Tabs.Screen name="tasks" options={detailTabOptions} />
     </Tabs>
   );
 }

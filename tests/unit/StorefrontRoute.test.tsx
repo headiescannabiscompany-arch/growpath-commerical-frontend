@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, userEvent, waitFor } from "@testing-library/react-native";
 
 import Storefront from "@/app/home/commercial/storefront";
 import StorefrontEdit from "@/app/home/commercial/storefront/edit";
@@ -266,7 +266,7 @@ describe("Storefront route", () => {
       payoutsEnabled: true,
       detailsSubmitted: true
     });
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     expect(await screen.findByText(/Stripe has verified this seller/)).toBeTruthy();
     expect(mockGetConnectStatus).toHaveBeenCalledTimes(1);
     expect(
@@ -294,19 +294,19 @@ describe("Storefront route", () => {
       onboardingStatus: "restricted",
       transfersEnabled: false
     });
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     expect(await screen.findByText(/Connect Stripe from Profile & Billing/)).toBeTruthy();
     expect(screen.queryByText(/Stripe has verified this seller/)).toBeNull();
   });
 
   it("isolates failed Stripe verification and recovers through a single-flight refresh", async () => {
     mockGetConnectStatus.mockRejectedValueOnce(new Error("private provider diagnostic"));
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     expect(await screen.findByText("Unverified")).toBeTruthy();
     expect(await screen.findByText("Living Soil Base")).toBeTruthy();
     expect(screen.queryByText("private provider diagnostic")).toBeNull();
     expect(screen.queryByLabelText("Retry commercial storefront workspace")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Create storefront setup tasks"));
+    await fireEvent.press(screen.getByLabelText("Create storefront setup tasks"));
     await screen.findByText(/Created \d+ storefront setup tasks/);
     expect(
       mockApiRequest.mock.calls.some(
@@ -321,8 +321,8 @@ describe("Storefront route", () => {
         resolveStatus = resolve;
       })
     );
-    fireEvent.press(screen.getByLabelText("Refresh storefront Stripe status"));
-    fireEvent.press(screen.getByLabelText("Refresh storefront Stripe status"));
+    await fireEvent.press(screen.getByLabelText("Refresh storefront Stripe status"));
+    await fireEvent.press(screen.getByLabelText("Refresh storefront Stripe status"));
     expect(mockGetConnectStatus).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Checking")).toBeTruthy();
     await act(async () =>
@@ -336,7 +336,7 @@ describe("Storefront route", () => {
     );
     expect(await screen.findByText(/Stripe has verified this seller/)).toBeTruthy();
     mockGetConnectStatus.mockRejectedValueOnce(new Error("temporary failure"));
-    fireEvent.press(screen.getByLabelText("Refresh storefront Stripe status"));
+    await fireEvent.press(screen.getByLabelText("Refresh storefront Stripe status"));
     expect(await screen.findByText("Unverified")).toBeTruthy();
     expect(screen.queryByText(/Stripe has verified this seller/)).toBeNull();
   });
@@ -348,10 +348,10 @@ describe("Storefront route", () => {
         resolveFirst = resolve;
       })
     );
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await screen.findByText("Living Soil Base");
     mockUseAuth.mockReturnValue({ user: { id: "seller-2" } });
-    screen.rerender(<Storefront />);
+    await screen.rerender(<Storefront />);
     expect(await screen.findByText(/Connect Stripe from Profile & Billing/)).toBeTruthy();
     await act(async () =>
       resolveFirst({
@@ -367,7 +367,7 @@ describe("Storefront route", () => {
   });
 
   it("uploads storefront and product images before save", async () => {
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/commercial/storefront")
@@ -466,7 +466,7 @@ describe("Storefront route", () => {
       screen.getByLabelText("Publish storefront").props.accessibilityState?.disabled
     ).toBe(true);
 
-    fireEvent.press(screen.getByLabelText("Create storefront setup tasks"));
+    await fireEvent.press(screen.getByLabelText("Create storefront setup tasks"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/tasks",
@@ -527,7 +527,7 @@ describe("Storefront route", () => {
         true
       )
     );
-    fireEvent.press(screen.getByLabelText("Upload storefront logo"));
+    await fireEvent.press(screen.getByLabelText("Upload storefront logo"));
     await waitFor(() =>
       expect(mockPersistImageUri).toHaveBeenCalledWith("file:///tmp/logo.jpg")
     );
@@ -536,23 +536,23 @@ describe("Storefront route", () => {
     );
     expect(mockAttachPhotos).not.toHaveBeenCalled();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Storefront website URL"),
       "https://shop.example.com"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Storefront support email"),
       "support@example.com"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Storefront social links"),
       "Instagram: https://instagram.example.com/grow-shop"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Storefront grow interests"),
       "living soil, dry amendments"
     );
-    fireEvent.press(screen.getByLabelText("Save storefront settings"));
+    await fireEvent.press(screen.getByLabelText("Save storefront settings"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/commercial/storefront",
@@ -574,7 +574,7 @@ describe("Storefront route", () => {
         screen.getByLabelText("Upload product listing image").props.disabled
       ).not.toBe(true)
     );
-    fireEvent.press(screen.getByLabelText("Upload product listing image"));
+    await fireEvent.press(screen.getByLabelText("Upload product listing image"));
     await waitFor(() =>
       expect(mockPersistImageUri).toHaveBeenCalledWith("file:///tmp/product.jpg")
     );
@@ -583,59 +583,59 @@ describe("Storefront route", () => {
     );
     expect(mockAttachPhotos).not.toHaveBeenCalled();
 
-    fireEvent.changeText(screen.getByLabelText("Product name"), "Living Soil");
-    fireEvent.changeText(screen.getByLabelText("Product category"), "soil mix");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Product name"), "Living Soil");
+    await fireEvent.changeText(screen.getByLabelText("Product category"), "soil mix");
+    await fireEvent.changeText(
       screen.getByLabelText("Product grow interests"),
       "living soil, seedlings"
     );
-    fireEvent.changeText(screen.getByLabelText("Product size or weight"), "5 lb bag");
-    fireEvent.changeText(screen.getByLabelText("Product label N-P2O5-K2O"), "3-1-1");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Product size or weight"), "5 lb bag");
+    await fireEvent.changeText(screen.getByLabelText("Product label N-P2O5-K2O"), "3-1-1");
+    await fireEvent.changeText(
       screen.getByLabelText("Product short description"),
       "Seedling-safe living soil"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product guaranteed analysis"),
       "N 3\nP2O5 1\nK2O 1"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product ingredients"),
       "Compost\nAeration\nAlfalfa meal"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product application rate"),
       "1 cup per cubic foot"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product usage instructions"),
       "Use 1 gallon per small container."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product warnings"),
       "Do not use as fast calcium rescue."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product external purchase URL"),
       "https://shop.example.com/living-soil"
     );
     expect(screen.queryByLabelText("Product Stripe price ID")).toBeNull();
     expect(screen.queryByLabelText("Linked recipe id")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Show advanced product links"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Show advanced product links"));
+    await fireEvent.changeText(
       screen.getByLabelText("Product Stripe price ID"),
       "price_storefront_quick"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product Stripe product ID"),
       "prod_storefront_quick"
     );
-    fireEvent.press(screen.getByLabelText("Use product line Living Soil Line"));
-    fireEvent.changeText(screen.getByLabelText("Linked recipe id"), "recipe-1");
-    fireEvent.changeText(screen.getByLabelText("Linked batch id"), "batch-1");
-    fireEvent.changeText(screen.getByLabelText("Linked evidence run id"), "trial-1");
-    fireEvent.changeText(screen.getByLabelText("Linked course id"), "course-1");
-    fireEvent.press(screen.getByLabelText("Create storefront product"));
+    await fireEvent.press(screen.getByLabelText("Use product line Living Soil Line"));
+    await fireEvent.changeText(screen.getByLabelText("Linked recipe id"), "recipe-1");
+    await fireEvent.changeText(screen.getByLabelText("Linked batch id"), "batch-1");
+    await fireEvent.changeText(screen.getByLabelText("Linked evidence run id"), "trial-1");
+    await fireEvent.changeText(screen.getByLabelText("Linked course id"), "course-1");
+    await fireEvent.press(screen.getByLabelText("Create storefront product"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -688,26 +688,26 @@ describe("Storefront route", () => {
   });
 
   it("configures a dispensary for location discovery and external or pickup handoff", async () => {
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
 
     await waitFor(() => expect(screen.getByDisplayValue("Grow Shop")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Storefront type Dispensary"));
+    await fireEvent.press(screen.getByLabelText("Storefront type Dispensary"));
 
-    fireEvent.changeText(screen.getByLabelText("Dispensary country"), "us");
-    fireEvent.changeText(screen.getByLabelText("Dispensary city"), "Boston");
-    fireEvent.changeText(screen.getByLabelText("Dispensary state"), "ma");
-    fireEvent.changeText(screen.getByLabelText("Dispensary latitude"), "42.3601");
-    fireEvent.changeText(screen.getByLabelText("Dispensary longitude"), "-71.0589");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Dispensary country"), "us");
+    await fireEvent.changeText(screen.getByLabelText("Dispensary city"), "Boston");
+    await fireEvent.changeText(screen.getByLabelText("Dispensary state"), "ma");
+    await fireEvent.changeText(screen.getByLabelText("Dispensary latitude"), "42.3601");
+    await fireEvent.changeText(screen.getByLabelText("Dispensary longitude"), "-71.0589");
+    await fireEvent.changeText(
       screen.getByLabelText("Storefront website URL"),
       "https://dispensary.example.com/menu"
     );
-    fireEvent.press(screen.getByLabelText("Dispensary offers in-store pickup"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Dispensary offers in-store pickup"));
+    await fireEvent.changeText(
       screen.getByLabelText("Dispensary pickup instructions"),
       "Bring a valid government-issued ID."
     );
-    fireEvent.press(screen.getByLabelText("Save storefront settings"));
+    await fireEvent.press(screen.getByLabelText("Save storefront settings"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -730,22 +730,22 @@ describe("Storefront route", () => {
     );
 
     expect(screen.queryByLabelText("Product Stripe price ID")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Product name"), "Licensed Flower");
-    fireEvent.changeText(screen.getByLabelText("Product category"), "cannabis");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Product name"), "Licensed Flower");
+    await fireEvent.changeText(screen.getByLabelText("Product category"), "cannabis");
+    await fireEvent.changeText(
       screen.getByLabelText("Product external purchase URL"),
       "https://dispensary.example.com/menu/flower"
     );
-    fireEvent.press(screen.getByLabelText("Product is regulated cannabis"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Product is regulated cannabis"));
+    await fireEvent.press(
       screen.getByLabelText("Regulated product class Regulated cannabis product")
     );
-    fireEvent.press(screen.getByLabelText("Product available for in-store pickup"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Product available for in-store pickup"));
+    await fireEvent.changeText(
       screen.getByLabelText("Product pickup instructions"),
       "Pickup during posted store hours."
     );
-    fireEvent.press(screen.getByLabelText("Create storefront product"));
+    await fireEvent.press(screen.getByLabelText("Create storefront product"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -803,7 +803,7 @@ describe("Storefront route", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await act(async () => {
       await Promise.resolve();
     });
@@ -825,7 +825,7 @@ describe("Storefront route", () => {
         .props.accessibilityState?.disabled
     ).toBe(true);
 
-    fireEvent.changeText(screen.getByLabelText("Storefront slug"), "unsaved-new-store");
+    await fireEvent.changeText(screen.getByLabelText("Storefront slug"), "unsaved-new-store");
 
     expect(screen.queryByTestId("link-/store/unsaved-new-store")).toBeNull();
     expect(
@@ -839,10 +839,10 @@ describe("Storefront route", () => {
   });
 
   it("keeps public and product-line previews on the saved slug until save succeeds", async () => {
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await waitFor(() => expect(screen.getByDisplayValue("Grow Shop")).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText("Storefront slug"), "renamed-grow-shop");
+    await fireEvent.changeText(screen.getByLabelText("Storefront slug"), "renamed-grow-shop");
 
     expect(screen.getAllByTestId("link-/store/grow-shop").length).toBeGreaterThan(0);
     expect(
@@ -851,7 +851,7 @@ describe("Storefront route", () => {
     expect(screen.queryByTestId("link-/store/renamed-grow-shop")).toBeNull();
     expect(screen.queryByTestId("link-/store/renamed-grow-shop?line=line-1")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Save storefront settings"));
+    await fireEvent.press(screen.getByLabelText("Save storefront settings"));
     await waitFor(() => expect(screen.getByText("Storefront saved.")).toBeTruthy());
 
     expect(screen.queryByTestId("link-/store/grow-shop")).toBeNull();
@@ -886,7 +886,7 @@ describe("Storefront route", () => {
             }
           : result;
       });
-      const screen = render(<Storefront />);
+      const screen = await render(<Storefront />);
       await screen.findByDisplayValue("Grow Shop");
 
       expect(screen.getByDisplayValue("grow-shop")).toBeTruthy();
@@ -899,7 +899,7 @@ describe("Storefront route", () => {
       expect(unavailable).toHaveLength(4);
       for (const preview of unavailable) {
         expect(preview.props.accessibilityState?.disabled).toBe(true);
-        fireEvent.press(preview);
+        await fireEvent.press(preview);
       }
       expect(
         screen.queryByText(/Published dispensaries can show linked inventory/)
@@ -925,12 +925,12 @@ describe("Storefront route", () => {
         ? { storefront: { ...result.storefront, storefrontType: "dispensary" } }
         : result;
     });
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await screen.findByDisplayValue("Grow Shop");
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Storefront type General Commercial Storefront")
     );
-    fireEvent.changeText(screen.getByLabelText("Storefront slug"), "unfinished-store");
+    await fireEvent.changeText(screen.getByLabelText("Storefront slug"), "unfinished-store");
 
     expect(screen.queryAllByTestId(/^link-\/store\//)).toHaveLength(0);
     expect(
@@ -943,7 +943,7 @@ describe("Storefront route", () => {
   });
 
   it("keeps ordinary saved storefront previews and course tools available during the dispensary pause", async () => {
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await screen.findByDisplayValue("Grow Shop");
 
     expect(screen.getAllByTestId("link-/store/grow-shop")).toHaveLength(2);
@@ -955,21 +955,21 @@ describe("Storefront route", () => {
     expect(mockApiRequest.mock.calls.some(([, options]) => options?.method)).toBe(false);
   });
 
-  it("redirects the legacy root storefront route to the commercial workspace", () => {
-    const screen = render(<LegacyStorefrontRoute />);
+  it("redirects the legacy root storefront route to the commercial workspace", async () => {
+    const screen = await render(<LegacyStorefrontRoute />);
 
     expect(screen.getByLabelText("Redirect /home/commercial/storefront")).toBeTruthy();
   });
 
   it("gives nested edit and preview routes shared back behavior", async () => {
-    const editScreen = render(<StorefrontEdit />);
+    const editScreen = await render(<StorefrontEdit />);
 
     await waitFor(() => expect(editScreen.getByText("Edit Storefront")).toBeTruthy());
     await waitFor(() => expect(editScreen.getByDisplayValue("Grow Shop")).toBeTruthy());
     expect(editScreen.getByText("Shared Back /home/commercial/storefront")).toBeTruthy();
-    editScreen.unmount();
+    await editScreen.unmount();
 
-    const previewScreen = render(<StorefrontPreview />);
+    const previewScreen = await render(<StorefrontPreview />);
 
     await waitFor(() =>
       expect(previewScreen.getByText("Storefront Preview")).toBeTruthy()
@@ -995,7 +995,7 @@ describe("Storefront route", () => {
         }
         return apiResponseFor(path, options);
       });
-      const screen = render(<Storefront />);
+      const screen = await render(<Storefront />);
 
       await waitFor(() =>
         expect(screen.getByText("Storefront workspace unavailable")).toBeTruthy()
@@ -1009,24 +1009,24 @@ describe("Storefront route", () => {
       expect(
         screen.getByLabelText("Retry commercial storefront workspace")
       ).toBeEnabled();
-      fireEvent.press(screen.getByLabelText("Save storefront settings"));
-      fireEvent.press(screen.getByLabelText("Create storefront setup tasks"));
-      fireEvent.press(screen.getByLabelText("Upload storefront logo"));
+      await fireEvent.press(screen.getByLabelText("Save storefront settings"));
+      await fireEvent.press(screen.getByLabelText("Create storefront setup tasks"));
+      await fireEvent.press(screen.getByLabelText("Upload storefront logo"));
       expect(
         mockApiRequest.mock.calls.filter(([, options]) => options?.method)
       ).toHaveLength(0);
       expect(mockPersistImageUri).not.toHaveBeenCalled();
 
-      fireEvent.press(screen.getByLabelText("Retry commercial storefront workspace"));
+      await fireEvent.press(screen.getByLabelText("Retry commercial storefront workspace"));
 
       await waitFor(() => expect(loadAttempts).toBe(2));
       await waitFor(() => expect(screen.getByDisplayValue("Grow Shop")).toBeTruthy());
       expect(screen.getByLabelText("Storefront name").props.editable).toBe(true);
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Storefront name"),
         "Recovered Grow Shop"
       );
-      fireEvent.press(screen.getByLabelText("Save storefront settings"));
+      await fireEvent.press(screen.getByLabelText("Save storefront settings"));
 
       await waitFor(() => expect(screen.getByText("Storefront saved.")).toBeTruthy());
       expect(mockApiRequest.mock.calls.filter(([, options]) => options?.method)).toEqual([
@@ -1045,16 +1045,16 @@ describe("Storefront route", () => {
   );
 
   it("rejects invalid storefront coordinates and product prices without writes", async () => {
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await waitFor(() => expect(screen.getByDisplayValue("Grow Shop")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Storefront type Dispensary"));
-    fireEvent.changeText(screen.getByLabelText("Dispensary city"), "Boston");
-    fireEvent.changeText(screen.getByLabelText("Dispensary country"), "US");
-    fireEvent.changeText(screen.getByLabelText("Dispensary state"), "MA");
-    fireEvent.changeText(screen.getByLabelText("Dispensary latitude"), "100");
-    fireEvent.changeText(screen.getByLabelText("Dispensary longitude"), "-71.0589");
-    fireEvent.press(screen.getByLabelText("Save storefront settings"));
+    await fireEvent.press(screen.getByLabelText("Storefront type Dispensary"));
+    await fireEvent.changeText(screen.getByLabelText("Dispensary city"), "Boston");
+    await fireEvent.changeText(screen.getByLabelText("Dispensary country"), "US");
+    await fireEvent.changeText(screen.getByLabelText("Dispensary state"), "MA");
+    await fireEvent.changeText(screen.getByLabelText("Dispensary latitude"), "100");
+    await fireEvent.changeText(screen.getByLabelText("Dispensary longitude"), "-71.0589");
+    await fireEvent.press(screen.getByLabelText("Save storefront settings"));
 
     expect(screen.getByText("Latitude must be a number from -90 to 90.")).toBeTruthy();
     expect(screen.getByLabelText("Dispensary latitude").props.value).toBe("100");
@@ -1065,9 +1065,9 @@ describe("Storefront route", () => {
       )
     ).toHaveLength(0);
 
-    fireEvent.changeText(screen.getByLabelText("Product name"), "Invalid price draft");
-    fireEvent.changeText(screen.getByLabelText("Product price dollars"), "-5");
-    fireEvent.press(screen.getByLabelText("Create storefront product"));
+    await fireEvent.changeText(screen.getByLabelText("Product name"), "Invalid price draft");
+    await fireEvent.changeText(screen.getByLabelText("Product price dollars"), "-5");
+    await fireEvent.press(screen.getByLabelText("Create storefront product"));
 
     expect(
       screen.getByText("Product price must be a number that is zero or greater.")
@@ -1080,9 +1080,9 @@ describe("Storefront route", () => {
       )
     ).toHaveLength(0);
 
-    fireEvent.changeText(screen.getByLabelText("Product price dollars"), "10");
-    fireEvent.press(screen.getByLabelText("Publish product listing"));
-    fireEvent.press(screen.getByLabelText("Create storefront product"));
+    await fireEvent.changeText(screen.getByLabelText("Product price dollars"), "10");
+    await fireEvent.press(screen.getByLabelText("Publish product listing"));
+    await fireEvent.press(screen.getByLabelText("Create storefront product"));
 
     expect(screen.getByText(/Published product still needs:/)).toBeTruthy();
     expect(
@@ -1094,22 +1094,22 @@ describe("Storefront route", () => {
   });
 
   it("publishes a complete ordinary product from its saved amount without copied Stripe IDs", async () => {
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await waitFor(() => expect(screen.getByDisplayValue("Grow Shop")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Product name"), "Garden consultation");
-    fireEvent.changeText(screen.getByLabelText("Product size or weight"), "One session");
-    fireEvent.changeText(screen.getByLabelText("Product grow interests"), "vegetables");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Product name"), "Garden consultation");
+    await fireEvent.changeText(screen.getByLabelText("Product size or weight"), "One session");
+    await fireEvent.changeText(screen.getByLabelText("Product grow interests"), "vegetables");
+    await fireEvent.changeText(
       screen.getByLabelText("Product description"),
       "A garden planning session."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product image URL"),
       "https://example.com/garden.jpg"
     );
-    fireEvent.changeText(screen.getByLabelText("Product price dollars"), "10.00");
-    fireEvent.press(screen.getByLabelText("Publish product listing"));
-    fireEvent.press(screen.getByLabelText("Create storefront product"));
+    await fireEvent.changeText(screen.getByLabelText("Product price dollars"), "10.00");
+    await fireEvent.press(screen.getByLabelText("Publish product listing"));
+    await fireEvent.press(screen.getByLabelText("Create storefront product"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -1140,23 +1140,23 @@ describe("Storefront route", () => {
   });
 
   it("does not turn a dispensary price into a GrowPath checkout path", async () => {
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await waitFor(() => expect(screen.getByDisplayValue("Grow Shop")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Storefront type Dispensary"));
-    fireEvent.changeText(screen.getByLabelText("Product name"), "Informational listing");
-    fireEvent.changeText(screen.getByLabelText("Product size or weight"), "One unit");
-    fireEvent.changeText(screen.getByLabelText("Product grow interests"), "gardening");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Storefront type Dispensary"));
+    await fireEvent.changeText(screen.getByLabelText("Product name"), "Informational listing");
+    await fireEvent.changeText(screen.getByLabelText("Product size or weight"), "One unit");
+    await fireEvent.changeText(screen.getByLabelText("Product grow interests"), "gardening");
+    await fireEvent.changeText(
       screen.getByLabelText("Product description"),
       "Informational only."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product image URL"),
       "https://example.com/item.jpg"
     );
-    fireEvent.changeText(screen.getByLabelText("Product price dollars"), "10.00");
-    fireEvent.press(screen.getByLabelText("Publish product listing"));
-    fireEvent.press(screen.getByLabelText("Create storefront product"));
+    await fireEvent.changeText(screen.getByLabelText("Product price dollars"), "10.00");
+    await fireEvent.press(screen.getByLabelText("Publish product listing"));
+    await fireEvent.press(screen.getByLabelText("Create storefront product"));
     expect(
       screen.getByText(/Published product still needs: website or pickup handoff/)
     ).toBeTruthy();
@@ -1178,13 +1178,15 @@ describe("Storefront route", () => {
       }
       return apiResponseFor(path, options);
     });
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await waitFor(() => expect(screen.getByDisplayValue("Grow Shop")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Storefront name"), "Retained Store");
+    await fireEvent.changeText(screen.getByLabelText("Storefront name"), "Retained Store");
     const save = screen.getByLabelText("Save storefront settings");
 
-    fireEvent.press(save);
-    fireEvent.press(save);
+    // The save remains pending until the assertions below have observed the lock.
+    const user = userEvent.setup();
+    await user.press(save);
+    await user.press(save);
 
     expect(
       mockApiRequest.mock.calls.filter(
@@ -1198,7 +1200,7 @@ describe("Storefront route", () => {
       screen.getByLabelText("Create storefront product").props.accessibilityState.disabled
     ).toBe(true);
 
-    act(() =>
+    await act(() =>
       resolveSave?.({
         storefront: {
           id: "store-1",
@@ -1218,10 +1220,10 @@ describe("Storefront route", () => {
       }
       return apiResponseFor(path, options);
     });
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await waitFor(() => expect(screen.getByDisplayValue("Grow Shop")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Product name"), "Keep failed product");
-    fireEvent.press(screen.getByLabelText("Create storefront product"));
+    await fireEvent.changeText(screen.getByLabelText("Product name"), "Keep failed product");
+    await fireEvent.press(screen.getByLabelText("Create storefront product"));
 
     await waitFor(() =>
       expect(screen.getByText("Product creation unavailable")).toBeTruthy()
@@ -1231,7 +1233,7 @@ describe("Storefront route", () => {
   });
 
   it("uses one H1 and explicit H2 sections for the storefront workspace", async () => {
-    const screen = render(<Storefront />);
+    const screen = await render(<Storefront />);
     await waitFor(() => expect(screen.getByDisplayValue("Grow Shop")).toBeTruthy());
 
     expect(screen.getByRole("header", { name: "Storefront" }).props["aria-level"]).toBe(

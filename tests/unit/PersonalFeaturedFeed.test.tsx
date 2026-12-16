@@ -230,7 +230,7 @@ describe("PersonalFeaturedFeed", () => {
       ]
     });
 
-    const screen = render(<PersonalFeaturedFeed rotationKey="2026-08-23" />);
+    const screen = await render(<PersonalFeaturedFeed rotationKey="2026-08-23" />);
     await waitFor(() => expect(screen.getByText("Facility education")).toBeTruthy());
 
     expect(screen.getAllByText("Commercial ad")).toHaveLength(3);
@@ -245,7 +245,7 @@ describe("PersonalFeaturedFeed", () => {
   });
 
   it("keeps QA records out of the public home highlights", async () => {
-    const screen = render(<PersonalFeaturedFeed />);
+    const screen = await render(<PersonalFeaturedFeed />);
 
     await waitFor(() =>
       expect(screen.getByText("Living Soil Fundamentals")).toBeTruthy()
@@ -264,7 +264,7 @@ describe("PersonalFeaturedFeed", () => {
     mockListForumPosts.mockRejectedValue(new Error("offline"));
     mockListCourses.mockRejectedValue(new Error("offline"));
 
-    const screen = render(<PersonalFeaturedFeed />);
+    const screen = await render(<PersonalFeaturedFeed />);
 
     await waitFor(() =>
       expect(screen.getByText("Browse grower storefronts")).toBeTruthy()

@@ -91,8 +91,11 @@ describe("Commercial selected-grow export verification", () => {
     });
     await expect(
       getWorkspaceGrow("personal", "personal-grow", { verifyRecords: true })
-    ).resolves.toEqual({ _id: "personal-grow", name: "Saved grow" });
+    ).resolves.toEqual({ _id: "personal-grow", id: "personal-grow", name: "Saved grow" });
     expect(request).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith("/api/personal/grows", { params: undefined });
+    expect(request).toHaveBeenCalledWith("/api/personal/grows", {
+      cache: "no-store",
+      params: { _fresh: "1791554400000" }
+    });
   });
 });

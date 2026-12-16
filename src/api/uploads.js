@@ -248,11 +248,15 @@ export function courseMediaAccessPath(value) {
     const apiOrigin = new URL(API_URL).origin;
     const parsed = new URL(raw, `${apiOrigin}/`);
     if (parsed.origin !== apiOrigin) return "";
-    if (/^\/api\/(?:uploads\/)?course-media\/[0-9a-f]{24}\/file$/i.test(parsed.pathname)) {
+    if (
+      /^\/api\/(?:uploads\/)?course-media\/[0-9a-f]{24}\/file$/i.test(parsed.pathname)
+    ) {
       return parsed.pathname.replace(/\/file$/, "/access");
     }
     const legacy = /^\/uploads\/([A-Za-z0-9_-]+\.[A-Za-z0-9]+)$/.exec(parsed.pathname);
-    return legacy ? `/api/course-media/legacy/${encodeURIComponent(legacy[1])}/access` : "";
+    return legacy
+      ? `/api/course-media/legacy/${encodeURIComponent(legacy[1])}/access`
+      : "";
   } catch {
     return "";
   }

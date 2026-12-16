@@ -5,8 +5,8 @@ import { StyleSheet } from "react-native";
 import PrimaryButton from "@/components/PrimaryButton";
 
 describe("PrimaryButton accessibility contract", () => {
-  it("uses its title as its name and preserves a 44px target", () => {
-    const screen = render(<PrimaryButton title="Save changes" onPress={jest.fn()} />);
+  it("uses its title as its name and preserves a 44px target", async () => {
+    const screen = await render(<PrimaryButton title="Save changes" onPress={jest.fn()} />);
     const button = screen.getByRole("button", { name: "Save changes" });
 
     expect(StyleSheet.flatten(button.props.style)).toMatchObject({
@@ -16,18 +16,18 @@ describe("PrimaryButton accessibility contract", () => {
     expect(button.props.accessibilityState).toEqual({ disabled: false });
   });
 
-  it("announces disabled state", () => {
-    const screen = render(<PrimaryButton title="Publish" onPress={jest.fn()} disabled />);
+  it("announces disabled state", async () => {
+    const screen = await render(<PrimaryButton title="Publish" onPress={jest.fn()} disabled />);
     const button = screen.getByRole("button", { name: "Publish" });
 
     expect(button.props.accessibilityState).toEqual({ disabled: true });
   });
 
-  it("exposes visible keyboard focus", () => {
-    const screen = render(<PrimaryButton title="Publish" onPress={jest.fn()} />);
+  it("exposes visible keyboard focus", async () => {
+    const screen = await render(<PrimaryButton title="Publish" onPress={jest.fn()} />);
     const button = screen.getByRole("button", { name: "Publish" });
 
-    fireEvent(button, "focus");
+    await fireEvent(button, "focus");
     expect(StyleSheet.flatten(screen.getByRole("button").props.style)).toMatchObject({
       outlineStyle: "solid",
       outlineWidth: 2

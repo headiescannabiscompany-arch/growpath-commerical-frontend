@@ -22,8 +22,8 @@ describe("PersonalFeedPlacement", () => {
     mockEntitlements.plan = "free";
   });
 
-  it("renders top, middle, and bottom placements for long free personal pages", () => {
-    render(
+  it("renders top, middle, and bottom placements for long free personal pages", async () => {
+    await render(
       <>
         <PersonalFeedPlacement placement="top" routeKey="personal_grows" longContent />
         <PersonalFeedPlacement placement="middle" routeKey="personal_grows" longContent />
@@ -45,8 +45,8 @@ describe("PersonalFeedPlacement", () => {
     ).toBeGreaterThanOrEqual(1);
   });
 
-  it("renders top and bottom placements for short free personal pages", () => {
-    render(
+  it("renders top and bottom placements for short free personal pages", async () => {
+    await render(
       <>
         <PersonalFeedPlacement placement="top" routeKey="personal_profile" />
         <PersonalFeedPlacement placement="middle" routeKey="personal_profile" />
@@ -60,10 +60,10 @@ describe("PersonalFeedPlacement", () => {
     expect(screen.getAllByText("GrowPath shortcut").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("keeps paid personal pages to the top placement only", () => {
+  it("keeps paid personal pages to the top placement only", async () => {
     mockEntitlements.plan = "pro";
 
-    render(
+    await render(
       <>
         <PersonalFeedPlacement placement="top" routeKey="personal_profile" longContent />
         <PersonalFeedPlacement
@@ -85,8 +85,8 @@ describe("PersonalFeedPlacement", () => {
     expect(screen.queryByLabelText("Recommended campaigns placement")).toBeNull();
   });
 
-  it("limits the free main personal landing page to top and bottom promotions", () => {
-    render(
+  it("limits the free main personal landing page to top and bottom promotions", async () => {
+    await render(
       <>
         <PersonalFeedPlacement placement="top" routeKey="home" longContent />
         <PersonalFeedPlacement placement="middle" routeKey="home" longContent />

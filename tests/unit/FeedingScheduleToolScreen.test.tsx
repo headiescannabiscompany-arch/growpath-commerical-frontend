@@ -234,17 +234,17 @@ describe("FeedingScheduleToolScreen", () => {
     expect(screenStyles.aiCard.backgroundColor).toBe(palette.surfaceMuted);
   });
 
-  it("keeps shared result follow-up inside Facility AI", () => {
-    const screen = render(<FeedingScheduleToolScreen />);
+  it("keeps shared result follow-up inside Facility AI", async () => {
+    const screen = await render(<FeedingScheduleToolScreen />);
 
     expect(screen.getByText("AI destination: /home/facility/ai-ask")).toBeTruthy();
   });
 
   it("creates feeding review tasks with shared Schedule metadata", async () => {
     mockSaveToolRunResult.mockResolvedValue({ ok: true, toolRunId: runId });
-    const screen = render(<FeedingScheduleToolScreen />);
+    const screen = await render(<FeedingScheduleToolScreen />);
 
-    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    await fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
 
     await waitFor(() =>
       expect(mockGenerateSchedule).toHaveBeenCalledWith(
@@ -263,7 +263,7 @@ describe("FeedingScheduleToolScreen", () => {
       expect(screen.getByText("Create Feeding Review Task")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Feeding Review Task"));
+    await fireEvent.press(screen.getByText("Create Feeding Review Task"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -303,29 +303,29 @@ describe("FeedingScheduleToolScreen", () => {
       },
       "account"
     );
-    const screen = render(<FeedingScheduleToolScreen />);
+    const screen = await render(<FeedingScheduleToolScreen />);
     expect(screen.getByLabelText("Reviewed feeding plan").props.value).toBe(
       "Tentative feeding draft"
     );
     expect(screen.getByLabelText("Planned flowering start").props.value).toBe("");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Reviewed feeding plan"),
       "Owner corrected plan"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Feeding journal entry date"),
       "2026-11-28"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Next planned feeding date"),
       "2026-12-03"
     );
-    fireEvent.changeText(screen.getByLabelText("Planned flowering start"), "2026-11-02");
-    fireEvent.changeText(screen.getByLabelText("Planned flowering end"), "2026-12-28");
-    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    await fireEvent.changeText(screen.getByLabelText("Planned flowering start"), "2026-11-02");
+    await fireEvent.changeText(screen.getByLabelText("Planned flowering end"), "2026-12-28");
+    await fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
     await screen.findByText("Save to Grow Log");
     expect(mockSaveToolRunAndCreateLog).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByText("Save to Grow Log"));
+    await fireEvent.press(screen.getByText("Save to Grow Log"));
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateLog).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -348,15 +348,15 @@ describe("FeedingScheduleToolScreen", () => {
 
   it("saves the chosen review due date and preserves corrected notes", async () => {
     mockSaveToolRunResult.mockResolvedValue({ ok: true, toolRunId: runId });
-    const screen = render(<FeedingScheduleToolScreen />);
-    fireEvent.changeText(screen.getByLabelText("Feeding review due date"), "2026-12-04");
-    fireEvent.changeText(
+    const screen = await render(<FeedingScheduleToolScreen />);
+    await fireEvent.changeText(screen.getByLabelText("Feeding review due date"), "2026-12-04");
+    await fireEvent.changeText(
       screen.getByLabelText("Reviewed feeding plan"),
       "Check dryback before feeding"
     );
-    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    await fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
     await screen.findByText("Create Feeding Review Task");
-    fireEvent.press(screen.getByText("Create Feeding Review Task"));
+    await fireEvent.press(screen.getByText("Create Feeding Review Task"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/personal/tasks/keyed",
@@ -382,24 +382,24 @@ describe("FeedingScheduleToolScreen", () => {
             data: { logId }
           })
         );
-      const screen = render(<FeedingScheduleToolScreen />);
-      fireEvent.changeText(
+      const screen = await render(<FeedingScheduleToolScreen />);
+      await fireEvent.changeText(
         screen.getByLabelText("Feeding journal entry date"),
         "2026-11-29"
       );
-      fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
-      fireEvent.press(await screen.findByText("Save to Grow Log"));
+      await fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+      await fireEvent.press(await screen.findByText("Save to Grow Log"));
       await screen.findByLabelText("Check earlier save");
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Reviewed feeding plan"),
         "Edited after uncertain save"
       );
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Feeding journal entry date"),
         "2026-11-30"
       );
-      fireEvent.press(screen.getByText("Save to Grow Log"));
-      fireEvent.press(await screen.findByLabelText("Open saved entry"));
+      await fireEvent.press(screen.getByText("Save to Grow Log"));
+      await fireEvent.press(await screen.findByLabelText("Open saved entry"));
       expect(mockRouterPush).toHaveBeenLastCalledWith(`/home/personal/logs/${logId}`);
       expect(screen.getByLabelText("Reviewed feeding plan").props.value).toBe(
         "Edited after uncertain save"
@@ -423,11 +423,11 @@ describe("FeedingScheduleToolScreen", () => {
   );
 
   it("requires regeneration after changing calculation inputs", async () => {
-    const screen = render(<FeedingScheduleToolScreen />);
-    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    const screen = await render(<FeedingScheduleToolScreen />);
+    await fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
     await screen.findByText("Create Feeding Review Task");
-    fireEvent.changeText(screen.getByLabelText("Feeding current stage"), "flower");
-    fireEvent.press(screen.getByText("Create Feeding Review Task"));
+    await fireEvent.changeText(screen.getByLabelText("Feeding current stage"), "flower");
+    await fireEvent.press(screen.getByText("Create Feeding Review Task"));
     expect(mockSaveToolRunAndCreateTask).not.toHaveBeenCalled();
     expect(mockApiRequest).not.toHaveBeenCalled();
   });
@@ -463,16 +463,16 @@ describe("FeedingScheduleToolScreen", () => {
       }
       return { receiptVersion: protocol, status: "unconfirmed" };
     });
-    const screen = render(<FeedingScheduleToolScreen />);
-    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
-    fireEvent.press(await screen.findByText("Create Feeding Review Task"));
+    const screen = await render(<FeedingScheduleToolScreen />);
+    await fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    await fireEvent.press(await screen.findByText("Create Feeding Review Task"));
     await screen.findByText("We couldn’t confirm the task. Check the earlier save before retrying.");
-    screen.unmount();
+    await screen.unmount();
 
-    const reopened = render(<FeedingScheduleToolScreen />);
-    fireEvent.press(await reopened.findByText("Check earlier task"));
+    const reopened = await render(<FeedingScheduleToolScreen />);
+    await fireEvent.press(await reopened.findByText("Check earlier task"));
     expect(posted).toHaveLength(1);
-    fireEvent.press(await reopened.findByText("Retry original task"));
+    await fireEvent.press(await reopened.findByText("Retry original task"));
     await reopened.findByText("Your earlier review task is saved.");
     expect(posted).toHaveLength(2);
     expect(posted[1].headers).toEqual(posted[0].headers);
@@ -482,9 +482,9 @@ describe("FeedingScheduleToolScreen", () => {
 
   it("preserves the shared Facility task action without a Personal receipt", async () => {
     mockPathname = "/home/facility/tools/feeding-schedule";
-    const screen = render(<FeedingScheduleToolScreen />);
-    fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
-    fireEvent.press(await screen.findByText("Create Feeding Review Task"));
+    const screen = await render(<FeedingScheduleToolScreen />);
+    await fireEvent.press(screen.getByLabelText("Generate feeding schedule"));
+    await fireEvent.press(await screen.findByText("Create Feeding Review Task"));
     await waitFor(() => expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(
       expect.objectContaining({ growId: "grow-1", toolRunId: "reviewed-run", calendarType: "feeding_schedule_review" })
     ));

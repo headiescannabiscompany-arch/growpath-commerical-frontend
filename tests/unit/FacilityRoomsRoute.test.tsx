@@ -126,27 +126,27 @@ describe("FacilityRoomsTab", () => {
     );
   });
 
-  it("keeps initial reads unknown rather than empty and prevents creation", () => {
+  it("keeps initial reads unknown rather than empty and prevents creation", async () => {
     mockFetchRooms.mockReturnValue(new Promise(() => {}));
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
     expect(screen.getByText("— rooms | — equipment | — cycles")).toBeTruthy();
     expect(screen.queryByText(/No rooms were returned/)).toBeNull();
     expect(screen.queryByText("No rooms yet.")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("New room name"), "Unfinished room");
-    fireEvent.press(screen.getByLabelText("Create Room"));
+    await fireEvent.changeText(screen.getByLabelText("New room name"), "Unfinished room");
+    await fireEvent.press(screen.getByLabelText("Create Room"));
     expect(mockCreateRoom).not.toHaveBeenCalled();
   });
 
   it("retries a failed initial read once while preserving the unfinished room", async () => {
     mockFetchRooms.mockRejectedValueOnce(new Error("Read unavailable"));
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
     await waitFor(() =>
       expect(
         screen.getByText("Room records unavailable. Retry to load saved records.")
       ).toBeTruthy()
     );
     expect(screen.queryByText("No rooms yet.")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("New room name"), "Unfinished room");
+    await fireEvent.changeText(screen.getByLabelText("New room name"), "Unfinished room");
     let resolve: (rows: any[]) => void = () => {};
     mockFetchRooms.mockImplementationOnce(
       () =>
@@ -155,8 +155,8 @@ describe("FacilityRoomsTab", () => {
         })
     );
     const retry = screen.getByRole("button", { name: "Retry facility room records" });
-    fireEvent.press(retry);
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
+    await fireEvent.press(retry);
     expect(mockFetchRooms).toHaveBeenCalledTimes(2);
     await act(async () => resolve([{ id: "room-existing", name: "Recovered room" }]));
     expect(screen.getAllByText("Recovered room").length).toBeGreaterThan(0);
@@ -167,7 +167,7 @@ describe("FacilityRoomsTab", () => {
   it("keeps failed optional collections unknown without hiding readable rooms", async () => {
     mockListEquipment.mockRejectedValueOnce(new Error("Equipment unavailable"));
     mockListBatchCycles.mockRejectedValueOnce(new Error("Cycles unavailable"));
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
     await waitFor(() =>
       expect(screen.getByText("1 rooms | — equipment | — cycles")).toBeTruthy()
     );
@@ -179,13 +179,13 @@ describe("FacilityRoomsTab", () => {
   });
 
   it("labels retained records after a failed refresh and recovers without erasing drafts", async () => {
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
     await waitFor(() =>
       expect(screen.getByText("1 rooms | 1 equipment | 0 cycles")).toBeTruthy()
     );
-    fireEvent.changeText(screen.getByLabelText("New room name"), "Keep this draft");
+    await fireEvent.changeText(screen.getByLabelText("New room name"), "Keep this draft");
     mockFetchRooms.mockRejectedValueOnce(new Error("Refresh unavailable"));
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Refresh facility room records" })
     );
     await waitFor(() =>
@@ -196,7 +196,7 @@ describe("FacilityRoomsTab", () => {
       ).toBeTruthy()
     );
     expect(screen.getAllByText("Existing Dry Room").length).toBeGreaterThan(0);
-    fireEvent.press(screen.getByRole("button", { name: "Retry facility room records" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry facility room records" }));
     await waitFor(() =>
       expect(screen.queryByText(/Previously loaded room records/)).toBeNull()
     );
@@ -204,12 +204,12 @@ describe("FacilityRoomsTab", () => {
   });
 
   it("retains but labels previous equipment after an optional refresh failure", async () => {
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
     await waitFor(() =>
       expect(screen.getByText("1 rooms | 1 equipment | 0 cycles")).toBeTruthy()
     );
     mockListEquipment.mockRejectedValueOnce(new Error("Unavailable"));
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Refresh facility room records" })
     );
     await waitFor(() =>
@@ -217,10 +217,10 @@ describe("FacilityRoomsTab", () => {
     );
     expect(screen.getByText("Existing Dry Room Temp/RH")).toBeTruthy();
     expect(screen.getByText(/any retained entries are previously loaded/)).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Equipment name"), "Do not create");
-    fireEvent.press(screen.getByLabelText("Add Equipment"));
+    await fireEvent.changeText(screen.getByLabelText("Equipment name"), "Do not create");
+    await fireEvent.press(screen.getByLabelText("Add Equipment"));
     expect(mockCreateEquipment).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByRole("button", { name: "Retry facility room records" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry facility room records" }));
     await waitFor(() =>
       expect(screen.getByText("1 rooms | 1 equipment | 0 cycles")).toBeTruthy()
     );
@@ -228,13 +228,13 @@ describe("FacilityRoomsTab", () => {
   });
 
   it("keeps a confirmed create separate from its failed follow-up read", async () => {
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
     await waitFor(() =>
       expect(screen.getByText("1 rooms | 1 equipment | 0 cycles")).toBeTruthy()
     );
-    fireEvent.changeText(screen.getByLabelText("New room name"), "Created room");
+    await fireEvent.changeText(screen.getByLabelText("New room name"), "Created room");
     mockFetchRooms.mockRejectedValueOnce(new Error("Follow-up unavailable"));
-    fireEvent.press(screen.getByLabelText("Create Room"));
+    await fireEvent.press(screen.getByLabelText("Create Room"));
     await waitFor(() => expect(screen.getByText("Room created.")).toBeTruthy());
     await waitFor(() =>
       expect(
@@ -242,7 +242,7 @@ describe("FacilityRoomsTab", () => {
       ).toBeTruthy()
     );
     expect(mockCreateRoom).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByRole("button", { name: "Retry facility room records" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry facility room records" }));
     await waitFor(() =>
       expect(screen.queryByText(/Previously loaded room records/)).toBeNull()
     );
@@ -250,14 +250,14 @@ describe("FacilityRoomsTab", () => {
   });
 
   it("discards loaded records and drafts when the selected Facility changes", async () => {
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
     await waitFor(() =>
       expect(screen.getAllByText("Existing Dry Room").length).toBeGreaterThan(0)
     );
-    fireEvent.changeText(screen.getByLabelText("New room name"), "Private first draft");
+    await fireEvent.changeText(screen.getByLabelText("New room name"), "Private first draft");
     mockFacilityId = "facility-2";
     mockFetchRooms.mockReturnValue(new Promise(() => {}));
-    screen.rerender(<FacilityRoomsTab />);
+    await screen.rerender(<FacilityRoomsTab />);
     expect(screen.queryByText("Existing Dry Room")).toBeNull();
     expect(screen.getByLabelText("New room name").props.value).toBe("");
     expect(screen.getByText("— rooms | — equipment | — cycles")).toBeTruthy();
@@ -271,10 +271,10 @@ describe("FacilityRoomsTab", () => {
           resolve = done;
         })
     );
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
     mockAuthToken = "session-2";
     mockFacilityRole = "VIEWER";
-    screen.rerender(<FacilityRoomsTab />);
+    await screen.rerender(<FacilityRoomsTab />);
     await waitFor(() =>
       expect(screen.getAllByText("Existing Dry Room").length).toBeGreaterThan(0)
     );
@@ -284,7 +284,7 @@ describe("FacilityRoomsTab", () => {
   });
 
   it("keeps a Back control on the top-level room workspace", async () => {
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Existing Dry Room").length).toBeGreaterThan(0)
@@ -303,7 +303,7 @@ describe("FacilityRoomsTab", () => {
       { id: "room-existing", name: "Existing Dry Room", createdAt: "2026-07-07" },
       { id: "room-veg", name: "Veg Room", createdAt: "2026-07-07" }
     ]);
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
 
     await waitFor(() =>
       expect(screen.getByText("Facility Rooms & Workspaces")).toBeTruthy()
@@ -315,7 +315,7 @@ describe("FacilityRoomsTab", () => {
       screen.getByRole("button", { name: "Move Existing Dry Room up" }).props
         .accessibilityState
     ).toEqual({ disabled: true });
-    fireEvent.press(screen.getByLabelText("Move Veg Room up"));
+    await fireEvent.press(screen.getByLabelText("Move Veg Room up"));
 
     await waitFor(() =>
       expect(mockReorderRooms).toHaveBeenCalledWith("facility-1", [
@@ -328,7 +328,7 @@ describe("FacilityRoomsTab", () => {
 
   it("owns an accurate heading hierarchy and remains read-only for a Viewer", async () => {
     mockFacilityRole = "VIEWER";
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
 
     await waitFor(() =>
       expect(
@@ -362,7 +362,7 @@ describe("FacilityRoomsTab", () => {
       importDevices:
         "Flower Room 1 Temp/RH\nFlower Room 1 CO2\nFlower Room 1 Substrate EC\nFlower Room 1 Irrigation Alarm\nFlower Room 1 High Humidity Alarm\nVeg Room Temp/RH\nExisting Dry Room Temp/RH\nExisting Dry Room Reservoir pH Temp"
     };
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
 
     await waitFor(() => expect(screen.getByText("Import controller rooms")).toBeTruthy());
     expect(mockFetchRooms).toHaveBeenCalledWith("facility-1");
@@ -384,7 +384,7 @@ describe("FacilityRoomsTab", () => {
           .disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Create imported facility rooms"));
+    await fireEvent.press(screen.getByLabelText("Create imported facility rooms"));
 
     await waitFor(() =>
       expect(mockCreateRoom).toHaveBeenCalledWith("facility-1", {
@@ -585,7 +585,7 @@ describe("FacilityRoomsTab", () => {
         createdAt: "2026-07-07T00:00:00Z"
       }
     ]);
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
 
     await waitFor(() => expect(screen.getByText("Room Workspace")).toBeTruthy());
     expect(screen.getAllByText("Veg Room").length).toBeGreaterThan(0);
@@ -604,20 +604,20 @@ describe("FacilityRoomsTab", () => {
 
   it("records reviewed equipment maintenance from the room workspace", async () => {
     mockRoomParams = { roomId: "room-existing" };
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
 
     await waitFor(() =>
       expect(screen.getByText("Existing Dry Room Temp/RH")).toBeTruthy()
     );
     expect(screen.getByText(/Maintenance due date not set/)).toBeTruthy();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Record maintenance for Existing Dry Room Temp/RH")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("maintenance details"),
       "Cleaned and compared against reference."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("radio", {
         name: "Set maintenance result to needs follow up"
       })
@@ -625,7 +625,7 @@ describe("FacilityRoomsTab", () => {
     expect(
       screen.getByLabelText("Open Facility Tasks for corrective follow-up")
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Save maintenance record"));
+    await fireEvent.press(screen.getByLabelText("Save maintenance record"));
 
     await waitFor(() =>
       expect(mockRecordEquipmentMaintenance).toHaveBeenCalledWith(
@@ -641,17 +641,17 @@ describe("FacilityRoomsTab", () => {
   });
 
   it("creates manual facility rooms with zone and stage context", async () => {
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
 
     await waitFor(() => expect(screen.getByText("New Room")).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText("New room name"), "Clone Room A");
-    fireEvent.changeText(screen.getByLabelText("New room zone or area"), "North bench");
-    fireEvent.press(screen.getByRole("radio", { name: "Set new room type to Clone" }));
-    fireEvent.press(
+    await fireEvent.changeText(screen.getByLabelText("New room name"), "Clone Room A");
+    await fireEvent.changeText(screen.getByLabelText("New room zone or area"), "North bench");
+    await fireEvent.press(screen.getByRole("radio", { name: "Set new room type to Clone" }));
+    await fireEvent.press(
       screen.getByRole("checkbox", { name: "Set new room stage to clone" })
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("radio", {
         name: "Set new room tracking mode to individual"
       })
@@ -669,7 +669,7 @@ describe("FacilityRoomsTab", () => {
         name: "Set new room tracking mode to individual"
       }).props.accessibilityState
     ).toEqual({ checked: true });
-    fireEvent.press(screen.getByLabelText("Create Room"));
+    await fireEvent.press(screen.getByLabelText("Create Room"));
 
     await waitFor(() =>
       expect(mockCreateRoom).toHaveBeenCalledWith("facility-1", {
@@ -690,7 +690,7 @@ describe("FacilityRoomsTab", () => {
       importProvider: "TrolMaster",
       importDevices: "TrolMaster Hydro-X Pro Flower Room 2 Temp/RH\nPulse Veg Room CO2"
     };
-    const screen = render(<FacilityRoomsTab />);
+    const screen = await render(<FacilityRoomsTab />);
 
     await waitFor(() => expect(screen.getByText("Import controller rooms")).toBeTruthy());
 
@@ -704,7 +704,7 @@ describe("FacilityRoomsTab", () => {
           .disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Create imported facility rooms"));
+    await fireEvent.press(screen.getByLabelText("Create imported facility rooms"));
 
     await waitFor(() =>
       expect(mockCreateRoom).toHaveBeenCalledWith("facility-1", {

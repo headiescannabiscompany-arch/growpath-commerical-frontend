@@ -14,8 +14,13 @@ jest.mock("@/utils/proHelper", () => ({
   requireCapabilityAccess: (_navigation, _allowed, action) => action()
 }));
 
+// ScreenContainer uses the Expo Router navigation facade in SDK 58.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 describe("FeedingConfirmScreen", () => {
-  it("labels scanned fertilizer values as label N-P2O5-K2O before scheduling", () => {
+  it("labels scanned fertilizer values as label N-P2O5-K2O before scheduling", async () => {
     const navigate = jest.fn();
     const nutrientData = {
       productName: "Bloom Mix",
@@ -23,7 +28,7 @@ describe("FeedingConfirmScreen", () => {
       micros: { Ca: 4, Mg: 1 }
     };
 
-    const screen = render(
+    const screen = await render(
       <FeedingConfirmScreen
         route={{ params: { nutrientData } }}
         navigation={{ navigate }}
@@ -33,7 +38,7 @@ describe("FeedingConfirmScreen", () => {
     expect(screen.getByText("Label N-P2O5-K2O:")).toBeTruthy();
     expect(screen.getByText("3-1-1")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Next"));
+    await fireEvent.press(screen.getByText("Next"));
 
     expect(navigate).toHaveBeenCalledWith("FeedingScheduleOptions", { nutrientData });
   });

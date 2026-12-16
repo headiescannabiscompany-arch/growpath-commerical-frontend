@@ -119,8 +119,8 @@ describe("FacilityCoursesRoute", () => {
     });
   });
 
-  it("passes one matching, authoritative Facility scope to the shared course list", () => {
-    const screen = render(<FacilityCoursesRoute />);
+  it("passes one matching, authoritative Facility scope to the shared course list", async () => {
+    const screen = await render(<FacilityCoursesRoute />);
 
     expect(screen.getByText("Scoped course list")).toBeTruthy();
     expect(mockCourseScreenProps).toHaveBeenCalledWith(
@@ -146,7 +146,7 @@ describe("FacilityCoursesRoute", () => {
     mockFacility.selected = { id: databaseId, canonicalFacilityId: canonicalId };
     mockEntitlements.facilityId = canonicalId;
 
-    const screen = render(<FacilityCoursesRoute />);
+    const screen = await render(<FacilityCoursesRoute />);
 
     expect(screen.getByText("Scoped course list")).toBeTruthy();
     const workspace = mockCourseScreenProps.mock.calls[0][0].facilityWorkspace;
@@ -158,11 +158,11 @@ describe("FacilityCoursesRoute", () => {
   it.each([
     { id: "other-selected-row", canonicalFacilityId: "facility-1" },
     { id: "facility-2", canonicalFacilityId: "other-facility" }
-  ])("rejects alias metadata for a different Facility or stale row: %j", (selected) => {
+  ])("rejects alias metadata for a different Facility or stale row: %j", async (selected) => {
     mockFacility.selectedId = "facility-2";
     mockFacility.selected = selected;
 
-    const screen = render(<FacilityCoursesRoute />);
+    const screen = await render(<FacilityCoursesRoute />);
 
     expect(screen.getByText("Facility course access unavailable")).toBeTruthy();
     expect(mockCourseScreenProps).not.toHaveBeenCalled();
@@ -180,7 +180,7 @@ describe("FacilityCoursesRoute", () => {
       mockEntitlements.facilityId = "facility-db-id";
       mockEntitlements.facilityRole = role;
 
-      const screen = render(<FacilityCoursesRoute />);
+      const screen = await render(<FacilityCoursesRoute />);
 
       expect(screen.getByText("Scoped course list")).toBeTruthy();
       const workspace = mockCourseScreenProps.mock.calls[0][0].facilityWorkspace;
@@ -190,10 +190,10 @@ describe("FacilityCoursesRoute", () => {
     }
   );
 
-  it("fails closed when selected and entitled Facility IDs do not match", () => {
+  it("fails closed when selected and entitled Facility IDs do not match", async () => {
     mockFacility.selectedId = "facility-2";
 
-    const screen = render(<FacilityCoursesRoute />);
+    const screen = await render(<FacilityCoursesRoute />);
 
     expect(screen.getByText("Facility course access unavailable")).toBeTruthy();
     expect(screen.queryByText("Scoped course list")).toBeNull();
@@ -203,7 +203,7 @@ describe("FacilityCoursesRoute", () => {
   it("opens the shared builder only after affirmative list-level permissions", async () => {
     mockParams.action = "create";
 
-    const screen = render(<FacilityCoursesRoute />);
+    const screen = await render(<FacilityCoursesRoute />);
 
     expect(await screen.findByText("Scoped course builder")).toBeTruthy();
     expect(mockList).toHaveBeenCalledWith("facility-1");
@@ -226,7 +226,7 @@ describe("FacilityCoursesRoute", () => {
       limits: {}
     });
 
-    const screen = render(<FacilityCoursesRoute />);
+    const screen = await render(<FacilityCoursesRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Course Builder unavailable")).toBeTruthy()
@@ -236,10 +236,10 @@ describe("FacilityCoursesRoute", () => {
 
   it("session replacement remounts the builder and rechecks permission", async () => {
     mockParams.action = "create";
-    const s = render(<FacilityCoursesRoute />);
+    const s = await render(<FacilityCoursesRoute />);
     await s.findByText("Scoped course builder");
     mockAuthToken = "new-session";
-    s.rerender(<FacilityCoursesRoute />);
+    await s.rerender(<FacilityCoursesRoute />);
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2));
     await s.findByText("Scoped course builder");
   });

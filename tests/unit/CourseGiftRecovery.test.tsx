@@ -17,6 +17,7 @@ import {
 import CourseGiftSaleHost, {
   InternalCourseGiftSaleHost
 } from "@/components/courseGifts/CourseGiftSaleHost";
+import { syntheticTaxSellerFacts } from "../fixtures/courseGiftSellerFacts";
 
 jest.mock("@/api/apiRequest", () => ({
   apiRequest: jest.fn(),
@@ -150,9 +151,9 @@ async function unknownConsent() {
   value.dispose();
   return value;
 }
-async function press(view: ReturnType<typeof render>, label: string) {
+async function press(view: Awaited<ReturnType<typeof render>>, label: string) {
   await act(async () => {
-    fireEvent.press(view.getByText(label));
+    await fireEvent.press(view.getByText(label));
   });
 }
 function host(mode: "creator" | "buyer" = "buyer", courseId = COURSE) {
@@ -167,6 +168,19 @@ function host(mode: "creator" | "buyer" = "buyer", courseId = COURSE) {
     />
   );
 }
+const REVIEW_MARKET = { buyerCountry: "DE", recipientCountry: "TH" } as const;
+const reviewedMarketQuote = () => ({ ...quote(), market: REVIEW_MARKET });
+const marketReviewBody = () => ({
+  courseId: COURSE,
+  checkoutAttemptId: ATTEMPT,
+  recipientEmail: EMAIL,
+  ...REVIEW_MARKET
+});
+async function selectReviewMarket(view: Awaited<ReturnType<typeof render>>) {
+  await fireEvent.press(view.getByLabelText("Your country: Germany"));
+  await fireEvent.press(view.getByLabelText("Recipient country: Thailand"));
+}
+
 beforeEach(() => {
   jest.replaceProperty(Platform, "OS", "web");
   network = jest.spyOn(global, "fetch").mockImplementation(() => {
@@ -222,8 +236,8 @@ beforeEach(() => {
     data: clone(replies[url.replace("/api/course-gifts/", "")])
   }));
 });
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await cleanup();
   sessions.forEach((s) => s.dispose());
   expect(network).not.toHaveBeenCalled();
   network.mockRestore();
@@ -233,7 +247,7 @@ afterEach(() => {
 describe("R09-06W recovery layout", () => {
   it("spaces recovery text and each action without submitting or replacing the attempt", async () => {
     continuation().rememberSale(hint());
-    const view = render(host());
+    const view = await render(host());
     expect(view.getByTestId("course-gift-recovery-content")).toHaveStyle({ gap: 12 });
     expect(view.getByText("Check gift payment status")).toBeTruthy();
     expect(view.queryByText("Open secure checkout")).toBeNull();
@@ -382,7 +396,7 @@ describe("R09-03F same-attempt session recovery", () => {
   it("late guard: a durable creator hint does not show a false storage-failure warning", async () => {
     await unknownConsent();
     const next = session();
-    const view = render(
+    const view = await render(
       <InternalCourseGiftSaleScreen
         mode="creator"
         session={next}
@@ -574,60 +588,121 @@ describe("R09-03F same-attempt session recovery", () => {
 });
 
 describe("R09-03F dormant authenticated host and recovery screens", () => {
-  it("leaves public/native hosts inert, and mounting/reloading never sends a request", () => {
-    expect(render(<CourseGiftSaleHost />).toJSON()).toBeNull();
-    const view = render(host());
+  it("leaves public/native hosts inert, and mounting/reloading never sends a request", async () => {
+    expect((await render(<CourseGiftSaleHost />)).toJSON()).toBeNull();
+    const view = await render(host());
     expect(api).not.toHaveBeenCalled();
-    view.unmount();
-    expect(render(host()).getByLabelText("Gift recipient email")).toBeTruthy();
+    await view.unmount();
+    expect((await render(host())).getByLabelText("Gift recipient email")).toBeTruthy();
     jest.replaceProperty(Platform, "OS", "android");
-    expect(render(host()).toJSON()).toBeNull();
+    expect((await render(host())).toJSON()).toBeNull();
     expect(api).not.toHaveBeenCalled();
   });
   it("survives Strict Mode effect cleanup/setup without a disposed form", async () => {
-    const view = render(<React.StrictMode>{host()}</React.StrictMode>);
-    fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    replies["buyer/review"] = reviewedMarketQuote();
+    const view = await render(<React.StrictMode>{host()}</React.StrictMode>);
+    await fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    await selectReviewMarket(view);
     await press(view, "Get current gift review");
+    expect(calls("buyer/review").map(([, options]) => options.body)).toEqual([marketReviewBody()]);
     expect(view.getByText(`Recipient: ${EMAIL}`)).toBeTruthy();
     expect(calls("buyer/reserve")).toHaveLength(0);
   });
   it("shows status-only recovery first and requires a new unchecked confirmation for retry", async () => {
-    await unknownReservation();
-    const view = render(host());
+    replies["buyer/review"] = reviewedMarketQuote();
+    const first = session();
+    await first.reviewBuyer(EMAIL, REVIEW_MARKET);
+    api.mockRejectedValueOnce(new Error("private lost reply"));
+    await expect(first.reserveBuyer(request())).rejects.toThrow();
+    first.dispose();
+    const view = await render(host());
     expect(view.queryByLabelText("Gift recipient email")).toBeNull();
     api.mockRejectedValueOnce(new Error());
     await press(view, "Check gift payment status");
     await press(view, "Review same reservation for retry");
-    fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    await fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    await selectReviewMarket(view);
     await press(view, "Review original recipient for retry");
+    expect(calls("buyer/review").map(([, options]) => options.body)).toEqual([
+      marketReviewBody(), marketReviewBody()
+    ]);
     expect(
       view.getByLabelText("I reviewed the recipient and gift terms").props
         .accessibilityState.checked
     ).toBe(false);
     await press(view, "Continue to checkout");
     expect(calls("buyer/reserve")).toHaveLength(1);
-    fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
+    await fireEvent.press(view.getByLabelText("I reviewed the recipient and gift terms"));
     await press(view, "Continue to checkout");
     expect(calls("buyer/reserve")).toHaveLength(2);
+    const approvedReservation = {
+      ...marketReviewBody(),
+      reviewFingerprint: HASH,
+      policyVersion: "synthetic-policy",
+      accepted: true
+    };
+    expect(calls("buyer/reserve").map(([, options]) => options.body)).toEqual([
+      approvedReservation, approvedReservation
+    ]);
     expect(view.getByText("Open secure checkout")).toBeTruthy();
     expect(calls("buyer/checkout")).toHaveLength(0);
     await press(view, "Open secure checkout");
     expect(navigate).toHaveBeenCalledWith(URL);
   });
   it("requires unchecked creator consent after reload even if the lost save succeeded", async () => {
-    await unknownConsent();
-    replies["creator/review"] = { ...creator(), consent: consent(), matchesPolicy: true };
-    const view = render(host("creator"));
+    const sellerFacts = syntheticTaxSellerFacts();
+    const sellerFactsFingerprint = "f".repeat(64);
+    const declaration = { sellerFacts, sellerFactsFingerprint };
+    replies["creator/review"] = { ...creator(), ...declaration };
+    const first = session();
+    await first.reviewCreator(sellerFacts);
+    api.mockRejectedValueOnce(new Error("private lost reply"));
+    await expect(first.acceptCreator(true)).rejects.toThrow();
+    first.dispose();
+
+    const saved = {
+      ...creator(), consent: consent(), matchesPolicy: true, savedSellerFacts: sellerFacts
+    };
+    replies["creator/review"] = saved;
+    const view = await render(host("creator"));
+    expect(calls("creator/accept")).toHaveLength(1);
     await press(view, "Review current gift permission");
+
+    const disclosure = "I authorize these seller and course details to be shown to prospective buyers and retained with their transaction evidence.";
+    const withdrawalAgency = "I appoint GrowPathAI to receive and timestamp withdrawal notices for this course on my behalf. I remain responsible for required remedies and deadlines.";
+    const terms = "I agree to these gift terms and seller/course details, including the tax-inclusive listed price";
+    expect(view.getByLabelText(disclosure).props.accessibilityState.checked).toBe(false);
+    expect(view.getByLabelText(withdrawalAgency).props.accessibilityState.checked).toBe(false);
+    expect(view.getByLabelText("Review seller and course details").props.accessibilityState.disabled).toBe(true);
+    expect(view.queryByLabelText(terms)).toBeNull();
+    await fireEvent.press(view.getByLabelText(disclosure));
+    await fireEvent.press(view.getByLabelText(withdrawalAgency));
+    replies["creator/review"] = { ...saved, ...declaration };
+    await press(view, "Review seller and course details");
+    expect(calls("creator/review").map(([, options]) => options.body)).toEqual([
+      { courseId: COURSE, sellerFacts }, { courseId: COURSE }, { courseId: COURSE, sellerFacts }
+    ]);
     expect(
-      view.getByLabelText("I agree to these gift terms for this course").props
+      view.getByLabelText(terms).props
         .accessibilityState.checked
     ).toBe(false);
     await press(view, "Retry same consent request");
     expect(calls("creator/accept")).toHaveLength(1);
-    fireEvent.press(view.getByLabelText("I agree to these gift terms for this course"));
+    await fireEvent.press(view.getByLabelText(terms));
     await press(view, "Retry same consent request");
     expect(calls("creator/accept")).toHaveLength(2);
+    const approvedConsent = {
+      courseId: COURSE,
+      requestId: REQUEST,
+      policyReference: "synthetic-policy",
+      policyFingerprint: HASH,
+      expectedConsentRef: null,
+      accepted: true,
+      ...declaration
+    };
+    expect(calls("creator/accept").map(([, options]) => options.body)).toEqual([
+      approvedConsent, approvedConsent
+    ]);
   });
   it.each([
     "account",
@@ -640,15 +715,18 @@ describe("R09-03F dormant authenticated host and recovery screens", () => {
     "signout",
     "course"
   ])("cancels in-flight review and hides stale fields after %s changes", async (kind) => {
-    const view = render(host());
-    fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    const view = await render(host());
+    await fireEvent.changeText(view.getByLabelText("Gift recipient email"), EMAIL);
+    await selectReviewMarket(view);
     const pending = deferred();
     api.mockReturnValueOnce(pending.promise);
-    fireEvent.press(view.getByText("Get current gift review"));
+    await fireEvent.press(view.getByText("Get current gift review"));
     await act(async () => {
       await Promise.resolve();
     });
+    expect(calls("buyer/review").map(([, options]) => options.body)).toEqual([marketReviewBody()]);
     const signal = calls("buyer/review")[0][1].signal;
+    expect(signal.aborted).toBe(false);
     if (kind === "account") appAuth.user = { ...appAuth.user, id: "e".repeat(24) };
     if (kind === "token") appAuth.token = "different-synthetic-token";
     if (kind === "workspace") entitlements.mode = "commercial";
@@ -658,9 +736,9 @@ describe("R09-03F dormant authenticated host and recovery screens", () => {
     if (kind === "pending") appAuth.meStatus = "loading";
     if (kind === "signout")
       appAuth = { ...appAuth, token: null, isAuthed: false, user: null };
-    view.rerender(host("buyer", kind === "course" ? "f".repeat(24) : COURSE));
+    await view.rerender(host("buyer", kind === "course" ? "f".repeat(24) : COURSE));
     await act(async () => {
-      pending.resolve({ success: true, data: quote() });
+      pending.resolve({ success: true, data: reviewedMarketQuote() });
     });
     expect(signal.aborted).toBe(true);
     expect(view.queryByText(`Recipient: ${EMAIL}`)).toBeNull();
@@ -673,27 +751,27 @@ describe("R09-03F dormant authenticated host and recovery screens", () => {
     await first.reviewBuyer(EMAIL);
     await first.reserveBuyer(request());
     first.dispose();
-    const view = render(host());
+    const view = await render(host());
     await press(view, "Check gift payment status");
     const pending = deferred();
     api.mockReturnValueOnce(pending.promise);
-    fireEvent.press(view.getByText("Open secure checkout"));
+    await fireEvent.press(view.getByText("Open secure checkout"));
     await act(async () => {
       await Promise.resolve();
     });
     const signal = calls("buyer/checkout")[0][1].signal;
-    view.unmount();
+    await view.unmount();
     await act(async () => {
       pending.resolve({ success: true, data: replies["buyer/checkout"] });
     });
     expect(signal.aborted).toBe(true);
     expect(navigate).not.toHaveBeenCalled();
   });
-  it("surfaces blocked recovery without a replacement purchase control", () => {
+  it("surfaces blocked recovery without a replacement purchase control", async () => {
     storage.getItem.mockImplementation(() => {
       throw new Error("denied");
     });
-    const view = render(host());
+    const view = await render(host());
     expect(view.getByText(/Recovery details are expired or unavailable/)).toBeTruthy();
     expect(view.queryByLabelText("Gift recipient email")).toBeNull();
     expect(api).not.toHaveBeenCalled();

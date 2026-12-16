@@ -30,17 +30,17 @@ function StatefulChild() {
 }
 
 describe("ScreenBoundary state persistence", () => {
-  it("does not remount page content when the Back control is hidden", () => {
-    const screen = render(
+  it("does not remount page content when the Back control is hidden", async () => {
+    const screen = await render(
       <ScreenBoundary showBack>
         <StatefulChild />
       </ScreenBoundary>
     );
 
-    fireEvent.press(screen.getByRole("button"));
+    await fireEvent.press(screen.getByRole("button"));
     expect(screen.getByText("Count 1")).toBeTruthy();
 
-    screen.rerender(
+    await screen.rerender(
       <ScreenBoundary showBack={false}>
         <StatefulChild />
       </ScreenBoundary>

@@ -1,5 +1,5 @@
 import React from "react";
-import { ActivityIndicator, Alert, StyleSheet } from "react-native";
+import { Alert, StyleSheet } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import LinksScreen, { createLinksStyles } from "@/screens/LinksScreen";
@@ -58,9 +58,24 @@ describe("LinksScreen", () => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
       const styles = createLinksStyles(palette);
-      const screen = render(<LinksScreen />);
+      let resolveLinks!: (links: Array<typeof savedLink>) => void;
+      mockGetLinks.mockReturnValueOnce(
+        new Promise<Array<typeof savedLink>>((resolve) => {
+          resolveLinks = resolve;
+        })
+      );
+      const screen = await render(<LinksScreen />);
 
-      expect(screen.UNSAFE_getByType(ActivityIndicator).props.color).toBe(palette.accent);
+      // The pinned native preset renders the indicator as a host element.
+      const indicators = screen
+        .getByText("Loading links...")
+        .parent?.queryAll((node) => node.type === "ActivityIndicator");
+      expect(indicators?.map((indicator) => indicator.props.color)).toEqual([
+        palette.accent
+      ]);
+      await act(async () => {
+        resolveLinks([savedLink]);
+      });
       await waitFor(() => expect(screen.getByText("Grow guide")).toBeTruthy());
 
       expect(StyleSheet.flatten(screen.getByText("Public Links").props.style).color).toBe(
@@ -72,7 +87,7 @@ describe("LinksScreen", () => {
       expect(StyleSheet.flatten(screen.getByText("Grow guide").props.style).color).toBe(
         palette.text
       );
-      expect(StyleSheet.flatten(styles.container).backgroundColor).toBe(palette.page);
+      expect(StyleSheet.flatten(styles.container)?.backgroundColor).toBe(palette.page);
       expect(StyleSheet.flatten(styles.error)).toEqual(
         expect.objectContaining({
           backgroundColor: palette.surfaceMuted,
@@ -88,7 +103,7 @@ describe("LinksScreen", () => {
       );
       expect(styles.empty.color).toBe(palette.textMuted);
 
-      fireEvent.press(screen.getByText("Add Link"));
+      await fireEvent.press(screen.getByText("Add Link"));
       const labelInput = screen.getByPlaceholderText("Label");
       const urlInput = screen.getByPlaceholderText(
         "URL, for example https://example.com"
@@ -108,16 +123,16 @@ describe("LinksScreen", () => {
   );
 
   it("preserves create, edit, and confirmed delete mutations", async () => {
-    const screen = render(<LinksScreen />);
+    const screen = await render(<LinksScreen />);
     await waitFor(() => expect(screen.getByText("Grow guide")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Add Link"));
-    fireEvent.changeText(screen.getByPlaceholderText("Label"), "IPM reference");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByText("Add Link"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Label"), "IPM reference");
+    await fireEvent.changeText(
       screen.getByPlaceholderText("URL, for example https://example.com"),
       "https://example.com/ipm"
     );
-    fireEvent.press(screen.getByText("Save"));
+    await fireEvent.press(screen.getByText("Save"));
     await waitFor(() =>
       expect(mockAddLink).toHaveBeenCalledWith({
         label: "IPM reference",
@@ -126,13 +141,13 @@ describe("LinksScreen", () => {
     );
 
     await waitFor(() => expect(screen.queryByText("Saving...")).toBeNull());
-    fireEvent.press(screen.getByText("Edit"));
-    fireEvent.changeText(screen.getByPlaceholderText("Label"), "Updated grow guide");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByText("Edit"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Label"), "Updated grow guide");
+    await fireEvent.changeText(
       screen.getByPlaceholderText("URL, for example https://example.com"),
       "https://example.com/updated"
     );
-    fireEvent.press(screen.getByText("Save"));
+    await fireEvent.press(screen.getByText("Save"));
     await waitFor(() =>
       expect(mockUpdateLink).toHaveBeenCalledWith("link-1", {
         label: "Updated grow guide",
@@ -141,7 +156,7 @@ describe("LinksScreen", () => {
     );
 
     await waitFor(() => expect(screen.queryByText("Edit Link")).toBeNull());
-    fireEvent.press(screen.getByText("Remove"));
+    await fireEvent.press(screen.getByText("Remove"));
     const removePrompt = jest
       .mocked(Alert.alert)
       .mock.calls.find(([title]) => title === "Remove link?");

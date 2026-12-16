@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { getCurrentFiber } from "@testing-library/react-native/dist/helpers/fiber";
 
 import SavedToolRunsScreen from "@/app/home/personal/(tabs)/tools/saved-runs";
 
@@ -15,7 +16,7 @@ jest.mock("expo-router", () => ({
   Link: ({ children }: any) => children,
   useLocalSearchParams: () => mockParams
 }));
-jest.mock("@react-navigation/native", () => {
+jest.mock("expo-router/react-navigation", () => {
   const React = require("react");
   return { useFocusEffect: (callback: any) => React.useEffect(callback, [callback]) };
 });
@@ -89,11 +90,22 @@ function run(id = "run-1", summary = "Saved environmental review") {
   };
 }
 
-function pressHandler(node: any): () => unknown {
-  let current = node;
-  while (current && typeof current.props.onPress !== "function") current = current.parent;
-  if (!current) throw new Error("Expected a press handler");
-  return current.props.onPress;
+function pressHandler(node: ReturnType<typeof screen.getByLabelText>): () => unknown {
+  // These race tests intentionally invoke the original callback even when the
+  // control is disabled or gone. Capture it now, before the next render.
+  let owner = node.unstable_fiber;
+  while (owner) {
+    const current = getCurrentFiber(owner);
+    const props = current.memoizedProps;
+    if (
+      props?.accessibilityLabel === node.props.accessibilityLabel &&
+      typeof props.onPress === "function"
+    ) {
+      return props.onPress;
+    }
+    owner = current.return;
+  }
+  throw new Error("Expected a press handler");
 }
 
 function refreshHandler() {
@@ -133,7 +145,7 @@ describe("Saved AI Runs collection recovery", () => {
   it("keeps pending records unknown, scoped, and refresh single-flight", async () => {
     const pending = deferred<any[]>();
     mockList.mockReturnValue(pending.promise);
-    render(<SavedToolRunsScreen />);
+    await render(<SavedToolRunsScreen />);
     expect(screen.getByText("Loading saved runs...")).toBeTruthy();
     expect(screen.queryByText("No saved runs")).toBeNull();
     expect(screen.getByLabelText("Refresh saved runs")).toBeDisabled();
@@ -155,11 +167,11 @@ describe("Saved AI Runs collection recovery", () => {
 
   it("offers read-only Retry after failure without claiming no saved runs", async () => {
     mockList.mockRejectedValueOnce(new Error("Read temporarily unavailable"));
-    render(<SavedToolRunsScreen />);
+    await render(<SavedToolRunsScreen />);
     expect(await screen.findByText("Saved runs unavailable")).toBeTruthy();
     expect(screen.queryByText("No saved runs")).toBeNull();
     expect(screen.getByText("Retry")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Refresh saved runs"));
+    await fireEvent.press(screen.getByLabelText("Refresh saved runs"));
     expect(await screen.findByText("Saved environmental review")).toBeTruthy();
     expect(screen.queryByText("Saved runs unavailable")).toBeNull();
     expect(mockList).toHaveBeenCalledTimes(2);
@@ -168,7 +180,7 @@ describe("Saved AI Runs collection recovery", () => {
 
   it("shows confirmed empty guidance only after a valid empty read", async () => {
     mockList.mockResolvedValue([]);
-    render(<SavedToolRunsScreen />);
+    await render(<SavedToolRunsScreen />);
     expect(await screen.findByText("No saved runs")).toBeTruthy();
     expect(screen.queryByText("Saved runs unavailable")).toBeNull();
     expect(screen.getByLabelText("Refresh saved runs")).not.toBeDisabled();
@@ -176,7 +188,7 @@ describe("Saved AI Runs collection recovery", () => {
 
   it("retains and labels same-query data on failed refresh and gates record opening", async () => {
     const pending = deferred<any[]>();
-    render(<SavedToolRunsScreen />);
+    await render(<SavedToolRunsScreen />);
     await screen.findByText("Saved environmental review");
     const oldSelect = pressHandler(screen.getByLabelText("Saved tool run run-1"));
     const oldRefresh = refreshHandler();
@@ -197,7 +209,7 @@ describe("Saved AI Runs collection recovery", () => {
     expect(await screen.findByText("Saved runs unavailable")).toBeTruthy();
     expect(screen.getByText("Saved environmental review")).toBeTruthy();
     expect(screen.queryByText("No saved runs")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Refresh saved runs"));
+    await fireEvent.press(screen.getByLabelText("Refresh saved runs"));
     await waitFor(() =>
       expect(screen.getByLabelText("Saved tool run run-1")).not.toBeDisabled()
     );
@@ -205,16 +217,16 @@ describe("Saved AI Runs collection recovery", () => {
   });
 
   it("preserves same-query unfinished notes through refresh failure and Retry", async () => {
-    render(<SavedToolRunsScreen />);
-    fireEvent.press(await screen.findByLabelText("Saved tool run run-1"));
+    await render(<SavedToolRunsScreen />);
+    await fireEvent.press(await screen.findByLabelText("Saved tool run run-1"));
     const note = await screen.findByPlaceholderText(
       "Add a short note for this saved run"
     );
-    fireEvent.changeText(note, "Unfinished private note");
+    await fireEvent.changeText(note, "Unfinished private note");
     mockList.mockRejectedValueOnce(new Error("Refresh unavailable"));
-    fireEvent.press(screen.getByLabelText("Refresh saved runs"));
+    await fireEvent.press(screen.getByLabelText("Refresh saved runs"));
     await screen.findByText("Saved runs unavailable");
-    fireEvent.press(screen.getByLabelText("Refresh saved runs"));
+    await fireEvent.press(screen.getByLabelText("Refresh saved runs"));
     await waitFor(() => expect(screen.queryByText("Saved runs unavailable")).toBeNull());
     expect(
       screen.getByPlaceholderText("Add a short note for this saved run").props.value
@@ -224,7 +236,7 @@ describe("Saved AI Runs collection recovery", () => {
   it("serializes detail selection against repeated selection and Refresh", async () => {
     const pending = deferred<any>();
     mockGet.mockReturnValueOnce(pending.promise);
-    render(<SavedToolRunsScreen />);
+    await render(<SavedToolRunsScreen />);
     const row = await screen.findByLabelText("Saved tool run run-1");
     const select = pressHandler(row);
     const refresh = refreshHandler();
@@ -242,12 +254,12 @@ describe("Saved AI Runs collection recovery", () => {
   });
 
   it("ignores captured old-filter Refresh and selection handlers", async () => {
-    render(<SavedToolRunsScreen />);
+    await render(<SavedToolRunsScreen />);
     const row = await screen.findByLabelText("Saved tool run run-1");
     const select = pressHandler(row);
     const refresh = refreshHandler();
     mockList.mockResolvedValue([run("plant", "Plant-filter result")]);
-    fireEvent.press(screen.getByText("Plant ID"));
+    await fireEvent.press(screen.getByText("Plant ID"));
     await screen.findByText("Plant-filter result");
     await act(async () => {
       select();
@@ -258,10 +270,10 @@ describe("Saved AI Runs collection recovery", () => {
   });
 
   it("rejects a captured row handler after a successful same-query refresh removes that row", async () => {
-    render(<SavedToolRunsScreen />);
+    await render(<SavedToolRunsScreen />);
     const select = pressHandler(await screen.findByLabelText("Saved tool run run-1"));
     mockList.mockResolvedValue([]);
-    fireEvent.press(screen.getByLabelText("Refresh saved runs"));
+    await fireEvent.press(screen.getByLabelText("Refresh saved runs"));
     await screen.findByText("No saved runs");
     await act(async () => {
       select();
@@ -276,8 +288,8 @@ describe("Saved AI Runs collection recovery", () => {
     mockList
       .mockReturnValueOnce(old.promise)
       .mockResolvedValue([run("plant", "Plant-filter result")]);
-    render(<SavedToolRunsScreen />);
-    fireEvent.press(screen.getByText("Plant ID"));
+    await render(<SavedToolRunsScreen />);
+    await fireEvent.press(screen.getByText("Plant ID"));
     await screen.findByText("Plant-filter result");
     await act(async () => {
       old.reject(new Error("Late old failure"));
@@ -292,8 +304,8 @@ describe("Saved AI Runs collection recovery", () => {
     mockList.mockImplementation(({ toolType }) =>
       toolType === "species_crop_id" ? plant.promise : all.promise
     );
-    render(<SavedToolRunsScreen />);
-    fireEvent.press(screen.getByText("Plant ID"));
+    await render(<SavedToolRunsScreen />);
+    await fireEvent.press(screen.getByText("Plant ID"));
     await settle(all, [run("old", "Old all result")]);
     expect(screen.queryByText("Old all result")).toBeNull();
     expect(screen.queryByText("No saved runs")).toBeNull();
@@ -311,9 +323,9 @@ describe("Saved AI Runs collection recovery", () => {
       .mockReturnValueOnce(oldAll.promise)
       .mockReturnValueOnce(plant.promise)
       .mockReturnValueOnce(newAll.promise);
-    render(<SavedToolRunsScreen />);
-    fireEvent.press(screen.getByText("Plant ID"));
-    fireEvent.press(screen.getByText("All"));
+    await render(<SavedToolRunsScreen />);
+    await fireEvent.press(screen.getByText("Plant ID"));
+    await fireEvent.press(screen.getByText("All"));
     await settle(oldAll, [run("old", "Old all result")]);
     await settle(plant, [run("plant", "Old Plant ID result")]);
     expect(screen.queryByText("Old all result")).toBeNull();
@@ -324,10 +336,10 @@ describe("Saved AI Runs collection recovery", () => {
   });
 
   it("does not display the previous loaded filter as a failed new-filter snapshot", async () => {
-    render(<SavedToolRunsScreen />);
+    await render(<SavedToolRunsScreen />);
     await screen.findByText("Saved environmental review");
     mockList.mockRejectedValueOnce(new Error("Filter unavailable"));
-    fireEvent.press(screen.getByText("Plant ID"));
+    await fireEvent.press(screen.getByText("Plant ID"));
     await screen.findByText("Saved runs unavailable");
     expect(screen.queryByText("Saved environmental review")).toBeNull();
     expect(screen.queryByText(/Showing previously loaded saved runs/)).toBeNull();
@@ -374,10 +386,10 @@ describe("Saved AI Runs collection recovery", () => {
       mockList
         .mockReturnValueOnce(oldRead.promise)
         .mockResolvedValue([run("new", "New context result")]);
-      const view = render(<SavedToolRunsScreen />);
+      const view = await render(<SavedToolRunsScreen />);
       const staleRefresh = refreshHandler();
       change();
-      view.rerender(<SavedToolRunsScreen />);
+      await view.rerender(<SavedToolRunsScreen />);
       expect(await screen.findByText("New context result")).toBeTruthy();
       await act(async () => {
         staleRefresh();
@@ -394,12 +406,12 @@ describe("Saved AI Runs collection recovery", () => {
     async (_name, change) => {
       const oldDetail = deferred<any>();
       mockGet.mockReturnValueOnce(oldDetail.promise);
-      const view = render(<SavedToolRunsScreen />);
-      fireEvent.press(await screen.findByLabelText("Saved tool run run-1"));
+      const view = await render(<SavedToolRunsScreen />);
+      await fireEvent.press(await screen.findByLabelText("Saved tool run run-1"));
       expect(mockGet).toHaveBeenCalledTimes(1);
       mockList.mockResolvedValue([run("new", "New context result")]);
       change();
-      view.rerender(<SavedToolRunsScreen />);
+      await view.rerender(<SavedToolRunsScreen />);
       await screen.findByText("New context result");
       await settle(oldDetail, run("run-1", "Private old detail"));
       expect(screen.queryByText("Selected Private old detail")).toBeNull();
@@ -410,15 +422,15 @@ describe("Saved AI Runs collection recovery", () => {
   );
 
   it("clears old selected data and drafts on an account change", async () => {
-    const view = render(<SavedToolRunsScreen />);
-    fireEvent.press(await screen.findByLabelText("Saved tool run run-1"));
+    const view = await render(<SavedToolRunsScreen />);
+    await fireEvent.press(await screen.findByLabelText("Saved tool run run-1"));
     const note = await screen.findByPlaceholderText(
       "Add a short note for this saved run"
     );
-    fireEvent.changeText(note, "Previous account draft");
+    await fireEvent.changeText(note, "Previous account draft");
     mockAuth = { ...mockAuth, user: { id: "account-2" } };
     mockList.mockResolvedValue([]);
-    view.rerender(<SavedToolRunsScreen />);
+    await view.rerender(<SavedToolRunsScreen />);
     await screen.findByText("No saved runs");
     expect(screen.queryByText("Selected Saved environmental review")).toBeNull();
     expect(screen.queryByDisplayValue("Previous account draft")).toBeNull();
@@ -432,11 +444,11 @@ describe("Saved AI Runs collection recovery", () => {
       .mockReturnValueOnce(old.promise)
       .mockReturnValueOnce(other.promise)
       .mockReturnValueOnce(latest.promise);
-    const view = render(<SavedToolRunsScreen />);
+    const view = await render(<SavedToolRunsScreen />);
     mockEntitlements = { ...mockEntitlements, facilityId: "facility-2" };
-    view.rerender(<SavedToolRunsScreen />);
+    await view.rerender(<SavedToolRunsScreen />);
     mockEntitlements = { ...mockEntitlements, facilityId: "facility-1" };
-    view.rerender(<SavedToolRunsScreen />);
+    await view.rerender(<SavedToolRunsScreen />);
     await settle(old, [run("old", "Old Facility result")]);
     await settle(other, [run("other", "Other Facility result")]);
     expect(screen.queryByText("Old Facility result")).toBeNull();
@@ -452,12 +464,12 @@ describe("Saved AI Runs collection recovery", () => {
     mockList
       .mockReturnValueOnce(old.promise)
       .mockResolvedValue([run("new", "New grow result")]);
-    const view = render(<SavedToolRunsScreen />);
+    const view = await render(<SavedToolRunsScreen />);
     expect(
       screen.getByText("Back /home/personal/grows/grow-1/journal true")
     ).toBeTruthy();
     mockParams = { growId: "grow-2", sourceContext: "journal" };
-    view.rerender(<SavedToolRunsScreen />);
+    await view.rerender(<SavedToolRunsScreen />);
     await screen.findByText("New grow result");
     await settle(old, [run("old", "Old grow result")]);
     expect(screen.queryByText("Old grow result")).toBeNull();
@@ -494,7 +506,7 @@ describe("Saved AI Runs collection recovery", () => {
     "withholds scoped reads when %s",
     async (_name, change) => {
       change();
-      render(<SavedToolRunsScreen />);
+      await render(<SavedToolRunsScreen />);
       await act(async () => {
         await Promise.resolve();
       });
@@ -507,9 +519,9 @@ describe("Saved AI Runs collection recovery", () => {
   it("ignores pending collection settlement and captured refresh after unmount", async () => {
     const pending = deferred<any[]>();
     mockList.mockReturnValueOnce(pending.promise);
-    const view = render(<SavedToolRunsScreen />);
+    const view = await render(<SavedToolRunsScreen />);
     const staleRefresh = refreshHandler();
-    view.unmount();
+    await view.unmount();
     await settle(pending, [run()]);
     await act(async () => {
       staleRefresh();
@@ -521,9 +533,9 @@ describe("Saved AI Runs collection recovery", () => {
   it("ignores a pending selected detail after unmount", async () => {
     const pending = deferred<any>();
     mockGet.mockReturnValueOnce(pending.promise);
-    const view = render(<SavedToolRunsScreen />);
-    fireEvent.press(await screen.findByLabelText("Saved tool run run-1"));
-    view.unmount();
+    const view = await render(<SavedToolRunsScreen />);
+    await fireEvent.press(await screen.findByLabelText("Saved tool run run-1"));
+    await view.unmount();
     await settle(pending, run("run-1", "Late selected result"));
     expect(mockGet).toHaveBeenCalledTimes(1);
     expect(mockList).toHaveBeenCalledTimes(1);

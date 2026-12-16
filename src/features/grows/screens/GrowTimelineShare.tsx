@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   ActivityIndicator,
@@ -96,7 +96,7 @@ function GrowTimelineShareReview({
   const editedPublicWording = useRef(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const previewPosition = useRef({
     generation: 0,
     cardTop: null as number | null,

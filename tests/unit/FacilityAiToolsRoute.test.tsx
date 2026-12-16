@@ -53,8 +53,8 @@ describe("FacilityAiToolsRoute", () => {
     };
   });
 
-  it("shows grow-optional Harvest Readiness from the general Facility hub", () => {
-    const screen = render(<FacilityAiToolsRoute />);
+  it("shows grow-optional Harvest Readiness from the general Facility hub", async () => {
+    const screen = await render(<FacilityAiToolsRoute />);
 
     expect(screen.getByText("Harvest intelligence")).toBeTruthy();
     for (const item of FACILITY_CANNABIS_TOOLS) {
@@ -64,14 +64,14 @@ describe("FacilityAiToolsRoute", () => {
     expect(
       screen.getByText(/Harvest Readiness can be reviewed without a grow/i)
     ).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Open Harvest Readiness" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Open Harvest Readiness" }));
     expect(mockPush).toHaveBeenLastCalledWith(
       "/home/facility/tools/harvest-readiness?workspace=facility&facilityId=facility-headies"
     );
   });
 
-  it("consolidates the legacy second AI page into the command center", () => {
-    const screen = render(<FacilityAiToolsRoute />);
+  it("consolidates the legacy second AI page into the command center", async () => {
+    const screen = await render(<FacilityAiToolsRoute />);
     expect(
       screen.getByRole("header", { name: "Facility Grow Intelligence" }).props[
         "aria-level"
@@ -94,8 +94,8 @@ describe("FacilityAiToolsRoute", () => {
     );
   });
 
-  it("shows the selected Facility as balance owner and keeps all tools Facility-scoped", () => {
-    const screen = render(<FacilityAiToolsRoute />);
+  it("shows the selected Facility as balance owner and keeps all tools Facility-scoped", async () => {
+    const screen = await render(<FacilityAiToolsRoute />);
 
     expect(screen.getByText("Selected Facility boundary")).toBeTruthy();
     expect(screen.getByText(/Headies Facility owns the balance above/i)).toBeTruthy();
@@ -114,43 +114,43 @@ describe("FacilityAiToolsRoute", () => {
     }
   });
 
-  it("carries the selected Facility into shared calculator and library routes", () => {
-    const screen = render(<FacilityAiToolsRoute />);
+  it("carries the selected Facility into shared calculator and library routes", async () => {
+    const screen = await render(<FacilityAiToolsRoute />);
 
-    fireEvent.press(screen.getByRole("button", { name: "Open Environment Review" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Open Environment Review" }));
     expect(mockPush).toHaveBeenLastCalledWith(
       "/home/facility/tools/environment?workspace=facility&facilityId=facility-headies"
     );
 
-    fireEvent.press(screen.getByRole("button", { name: "Open Nutrient Mix Builder" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Open Nutrient Mix Builder" }));
     expect(mockPush).toHaveBeenLastCalledWith(
       "/home/facility/tools/npk?workspace=facility&facilityId=facility-headies"
     );
 
-    fireEvent.press(screen.getByRole("button", { name: "Open pH / EC Range Check" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Open pH / EC Range Check" }));
     expect(mockPush).toHaveBeenLastCalledWith(
       "/home/facility/tools/ph-ec?workspace=facility&facilityId=facility-headies"
     );
   });
 
-  it("surfaces AI templates for Facility users and gates the validation lab entry to a capable owner", () => {
-    const ownerScreen = render(<FacilityAiToolsRoute />);
+  it("surfaces AI templates for Facility users and gates the validation lab entry to a capable owner", async () => {
+    const ownerScreen = await render(<FacilityAiToolsRoute />);
 
     expect(ownerScreen.getByText("Facility AI Templates")).toBeTruthy();
-    fireEvent.press(ownerScreen.getByRole("button", { name: "Open AI Templates" }));
+    await fireEvent.press(ownerScreen.getByRole("button", { name: "Open AI Templates" }));
     expect(mockPush).toHaveBeenLastCalledWith("/home/facility/ai-template");
 
     expect(ownerScreen.getByText("Owner AI quality controls")).toBeTruthy();
     expect(ownerScreen.getByText(FACILITY_OWNER_QA_TOOLS[0].title)).toBeTruthy();
-    fireEvent.press(ownerScreen.getByRole("button", { name: "Open AI Validation Lab" }));
+    await fireEvent.press(ownerScreen.getByRole("button", { name: "Open AI Validation Lab" }));
     expect(mockPush).toHaveBeenLastCalledWith("/home/facility/ai-validation");
 
-    ownerScreen.unmount();
+    await ownerScreen.unmount();
     mockEntitlements = {
       facilityRole: "STAFF",
       can: jest.fn(() => false)
     };
-    const staffScreen = render(<FacilityAiToolsRoute />);
+    const staffScreen = await render(<FacilityAiToolsRoute />);
     expect(staffScreen.getByText("Facility AI Templates")).toBeTruthy();
     expect(staffScreen.queryByText("Owner AI quality controls")).toBeNull();
     expect(staffScreen.queryByText("AI Validation Lab")).toBeNull();

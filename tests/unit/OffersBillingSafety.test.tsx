@@ -1,6 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { View as MockView } from "react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import Offers, { isExactOffersGiftContinuation } from "@/app/offers";
 import {
@@ -155,7 +156,7 @@ jest.mock("@/components/layout/AppCard", () => ({
 
 describe("Offers billing safety", () => {
   it("exposes the visible plan title as the page heading", async () => {
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalled());
 
     expect(screen.getByRole("header", { name: "Choose your GrowPath plan" })).toHaveProp(
@@ -221,14 +222,14 @@ describe("Offers billing safety", () => {
         (getSubscription as jest.Mock).mockRejectedValueOnce(new Error("503"));
       }
 
-      const screen = render(<Offers />);
+      const screen = await render(<Offers />);
       const retry = await screen.findByRole("button", { name: "Retry plan details" });
-      fireEvent.press(screen.getByRole("button", { name: "Yearly billing" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Yearly billing" }));
       const paidReview = screen.queryByLabelText("Review paid Pro Grower checkout");
       if (paidReview) expect(paidReview).toBeDisabled();
       expect(createCheckoutSession).not.toHaveBeenCalled();
 
-      fireEvent.press(retry);
+      await fireEvent.press(retry);
       const review = await screen.findByLabelText("Review paid Pro Grower checkout");
       await waitFor(() => expect(review).toBeEnabled());
       expect(getSubscriptionSetupStatus).toHaveBeenCalledTimes(pricingFailed ? 2 : 1);
@@ -258,7 +259,7 @@ describe("Offers billing safety", () => {
         interval: "monthly"
       }
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() =>
       expect(screen.getByLabelText("Resume saved subscription checkout")).toBeTruthy()
     );
@@ -292,7 +293,7 @@ describe("Offers billing safety", () => {
       catalogReady: true,
       quotes: recurringQuotes()
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() =>
       expect(
         screen.getAllByText(/Personal subscription checkout is disabled/).length
@@ -303,15 +304,15 @@ describe("Offers billing safety", () => {
     expect(screen.queryByLabelText("Resume saved subscription checkout")).toBeNull();
     expect(screen.queryByText(/already used its one introductory trial/)).toBeNull();
     expect(screen.getByLabelText("Gift subscription mode")).toBeEnabled();
-    fireEvent.press(screen.getByLabelText("Gift subscription mode"));
+    await fireEvent.press(screen.getByLabelText("Gift subscription mode"));
     expect(screen.getByLabelText("Gift recipient email")).toBeTruthy();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Gift recipient email"),
       "recipient@example.com"
     );
     const review = screen.getByLabelText("Review Pro Grower authoritative gift price");
     expect(review).toBeEnabled();
-    fireEvent.press(review);
+    await fireEvent.press(review);
     await waitFor(() => expect(createGiftCheckoutQuote).toHaveBeenCalledTimes(1));
     expect(createCheckoutSession).not.toHaveBeenCalled();
   });
@@ -332,7 +333,7 @@ describe("Offers billing safety", () => {
         policy: "one_per_account"
       }
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() =>
       expect(
         screen.getAllByText(/Personal subscription checkout is disabled/).length
@@ -379,14 +380,14 @@ describe("Offers billing safety", () => {
   });
 
   it("preserves the second explicit action before immediate self checkout", async () => {
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalled());
 
-    fireEvent.press(screen.getAllByText("Review paid checkout")[1]);
+    await fireEvent.press(screen.getAllByText("Review paid checkout")[1]);
     expect(createCheckoutSession).not.toHaveBeenCalled();
     expect(screen.getByText("Continue — billed $50")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Continue — billed $50"));
+    await fireEvent.press(screen.getByText("Continue — billed $50"));
     await waitFor(() =>
       expect(createCheckoutSession).toHaveBeenCalledWith({
         plan: "commercial",
@@ -412,14 +413,15 @@ describe("Offers billing safety", () => {
         policy: "one_per_account"
       }
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
 
     await waitFor(() =>
       expect(
         screen.getByText(/one 30-day introductory trial.*account's only trial/i)
       ).toBeTruthy()
     );
-    expect(screen.getAllByText("Start 30-day trial")).toHaveLength(3);
+    expect(screen.getAllByText("Start 30-day trial")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Choose or create a Facility" })).toBeOnTheScreen();
     expect(screen.queryByText(/separate.*trial/i)).toBeNull();
   });
 
@@ -439,13 +441,14 @@ describe("Offers billing safety", () => {
         policy: "one_per_account"
       }
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
 
     await waitFor(() =>
       expect(screen.getByText(/already used its one introductory trial/i)).toBeTruthy()
     );
     expect(screen.queryByText("Start 30-day trial")).toBeNull();
-    expect(screen.getAllByText("Review paid checkout")).toHaveLength(3);
+    expect(screen.getAllByText("Review paid checkout")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Choose or create a Facility" })).toBeOnTheScreen();
   });
 
   it("keeps self checkout closed when the exact recurring quote is malformed", async () => {
@@ -461,12 +464,12 @@ describe("Offers billing safety", () => {
       catalogReady: true,
       quotes
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
 
     await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalled());
     expect(screen.getByLabelText("Review paid Commercial checkout")).toBeDisabled();
     expect(screen.getByLabelText("Review paid Pro Grower checkout")).toBeEnabled();
-    fireEvent.press(screen.getByLabelText("Review paid Commercial checkout"));
+    await fireEvent.press(screen.getByLabelText("Review paid Commercial checkout"));
     expect(createCheckoutSession).not.toHaveBeenCalled();
   });
 
@@ -477,7 +480,7 @@ describe("Offers billing safety", () => {
       source: "gift",
       giftEntitlementEndsAt: "2030-05-15T18:30:00.000Z"
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
 
     await waitFor(() =>
       expect(screen.getAllByText(/prepaid gift does not renew/i).length).toBeGreaterThan(
@@ -490,13 +493,13 @@ describe("Offers billing safety", () => {
   });
 
   it("opens payment help and purchaser history without starting checkout", async () => {
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalled());
 
-    fireEvent.press(screen.getByLabelText("Open payment help"));
+    await fireEvent.press(screen.getByLabelText("Open payment help"));
     expect(screen.getByText("Payment Issues Help")).toBeTruthy();
-    fireEvent.press(screen.getByText("Close"));
-    fireEvent.press(screen.getByLabelText("View gifts purchased by this account"));
+    await fireEvent.press(screen.getByText("Close"));
+    await fireEvent.press(screen.getByLabelText("View gifts purchased by this account"));
 
     expect(mockPush).toHaveBeenCalledWith("/account/sent-gifts");
     expect(createCheckoutSession).not.toHaveBeenCalled();
@@ -506,7 +509,7 @@ describe("Offers billing safety", () => {
     mockSearchParams.subscription = "success";
     mockSearchParams.gift = "success";
     mockRetryMe.mockResolvedValue(undefined);
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
 
     await waitFor(() => expect(mockRetryMe).toHaveBeenCalledTimes(1));
     expect(
@@ -519,7 +522,7 @@ describe("Offers billing safety", () => {
 
   it("blocks every gift control while production setup reports disabled", async () => {
     mockSearchParams.gift = "1";
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalled());
 
     expect(screen.getByLabelText("Gift subscriptions unavailable")).toBeDisabled();
@@ -535,14 +538,12 @@ describe("Offers billing safety", () => {
       giftCheckoutConfigured: true,
       trial: { enabled: true, days: 30 }
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Gift recipient email")).toBeTruthy()
     );
-    expect(screen.getByLabelText("Gift subscription mode")).toHaveAccessibilityState({
-      selected: true
-    });
+    expect(screen.getByLabelText("Gift subscription mode")).toBeSelected();
     expect(
       screen.getByText(/Facility billing stays tied to one selected workspace/)
     ).toBeTruthy();
@@ -558,13 +559,11 @@ describe("Offers billing safety", () => {
       giftCheckoutConfigured: true,
       trial: { enabled: true, days: 30 }
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
 
     await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalledTimes(1));
     expect(screen.queryByLabelText("Gift recipient email")).toBeNull();
-    expect(screen.getByLabelText("Gift subscription mode")).toHaveAccessibilityState({
-      selected: false
-    });
+    expect(screen.getByLabelText("Gift subscription mode")).not.toBeSelected();
   });
 
   it("opens the gift link straight to independently priced monthly and annual gifts", async () => {
@@ -576,11 +575,11 @@ describe("Offers billing safety", () => {
       giftCheckoutConfigured: true,
       quotes
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
 
     expect(await screen.findByText("$10 · one-time gift")).toBeTruthy();
     expect(screen.getByText("$50 · one-time gift")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "One year" }));
+    await fireEvent.press(screen.getByRole("button", { name: "One year" }));
     expect(screen.getByText("$76.01 · one-time gift")).toBeTruthy();
     expect(screen.getByText("$500 · one-time gift")).toBeTruthy();
     expect(screen.queryByText(/one introductory trial/i)).toBeNull();
@@ -592,7 +591,7 @@ describe("Offers billing safety", () => {
     expect(createGiftCheckoutQuote).not.toHaveBeenCalled();
     expect(createCheckoutSession).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByRole("button", { name: "Buy with an existing account" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Buy with an existing account" }));
     expect(mockPush).toHaveBeenCalledWith("/login?next=%2Foffers%3Fgift%3D1");
   });
 
@@ -602,7 +601,7 @@ describe("Offers billing safety", () => {
     (getSubscriptionSetupStatus as jest.Mock).mockResolvedValueOnce({
       giftCheckoutConfigured: true
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     expect(await screen.findAllByText("Price unavailable for this term")).toHaveLength(2);
     expect(screen.queryByLabelText("Gift recipient email")).toBeNull();
     expect(getGiftCheckoutRecovery).not.toHaveBeenCalled();
@@ -616,10 +615,10 @@ describe("Offers billing safety", () => {
     (getSubscriptionSetupStatus as jest.Mock)
       .mockRejectedValueOnce(new Error("unavailable"))
       .mockResolvedValueOnce({ giftCheckoutConfigured: true, quotes: recurringQuotes() });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     const retry = await screen.findByRole("button", { name: "Check again" });
     expect(screen.queryByText(/one-time gift/)).toBeNull();
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
     expect(await screen.findByText("$10 · one-time gift")).toBeTruthy();
     expect(mockPush).not.toHaveBeenCalled();
     expect(getSubscription).not.toHaveBeenCalled();
@@ -632,8 +631,8 @@ describe("Offers billing safety", () => {
       giftCheckoutConfigured: true,
       quotes: recurringQuotes()
     });
-    const screen = render(<Offers />);
-    fireEvent.press(await screen.findByRole("button", { name: "Review prepaid gifts" }));
+    const screen = await render(<Offers />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Review prepaid gifts" }));
     expect(mockPush).toHaveBeenCalledWith("/offers?gift=1");
     expect(createCheckoutSession).not.toHaveBeenCalled();
   });
@@ -644,15 +643,15 @@ describe("Offers billing safety", () => {
       giftCheckoutConfigured: true,
       trial: { enabled: true, days: 30 }
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() =>
       expect(screen.getByLabelText("Gift subscription mode")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Gift subscription mode"));
+    await fireEvent.press(screen.getByLabelText("Gift subscription mode"));
     expect(screen.getByLabelText("Gift recipient email")).toBeTruthy();
 
     mockToken = null;
-    screen.rerender(<Offers />);
+    await screen.rerender(<Offers />);
 
     await waitFor(() =>
       expect(screen.queryByLabelText("Gift recipient email")).toBeNull()
@@ -676,7 +675,7 @@ describe("Offers billing safety", () => {
         canReconcile: true
       }
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Gift subscriptions unavailable")).toBeDisabled()
@@ -692,7 +691,7 @@ describe("Offers billing safety", () => {
     expect(screen.queryByLabelText("Gift recipient email")).toBeNull();
     expect(createGiftCheckoutQuote).not.toHaveBeenCalled();
     expect(createCheckoutSession).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Check active gift checkout for this account"));
+    await fireEvent.press(screen.getByLabelText("Check active gift checkout for this account"));
     expect(mockPush).toHaveBeenCalledWith("/account/gift-checkout/recover");
   });
 
@@ -702,11 +701,11 @@ describe("Offers billing safety", () => {
       giftCheckoutConfigured: true,
       trial: { enabled: true, days: 30 }
     });
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() =>
       expect(screen.getByLabelText("Gift subscription mode")).toBeEnabled()
     );
-    fireEvent.press(screen.getByLabelText("Gift subscription mode"));
+    await fireEvent.press(screen.getByLabelText("Gift subscription mode"));
 
     expect(
       screen.getByLabelText("Pro Grower gift price pending server quote")
@@ -715,13 +714,13 @@ describe("Offers billing safety", () => {
     expect(
       screen.getByLabelText("Review Pro Grower authoritative gift price")
     ).toBeDisabled();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Gift recipient email"),
       " Friend@Example.com "
     );
-    fireEvent.changeText(screen.getByLabelText("Gift recipient name"), "Casey");
-    fireEvent.changeText(screen.getByLabelText("Gift message"), "Enjoy this");
-    fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
+    await fireEvent.changeText(screen.getByLabelText("Gift recipient name"), "Casey");
+    await fireEvent.changeText(screen.getByLabelText("Gift message"), "Enjoy this");
+    await fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
 
     await waitFor(() => expect(createGiftCheckoutQuote).toHaveBeenCalledTimes(1));
     const quoteRequest = (createGiftCheckoutQuote as jest.Mock).mock.calls[0][0];
@@ -744,7 +743,7 @@ describe("Offers billing safety", () => {
     ).toBeTruthy();
     expect(createCheckoutSession).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
+    await fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
     await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1));
     expect(createCheckoutSession).toHaveBeenCalledWith({
       plan: "pro",
@@ -767,26 +766,26 @@ describe("Offers billing safety", () => {
     (createGiftCheckoutQuote as jest.Mock)
       .mockResolvedValueOnce(giftQuote())
       .mockResolvedValueOnce(giftQuote({ amountCents: 1500 }));
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() =>
       expect(screen.getByLabelText("Gift subscription mode")).toBeEnabled()
     );
-    fireEvent.press(screen.getByLabelText("Gift subscription mode"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Gift subscription mode"));
+    await fireEvent.changeText(
       screen.getByLabelText("Gift recipient email"),
       "friend@example.com"
     );
-    fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
+    await fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
     await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
     const firstId = (createGiftCheckoutQuote as jest.Mock).mock.calls[0][0]
       .checkoutAttemptId;
 
-    fireEvent.changeText(screen.getByLabelText("Gift message"), "Changed after review");
+    await fireEvent.changeText(screen.getByLabelText("Gift message"), "Changed after review");
     await waitFor(() => expect(screen.queryByText("$12.34")).toBeNull());
     expect(
       screen.getByLabelText("Review Pro Grower authoritative gift price")
     ).toBeEnabled();
-    fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
+    await fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
 
     await waitFor(() => expect(createGiftCheckoutQuote).toHaveBeenCalledTimes(2));
     const secondId = (createGiftCheckoutQuote as jest.Mock).mock.calls[1][0]
@@ -811,18 +810,18 @@ describe("Offers billing safety", () => {
     (createCheckoutSession as jest.Mock).mockImplementationOnce(
       () => new Promise((_resolve, reject) => (rejectCreate = reject))
     );
-    const screen = render(<Offers />);
+    const screen = await render(<Offers />);
     await waitFor(() =>
       expect(screen.getByLabelText("Gift subscription mode")).toBeEnabled()
     );
-    fireEvent.press(screen.getByLabelText("Gift subscription mode"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Gift subscription mode"));
+    await fireEvent.changeText(
       screen.getByLabelText("Gift recipient email"),
       "friend@example.com"
     );
 
-    fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
-    fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
+    await fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
+    await fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
     await waitFor(() => expect(createGiftCheckoutQuote).toHaveBeenCalledTimes(1));
     await act(async () => {
       resolveQuote(giftQuote());
@@ -830,8 +829,13 @@ describe("Offers billing safety", () => {
     });
     await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
+    const confirmation = screen.getByLabelText("Confirm and continue - $12.34");
+    const { handler: confirm } = findEventHandler(confirmation, "press", { bubbles: true });
+    if (!confirm) throw new Error("Expected the rendered checkout confirmation handler.");
+    await act(() => {
+      confirm();
+      confirm();
+    });
     await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1));
     await act(async () => {
       rejectCreate(new Error("Checkout response was uncertain."));
@@ -841,7 +845,7 @@ describe("Offers billing safety", () => {
       expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy()
     );
 
-    fireEvent.changeText(screen.getByLabelText("Gift recipient name"), "Edited");
+    await fireEvent.changeText(screen.getByLabelText("Gift recipient name"), "Edited");
     await waitFor(() => expect(screen.queryByText("$12.34")).toBeNull());
     expect(
       screen.queryByLabelText("Review Pro Grower authoritative gift price")
@@ -849,7 +853,7 @@ describe("Offers billing safety", () => {
     expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy();
     expect(createGiftCheckoutQuote).toHaveBeenCalledTimes(1);
     expect(createCheckoutSession).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
+    await fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
     const savedAttemptId = (createCheckoutSession as jest.Mock).mock.calls[0][0]
       .checkoutAttemptId;
     expect(savedAttemptId).toMatch(UUID_V4);
@@ -860,7 +864,7 @@ describe("Offers billing safety", () => {
     );
     expect(mockPush).toHaveBeenCalledTimes(1);
     expect(createCheckoutSession).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByLabelText("Buy for me mode"));
+    await fireEvent.press(screen.getByLabelText("Buy for me mode"));
     await waitFor(() =>
       expect(screen.getByLabelText("Check saved checkout from this browser")).toBeTruthy()
     );
@@ -875,30 +879,30 @@ describe("Offers billing safety", () => {
     (createCheckoutSession as jest.Mock).mockRejectedValueOnce(
       new Error("Network response unknown")
     );
-    const first = render(<Offers />);
+    const first = await render(<Offers />);
     await waitFor(() =>
       expect(first.getByLabelText("Gift subscription mode")).toBeEnabled()
     );
-    fireEvent.press(first.getByLabelText("Gift subscription mode"));
-    fireEvent.changeText(
+    await fireEvent.press(first.getByLabelText("Gift subscription mode"));
+    await fireEvent.changeText(
       first.getByLabelText("Gift recipient email"),
       "friend@example.com"
     );
-    fireEvent.press(first.getByLabelText("Review Pro Grower authoritative gift price"));
+    await fireEvent.press(first.getByLabelText("Review Pro Grower authoritative gift price"));
     await waitFor(() => expect(first.getByText("$12.34")).toBeTruthy());
-    fireEvent.press(first.getByLabelText("Confirm and continue - $12.34"));
+    await fireEvent.press(first.getByLabelText("Confirm and continue - $12.34"));
     await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(first.getByLabelText("Check saved gift checkout")).toBeTruthy()
     );
-    first.unmount();
+    await first.unmount();
 
     (getSubscriptionSetupStatus as jest.Mock).mockResolvedValue({
       mode: "live",
       giftCheckoutConfigured: false,
       trial: { enabled: true, days: 30 }
     });
-    const reloaded = render(<Offers />);
+    const reloaded = await render(<Offers />);
     await waitFor(() =>
       expect(reloaded.getByLabelText("Gift subscriptions unavailable")).toBeDisabled()
     );
@@ -910,7 +914,7 @@ describe("Offers billing safety", () => {
     expect(reloaded.queryByLabelText("Gift recipient email")).toBeNull();
     expect(createGiftCheckoutQuote).toHaveBeenCalledTimes(1);
     expect(createCheckoutSession).toHaveBeenCalledTimes(1);
-    fireEvent.press(reloaded.getByLabelText("Check saved checkout from this browser"));
+    await fireEvent.press(reloaded.getByLabelText("Check saved checkout from this browser"));
     expect(mockPush).toHaveBeenCalledWith(
       expect.stringMatching(
         /^\/account\/gift-checkout\/cancel\?checkout_attempt_id=[0-9a-f-]{36}$/i

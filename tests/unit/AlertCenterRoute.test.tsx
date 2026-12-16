@@ -291,7 +291,7 @@ describe("AlertCenterRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<AlertCenterRoute />);
+    const screen = await render(<AlertCenterRoute />);
 
     await waitFor(() => expect(screen.getByText("No alerts in this view.")).toBeTruthy());
     expect(screen.getByRole("header", { name: "Alert Center" })).toHaveProp(
@@ -346,7 +346,7 @@ describe("AlertCenterRoute", () => {
   });
 
   it("loads alerts, creates tasks, resolves, and snoozes", async () => {
-    const screen = render(<AlertCenterRoute />);
+    const screen = await render(<AlertCenterRoute />);
 
     await waitFor(() => expect(screen.getByText("Alert Center")).toBeTruthy());
     expect(screen.getByRole("header", { name: "Alert Center" })).toHaveProp(
@@ -429,12 +429,12 @@ describe("AlertCenterRoute", () => {
       )
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Alert center quick date In 7 days"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Alert center quick date In 7 days"));
+    await fireEvent.press(
       screen.getByLabelText("Alert center reminder preset 24 hours before")
     );
-    fireEvent.changeText(screen.getByLabelText("Alert task assignee"), "owner-1");
-    fireEvent.press(screen.getAllByLabelText("Create task from alert")[0]);
+    await fireEvent.changeText(screen.getByLabelText("Alert task assignee"), "owner-1");
+    await fireEvent.press(screen.getAllByLabelText("Create task from alert")[0]);
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -465,7 +465,7 @@ describe("AlertCenterRoute", () => {
 
     const createButtons = screen.getAllByLabelText("Create task from alert");
     expect(createButtons).toHaveLength(21);
-    fireEvent.press(createButtons[5]);
+    await fireEvent.press(createButtons[5]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -484,7 +484,7 @@ describe("AlertCenterRoute", () => {
         })
       )
     );
-    fireEvent.press(createButtons[13]);
+    await fireEvent.press(createButtons[13]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -508,7 +508,7 @@ describe("AlertCenterRoute", () => {
         })
       )
     );
-    fireEvent.press(createButtons[14]);
+    await fireEvent.press(createButtons[14]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -532,7 +532,7 @@ describe("AlertCenterRoute", () => {
         })
       )
     );
-    fireEvent.press(createButtons[15]);
+    await fireEvent.press(createButtons[15]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -557,7 +557,7 @@ describe("AlertCenterRoute", () => {
         })
       )
     );
-    fireEvent.press(createButtons[16]);
+    await fireEvent.press(createButtons[16]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -582,7 +582,7 @@ describe("AlertCenterRoute", () => {
         })
       )
     );
-    fireEvent.press(createButtons[17]);
+    await fireEvent.press(createButtons[17]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -608,7 +608,7 @@ describe("AlertCenterRoute", () => {
         })
       )
     );
-    fireEvent.press(createButtons[18]);
+    await fireEvent.press(createButtons[18]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -633,7 +633,7 @@ describe("AlertCenterRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getAllByLabelText("Assign alert")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Assign alert")[0]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/alerts/alert-1",
@@ -647,7 +647,7 @@ describe("AlertCenterRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getAllByLabelText("Resolve alert")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Resolve alert")[0]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/alerts/alert-1",
@@ -658,7 +658,7 @@ describe("AlertCenterRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getAllByLabelText("Snooze alert")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Snooze alert")[0]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/alerts/alert-1",
@@ -710,7 +710,7 @@ describe("AlertCenterRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<AlertCenterRoute />);
+    const screen = await render(<AlertCenterRoute />);
 
     await waitFor(() => expect(screen.getByText("Task assigned")).toBeTruthy());
     expect(
@@ -732,7 +732,7 @@ describe("AlertCenterRoute", () => {
     expect(screen.getByLabelText("Alert link /home/facility/tasks")).toBeTruthy();
     expect(screen.getByText("Open Tasks")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Create task from alert"));
+    await fireEvent.press(screen.getByLabelText("Create task from alert"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/tasks",
@@ -751,7 +751,7 @@ describe("AlertCenterRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("Mark notification read"));
+    await fireEvent.press(screen.getByLabelText("Mark notification read"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/notifications/notification-1/read",

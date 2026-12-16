@@ -15,7 +15,7 @@
 // Uses Jest + React Native Testing Library (RNTL)
 
 import React from "react";
-import { render, fireEvent, waitFor } from "@testing-library/react-native";
+import { act, render, fireEvent, waitFor } from "@testing-library/react-native";
 import { ForumPostDetailScreen } from "../src/screens/ForumPostDetailScreen.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Alert } from "react-native";
@@ -71,6 +71,10 @@ jest.mock("../src/api/forum", () => ({
   assistForumThread: jest.fn(),
   createForumTask: jest.fn()
 }));
+jest.mock("../src/api/users", () => ({
+  ...jest.requireActual("../src/api/users"),
+  isFollowing: jest.fn().mockResolvedValue({ isFollowing: false })
+}));
 jest.mock("@react-native-async-storage/async-storage", () => ({
   setItem: jest.fn(),
   getItem: jest.fn(),
@@ -84,6 +88,11 @@ jest.mock("../src/auth/AuthContext", () => ({
   useAuth: () => mockUseAuth()
 }));
 
+// ScreenContainer uses the Expo Router navigation facade in SDK 58.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 describe("ForumPostDetailScreen QA", () => {
   const renderWithNav = (ui) =>
     render(
@@ -91,6 +100,8 @@ describe("ForumPostDetailScreen QA", () => {
         client={
           new QueryClient({
             defaultOptions: {
+              // This test client must not leave a five-minute mutation timer after unmount.
+              mutations: { gcTime: 0 },
               queries: {
                 retry: false,
                 staleTime: Infinity,
@@ -137,7 +148,7 @@ describe("ForumPostDetailScreen QA", () => {
         capabilities
       });
       const mockNavigation = { navigate: jest.fn(), goBack: jest.fn() };
-      const { getByText, queryByText, queryByPlaceholderText } = renderWithNav(
+      const { getByText, queryByText, queryByPlaceholderText } = await renderWithNav(
         <ForumPostDetailScreen
           route={{ params: { id: "post1" } }}
           navigation={mockNavigation}
@@ -151,14 +162,11 @@ describe("ForumPostDetailScreen QA", () => {
       } else {
         expect(getByText(/Comments/i)).toBeTruthy();
       }
-      // Defensive composer assertions
       const sendBtn = queryByText(/^Send$/i);
       const commentBox = queryByPlaceholderText(/add a comment/i);
       if (capabilities.canPostForum) {
-        if (sendBtn && commentBox) {
-          expect(sendBtn).toBeTruthy();
-          expect(commentBox).toBeTruthy();
-        }
+        expect(sendBtn).toBeTruthy();
+        expect(commentBox).toBeTruthy();
       } else {
         expect(sendBtn).toBeNull();
         expect(commentBox).toBeNull();
@@ -172,7 +180,7 @@ describe("ForumPostDetailScreen QA", () => {
       capabilities: { canUseForum: true, canPostForum: true }
     });
     const mockNavigation = { navigate: jest.fn(), goBack: jest.fn() };
-    const { getByText, queryByText } = renderWithNav(
+    const { getByText } = await renderWithNav(
       <ForumPostDetailScreen
         route={{ params: { id: "post1" } }}
         navigation={mockNavigation}
@@ -181,15 +189,9 @@ describe("ForumPostDetailScreen QA", () => {
     await waitFor(() => getByText("Test post content"));
     // Mock Alert.alert
     const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    // Defensive: skip if Save button is not rendered
-    const saveBtn = queryByText(/Save/i);
-    if (!saveBtn) {
-      return;
-    }
-    jest
-      .spyOn(require("../src/api/forum"), "savePost")
-      .mockImplementationOnce(() => Promise.reject(new Error("Failed")));
-    fireEvent.press(saveBtn);
+    forumApi.savePost.mockRejectedValueOnce(new Error("Failed"));
+    await fireEvent.press(getByText(/Save/i));
+    expect(forumApi.savePost).toHaveBeenCalledWith("post1");
     await waitFor(() => {
       expect(alertSpy).toHaveBeenCalledWith(
         "Error",
@@ -205,7 +207,7 @@ describe("ForumPostDetailScreen QA", () => {
       capabilities: { canUseForum: true, canPostForum: true }
     });
     const mockNavigation = { navigate: jest.fn(), goBack: jest.fn() };
-    const { getByText } = renderWithNav(
+    const { getByText } = await renderWithNav(
       <ForumPostDetailScreen
         route={{ params: { id: "post1" } }}
         navigation={mockNavigation}
@@ -217,7 +219,7 @@ describe("ForumPostDetailScreen QA", () => {
   });
 
   it("shows verified identity, discussion type, documents, and workflow context", async () => {
-    const { getByText } = renderWithNav(
+    const { getByText } = await renderWithNav(
       <ForumPostDetailScreen
         route={{ params: { id: "post1" } }}
         navigation={{ navigate: jest.fn(), goBack: jest.fn() }}
@@ -238,7 +240,13 @@ describe("ForumPostDetailScreen QA", () => {
       capabilities: { canUseForum: true, canPostForum: true },
       mode: "personal"
     });
-    const { getByText, getByLabelText, queryByText, queryByLabelText } = renderWithNav(
+    const {
+      getByText,
+      getByLabelText,
+      findByLabelText,
+      queryByText,
+      queryByLabelText
+    } = await renderWithNav(
       <ForumPostDetailScreen
         route={{ params: { id: "post1" } }}
         navigation={{ navigate: jest.fn(), goBack: jest.fn() }}
@@ -249,7 +257,7 @@ describe("ForumPostDetailScreen QA", () => {
     expect(getByText("Your post")).toBeTruthy();
     expect(queryByText(/^Follow$/i)).toBeNull();
     expect(queryByText(/^🚩 Report$/)).toBeNull();
-    expect(getByLabelText("Delete your comment")).toBeTruthy();
+    expect(await findByLabelText("Delete your comment")).toBeTruthy();
     expect(queryByLabelText("Report comment by Alice")).toBeNull();
     expect(getByLabelText("Report comment by Bob")).toBeTruthy();
   });
@@ -262,7 +270,7 @@ describe("ForumPostDetailScreen QA", () => {
     });
     forumApi.deleteComment.mockClear();
     const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    const { getByText, getByLabelText } = renderWithNav(
+    const { getByText, findByLabelText } = await renderWithNav(
       <ForumPostDetailScreen
         route={{ params: { id: "post1" } }}
         navigation={{ navigate: jest.fn(), goBack: jest.fn() }}
@@ -270,7 +278,7 @@ describe("ForumPostDetailScreen QA", () => {
     );
 
     await waitFor(() => getByText("Test post content"));
-    fireEvent.press(getByLabelText("Delete your comment"));
+    await fireEvent.press(await findByLabelText("Delete your comment"));
     expect(forumApi.deleteComment).not.toHaveBeenCalled();
     expect(alertSpy).toHaveBeenCalledWith(
       "Delete comment?",
@@ -279,14 +287,14 @@ describe("ForumPostDetailScreen QA", () => {
       { cancelable: true }
     );
     const actions = alertSpy.mock.calls.at(-1)[2];
-    actions.find((action) => action.text === "Delete").onPress();
+    await act(() => actions.find((action) => action.text === "Delete").onPress());
     await waitFor(() => expect(forumApi.deleteComment).toHaveBeenCalledWith("c2"));
     alertSpy.mockRestore();
   });
 
   it("creates Forum tasks and shows reviewable AI suggestions", async () => {
     const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    const { getByText, getByLabelText } = renderWithNav(
+    const { getByText, getByLabelText } = await renderWithNav(
       <ForumPostDetailScreen
         route={{ params: { id: "post1" } }}
         navigation={{ navigate: jest.fn(), goBack: jest.fn() }}
@@ -294,12 +302,12 @@ describe("ForumPostDetailScreen QA", () => {
     );
     await waitFor(() => getByText("Test post content"));
 
-    fireEvent.press(getByText("Create Task"));
+    await fireEvent.press(getByText("Create Task"));
     await waitFor(() =>
       expect(forumApi.createForumTask).toHaveBeenCalledWith("post1", expect.any(Object))
     );
 
-    fireEvent.press(getByText("Ask AI"));
+    await fireEvent.press(getByText("Ask AI"));
     await waitFor(() => expect(getByLabelText("Forum AI suggestions")).toBeTruthy());
     expect(getByText("Review watering context.")).toBeTruthy();
     expect(getByText(/Suggested tasks: Check moisture/)).toBeTruthy();

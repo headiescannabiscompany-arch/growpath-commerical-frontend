@@ -136,10 +136,10 @@ const tests = {
 
 [
   ["six labeled primary items", /exactly six text-labeled primary items/],
-  ["hidden routes use href null", /href: null/],
+  ["secondary screens stay reachable", /detail routes stay reachable/],
   [
-    "invisible tab buttons prohibited",
-    /Never hide a route with an invisible[\s\S]*tabBarButton/
+    "secondary screens occupy no tab bar space",
+    /tabBarButton: \(\) => null[\s\S]*tabBarItemStyle: \{ display: "none" \}/
   ],
   ["shared back method", /Every non-landing screen has a visible shared Back control/],
   [

@@ -104,16 +104,44 @@ function deferred<T = void>() {
   return { promise, resolve };
 }
 
-function submit(screen: ReturnType<typeof render>, enteredEmail = email) {
-  fireEvent.changeText(screen.getByLabelText("Email address"), enteredEmail);
-  fireEvent.changeText(screen.getByLabelText("Password"), "synthetic-password");
-  fireEvent.press(screen.getByLabelText("Sign in"));
+function pressHandler(screen: Awaited<ReturnType<typeof render>>, label: string) {
+  // Follow the labeled host to its Pressable so the test can leave its request pending.
+  for (
+    let fiber = screen.getByLabelText(label).unstable_fiber;
+    fiber;
+    fiber = fiber.return
+  ) {
+    const props = fiber.memoizedProps;
+    if (props?.accessibilityLabel === label && typeof props.onPress === "function") {
+      return props.onPress;
+    }
+  }
+  throw new Error("Missing press handler for " + label);
 }
 
-async function showCurrentAuth(screen: ReturnType<typeof render>) {
-  await act(async () => {
-    screen.rerender(<LoginScreen />);
+async function fillLogin(screen: Awaited<ReturnType<typeof render>>, enteredEmail: string) {
+  await fireEvent.changeText(screen.getByLabelText("Email address"), enteredEmail);
+  await fireEvent.changeText(screen.getByLabelText("Password"), "synthetic-password");
+}
+
+async function submit(screen: Awaited<ReturnType<typeof render>>, enteredEmail = email) {
+  await fillLogin(screen, enteredEmail);
+  await fireEvent.press(screen.getByLabelText("Sign in"));
+}
+
+async function startPendingLogin(
+  screen: Awaited<ReturnType<typeof render>>,
+  enteredEmail = email
+) {
+  await fillLogin(screen, enteredEmail);
+  // Dispatch the same Sign in handler without waiting for the deliberate login gate.
+  await act(() => {
+    void pressHandler(screen, "Sign in")();
   });
+}
+
+async function showCurrentAuth(screen: Awaited<ReturnType<typeof render>>) {
+  await screen.rerender(<LoginScreen />);
 }
 
 describe.each([
@@ -152,10 +180,10 @@ describe.each([
     jest.restoreAllMocks();
   });
 
-  it("passes the exact canonical shopper destination from login into account creation", () => {
+  it("passes the exact canonical shopper destination from login into account creation", async () => {
     mockParams = { next: destination };
-    const screen = render(<LoginScreen />);
-    fireEvent.press(screen.getByLabelText("Create account"));
+    const screen = await render(<LoginScreen />);
+    await fireEvent.press(screen.getByLabelText("Create account"));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/register",
       params: { next: destination }
@@ -169,29 +197,29 @@ describe.each([
     { next: "https://elsewhere.example/product" },
     { next: `${SHARED_COURSE}&courseId=6aa2f5c5d339157652995f10` },
     { next: "/account/gift-checkout/success?session_id=cs_test_valid_session" }
-  ])("does not add unsupported registration continuity for $next", ({ next }) => {
+  ])("does not add unsupported registration continuity for $next", async ({ next }) => {
     mockParams = { next };
-    const screen = render(<LoginScreen />);
-    fireEvent.press(screen.getByLabelText("Create account"));
+    const screen = await render(<LoginScreen />);
+    await fireEvent.press(screen.getByLabelText("Create account"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/register", params: undefined });
   });
 
   it.each(["/claim-complimentary-access", "/claim-gift"])(
     "preserves the existing claim registration destination %s",
-    (next) => {
+    async (next) => {
       mockParams = { next };
       rememberShopperSignupContinuation(email, destination);
-      const screen = render(<LoginScreen />);
-      fireEvent.press(screen.getByLabelText("Create account"));
+      const screen = await render(<LoginScreen />);
+      await fireEvent.press(screen.getByLabelText("Create account"));
       expect(mockPush).toHaveBeenCalledWith({ pathname: "/register", params: { next } });
       expect(readShopperSignupContinuation(email)).not.toBeNull();
     }
   );
 
-  it("does not consume or navigate from stored state merely by rendering login", () => {
+  it("does not consume or navigate from stored state merely by rendering login", async () => {
     rememberShopperSignupContinuation(email, destination);
     readyAccount();
-    render(<LoginScreen />);
+    await render(<LoginScreen />);
     expect(mockLogin).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
     expect(readShopperSignupContinuation(email)).not.toBeNull();
@@ -200,9 +228,9 @@ describe.each([
   it("captures the continuation at deliberate submit and waits for matching settled session readiness", async () => {
     const login = deferred();
     mockLogin.mockReturnValueOnce(login.promise);
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
     rememberShopperSignupContinuation(email, destination);
-    submit(screen, " Shopper@Example.com ");
+    await startPendingLogin(screen, " Shopper@Example.com ");
     expect(mockLogin).toHaveBeenCalledWith(email, "synthetic-password");
     readyAccount(" SHOPPER@example.com ");
     mockAuth.meStatus = "loading";
@@ -228,8 +256,8 @@ describe.each([
     const login = deferred();
     mockLogin.mockReturnValueOnce(login.promise);
     rememberShopperSignupContinuation(email, destination);
-    const screen = render(<LoginScreen />);
-    submit(screen);
+    const screen = await render(<LoginScreen />);
+    await startPendingLogin(screen);
     readyAccount();
     await showCurrentAuth(screen);
     expect(mockReplace).not.toHaveBeenCalled();
@@ -250,8 +278,8 @@ describe.each([
         if (meStatus === "idle")
           Object.assign(mockAuth, { token: null, user: null, isAuthed: false });
       });
-      const screen = render(<LoginScreen />);
-      submit(screen);
+      const screen = await render(<LoginScreen />);
+      await submit(screen);
       await act(async () => {});
       await showCurrentAuth(screen);
       expect(mockReplace).not.toHaveBeenCalledWith(destination);
@@ -264,15 +292,15 @@ describe.each([
     mockLogin.mockRejectedValueOnce(
       new ApiError("BAD_LOGIN", 401, { message: "Invalid email or password." })
     );
-    const screen = render(<LoginScreen />);
-    submit(screen);
+    const screen = await render(<LoginScreen />);
+    await submit(screen);
     await screen.findByText("Invalid email or password.");
     expect(mockReplace).not.toHaveBeenCalled();
     expect(readShopperSignupContinuation(email)).not.toBeNull();
     mockLogin.mockImplementationOnce(async () => {
       readyAccount();
     });
-    submit(screen);
+    await submit(screen);
     await act(async () => {});
     await showCurrentAuth(screen);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(destination));
@@ -284,8 +312,8 @@ describe.each([
     mockLogin.mockImplementationOnce(async () => {
       readyAccount("other@example.com");
     });
-    const screen = render(<LoginScreen />);
-    submit(screen);
+    const screen = await render(<LoginScreen />);
+    await submit(screen);
     await act(async () => {});
     await showCurrentAuth(screen);
     expect(mockReplace).not.toHaveBeenCalledWith(destination);
@@ -296,9 +324,9 @@ describe.each([
     const login = deferred();
     mockLogin.mockReturnValueOnce(login.promise);
     rememberShopperSignupContinuation(email, destination);
-    const screen = render(<LoginScreen />);
-    submit(screen);
-    screen.unmount();
+    const screen = await render(<LoginScreen />);
+    await startPendingLogin(screen);
+    await screen.unmount();
     readyAccount();
     await act(async () => {
       login.resolve();
@@ -311,9 +339,9 @@ describe.each([
     const login = deferred();
     mockLogin.mockReturnValueOnce(login.promise);
     rememberShopperSignupContinuation(email, destination);
-    const screen = render(<LoginScreen />);
-    submit(screen);
-    fireEvent(screen.getByLabelText("Password"), "submitEditing");
+    const screen = await render(<LoginScreen />);
+    await startPendingLogin(screen);
+    await fireEvent(screen.getByLabelText("Password"), "submitEditing");
     expect(mockLogin).toHaveBeenCalledTimes(1);
     readyAccount();
     await showCurrentAuth(screen);
@@ -330,8 +358,8 @@ describe.each([
       const login = deferred();
       mockLogin.mockReturnValueOnce(login.promise);
       rememberShopperSignupContinuation(email, destination);
-      const screen = render(<LoginScreen />);
-      submit(screen);
+      const screen = await render(<LoginScreen />);
+      await startPendingLogin(screen);
       readyAccount();
       mockAuth.meStatus = "loading";
       await showCurrentAuth(screen);
@@ -364,8 +392,8 @@ describe.each([
       const login = deferred();
       mockLogin.mockReturnValueOnce(login.promise);
       rememberShopperSignupContinuation(email, destination);
-      const screen = render(<LoginScreen />);
-      submit(screen);
+      const screen = await render(<LoginScreen />);
+      await startPendingLogin(screen);
       rememberShopperSignupContinuation(email, newerDestination);
       const replacement = readShopperSignupContinuation(email);
       readyAccount();
@@ -394,8 +422,8 @@ describe.each([
       mockLogin.mockImplementationOnce(async () => {
         readyAccount();
       });
-      const screen = render(<LoginScreen />);
-      submit(screen);
+      const screen = await render(<LoginScreen />);
+      await submit(screen);
       await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(next));
       expect(mockReplace).toHaveBeenCalledTimes(1);
       expect(readShopperSignupContinuation(email)).not.toBeNull();
@@ -413,8 +441,8 @@ describe.each([
         }
       })
     );
-    const screen = render(<LoginScreen />);
-    submit(screen);
+    const screen = await render(<LoginScreen />);
+    await submit(screen);
     await screen.findByLabelText("Resend verification email");
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockRequestEmailVerification).not.toHaveBeenCalled();
@@ -431,8 +459,8 @@ describe.each([
         readyAccount();
         mockAuth.meStatus = "loading";
       });
-      const screen = render(<LoginScreen />);
-      submit(screen);
+      const screen = await render(<LoginScreen />);
+      await submit(screen);
       await act(async () => {});
       await showCurrentAuth(screen);
       expect(mockReplace).not.toHaveBeenCalled();
@@ -456,8 +484,8 @@ describe.each([
     mockLogin.mockImplementationOnce(async () => {
       readyAccount();
     });
-    const screen = render(<LoginScreen />);
-    submit(screen);
+    const screen = await render(<LoginScreen />);
+    await submit(screen);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/account/workspace"));
     expect(mockReplace).not.toHaveBeenCalledWith(destination);
     expect(readShopperSignupContinuation("different@example.com")).not.toBeNull();
@@ -473,8 +501,8 @@ describe.each([
     mockLogin.mockImplementationOnce(async () => {
       readyAccount();
     });
-    const screen = render(<LoginScreen />);
-    submit(screen);
+    const screen = await render(<LoginScreen />);
+    await submit(screen);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/account/workspace"));
     expect(mockReplace).not.toHaveBeenCalledWith(destination);
   });
@@ -483,23 +511,23 @@ describe.each([
     rememberShopperSignupContinuation(email, destination);
     freshBrowserTab();
     mockParams = { token: "synthetic-verification-token" };
-    const verification = render(<VerifyEmailScreen />);
+    const verification = await render(<VerifyEmailScreen />);
     await verification.findByText("Your email is verified. You can sign in to GrowPath.");
     expect(mockConfirmEmailVerification).toHaveBeenCalledWith(
       "synthetic-verification-token"
     );
     expect(readShopperSignupContinuation(email)).not.toBeNull();
-    fireEvent.press(verification.getByLabelText("Go to sign in"));
+    await fireEvent.press(verification.getByLabelText("Go to sign in"));
     expect(mockReplace).toHaveBeenCalledWith("/login?email=shopper%40example.com");
-    verification.unmount();
+    await verification.unmount();
     mockReplace.mockClear();
     mockParams = { email };
     mockLogin.mockImplementationOnce(async () => {
       readyAccount();
     });
-    const login = render(<LoginScreen />);
+    const login = await render(<LoginScreen />);
     expect(login.getByDisplayValue(email)).toBeTruthy();
-    submit(login);
+    await submit(login);
     await act(async () => {});
     await showCurrentAuth(login);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(destination));
@@ -524,9 +552,9 @@ describe.each([
     localValues = new Map();
     freshBrowserTab();
     mockLogin.mockImplementationOnce(async () => readyAccount());
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
     expect(mockReadAccountContinuation).not.toHaveBeenCalled();
-    submit(screen);
+    await submit(screen);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(destination));
     expect(mockConsumeAccountContinuation).toHaveBeenCalledWith(
       record,
@@ -542,8 +570,8 @@ describe.each([
       const record = serverRecord(plan);
       mockReadAccountContinuation.mockResolvedValue(record);
       mockLogin.mockImplementationOnce(async () => readyAccount());
-      const screen = render(<LoginScreen />);
-      submit(screen);
+      const screen = await render(<LoginScreen />);
+      await submit(screen);
       await waitFor(() =>
         expect(mockReplace).toHaveBeenCalledWith({
           pathname: "/onboarding/guilds",
@@ -566,8 +594,8 @@ describe.each([
         : mockConsumeAccountContinuation
       ).mockReturnValueOnce(pending.promise);
       mockLogin.mockImplementationOnce(async () => readyAccount());
-      const screen = render(<LoginScreen />);
-      submit(screen);
+      const screen = await render(<LoginScreen />);
+      await submit(screen);
       await waitFor(() =>
         expect(
           stage === "read" ? mockReadAccountContinuation : mockConsumeAccountContinuation
@@ -586,8 +614,8 @@ describe.each([
   it("does not read or consume server state when an explicit claim takes precedence", async () => {
     mockParams = { next: "/claim-gift" };
     mockLogin.mockImplementationOnce(async () => readyAccount());
-    const screen = render(<LoginScreen />);
-    submit(screen);
+    const screen = await render(<LoginScreen />);
+    await submit(screen);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/claim-gift"));
     expect(mockReadAccountContinuation).not.toHaveBeenCalled();
     expect(mockConsumeAccountContinuation).not.toHaveBeenCalled();
@@ -599,8 +627,8 @@ describe.each([
       new Error("Optional endpoint unavailable")
     );
     mockLogin.mockImplementationOnce(async () => readyAccount());
-    const screen = render(<LoginScreen />);
-    submit(screen);
+    const screen = await render(<LoginScreen />);
+    await submit(screen);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(destination));
   });
 
@@ -612,8 +640,8 @@ describe.each([
         mockConsumeAccountContinuation.mockRejectedValue(outcome);
       else mockConsumeAccountContinuation.mockResolvedValue(outcome);
       mockLogin.mockImplementationOnce(async () => readyAccount());
-      const screen = render(<LoginScreen />);
-      submit(screen);
+      const screen = await render(<LoginScreen />);
+      await submit(screen);
       await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/account/workspace"));
       expect(mockConsumeAccountContinuation).toHaveBeenCalledTimes(1);
     }

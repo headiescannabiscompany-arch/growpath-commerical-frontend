@@ -37,7 +37,10 @@ import {
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import AssistantWriteReview from "@/features/personal/tools/AssistantWriteReview";
-import { AssistantTaskRecovery, useAssistantTaskSave } from "@/features/personal/tools/AssistantTaskRecovery";
+import {
+  AssistantTaskRecovery,
+  useAssistantTaskSave
+} from "@/features/personal/tools/AssistantTaskRecovery";
 import { useOptionalAuth } from "@/auth/AuthContext";
 import {
   putFeedingScheduleDraft,
@@ -626,9 +629,13 @@ export default function AiScreen(props: AiScreenProps = {}) {
   const auth = useOptionalAuth();
   const accountId = auth?.user?.id || "";
   const token = auth?.token || null;
-  const identity = useMemo(() => ({}), [accountId, token]);
+  const identity = useMemo(
+    () => ({ accountId, signedIn: Boolean(token) }),
+    [accountId, token]
+  );
   const [previous, setPrevious] = useState({ identity, generation: 0 });
-  const generation = previous.identity === identity ? previous.generation : previous.generation + 1;
+  const generation =
+    previous.identity === identity ? previous.generation : previous.generation + 1;
   if (previous.identity !== identity) setPrevious({ identity, generation });
   return <AiWorkspace key={generation} {...props} accountId={accountId} token={token} />;
 }
@@ -674,14 +681,26 @@ function AiWorkspace({
     AssistantSopRecommendation[]
   >([]);
   const [selectedGrowId, setSelectedGrowId] = useState(initialGrowId);
-  const reviewView = useMemo(() => ({ active: true }), [workspaceType, activeFacilityId, selectedGrowId]);
+  const reviewView = useMemo(
+    () => ({
+      active: true,
+      workspaceType,
+      facilityId: activeFacilityId,
+      growId: selectedGrowId
+    }),
+    [workspaceType, activeFacilityId, selectedGrowId]
+  );
   const [replyView, setReplyView] = useState<typeof reviewView | null>(null);
   useLayoutEffect(() => {
     reviewView.active = true;
-    return () => { reviewView.active = false; };
+    return () => {
+      reviewView.active = false;
+    };
   }, [reviewView]);
   const taskSave = useAssistantTaskSave(
-    accountId, workspaceType === "personal" ? token : null, selectedGrowId,
+    accountId,
+    reviewView.workspaceType === "personal" ? token : null,
+    reviewView.growId,
     () => reviewView.active
   );
   const visibleWrites = replyView === reviewView ? proposedWrites : [];
@@ -999,8 +1018,10 @@ function AiWorkspace({
           payload: {
             ...write.payload,
             _reviewKey: ++draftSequence.current,
-            growId: workspaceType === "personal" && write.type === "create_task"
-              ? selectedGrowId : selectedGrowId || write.payload?.growId || ""
+            growId:
+              workspaceType === "personal" && write.type === "create_task"
+                ? selectedGrowId
+                : selectedGrowId || write.payload?.growId || ""
           }
         }))
       : [];
@@ -1096,40 +1117,51 @@ function AiWorkspace({
       const taskMetadata = aiTaskMetadata(payload);
       if (workspaceType === "facility" && activeFacilityId) {
         const created = await createFacilityTask(activeFacilityId, {
-              title: String(payload.title || "AI suggested task"),
-              description: String(payload.description || ""),
-              priority:
-                payload.priority === "medium" ? "normal" : payload.priority || "normal",
-              dueAt: taskMetadata.dueDate
-                ? new Date(`${taskMetadata.dueDate}T12:00:00.000Z`).toISOString()
-                : undefined,
-              sourceType: "ai_assistant",
-              sourceObjectId: payload.sourceObjectId || undefined,
-              reminderPlan: taskMetadata.reminderPlan
+          title: String(payload.title || "AI suggested task"),
+          description: String(payload.description || ""),
+          priority:
+            payload.priority === "medium" ? "normal" : payload.priority || "normal",
+          dueAt: taskMetadata.dueDate
+            ? new Date(`${taskMetadata.dueDate}T12:00:00.000Z`).toISOString()
+            : undefined,
+          sourceType: "ai_assistant",
+          sourceObjectId: payload.sourceObjectId || undefined,
+          reminderPlan: taskMetadata.reminderPlan
         });
-        if (!(created?.id || (created as any)?._id)) throw new Error("Unable to create AI suggested task.");
+        if (!(created?.id || (created as any)?._id))
+          throw new Error("Unable to create AI suggested task.");
       } else {
         if (!accountId || !token) {
           setWriteFeedback("Sign in again before confirming this task.");
           return;
         }
-        if (!reviewView.active || replyView !== reviewView || !payload.growId ||
-            payload.growId !== selectedGrowId || !Number.isInteger(payload._reviewKey)) {
-          setWriteFeedback("Return to the task’s original grow before confirming the review.");
+        if (
+          !reviewView.active ||
+          replyView !== reviewView ||
+          !payload.growId ||
+          payload.growId !== selectedGrowId ||
+          !Number.isInteger(payload._reviewKey)
+        ) {
+          setWriteFeedback(
+            "Return to the task’s original grow before confirming the review."
+          );
           return;
         }
-        const saved = await taskSave.confirm({
-              growId: String(growId),
-              linkedGrowId: String(growId),
-              plantId: payload.plantId || undefined,
-              linkedPlantId: payload.plantId || undefined,
-              title: String(payload.title || "AI suggested task"),
-              description: String(payload.description || ""),
-              priority: payload.priority || "medium",
-              sourceType: "ai_assistant",
-              sourceObjectId: payload.sourceObjectId || undefined,
-          ...taskMetadata
-        }, payload._reviewKey);
+        const saved = await taskSave.confirm(
+          {
+            growId: String(growId),
+            linkedGrowId: String(growId),
+            plantId: payload.plantId || undefined,
+            linkedPlantId: payload.plantId || undefined,
+            title: String(payload.title || "AI suggested task"),
+            description: String(payload.description || ""),
+            priority: payload.priority || "medium",
+            sourceType: "ai_assistant",
+            sourceObjectId: payload.sourceObjectId || undefined,
+            ...taskMetadata
+          },
+          payload._reviewKey
+        );
         if (!saved) return;
       }
       setWriteFeedback("AI suggested task created.");
@@ -1739,7 +1771,9 @@ function AiWorkspace({
             taskSave={taskSave}
             openTasks={() => {
               if (selectedGrowId && reviewView.active) {
-                router.push(`/home/personal/grows/${encodeURIComponent(selectedGrowId)}/tasks` as any);
+                router.push(
+                  `/home/personal/grows/${encodeURIComponent(selectedGrowId)}/tasks` as any
+                );
               }
             }}
           />

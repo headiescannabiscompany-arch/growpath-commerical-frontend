@@ -44,11 +44,19 @@ async function readReceipt(slot: string): Promise<Receipt | null> {
   const raw = await receiptStorage().getItem(slot);
   if (raw === null) return null;
   const value = JSON.parse(raw);
-  if (typeof value?.key !== "string" || !uuid.test(value.key) ||
-      (value.plantId !== null && (typeof value.plantId !== "string" || !objectId.test(value.plantId)))) {
+  if (
+    typeof value?.key !== "string" ||
+    !uuid.test(value.key) ||
+    (value.plantId !== null &&
+      (typeof value.plantId !== "string" || !objectId.test(value.plantId)))
+  ) {
     throw new Error("Invalid earlier task reference.");
   }
-  return { key: value.key, plantId: value.plantId, mayHaveDispatched: value.mayHaveDispatched !== false };
+  return {
+    key: value.key,
+    plantId: value.plantId,
+    mayHaveDispatched: value.mayHaveDispatched !== false
+  };
 }
 
 function requestOptions(accessToken: string) {
@@ -62,17 +70,29 @@ function requestOptions(accessToken: string) {
   };
 }
 
-async function readStatus(token: string, growId: string, { key, plantId }: Receipt): Promise<"saved" | "removed" | "unconfirmed"> {
-  const response = await apiRequest(`/api/personal/tasks/assistant-save-status/${encodeURIComponent(key)}`, {
-    ...requestOptions(token),
-    cache: "no-store",
-    params: { growId, plantId: plantId ?? undefined }
-  });
+async function readStatus(
+  token: string,
+  growId: string,
+  { key, plantId }: Receipt
+): Promise<"saved" | "removed" | "unconfirmed"> {
+  const response = await apiRequest(
+    `/api/personal/tasks/assistant-save-status/${encodeURIComponent(key)}`,
+    {
+      ...requestOptions(token),
+      cache: "no-store",
+      params: { growId, plantId: plantId ?? undefined }
+    }
+  );
   if (response?.receiptVersion === version) {
-    if (response.status === "saved" && typeof response.taskId === "string" && objectId.test(response.taskId)) {
+    if (
+      response.status === "saved" &&
+      typeof response.taskId === "string" &&
+      objectId.test(response.taskId)
+    ) {
       return "saved";
     }
-    if (response.status === "unconfirmed" || response.status === "removed") return response.status;
+    if (response.status === "unconfirmed" || response.status === "removed")
+      return response.status;
   }
   throw new Error("The earlier task could not be checked.");
 }
@@ -84,24 +104,43 @@ function preWriteRejection(error: unknown) {
     data?: { success?: boolean; error?: { code?: string; message?: string } };
   } | null;
   const details = response?.data?.error;
-  if (!response || response.data?.success !== false || !details || details.code !== response.code) return null;
-  if (response.status === 404 && response.code === "NOT_FOUND" && details.message === "Not found") {
+  if (
+    !response ||
+    response.data?.success !== false ||
+    !details ||
+    details.code !== response.code
+  )
+    return null;
+  if (
+    response.status === 404 &&
+    response.code === "NOT_FOUND" &&
+    details.message === "Not found"
+  ) {
     return "Task saving is temporarily unavailable. This task wasn’t sent.";
   }
-  if ((response.status === 404 && response.code === "PERSONAL_TASK_SAVE_NOT_FOUND") ||
-      (response.status === 400 && response.code === "INVALID_PERSONAL_TASK_SAVE")) {
+  if (
+    (response.status === 404 && response.code === "PERSONAL_TASK_SAVE_NOT_FOUND") ||
+    (response.status === 400 && response.code === "INVALID_PERSONAL_TASK_SAVE")
+  ) {
     return "The task wasn’t saved. Review the selected grow and plant before trying again.";
   }
   return null;
 }
 
 export function useAssistantTaskSave(
-  accountId: string, token: string | null, growId: string, viewIsCurrent?: () => boolean
+  accountId: string,
+  token: string | null,
+  growId: string,
+  viewIsCurrent?: () => boolean
 ) {
-  const slot = accountId && token && growId
-    ? `personal-assistant-task-v1:${JSON.stringify([accountId, growId])}`
-    : "";
-  const scope = useMemo(() => ({ active: false }), [slot, token]);
+  const slot =
+    accountId && token && growId
+      ? `personal-assistant-task-v1:${JSON.stringify([accountId, growId])}`
+      : "";
+  const scope = useMemo(
+    () => ({ active: false, slot, signedIn: Boolean(token) }),
+    [slot, token]
+  );
   const attempts = useRef(new Map<string, Attempt>());
   const completed = useRef(new Set<number>());
   const [state, setState] = useState<ViewState | null>(null);
@@ -115,17 +154,27 @@ export function useAssistantTaskSave(
           if (!scope.active) return;
           setState({
             slot,
-            recovery: receipt && { receipt, phase: receipt.mayHaveDispatched ? "pending" : "prepared" },
+            recovery: receipt && {
+              receipt,
+              phase: receipt.mayHaveDispatched ? "pending" : "prepared"
+            },
             notice: ""
           });
         },
         () => {
           if (!scope.active) return;
-          setState({ slot, recovery: null, notice: "The earlier task reference couldn’t be read. Reopen this grow before saving." });
+          setState({
+            slot,
+            recovery: null,
+            notice:
+              "The earlier task reference couldn’t be read. Reopen this grow before saving."
+          });
         }
       );
     }
-    return () => { scope.active = false; };
+    return () => {
+      scope.active = false;
+    };
   }, [scope, slot]);
 
   const shown = state?.slot === slot ? state : null;
@@ -140,15 +189,17 @@ export function useAssistantTaskSave(
     return original?.receipt.key === receipt.key ? original : null;
   }
 
-  async function perform<T>(run: (accessToken: string) => Promise<T>): Promise<T | undefined> {
-    if (!slot || !token || !canDispatch() || inFlight.has(slot)) return;
+  async function perform<T>(
+    run: (accessToken: string) => Promise<T>
+  ): Promise<T | undefined> {
+    if (!scope.slot || !token || !canDispatch() || inFlight.has(scope.slot)) return;
     inFlight.add(slot);
     setBusySlot(slot);
     try {
       return await run(token);
     } finally {
       inFlight.delete(slot);
-      setBusySlot((current) => current === slot ? "" : current);
+      setBusySlot((current) => (current === slot ? "" : current));
     }
   }
 
@@ -169,7 +220,10 @@ export function useAssistantTaskSave(
       try {
         await receiptStorage().setItem(slot, JSON.stringify(dispatched));
       } catch {
-        report({ receipt: original.receipt, phase: "prepared" }, "The task wasn’t sent because its save reference couldn’t be updated.");
+        report(
+          { receipt: original.receipt, phase: "prepared" },
+          "The task wasn’t sent because its save reference couldn’t be updated."
+        );
         return false;
       }
       original.receipt = dispatched;
@@ -187,9 +241,15 @@ export function useAssistantTaskSave(
       });
       const saved = response?.task;
       const id = saved?.id ?? saved?._id;
-      if (response?.success !== true || response?.receiptVersion !== version ||
-          typeof id !== "string" || !objectId.test(id) || saved.growId !== growId ||
-          (saved.plantId ?? null) !== receipt.plantId || saved.sourceType !== "ai_assistant") {
+      if (
+        response?.success !== true ||
+        response?.receiptVersion !== version ||
+        typeof id !== "string" ||
+        !objectId.test(id) ||
+        saved.growId !== growId ||
+        (saved.plantId ?? null) !== receipt.plantId ||
+        saved.sourceType !== "ai_assistant"
+      ) {
         throw new Error("The task save could not be confirmed.");
       }
       completed.current.add(reviewId);
@@ -210,14 +270,18 @@ export function useAssistantTaskSave(
           // Keep the conservative dispatched marker if the update cannot be kept.
         }
       }
-      report({ receipt, phase: "pending" }, "We couldn’t confirm this task. Check the earlier save before retrying.");
+      report(
+        { receipt, phase: "pending" },
+        "We couldn’t confirm this task. Check the earlier save before retrying."
+      );
       return false;
     }
   }
 
   function confirm(draft: ReviewedTask, reviewId: number) {
     return perform(async (accessToken) => {
-      if (!shown || draft.growId !== growId || completed.current.has(reviewId)) return false;
+      if (!shown || draft.growId !== growId || completed.current.has(reviewId))
+        return false;
       let prior: Receipt | null;
       try {
         prior = await readReceipt(slot);
@@ -227,32 +291,58 @@ export function useAssistantTaskSave(
       }
       if (!canDispatch()) return false;
       if (prior) {
-        report(shown.recovery?.receipt.key === prior.key ? shown.recovery : {
-          receipt: prior, phase: prior.mayHaveDispatched ? "pending" : "prepared"
-        });
+        report(
+          shown.recovery?.receipt.key === prior.key
+            ? shown.recovery
+            : {
+                receipt: prior,
+                phase: prior.mayHaveDispatched ? "pending" : "prepared"
+              }
+        );
         return false;
       }
-      const receipt = { key: journalSaveKey(), plantId: draft.plantId ?? null, mayHaveDispatched: false };
+      const receipt = {
+        key: journalSaveKey(),
+        plantId: draft.plantId ?? null,
+        mayHaveDispatched: false
+      };
       try {
-        if (await readStatus(accessToken, growId, receipt) !== "unconfirmed" || !canDispatch()) return false;
+        if (
+          (await readStatus(accessToken, growId, receipt)) !== "unconfirmed" ||
+          !canDispatch()
+        )
+          return false;
       } catch {
-        report(null, "Task saving is temporarily unavailable. Your review is still here.");
+        report(
+          null,
+          "Task saving is temporarily unavailable. Your review is still here."
+        );
         return false;
       }
       // Persist the reference, while keeping the exact reviewed text in memory only.
-      const original = { receipt, reviewId, task: JSON.parse(JSON.stringify(draft)) as ReviewedTask };
+      const original = {
+        receipt,
+        reviewId,
+        task: JSON.parse(JSON.stringify(draft)) as ReviewedTask
+      };
       try {
         await receiptStorage().setItem(slot, JSON.stringify(receipt));
       } catch {
-        report(null, "The task reference couldn’t be saved on this device. No task was submitted.");
+        report(
+          null,
+          "The task reference couldn’t be saved on this device. No task was submitted."
+        );
         return false;
       }
       attempts.current.set(slot, original);
-      if (!await submit(accessToken, original)) return false;
+      if (!(await submit(accessToken, original))) return false;
       try {
         await clearReceipt(original.receipt);
       } catch {
-        report({ receipt: original.receipt, phase: "saved" }, "The task is saved. Its previous save reference is still here.");
+        report(
+          { receipt: original.receipt, phase: "saved" },
+          "The task is saved. Its previous save reference is still here."
+        );
       }
       return canDispatch();
     });
@@ -270,11 +360,16 @@ export function useAssistantTaskSave(
         }
         const phase = await readStatus(accessToken, growId, receipt);
         const original = matchesAttempt(receipt);
-        if ((phase === "saved" || phase === "removed") && original) completed.current.add(original.reviewId);
+        if ((phase === "saved" || phase === "removed") && original)
+          completed.current.add(original.reviewId);
         report({ receipt, phase });
-        if (retry && phase === "unconfirmed" && original) await submit(accessToken, original);
+        if (retry && phase === "unconfirmed" && original)
+          await submit(accessToken, original);
       } catch {
-        report(receipt && { receipt, phase: "pending" }, "The earlier task couldn’t be checked. Its save reference is retained.");
+        report(
+          receipt && { receipt, phase: "pending" },
+          "The earlier task couldn’t be checked. Its save reference is retained."
+        );
       }
     });
   }
@@ -282,7 +377,13 @@ export function useAssistantTaskSave(
   function dismiss() {
     return perform(async () => {
       const recovery = shown?.recovery;
-      if (!recovery || (recovery.phase !== "saved" && recovery.phase !== "removed" && recovery.phase !== "prepared")) return;
+      if (
+        !recovery ||
+        (recovery.phase !== "saved" &&
+          recovery.phase !== "removed" &&
+          recovery.phase !== "prepared")
+      )
+        return;
       try {
         if (recovery.phase === "prepared") {
           const stored = await readReceipt(slot);
@@ -296,7 +397,15 @@ export function useAssistantTaskSave(
   }
 
   const recovery = shown?.recovery ?? null;
-  return { confirm, check, dismiss, recovery, notice: shown?.notice ?? "", busy: busySlot === slot && Boolean(slot), canRetry: Boolean(recovery && matchesAttempt(recovery.receipt)) };
+  return {
+    confirm,
+    check,
+    dismiss,
+    recovery,
+    notice: shown?.notice ?? "",
+    busy: busySlot === slot && Boolean(slot),
+    canRetry: Boolean(recovery && matchesAttempt(recovery.receipt))
+  };
 }
 
 export function AssistantTaskRecovery({
@@ -310,33 +419,53 @@ export function AssistantTaskRecovery({
   const { recovery, notice, busy, canRetry } = taskSave;
   if (!notice && !recovery) return null;
   const phase = recovery?.phase;
-  const message = notice || (phase === "saved"
-    ? "Your earlier Assistant task is saved."
-    : phase === "prepared"
-      ? "The earlier task was never sent. You can discard its save reference and confirm a review."
-      : phase === "removed"
-      ? "Your earlier Assistant task was removed."
-      : phase === "unconfirmed"
-        ? canRetry
-          ? "No saved task is confirmed yet. You can retry the original reviewed task."
-          : "No saved task is confirmed yet. The original review is no longer open. You can check its status again."
-        : "Check the earlier Assistant task before saving another task for this grow.");
+  const message =
+    notice ||
+    (phase === "saved"
+      ? "Your earlier Assistant task is saved."
+      : phase === "prepared"
+        ? "The earlier task was never sent. You can discard its save reference and confirm a review."
+        : phase === "removed"
+          ? "Your earlier Assistant task was removed."
+          : phase === "unconfirmed"
+            ? canRetry
+              ? "No saved task is confirmed yet. You can retry the original reviewed task."
+              : "No saved task is confirmed yet. The original review is no longer open. You can check its status again."
+            : "Check the earlier Assistant task before saving another task for this grow.");
   const buttonText = { color: palette.link };
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{message}</Text>
+      <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>
+        {message}
+      </Text>
       {phase === "saved" ? (
         <Pressable accessibilityRole="button" disabled={busy} onPress={openTasks}>
           <Text style={buttonText}>Open grow tasks</Text>
         </Pressable>
       ) : null}
       {phase === "saved" || phase === "removed" || phase === "prepared" ? (
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => taskSave.dismiss()}>
-          <Text style={buttonText}>{phase === "prepared" ? "Discard unsent reference" : "Continue reviewing tasks"}</Text>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => taskSave.dismiss()}
+        >
+          <Text style={buttonText}>
+            {phase === "prepared"
+              ? "Discard unsent reference"
+              : "Continue reviewing tasks"}
+          </Text>
         </Pressable>
       ) : recovery ? (
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => taskSave.check(phase === "unconfirmed" && canRetry)}>
-          <Text style={buttonText}>{phase === "unconfirmed" && canRetry ? "Retry original task" : "Check earlier task"}</Text>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => taskSave.check(phase === "unconfirmed" && canRetry)}
+        >
+          <Text style={buttonText}>
+            {phase === "unconfirmed" && canRetry
+              ? "Retry original task"
+              : "Check earlier task"}
+          </Text>
         </Pressable>
       ) : null}
     </View>

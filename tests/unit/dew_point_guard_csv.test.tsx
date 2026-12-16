@@ -181,22 +181,22 @@ describe("Dew Point Guard CSV flow", () => {
   });
 
   async function prepareReviewedGenericCsv(
-    screen: ReturnType<typeof render>,
+    screen: Awaited<ReturnType<typeof render>>,
     csv = [
       "ts,tempF,rh",
       "2026-02-27T05:00:00.000Z,70,60",
       "2026-02-27T05:10:00.000Z,69,62"
     ].join("\n")
   ) {
-    fireEvent.press(screen.getByTestId("dpg-mode-source"));
-    fireEvent.press(screen.getByTestId("dpg-load-sources"));
+    await fireEvent.press(screen.getByTestId("dpg-mode-source"));
+    await fireEvent.press(screen.getByTestId("dpg-load-sources"));
     await waitFor(() => expect(mockListTelemetrySources).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByTestId("dpg-source-timezone"), "America/New_York");
-    fireEvent.changeText(screen.getByTestId("dpg-csv-paste"), csv);
-    fireEvent.press(screen.getByTestId("dpg-csv-parse"));
+    await fireEvent.changeText(screen.getByTestId("dpg-source-timezone"), "America/New_York");
+    await fireEvent.changeText(screen.getByTestId("dpg-csv-paste"), csv);
+    await fireEvent.press(screen.getByTestId("dpg-csv-parse"));
     await waitFor(() => expect(screen.getByTestId("dpg-csv-preview-count")).toBeTruthy());
-    fireEvent.changeText(screen.getByTestId("dpg-csv-room-name"), "Tent 1");
-    fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
+    await fireEvent.changeText(screen.getByTestId("dpg-csv-room-name"), "Tent 1");
+    await fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
     await waitFor(() =>
       expect(screen.getByTestId("dpg-csv-review-confirmed")).toBeTruthy()
     );
@@ -216,14 +216,14 @@ describe("Dew Point Guard CSV flow", () => {
 
   it("imports the full reviewed 5,001 timestamps and counts duplicate and invalid rows", async () => {
     const csv = historyFixture(5001) + "\n2026-01-01T00:00:00.000Z,78,62\nbad-date,90,60";
-    const screen = render(<DewPointGuard />);
+    const screen = await render(<DewPointGuard />);
     await prepareReviewedGenericCsv(screen, csv);
     expect(screen.getByTestId("dpg-csv-plan")).toHaveTextContent(
       /5001 unique readings from 5003 rows/
     );
     expect(screen.getByTestId("dpg-csv-plan")).toHaveTextContent(/1 invalid/);
     expect(screen.getByTestId("dpg-csv-plan")).toHaveTextContent(/1 duplicate/);
-    fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
     await waitFor(
       () =>
         expect(screen.getByTestId("dpg-csv-progress")).toHaveTextContent(/5001 of 5001/),
@@ -256,17 +256,17 @@ describe("Dew Point Guard CSV flow", () => {
     mockBulkIngestTelemetryPoints
       .mockResolvedValueOnce({ acknowledged: 500, ingested: 500, updated: 0, skipped: 0 })
       .mockRejectedValueOnce(new Error("temporary network failure"));
-    const first = render(<DewPointGuard />);
+    const first = await render(<DewPointGuard />);
     await prepareReviewedGenericCsv(first, csv);
-    fireEvent.press(first.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(first.getByTestId("dpg-csv-ingest"));
     await waitFor(() => expect(first.getByText("Resume import")).toBeTruthy());
     expect(first.getByTestId("dpg-csv-progress")).toHaveTextContent(/500 of 1001/);
-    first.unmount();
+    await first.unmount();
 
-    const resumed = render(<DewPointGuard />);
+    const resumed = await render(<DewPointGuard />);
     await prepareReviewedGenericCsv(resumed, csv);
     expect(resumed.getByTestId("dpg-csv-progress")).toHaveTextContent(/500 of 1001/);
-    fireEvent.press(resumed.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(resumed.getByTestId("dpg-csv-ingest"));
     await waitFor(() =>
       expect(resumed.getByTestId("dpg-csv-progress")).toHaveTextContent(/1001 of 1001/)
     );
@@ -282,18 +282,18 @@ describe("Dew Point Guard CSV flow", () => {
     mockBulkIngestTelemetryPoints
       .mockResolvedValueOnce({ acknowledged: 500, ingested: 500, updated: 0, skipped: 0 })
       .mockRejectedValueOnce(new Error("disconnected"));
-    const screen = render(<DewPointGuard />);
+    const screen = await render(<DewPointGuard />);
     await prepareReviewedGenericCsv(screen, csv);
-    fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
     await waitFor(() => expect(screen.getByText("Resume import")).toBeTruthy());
     const revised = csv.replace(",70,60", ",70,61");
-    fireEvent.changeText(screen.getByTestId("dpg-csv-paste"), revised);
+    await fireEvent.changeText(screen.getByTestId("dpg-csv-paste"), revised);
     expect(screen.queryByTestId("dpg-csv-review-confirmed")).toBeNull();
     expect(screen.queryByTestId("dpg-csv-ingest")).toBeNull();
-    fireEvent.press(screen.getByTestId("dpg-csv-parse"));
-    fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-parse"));
+    await fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
     await waitFor(() => expect(screen.getByTestId("dpg-csv-ingest")).not.toBeDisabled());
-    fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
     await waitFor(() =>
       expect(screen.getByTestId("dpg-csv-progress")).toHaveTextContent(/501 of 501/)
     );
@@ -311,20 +311,25 @@ describe("Dew Point Guard CSV flow", () => {
           resolveFirst = resolve;
         })
     );
-    const screen = render(<DewPointGuard />);
+    const screen = await render(<DewPointGuard />);
     await prepareReviewedGenericCsv(screen, historyFixture(501));
     const button = screen.getByTestId("dpg-csv-ingest");
-    fireEvent.press(button);
-    fireEvent.press(button);
-    await waitFor(() => expect(screen.getByTestId("dpg-csv-pause")).toBeTruthy());
-    fireEvent.press(screen.getByTestId("dpg-csv-pause"));
-    await act(async () => {
-      resolveFirst({ acknowledged: 500, ingested: 500, updated: 0, skipped: 0 });
-    });
+    const firstImport = fireEvent.press(button);
+    try {
+      await screen.findByTestId("dpg-csv-pause");
+      await fireEvent.press(button);
+      await waitFor(() => expect(screen.getByTestId("dpg-csv-pause")).toBeTruthy());
+      await fireEvent.press(screen.getByTestId("dpg-csv-pause"));
+    } finally {
+      await act(async () => {
+        resolveFirst?.({ acknowledged: 500, ingested: 500, updated: 0, skipped: 0 });
+        await firstImport;
+      });
+    }
     await waitFor(() => expect(screen.getByText("Resume import")).toBeTruthy());
     expect(mockBulkIngestTelemetryPoints).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("dpg-csv-progress")).toHaveTextContent(/500 of 501/);
-    fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
     await waitFor(() =>
       expect(screen.getByTestId("dpg-csv-progress")).toHaveTextContent(/501 of 501/)
     );
@@ -336,9 +341,9 @@ describe("Dew Point Guard CSV flow", () => {
       updated: 0,
       skipped: 0
     });
-    const screen = render(<DewPointGuard />);
+    const screen = await render(<DewPointGuard />);
     await prepareReviewedGenericCsv(screen, historyFixture(501));
-    fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
     await waitFor(() => expect(screen.getByText("Resume import")).toBeTruthy());
     expect(screen.getByTestId("dpg-csv-progress")).toHaveTextContent(/0 of 501/);
     expect(mockBulkIngestTelemetryPoints).toHaveBeenCalledTimes(1);
@@ -353,19 +358,23 @@ describe("Dew Point Guard CSV flow", () => {
           acknowledge = resolve;
         })
     );
-    const screen = render(<DewPointGuard />);
+    const screen = await render(<DewPointGuard />);
     await prepareReviewedGenericCsv(screen, historyFixture(501));
-    fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
-    await waitFor(() => expect(mockBulkIngestTelemetryPoints).toHaveBeenCalledTimes(1));
-    mockCsvAccount = "second-user";
-    screen.rerender(<DewPointGuard />);
-    fireEvent.changeText(
-      screen.getByTestId("dpg-csv-paste"),
-      "timestamp,tempF,rh\n2026-03-01T00:00:00Z,69,60"
-    );
-    await act(async () => {
-      acknowledge({ acknowledged: 500, ingested: 500, updated: 0, skipped: 0 });
-    });
+    const firstImport = fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
+    try {
+      await waitFor(() => expect(mockBulkIngestTelemetryPoints).toHaveBeenCalledTimes(1));
+      mockCsvAccount = "second-user";
+      await screen.rerender(<DewPointGuard />);
+      await fireEvent.changeText(
+        screen.getByTestId("dpg-csv-paste"),
+        "timestamp,tempF,rh\n2026-03-01T00:00:00Z,69,60"
+      );
+    } finally {
+      await act(async () => {
+        acknowledge?.({ acknowledged: 500, ingested: 500, updated: 0, skipped: 0 });
+        await firstImport;
+      });
+    }
     expect(mockBulkIngestTelemetryPoints).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("dpg-csv-progress")).toBeNull();
     expect(screen.queryByTestId("dpg-csv-review-confirmed")).toBeNull();
@@ -429,15 +438,15 @@ describe("Dew Point Guard CSV flow", () => {
   });
 
   it("requires confirmation and removes the selected source with its imported history", async () => {
-    const screen = render(<DewPointGuard />);
-    fireEvent.press(screen.getByTestId("dpg-mode-source"));
-    fireEvent.press(screen.getByTestId("dpg-load-sources"));
+    const screen = await render(<DewPointGuard />);
+    await fireEvent.press(screen.getByTestId("dpg-mode-source"));
+    await fireEvent.press(screen.getByTestId("dpg-load-sources"));
     await waitFor(() => expect(screen.getByTestId("dpg-source-s-upload")).toBeTruthy());
 
-    fireEvent.press(screen.getByTestId("dpg-remove-selected-source"));
+    await fireEvent.press(screen.getByTestId("dpg-remove-selected-source"));
     expect(mockDeleteTelemetrySource).not.toHaveBeenCalled();
     expect(screen.getByTestId("dpg-remove-source-confirmation")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("dpg-confirm-remove-source"));
+    await fireEvent.press(screen.getByTestId("dpg-confirm-remove-source"));
 
     await waitFor(() =>
       expect(mockDeleteTelemetrySource).toHaveBeenCalledWith("s-upload")
@@ -446,26 +455,26 @@ describe("Dew Point Guard CSV flow", () => {
   });
 
   it("can cancel source removal without deleting data", async () => {
-    const screen = render(<DewPointGuard />);
-    fireEvent.press(screen.getByTestId("dpg-mode-source"));
-    fireEvent.press(screen.getByTestId("dpg-load-sources"));
+    const screen = await render(<DewPointGuard />);
+    await fireEvent.press(screen.getByTestId("dpg-mode-source"));
+    await fireEvent.press(screen.getByTestId("dpg-load-sources"));
     await waitFor(() => expect(screen.getByTestId("dpg-source-s-upload")).toBeTruthy());
 
-    fireEvent.press(screen.getByTestId("dpg-remove-selected-source"));
-    fireEvent.press(screen.getByTestId("dpg-cancel-remove-source"));
+    await fireEvent.press(screen.getByTestId("dpg-remove-selected-source"));
+    await fireEvent.press(screen.getByTestId("dpg-cancel-remove-source"));
 
     expect(mockDeleteTelemetrySource).not.toHaveBeenCalled();
     expect(screen.queryByTestId("dpg-remove-source-confirmation")).toBeNull();
   });
 
   it("parses pasted CSV, maps columns, ingests, and refreshes window", async () => {
-    const { getByTestId } = render(<DewPointGuard />);
+    const { getByTestId } = await render(<DewPointGuard />);
 
-    fireEvent.press(getByTestId("dpg-mode-source"));
-    fireEvent.press(getByTestId("dpg-load-sources"));
+    await fireEvent.press(getByTestId("dpg-mode-source"));
+    await fireEvent.press(getByTestId("dpg-load-sources"));
     await waitFor(() => expect(mockListTelemetrySources).toHaveBeenCalled());
 
-    fireEvent.press(getByTestId("dpg-source-s-upload"));
+    await fireEvent.press(getByTestId("dpg-source-s-upload"));
 
     const csv =
       "ts,tempF,rh\n" +
@@ -473,27 +482,27 @@ describe("Dew Point Guard CSV flow", () => {
       "2026-02-27T05:10:00.000Z,69,62\n" +
       "2026-02-27T05:20:00,68,61\n";
 
-    fireEvent.changeText(getByTestId("dpg-csv-paste"), csv);
-    fireEvent.press(getByTestId("dpg-csv-parse"));
+    await fireEvent.changeText(getByTestId("dpg-csv-paste"), csv);
+    await fireEvent.press(getByTestId("dpg-csv-parse"));
 
     await waitFor(() => expect(getByTestId("dpg-csv-preview-count")).toBeTruthy());
 
-    fireEvent.press(getByTestId("dpg-unit-f"));
+    await fireEvent.press(getByTestId("dpg-unit-f"));
 
-    fireEvent.press(getByTestId("dpg-map-ts"));
-    fireEvent.press(getByTestId("dpg-col-0"));
-    fireEvent.press(getByTestId("dpg-map-temp"));
-    fireEvent.press(getByTestId("dpg-col-1"));
-    fireEvent.press(getByTestId("dpg-map-rh"));
-    fireEvent.press(getByTestId("dpg-col-2"));
+    await fireEvent.press(getByTestId("dpg-map-ts"));
+    await fireEvent.press(getByTestId("dpg-col-0"));
+    await fireEvent.press(getByTestId("dpg-map-temp"));
+    await fireEvent.press(getByTestId("dpg-col-1"));
+    await fireEvent.press(getByTestId("dpg-map-rh"));
+    await fireEvent.press(getByTestId("dpg-col-2"));
 
-    fireEvent.changeText(getByTestId("dpg-source-timezone"), "America/New_York");
-    fireEvent.changeText(getByTestId("dpg-csv-room-name"), "Tent 1");
-    fireEvent.press(getByTestId("dpg-confirm-csv-review"));
+    await fireEvent.changeText(getByTestId("dpg-source-timezone"), "America/New_York");
+    await fireEvent.changeText(getByTestId("dpg-csv-room-name"), "Tent 1");
+    await fireEvent.press(getByTestId("dpg-confirm-csv-review"));
     await waitFor(() => expect(getByTestId("dpg-csv-review-confirmed")).toBeTruthy());
     await waitFor(() => expect(getByTestId("dpg-csv-ingest")).not.toBeDisabled());
 
-    fireEvent.press(getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(getByTestId("dpg-csv-ingest"));
     await waitFor(() => expect(mockBulkIngestTelemetryPoints).toHaveBeenCalled());
 
     const call = mockBulkIngestTelemetryPoints.mock.calls[0][0];
@@ -522,9 +531,9 @@ describe("Dew Point Guard CSV flow", () => {
     mockReadAsStringAsync.mockResolvedValueOnce(
       "timestamp,tempF,rh\n2026-02-27T05:00:00.000Z,70,60"
     );
-    const screen = render(<DewPointGuard />);
-    fireEvent.press(screen.getByTestId("dpg-mode-source"));
-    fireEvent.press(screen.getByTestId("dpg-pick-csv"));
+    const screen = await render(<DewPointGuard />);
+    await fireEvent.press(screen.getByTestId("dpg-mode-source"));
+    await fireEvent.press(screen.getByTestId("dpg-pick-csv"));
 
     await waitFor(() =>
       expect(mockReadAsStringAsync).toHaveBeenCalledWith(
@@ -538,13 +547,13 @@ describe("Dew Point Guard CSV flow", () => {
     );
     expect(screen.queryByText(/content:\/\/document\/provider/)).toBeNull();
 
-    fireEvent.changeText(screen.getByTestId("dpg-source-timezone"), "America/New_York");
-    fireEvent.changeText(screen.getByTestId("dpg-csv-room-name"), "Greenhouse A");
-    fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
+    await fireEvent.changeText(screen.getByTestId("dpg-source-timezone"), "America/New_York");
+    await fireEvent.changeText(screen.getByTestId("dpg-csv-room-name"), "Greenhouse A");
+    await fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
     await waitFor(() =>
       expect(screen.getByTestId("dpg-csv-review-confirmed")).toBeTruthy()
     );
-    fireEvent.press(screen.getByTestId("dpg-create-source-from-csv"));
+    await fireEvent.press(screen.getByTestId("dpg-create-source-from-csv"));
     await waitFor(() => expect(mockCreateTelemetrySource).toHaveBeenCalled());
     const createInput = mockCreateTelemetrySource.mock.calls[0][0];
     expect(createInput.config.sourceFileIdentity).toMatchObject({
@@ -556,7 +565,7 @@ describe("Dew Point Guard CSV flow", () => {
   });
 
   it("passes explicit Facility workspace scope when loading history sources", async () => {
-    const screen = render(
+    const screen = await render(
       <DewPointGuard
         historyImportMode
         workspaceType="facility"
@@ -565,7 +574,7 @@ describe("Dew Point Guard CSV flow", () => {
         initialRoomName="Flower A"
       />
     );
-    fireEvent.press(screen.getByTestId("dpg-load-sources"));
+    await fireEvent.press(screen.getByTestId("dpg-load-sources"));
 
     await waitFor(() =>
       expect(mockListTelemetrySources).toHaveBeenCalledWith("g1", {
@@ -577,12 +586,12 @@ describe("Dew Point Guard CSV flow", () => {
   });
 
   it("blocks an AC Infinity file from an unrelated generic upload source", async () => {
-    const screen = render(<DewPointGuard />);
-    fireEvent.press(screen.getByTestId("dpg-mode-source"));
-    fireEvent.press(screen.getByTestId("dpg-load-sources"));
+    const screen = await render(<DewPointGuard />);
+    await fireEvent.press(screen.getByTestId("dpg-mode-source"));
+    await fireEvent.press(screen.getByTestId("dpg-load-sources"));
     await waitFor(() => expect(mockListTelemetrySources).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByTestId("dpg-source-timezone"), "America/New_York");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByTestId("dpg-source-timezone"), "America/New_York");
+    await fireEvent.changeText(
       screen.getByTestId("dpg-csv-paste"),
       [
         '"Device ID","Test Controller","",""',
@@ -594,33 +603,33 @@ describe("Dew Point Guard CSV flow", () => {
         '"03/18/2026 1:28 AM","64.7","41.2"'
       ].join("\n")
     );
-    fireEvent.press(screen.getByTestId("dpg-csv-parse"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-parse"));
     await waitFor(() => expect(screen.getByTestId("dpg-csv-preview-count")).toBeTruthy());
-    fireEvent.changeText(screen.getByTestId("dpg-csv-room-name"), "Tent 1");
-    fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
+    await fireEvent.changeText(screen.getByTestId("dpg-csv-room-name"), "Tent 1");
+    await fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
     await waitFor(() =>
       expect(screen.getByTestId("dpg-csv-review-confirmed")).toBeTruthy()
     );
 
     expect(screen.getByTestId("dpg-csv-source-mismatch")).toBeTruthy();
     expect(screen.getByTestId("dpg-csv-ingest")).toBeDisabled();
-    fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
     expect(mockBulkIngestTelemetryPoints).not.toHaveBeenCalled();
   });
 
   it("rejects an invalid source timezone during review", async () => {
     const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
-    const screen = render(<DewPointGuard />);
-    fireEvent.press(screen.getByTestId("dpg-mode-source"));
-    fireEvent.changeText(
+    const screen = await render(<DewPointGuard />);
+    await fireEvent.press(screen.getByTestId("dpg-mode-source"));
+    await fireEvent.changeText(
       screen.getByTestId("dpg-csv-paste"),
       "timestamp,tempF,rh\n2026-02-27T05:00:00.000Z,70,60"
     );
-    fireEvent.press(screen.getByTestId("dpg-csv-parse"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-parse"));
     await waitFor(() => expect(screen.getByTestId("dpg-csv-preview-count")).toBeTruthy());
-    fireEvent.changeText(screen.getByTestId("dpg-csv-room-name"), "Tent 1");
-    fireEvent.changeText(screen.getByTestId("dpg-source-timezone"), "Moon/Sea");
-    fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
+    await fireEvent.changeText(screen.getByTestId("dpg-csv-room-name"), "Tent 1");
+    await fireEvent.changeText(screen.getByTestId("dpg-source-timezone"), "Moon/Sea");
+    await fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
 
     expect(alertSpy).toHaveBeenCalledWith(
       "Timezone not recognized",
@@ -631,13 +640,13 @@ describe("Dew Point Guard CSV flow", () => {
   });
 
   it("re-imports matching timestamps through duplicate-safe upsert", async () => {
-    const screen = render(<DewPointGuard />);
+    const screen = await render(<DewPointGuard />);
     await prepareReviewedGenericCsv(screen);
 
-    fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
     await waitFor(() => expect(mockBulkIngestTelemetryPoints).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByTestId("dpg-csv-ingest")).not.toBeDisabled());
-    fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
     await waitFor(() => expect(mockBulkIngestTelemetryPoints).toHaveBeenCalledTimes(2));
 
     const [first, second] = mockBulkIngestTelemetryPoints.mock.calls.map(
@@ -654,11 +663,11 @@ describe("Dew Point Guard CSV flow", () => {
 
   it("detects an AC Infinity export, creates a sanitized source, and preserves optional channels", async () => {
     mockListTelemetrySources.mockResolvedValueOnce([]);
-    const screen = render(<DewPointGuard />);
-    fireEvent.press(screen.getByTestId("dpg-mode-source"));
-    fireEvent.press(screen.getByTestId("dpg-load-sources"));
+    const screen = await render(<DewPointGuard />);
+    await fireEvent.press(screen.getByTestId("dpg-mode-source"));
+    await fireEvent.press(screen.getByTestId("dpg-load-sources"));
     await waitFor(() => expect(mockListTelemetrySources).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByTestId("dpg-source-timezone"), "America/New_York");
+    await fireEvent.changeText(screen.getByTestId("dpg-source-timezone"), "America/New_York");
 
     const csv = [
       '"Device ID","Test Controller","",""',
@@ -670,8 +679,8 @@ describe("Dew Point Guard CSV flow", () => {
       '"03/18/2026 1:28 AM","606","2.5","64.7","41.2","1.22","69.9","30.6"',
       '"03/19/2026 1:28 AM","620","3.0","65.1","42.0","1.20","70.1","31.2"'
     ].join("\n");
-    fireEvent.changeText(screen.getByTestId("dpg-csv-paste"), csv);
-    fireEvent.press(screen.getByTestId("dpg-csv-parse"));
+    await fireEvent.changeText(screen.getByTestId("dpg-csv-paste"), csv);
+    await fireEvent.press(screen.getByTestId("dpg-csv-parse"));
 
     expect(screen.getByTestId("dpg-csv-import-summary").props.children).toContain(
       "AC Infinity export detected"
@@ -679,14 +688,14 @@ describe("Dew Point Guard CSV flow", () => {
     expect(screen.getByTestId("dpg-csv-warning").props.children).toContain(
       "one sample per day"
     );
-    fireEvent.changeText(screen.getByTestId("dpg-csv-room-name"), "Flower A");
-    fireEvent.press(screen.getByTestId("dpg-csv-light-controller-state"));
+    await fireEvent.changeText(screen.getByTestId("dpg-csv-room-name"), "Flower A");
+    await fireEvent.press(screen.getByTestId("dpg-csv-light-controller-state"));
     expect(screen.getByTestId("dpg-csv-light-state-note").props.children).toBeTruthy();
-    fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
+    await fireEvent.press(screen.getByTestId("dpg-confirm-csv-review"));
     await waitFor(() =>
       expect(screen.getByTestId("dpg-csv-review-confirmed")).toBeTruthy()
     );
-    fireEvent.press(screen.getByTestId("dpg-create-source-from-csv"));
+    await fireEvent.press(screen.getByTestId("dpg-create-source-from-csv"));
     await waitFor(() => expect(mockCreateTelemetrySource).toHaveBeenCalled());
     expect(mockCreateTelemetrySource).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -721,7 +730,7 @@ describe("Dew Point Guard CSV flow", () => {
     );
     await waitFor(() => expect(screen.getByTestId("dpg-csv-ingest")).not.toBeDisabled());
 
-    fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
+    await fireEvent.press(screen.getByTestId("dpg-csv-ingest"));
     await waitFor(() => expect(mockBulkIngestTelemetryPoints).toHaveBeenCalled());
     expect(mockBulkIngestTelemetryPoints.mock.calls[0][0].points[0]).toEqual(
       expect.objectContaining({
@@ -740,15 +749,15 @@ describe("Dew Point Guard CSV flow", () => {
       { id: "pulse-1", name: "Flower Room", model: "Pulse Pro" }
     ]);
 
-    const { getByTestId, getByText } = render(<DewPointGuard />);
+    const { getByTestId, getByText } = await render(<DewPointGuard />);
 
-    fireEvent.press(getByTestId("dpg-mode-source"));
-    fireEvent.changeText(getByTestId("dpg-pulse-api-key"), "PULSE-SECRET");
+    await fireEvent.press(getByTestId("dpg-mode-source"));
+    await fireEvent.changeText(getByTestId("dpg-pulse-api-key"), "PULSE-SECRET");
     expect(getByTestId("dpg-pulse-api-key").props.accessibilityLabel).toBe(
       "Pulse API key"
     );
     expect(getByTestId("dpg-pulse-api-key").props.secureTextEntry).toBe(true);
-    fireEvent.press(getByTestId("dpg-pulse-verify-devices"));
+    await fireEvent.press(getByTestId("dpg-pulse-verify-devices"));
 
     await waitFor(() =>
       expect(mockVerifyPulseApiKey).toHaveBeenCalledWith({
@@ -764,8 +773,8 @@ describe("Dew Point Guard CSV flow", () => {
     );
     await waitFor(() => expect(getByText("Flower Room")).toBeTruthy());
 
-    fireEvent.press(getByTestId("dpg-pulse-device-pulse-1"));
-    fireEvent.press(getByTestId("dpg-create-pulse-source"));
+    await fireEvent.press(getByTestId("dpg-pulse-device-pulse-1"));
+    await fireEvent.press(getByTestId("dpg-create-pulse-source"));
 
     await waitFor(() =>
       expect(mockCreateTelemetrySource).toHaveBeenCalledWith({
@@ -804,12 +813,12 @@ describe("Dew Point Guard CSV flow", () => {
   });
 
   it("passes the selected Facility scope when checking Pulse credentials", async () => {
-    const { getByTestId } = render(
+    const { getByTestId } = await render(
       <DewPointGuard historyImportMode workspaceType="facility" facilityId="facility-2" />
     );
 
-    fireEvent.changeText(getByTestId("dpg-pulse-api-key"), "FACILITY-PULSE-SECRET");
-    fireEvent.press(getByTestId("dpg-pulse-verify-devices"));
+    await fireEvent.changeText(getByTestId("dpg-pulse-api-key"), "FACILITY-PULSE-SECRET");
+    await fireEvent.press(getByTestId("dpg-pulse-verify-devices"));
 
     await waitFor(() =>
       expect(mockVerifyPulseApiKey).toHaveBeenCalledWith({
@@ -828,13 +837,13 @@ describe("Dew Point Guard CSV flow", () => {
   });
 
   it("saves manual runs with selected plant and crop context", async () => {
-    const { getByLabelText } = render(<DewPointGuard />);
+    const { getByLabelText } = await render(<DewPointGuard />);
 
     await waitFor(() =>
-      expect(mockListPersonalPlants).toHaveBeenCalledWith({ growId: "g1" })
+      expect(mockListPersonalPlants).toHaveBeenCalledWith({ growId: "g1", throwOnError: true })
     );
 
-    fireEvent.press(getByLabelText("Save and Open Journal"));
+    await fireEvent.press(getByLabelText("Save and Open Journal"));
 
     await waitFor(() => expect(mockSaveToolRunAndOpenJournal).toHaveBeenCalled());
     expect(mockSaveToolRunAndOpenJournal).toHaveBeenCalledWith(
@@ -855,13 +864,13 @@ describe("Dew Point Guard CSV flow", () => {
   });
 
   it("creates dew point inspection tasks with shared Schedule metadata", async () => {
-    const { getByLabelText } = render(<DewPointGuard />);
+    const { getByLabelText } = await render(<DewPointGuard />);
 
     await waitFor(() =>
-      expect(mockListPersonalPlants).toHaveBeenCalledWith({ growId: "g1" })
+      expect(mockListPersonalPlants).toHaveBeenCalledWith({ growId: "g1", throwOnError: true })
     );
 
-    fireEvent.press(getByLabelText("Create Inspection Task"));
+    await fireEvent.press(getByLabelText("Create Inspection Task"));
 
     await waitFor(() => expect(mockSaveToolRunAndCreateTask).toHaveBeenCalled());
     expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(

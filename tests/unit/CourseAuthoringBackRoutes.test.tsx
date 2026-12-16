@@ -101,10 +101,10 @@ describe("legacy course authoring route back behavior", () => {
     Object.keys(mockSearchParams).forEach((key) => delete mockSearchParams[key]);
   });
 
-  it("uses the shared back header on course creation", () => {
+  it("uses the shared back header on course creation", async () => {
     const CreateCourseRoute = require("@/app/courses/create").default;
 
-    render(<CreateCourseRoute />);
+    await render(<CreateCourseRoute />);
 
     expect(screen.getByText("Boundary Create Course")).toBeTruthy();
     expect(screen.getByText("Shared Back /home/personal/courses")).toBeTruthy();
@@ -120,7 +120,7 @@ describe("legacy course authoring route back behavior", () => {
     });
     const AddLessonRoute = require("@/app/courses/add-lesson").default;
 
-    render(<AddLessonRoute />);
+    await render(<AddLessonRoute />);
 
     expect(screen.getByText("Boundary Add Lesson")).toBeTruthy();
     expect(screen.getByText("Shared Back /home/personal/courses")).toBeTruthy();
@@ -130,17 +130,17 @@ describe("legacy course authoring route back behavior", () => {
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/courses");
   });
 
-  it("requires a course selection before rendering lesson fields", () => {
+  it("requires a course selection before rendering lesson fields", async () => {
     const AddLessonRoute = require("@/app/courses/add-lesson").default;
 
-    render(<AddLessonRoute />);
+    await render(<AddLessonRoute />);
 
     expect(
       screen.getByRole("header", { name: "Select a course before adding a lesson" })
         .props["aria-level"]
     ).toBe(1);
     expect(screen.queryByText("Add lesson form none")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Browse courses"));
+    await fireEvent.press(screen.getByLabelText("Browse courses"));
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/courses");
   });
 
@@ -154,7 +154,7 @@ describe("legacy course authoring route back behavior", () => {
     });
     const EditLessonRoute = require("@/app/courses/edit-lesson").default;
 
-    render(<EditLessonRoute />);
+    await render(<EditLessonRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Edit lesson form lesson-456")).toBeTruthy()
@@ -166,10 +166,10 @@ describe("legacy course authoring route back behavior", () => {
     expect(mockReplace).toHaveBeenCalledWith("/courses?courseId=course-123");
   });
 
-  it("gives course analytics exactly one shared back path", () => {
+  it("gives course analytics exactly one shared back path", async () => {
     const CourseAnalyticsRoute = require("@/app/courses/analytics").default;
 
-    render(<CourseAnalyticsRoute />);
+    await render(<CourseAnalyticsRoute />);
 
     expect(screen.getAllByText("Shared Back /courses")).toHaveLength(1);
     expect(screen.getByText("Course analytics content")).toBeTruthy();
@@ -184,13 +184,13 @@ describe("legacy course authoring route back behavior", () => {
       lessons: [{ id: "lesson-456" }]
     });
     const Route = require("@/app/courses/edit-lesson").default;
-    const view = render(<Route />);
+    const view = await render(<Route />);
     expect(mockGetCourse).not.toHaveBeenCalled();
     mockAuth.isHydrating = false;
-    view.rerender(<Route />);
+    await view.rerender(<Route />);
     await screen.findByText("Edit lesson form lesson-456");
     Object.assign(mockAuth, { isAuthed: false, token: null, user: null });
-    view.rerender(<Route />);
+    await view.rerender(<Route />);
     expect(screen.queryByText(/Edit lesson form/)).toBeNull();
     expect(screen.getByText("Sign in before editing course lessons.")).toBeTruthy();
     expect(mockGetCourse).toHaveBeenCalledTimes(1);
@@ -210,7 +210,7 @@ describe("legacy course authoring route back behavior", () => {
         route === "add-lesson"
           ? require("@/app/courses/add-lesson").default
           : require("@/app/courses/edit-lesson").default;
-      render(<Route />);
+      await render(<Route />);
       await screen.findByText(/Unpublish this course before/);
       expect(screen.queryByText(/lesson form/)).toBeNull();
       expect(screen.queryByLabelText("Retry lesson editor")).toBeNull();
@@ -225,7 +225,7 @@ describe("legacy course authoring route back behavior", () => {
     Object.assign(mockSearchParams, { courseId: "course-123", lessonId: "lesson-456" });
     mockGetCourse.mockResolvedValue(course);
     const Route = require("@/app/courses/edit-lesson").default;
-    render(<Route />);
+    await render(<Route />);
     await screen.findByText("Lesson editor unavailable");
     expect(screen.queryByText(/Edit lesson form/)).toBeNull();
   });
@@ -244,10 +244,10 @@ describe("legacy course authoring route back behavior", () => {
       })
       .mockRejectedValueOnce(new Error("Read unavailable"));
     const Route = require("@/app/courses/edit-lesson").default;
-    const view = render(<Route />);
+    const view = await render(<Route />);
     await screen.findByText("Edit lesson form lesson-456");
     mockSearchParams.lessonId = "lesson-789";
-    view.rerender(<Route />);
+    await view.rerender(<Route />);
     expect(screen.queryByText(/Edit lesson form/)).toBeNull();
     await screen.findByText("Read unavailable");
     expect(screen.getByText("Shared Back /courses?courseId=course-123")).toBeTruthy();
@@ -256,10 +256,10 @@ describe("legacy course authoring route back behavior", () => {
       _viewerOwnsCourse: true,
       lessons: [{ id: "lesson-789" }]
     });
-    fireEvent.press(screen.getByLabelText("Retry lesson editor"));
+    await fireEvent.press(screen.getByLabelText("Retry lesson editor"));
     await screen.findByText("Edit lesson form lesson-789");
     delete mockSearchParams.lessonId;
-    view.rerender(<Route />);
+    await view.rerender(<Route />);
     expect(screen.queryByText(/Edit lesson form/)).toBeNull();
     await screen.findByText("Lesson editor unavailable");
     expect(mockGetCourse).toHaveBeenCalledTimes(3);
@@ -281,10 +281,10 @@ describe("legacy course authoring route back behavior", () => {
         lessons: [{ id: "lesson-new" }]
       });
     const Route = require("@/app/courses/edit-lesson").default;
-    const view = render(<Route />);
+    const view = await render(<Route />);
     await waitFor(() => expect(mockGetCourse).toHaveBeenCalledTimes(1));
     Object.assign(mockSearchParams, { courseId: "course-new", lessonId: "lesson-new" });
-    view.rerender(<Route />);
+    await view.rerender(<Route />);
     await screen.findByText("Edit lesson form lesson-new");
     resolveOld({
       id: "course-123",
@@ -307,10 +307,10 @@ describe("legacy course authoring route back behavior", () => {
     ["https://example.com", "/courses", "history"],
     ["/home/commercial/courses?next=elsewhere", "/courses", "history"],
     [["bad", "/home/commercial/courses"], "/courses", "history"]
-  ])("keeps analytics Back source strict: %p", (from, destination, mode) => {
+  ])("keeps analytics Back source strict: %p", async (from, destination, mode) => {
     mockSearchParams.from = from;
     const Route = require("@/app/courses/analytics").default;
-    render(<Route />);
+    await render(<Route />);
     expect(screen.getAllByText(`Shared Back ${destination}`)).toHaveLength(1);
     expect(screen.getByText(`Shared Back Mode ${mode}`)).toBeTruthy();
   });

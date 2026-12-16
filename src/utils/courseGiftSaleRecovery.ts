@@ -42,7 +42,9 @@ export function validGiftSaleRecovery(v: any): v is GiftSaleRecovery {
           "policyReference",
           "policyFingerprint",
           "expectedConsentRef"
-        ].concat(Object.hasOwn(v, "sellerFactsFingerprint") ? ["sellerFactsFingerprint"] : []);
+        ].concat(
+          Object.hasOwn(v, "sellerFactsFingerprint") ? ["sellerFactsFingerprint"] : []
+        );
   if (
     Object.keys(v).length !== fields.length ||
     !fields.every((k) => Object.hasOwn(v, k))

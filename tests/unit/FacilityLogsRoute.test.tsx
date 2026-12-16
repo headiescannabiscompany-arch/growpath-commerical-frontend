@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import FacilityLogsRoute from "@/app/home/facility/(tabs)/logs";
 
@@ -53,7 +53,7 @@ jest.mock("@/components/InlineError", () => ({ InlineError: () => null }));
 
 describe("FacilityLogsRoute", () => {
   it("prefers the source grow over unrelated tab history", async () => {
-    render(<FacilityLogsRoute />);
+    await render(<FacilityLogsRoute />);
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
     expect(mockScreenBoundaryProps).toMatchObject({
       preferBackFallback: true,
@@ -78,13 +78,20 @@ describe("FacilityLogsRoute", () => {
   });
 
   it("lets staff save a real grow-scoped journal entry", async () => {
-    const screen = render(<FacilityLogsRoute />);
+    let finishInitialRead!: () => void;
+    mockApiRequest.mockImplementationOnce(() => new Promise((resolve) => {
+      finishInitialRead = () => resolve({
+        growlogs: [{ id: "log-1", title: "Morning observation" }]
+      });
+    }));
+    const screen = await render(<FacilityLogsRoute />);
 
     expect(screen.getByLabelText("Loading facility journal").props).toMatchObject({
       accessibilityLiveRegion: "polite",
       accessibilityRole: "progressbar"
     });
 
+    await act(async () => finishInitialRead());
     await waitFor(() => expect(screen.getByText("Morning observation")).toBeTruthy());
     expect(
       screen.getByRole("header", { name: "Summer crop → Journal" }).props["aria-level"]
@@ -96,7 +103,7 @@ describe("FacilityLogsRoute", () => {
       "/api/facility/facility-1/growlogs?growId=grow-1"
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("link", {
         name: "Open facility journal entry Morning observation"
       })
@@ -106,20 +113,20 @@ describe("FacilityLogsRoute", () => {
       params: { id: "log-1" }
     });
 
-    fireEvent.press(screen.getByLabelText("Set facility journal type WATER"));
+    await fireEvent.press(screen.getByLabelText("Set facility journal type WATER"));
     expect(screen.getByLabelText("Set facility journal type WATER").props).toMatchObject({
       accessibilityRole: "radio",
       accessibilityState: { checked: true }
     });
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Facility journal title"),
       "Watered row A"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Facility journal note"),
       "Recorded runoff"
     );
-    fireEvent.press(screen.getByLabelText("Save facility journal entry"));
+    await fireEvent.press(screen.getByLabelText("Save facility journal entry"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -144,7 +151,7 @@ describe("FacilityLogsRoute", () => {
       contextName: "Inspect room"
     };
 
-    const screen = render(<FacilityLogsRoute />);
+    const screen = await render(<FacilityLogsRoute />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Facility journal title").props.value).toBe(
@@ -157,7 +164,7 @@ describe("FacilityLogsRoute", () => {
       preferBackFallback: true
     });
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("link", {
         name: "Return to SOP checklist after recording Inspect room"
       })
@@ -169,7 +176,7 @@ describe("FacilityLogsRoute", () => {
     mockFacilityRole = "VIEWER";
     mockCanWriteLogs = true;
 
-    const screen = render(<FacilityLogsRoute />);
+    const screen = await render(<FacilityLogsRoute />);
 
     await waitFor(() => expect(screen.getByText("Morning observation")).toBeTruthy());
     expect(screen.queryByLabelText("Facility journal title")).toBeNull();
@@ -179,7 +186,7 @@ describe("FacilityLogsRoute", () => {
   it("keeps staff read-only when the grow-log write capability is unavailable", async () => {
     mockCanWriteLogs = false;
 
-    const screen = render(<FacilityLogsRoute />);
+    const screen = await render(<FacilityLogsRoute />);
 
     await waitFor(() => expect(screen.getByText("Morning observation")).toBeTruthy());
     expect(screen.queryByLabelText("Facility journal title")).toBeNull();
@@ -192,7 +199,7 @@ describe("FacilityLogsRoute", () => {
     mockCanWriteLogs = false;
     mockApiRequest.mockResolvedValue({ growlogs: [] });
 
-    const screen = render(<FacilityLogsRoute />);
+    const screen = await render(<FacilityLogsRoute />);
 
     await waitFor(() => expect(screen.getByText("No log entries yet")).toBeTruthy());
     expect(
@@ -220,13 +227,13 @@ describe("FacilityLogsRoute", () => {
         growlogs: [{ id: "log-1", title: "Morning observation" }]
       });
     });
-    const screen = render(<FacilityLogsRoute />);
+    const screen = await render(<FacilityLogsRoute />);
     await waitFor(() => expect(screen.getByText("Morning observation")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Facility journal title"), "Watered");
+    await fireEvent.changeText(screen.getByLabelText("Facility journal title"), "Watered");
     const save = screen.getByLabelText("Save facility journal entry");
 
-    fireEvent.press(save);
-    fireEvent.press(save);
+    await fireEvent.press(save);
+    await fireEvent.press(save);
 
     expect(
       mockApiRequest.mock.calls.filter(([, options]) => options?.method === "POST")

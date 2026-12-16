@@ -81,19 +81,27 @@ describe("FacilityAnalyticsRoute", () => {
   });
 
   it("renders recorded facility analytics and unknown stability coverage", async () => {
-    jest.mocked(fetchFacilityAnalyticsOverview).mockResolvedValue({
+    const response = {
       roomStability: { stableRooms: 2, measuredRooms: 3, unknownRooms: 1 },
       taskCompletion: { total: 10, completed: 8, rate: 80 },
       sopCompliance: { applicableSteps: 20, completedSteps: 18, rate: 90 },
       sensorAlerts: { total: 4, recordedEvents: 120 },
       batches: { active: 3, completed: 7 },
       training: { staff: 6, assignments: 5, completedAssignments: 4, completionRate: 80 }
-    });
+    };
+    const firstRead = pending();
+    jest
+      .mocked(fetchFacilityAnalyticsOverview)
+      .mockResolvedValue(response)
+      .mockReturnValueOnce(firstRead.promise);
 
-    const screen = render(<FacilityAnalyticsRoute />);
+    const screen = await render(<FacilityAnalyticsRoute />);
     expect(screen.getByLabelText("Loading facility analytics").props).toMatchObject({
       accessibilityLiveRegion: "polite",
       accessibilityRole: "progressbar"
+    });
+    await act(async () => {
+      firstRead.resolve(response);
     });
     await waitFor(() => expect(screen.getByText("2/3")).toBeTruthy());
     expect(fetchFacilityAnalyticsOverview).toHaveBeenCalledWith("facility-1");
@@ -112,10 +120,10 @@ describe("FacilityAnalyticsRoute", () => {
     ).toMatchObject({ busy: false, disabled: false });
   });
 
-  it("redirects to Facility selection instead of loading forever without context", () => {
+  it("redirects to Facility selection instead of loading forever without context", async () => {
     mockFacilityId = null;
 
-    render(<FacilityAnalyticsRoute />);
+    await render(<FacilityAnalyticsRoute />);
 
     expect(mockReplace).toHaveBeenCalledWith("/home/facility/select");
     expect(fetchFacilityAnalyticsOverview).not.toHaveBeenCalled();
@@ -123,7 +131,7 @@ describe("FacilityAnalyticsRoute", () => {
 
   it("prevents duplicate analytics refresh requests while one is pending", async () => {
     jest.mocked(fetchFacilityAnalyticsOverview).mockResolvedValue({} as any);
-    const screen = render(<FacilityAnalyticsRoute />);
+    const screen = await render(<FacilityAnalyticsRoute />);
     await waitFor(() =>
       expect(
         screen.getByLabelText("Refresh facility analytics").props.accessibilityState
@@ -136,27 +144,29 @@ describe("FacilityAnalyticsRoute", () => {
       .mockImplementation(() => new Promise(() => {}));
     const refresh = screen.getByLabelText("Refresh facility analytics");
 
-    fireEvent.press(refresh);
-    fireEvent.press(refresh);
+    await act(async () => {
+      await fireEvent.press(refresh);
+      await fireEvent.press(refresh);
+    });
 
     expect(fetchFacilityAnalyticsOverview).toHaveBeenCalledTimes(callsBeforeRefresh + 1);
     expect(
       screen.getByLabelText("Refresh facility analytics").props.accessibilityState
     ).toMatchObject({ busy: true, disabled: true });
-    screen.unmount();
+    await screen.unmount();
   });
 
   it("keeps metrics unknown during initial load, failure and read-only Retry", async () => {
     jest
       .mocked(fetchFacilityAnalyticsOverview)
       .mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<FacilityAnalyticsRoute />);
+    const screen = await render(<FacilityAnalyticsRoute />);
     expect(screen.queryByText("0/0")).toBeNull();
     expect(screen.queryByText("0%")).toBeNull();
     await screen.findByText("Analytics unavailable. Retry to load recorded metrics.");
     expect(screen.getAllByText("Unknown")).toHaveLength(6);
     expect(screen.queryByText("0 of 0 tasks")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Refresh facility analytics"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility analytics"));
     await screen.findByText("8 of 10 tasks");
     expect(
       screen.queryByText("Analytics unavailable. Retry to load recorded metrics.")
@@ -165,12 +175,12 @@ describe("FacilityAnalyticsRoute", () => {
   });
 
   it("labels retained metrics during refresh and failure, clearing the notice after Retry", async () => {
-    const screen = render(<FacilityAnalyticsRoute />);
+    const screen = await render(<FacilityAnalyticsRoute />);
     await screen.findByText("8 of 10 tasks");
     jest
       .mocked(fetchFacilityAnalyticsOverview)
       .mockRejectedValueOnce(new Error("offline"));
-    fireEvent.press(screen.getByLabelText("Refresh facility analytics"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility analytics"));
     expect(screen.getByText(/Previously loaded analytics shown/)).toBeTruthy();
     await screen.findByText("Retry analytics");
     expect(screen.getByText("8 of 10 tasks")).toBeTruthy();
@@ -181,7 +191,7 @@ describe("FacilityAnalyticsRoute", () => {
     ).toBeTruthy();
     const retry = pending();
     jest.mocked(fetchFacilityAnalyticsOverview).mockReturnValueOnce(retry.promise);
-    fireEvent.press(screen.getByLabelText("Refresh facility analytics"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility analytics"));
     await act(async () => retry.resolve(recorded));
     expect(screen.queryByText(/Previously loaded analytics shown/)).toBeNull();
   });
@@ -190,7 +200,7 @@ describe("FacilityAnalyticsRoute", () => {
     "rejects an unusable response %j without false zero metrics",
     async (result) => {
       jest.mocked(fetchFacilityAnalyticsOverview).mockResolvedValueOnce(result as any);
-      const screen = render(<FacilityAnalyticsRoute />);
+      const screen = await render(<FacilityAnalyticsRoute />);
       await screen.findByText("Retry analytics");
       expect(screen.getAllByText("Unknown")).toHaveLength(6);
     }
@@ -204,7 +214,7 @@ describe("FacilityAnalyticsRoute", () => {
       sensorAlerts: { total: -4, recordedEvents: 1.2 },
       training: { completionRate: NaN }
     });
-    const screen = render(<FacilityAnalyticsRoute />);
+    const screen = await render(<FacilityAnalyticsRoute />);
     await screen.findByText("0 of 0 tasks");
     expect(screen.getAllByText("0%")).toHaveLength(1);
     expect(screen.getByText("SOP step counts unavailable")).toBeTruthy();
@@ -216,7 +226,7 @@ describe("FacilityAnalyticsRoute", () => {
   it.each(["account", "session", "facility", "role"])(
     "discards old metrics and late reads on %s change",
     async (change) => {
-      const screen = render(<FacilityAnalyticsRoute />);
+      const screen = await render(<FacilityAnalyticsRoute />);
       await screen.findByText("8 of 10 tasks");
       const old = pending();
       const fresh = pending();
@@ -224,12 +234,12 @@ describe("FacilityAnalyticsRoute", () => {
         .mocked(fetchFacilityAnalyticsOverview)
         .mockReturnValueOnce(old.promise)
         .mockReturnValueOnce(fresh.promise);
-      fireEvent.press(screen.getByLabelText("Refresh facility analytics"));
+      await fireEvent.press(screen.getByLabelText("Refresh facility analytics"));
       if (change === "account") mockAuth = { ...mockAuth, user: { id: "owner-2" } };
       if (change === "session") mockAuth = { ...mockAuth, token: "session-2" };
       if (change === "facility") mockFacilityId = "facility-2";
       if (change === "role") mockRole = "VIEWER";
-      screen.rerender(<FacilityAnalyticsRoute />);
+      await screen.rerender(<FacilityAnalyticsRoute />);
       expect(screen.queryByText("8 of 10 tasks")).toBeNull();
       await act(async () => old.resolve(recorded));
       expect(screen.queryByText("8 of 10 tasks")).toBeNull();
@@ -246,8 +256,8 @@ describe("FacilityAnalyticsRoute", () => {
   it("ignores a late read after unmount", async () => {
     const late = pending();
     jest.mocked(fetchFacilityAnalyticsOverview).mockReturnValueOnce(late.promise);
-    const screen = render(<FacilityAnalyticsRoute />);
-    screen.unmount();
+    const screen = await render(<FacilityAnalyticsRoute />);
+    await screen.unmount();
     await act(async () => late.resolve(recorded));
     expect(fetchFacilityAnalyticsOverview).toHaveBeenCalledTimes(1);
   });

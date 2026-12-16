@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
+import { getCurrentFiber } from "@testing-library/react-native/dist/helpers/fiber";
 
 import BuyerPaymentReviewCard from "@/components/commerce/BuyerPaymentReviewCard";
 
@@ -23,20 +24,30 @@ const refundedStatus = {
   providerDisputeStatus: "none"
 };
 
-function invokePressHandler(element: any) {
-  let control = element;
-  while (control && typeof control.props.onPress !== "function") {
-    control = control.parent;
+function invokePressHandler(element: ReturnType<Awaited<ReturnType<typeof render>>["getByLabelText"]>) {
+  const label = element.props.accessibilityLabel;
+  let fiber = element.unstable_fiber;
+  let control: (() => unknown) | undefined;
+  // To test the callback guard, inspect the owning composite without applying its disabled responder gate.
+  while (fiber) {
+    const current = getCurrentFiber(fiber);
+    const props = current.memoizedProps;
+    if (props?.accessibilityLabel === label && typeof props.onPress === "function") {
+      control = props.onPress;
+      break;
+    }
+    if (!current.return || typeof current.return.type === "string") break;
+    fiber = current.return;
   }
   expect(control).toBeTruthy();
-  control.props.onPress();
+  control!();
 }
 
 describe("Buyer payment refund history", () => {
   it("retains a fully refunded record but prevents both review handlers", async () => {
     const refund = jest.fn();
     const issue = jest.fn();
-    const screen = render(
+    const screen = await render(
       <BuyerPaymentReviewCard
         status={refundedStatus}
         onRequestRefund={refund}
@@ -45,7 +56,7 @@ describe("Buyer payment refund history", () => {
     );
 
     expect(screen.getByText("$10.00 paid · $10.00 refunded")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Open payment support"));
+    await fireEvent.press(screen.getByLabelText("Open payment support"));
     expect(screen.getByText(/provider refund: full/)).toBeTruthy();
     expect(screen.getByText(/This payment is fully refunded/)).toBeTruthy();
     const refundInput = screen.getByLabelText("Refund request reason");
@@ -54,7 +65,7 @@ describe("Buyer payment refund history", () => {
     expect(issueInput.props.editable).toBe(false);
 
     // Invoke callbacks directly as a defense beyond disabled-control presentation.
-    act(() => {
+    await act(() => {
       refundInput.props.onChangeText("Do not submit another refund.");
       issueInput.props.onChangeText("Do not submit unsupported review.");
     });
@@ -72,15 +83,15 @@ describe("Buyer payment refund history", () => {
 
   it("blocks additional refunds if a paid record already has a full refund", async () => {
     const refund = jest.fn();
-    const screen = render(
+    const screen = await render(
       <BuyerPaymentReviewCard
         status={{ ...refundedStatus, paymentStatus: "paid" }}
         onRequestRefund={refund}
         onReportPaymentIssue={jest.fn()}
       />
     );
-    fireEvent.press(screen.getByLabelText("Open payment support"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Open payment support"));
+    await fireEvent.changeText(
       screen.getByLabelText("Refund request reason"),
       "No amount remains."
     );
@@ -92,8 +103,8 @@ describe("Buyer payment refund history", () => {
 
   it.each(["pending", "failed", "not_started", "not_required"])(
     "does not turn %s into payment history",
-    (paymentStatus) => {
-      const screen = render(
+    async (paymentStatus) => {
+      const screen = await render(
         <BuyerPaymentReviewCard
           status={{ ...refundedStatus, paymentStatus }}
           onRequestRefund={jest.fn()}
@@ -104,8 +115,8 @@ describe("Buyer payment refund history", () => {
     }
   );
 
-  it("does not show refunded history without an authenticated record identity", () => {
-    const screen = render(
+  it("does not show refunded history without an authenticated record identity", async () => {
+    const screen = await render(
       <BuyerPaymentReviewCard
         status={{ ...refundedStatus, recordId: null }}
         onRequestRefund={jest.fn()}

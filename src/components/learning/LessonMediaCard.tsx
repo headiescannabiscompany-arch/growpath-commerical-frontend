@@ -110,8 +110,10 @@ function LessonMediaSession({ lesson, compact = false, context = "lesson" }: Pro
     )
   );
   const uploadUrl = String(media?.canonicalUrl || media?.originalUrl || "");
-  const courseUploadUrl = media?.sourceType === "growpath_upload" &&
-    courseMediaAccessPath(uploadUrl) ? uploadUrl : "";
+  const courseUploadUrl =
+    media?.sourceType === "growpath_upload" && courseMediaAccessPath(uploadUrl)
+      ? uploadUrl
+      : "";
   const requiresPlaybackAccess = protectedGrowPathMedia || Boolean(courseUploadUrl);
 
   useEffect(() => {
@@ -145,12 +147,13 @@ function LessonMediaSession({ lesson, compact = false, context = "lesson" }: Pro
     setProtectedPlaybackLoading(true);
     Promise.resolve()
       .then(async () =>
-        courseUploadUrl ? { playbackUrl: await getCourseMediaAccessUrl(courseUploadUrl) } :
-        getVideoPlayback(
-          videoAssetId,
-          entitlements.mode as VideoWorkspaceType,
-          entitlements.facilityId || undefined
-        )
+        courseUploadUrl
+          ? { playbackUrl: await getCourseMediaAccessUrl(courseUploadUrl) }
+          : getVideoPlayback(
+              videoAssetId,
+              entitlements.mode as VideoWorkspaceType,
+              entitlements.facilityId || undefined
+            )
       )
       .then((result) => {
         if (!result?.playbackUrl) throw new Error("Missing playback URL");

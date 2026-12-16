@@ -1,5 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 
 import LiveSessionsListScreen, { createStyles } from "@/screens/LiveSessionsListScreen";
 
@@ -65,7 +67,7 @@ describe("LiveSessionsListScreen", () => {
         rejectRead = reject;
       })
     );
-    const screen = render(<LiveSessionsListScreen />);
+    const screen = await render(<LiveSessionsListScreen />);
     expect(screen.queryAllByText("0")).toHaveLength(0);
     expect(screen.getAllByText("—")).toHaveLength(4);
     await act(async () => rejectRead(new Error("Directory offline")));
@@ -76,17 +78,17 @@ describe("LiveSessionsListScreen", () => {
 
   it("treats an unexpected response as unavailable, not an empty directory", async () => {
     mockApiRequest.mockResolvedValue({ unexpected: true });
-    const screen = render(<LiveSessionsListScreen />);
+    const screen = await render(<LiveSessionsListScreen />);
     expect(await screen.findByText("Retry Lives")).toBeTruthy();
     expect(screen.queryByText("No live sessions are published yet")).toBeNull();
   });
 
   it("waits for authentication hydration before fetching", async () => {
     mockAuth = { ...mockAuth, isHydrating: true };
-    const screen = render(<LiveSessionsListScreen />);
+    const screen = await render(<LiveSessionsListScreen />);
     expect(mockApiRequest).not.toHaveBeenCalled();
     mockAuth = { ...mockAuth, isHydrating: false };
-    screen.rerender(<LiveSessionsListScreen />);
+    await screen.rerender(<LiveSessionsListScreen />);
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalledTimes(1));
   });
 
@@ -99,9 +101,9 @@ describe("LiveSessionsListScreen", () => {
         })
       )
       .mockResolvedValueOnce([]);
-    const screen = render(<LiveSessionsListScreen />);
+    const screen = await render(<LiveSessionsListScreen />);
     mockAuth = { ...mockAuth, user: { id: "viewer-2" }, token: "test-session-2" };
-    screen.rerender(<LiveSessionsListScreen />);
+    await screen.rerender(<LiveSessionsListScreen />);
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalledTimes(2));
     await act(async () => resolveOld(publicLives));
     expect(screen.queryByText("Living Soil Q&A")).toBeNull();
@@ -115,13 +117,18 @@ describe("LiveSessionsListScreen", () => {
         resolveRetry = resolve;
       })
     );
-    const screen = render(<LiveSessionsListScreen />);
+    const screen = await render(<LiveSessionsListScreen />);
     const retry = await screen.findByText("Retry Lives");
-    fireEvent.changeText(screen.getByLabelText("Search live opportunities"), "Soil");
-    fireEvent.press(screen.getByText("Replays"));
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
+    await fireEvent.changeText(screen.getByLabelText("Search live opportunities"), "Soil");
+    await fireEvent.press(screen.getByText("Replays"));
+    await act(() => {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const handler = isInstanceMounted(retry)
+          ? findEventHandler(retry, "press", { bubbles: true }).handler
+          : null;
+        if (!handler) throw new Error("Expected both directory retry attempts before read settlement.");
+        handler();
+      }
     });
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
     await act(async () => resolveRetry(publicLives));
@@ -175,14 +182,14 @@ describe("LiveSessionsListScreen", () => {
   });
 
   it("clears loaded results on sign-out and does not refetch for same-identity rerenders", async () => {
-    const screen = render(<LiveSessionsListScreen />);
+    const screen = await render(<LiveSessionsListScreen />);
     await screen.findByText("Living Soil Q&A");
     mockAuth = { ...mockAuth, user: { ...mockAuth.user } };
-    screen.rerender(<LiveSessionsListScreen />);
+    await screen.rerender(<LiveSessionsListScreen />);
     expect(mockApiRequest).toHaveBeenCalledTimes(1);
     mockApiRequest.mockReturnValueOnce(new Promise(() => {}));
     mockAuth = { isAuthed: false, token: null, user: null, isHydrating: false };
-    screen.rerender(<LiveSessionsListScreen />);
+    await screen.rerender(<LiveSessionsListScreen />);
     expect(screen.queryByText("Living Soil Q&A")).toBeNull();
     expect(screen.getAllByText("—")).toHaveLength(4);
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
@@ -192,13 +199,13 @@ describe("LiveSessionsListScreen", () => {
     "retains the supported %s response envelope",
     async (field) => {
       mockApiRequest.mockResolvedValue({ [field]: publicLives });
-      const screen = render(<LiveSessionsListScreen />);
+      const screen = await render(<LiveSessionsListScreen />);
       expect(await screen.findByText("Living Soil Q&A")).toBeTruthy();
     }
   );
 
   it("lists public live and replay records and opens the shared player", async () => {
-    const screen = render(<LiveSessionsListScreen />);
+    const screen = await render(<LiveSessionsListScreen />);
     await waitFor(() =>
       expect(screen.getAllByText("Living Soil Q&A").length).toBeGreaterThan(0)
     );
@@ -207,7 +214,7 @@ describe("LiveSessionsListScreen", () => {
     expect(screen.getAllByText("Hosted by Living Soil Labs").length).toBeGreaterThan(0);
     expect(screen.getAllByLabelText("Follow creator-1").length).toBeGreaterThan(0);
     expect(screen.getByRole("header", { name: "Lives" })).toHaveProp("aria-level", 1);
-    fireEvent.press(screen.getAllByText("Open session")[0]);
+    await fireEvent.press(screen.getAllByText("Open session")[0]);
     expect(mockPush).toHaveBeenCalledWith("/live-session?sessionId=live-1");
   });
 
@@ -216,8 +223,8 @@ describe("LiveSessionsListScreen", () => {
       .mockRejectedValueOnce(new Error("Temporary live directory failure"))
       .mockResolvedValueOnce(publicLives);
 
-    const screen = render(<LiveSessionsListScreen />);
-    fireEvent.press(await screen.findByText("Retry Lives"));
+    const screen = await render(<LiveSessionsListScreen />);
+    await fireEvent.press(await screen.findByText("Retry Lives"));
 
     await waitFor(() =>
       expect(screen.getAllByText("Living Soil Q&A").length).toBeGreaterThan(0)
@@ -228,7 +235,7 @@ describe("LiveSessionsListScreen", () => {
   it("distinguishes an empty directory from an empty filtered result", async () => {
     mockApiRequest.mockResolvedValue([]);
 
-    const screen = render(<LiveSessionsListScreen />);
+    const screen = await render(<LiveSessionsListScreen />);
 
     expect(
       await screen.findByRole("header", { name: "No live sessions are published yet" })
@@ -238,7 +245,7 @@ describe("LiveSessionsListScreen", () => {
     ).toBeTruthy();
     expect(screen.queryByText(/Clear the filters/)).toBeNull();
 
-    fireEvent.changeText(screen.getByLabelText("Search live opportunities"), "tomatoes");
+    await fireEvent.changeText(screen.getByLabelText("Search live opportunities"), "tomatoes");
 
     expect(
       screen.getByRole("header", { name: "No live opportunities matched" })

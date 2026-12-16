@@ -70,14 +70,14 @@ describe("AcceptFacilityInviteScreen", () => {
   });
 
   it("selects Facility mode and waits for the refreshed canonical session before routing", async () => {
-    const screen = render(<AcceptFacilityInviteScreen />);
+    const screen = await render(<AcceptFacilityInviteScreen />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Password (8+ characters)"),
       "password123"
     );
-    fireEvent.changeText(screen.getByPlaceholderText("Confirm password"), "password123");
-    fireEvent.press(screen.getByText("Accept invitation and sign in"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Confirm password"), "password123");
+    await fireEvent.press(screen.getByText("Accept invitation and sign in"));
 
     await waitFor(() => {
       expect(mockSetPreferredMode).toHaveBeenCalledWith("facility");
@@ -96,16 +96,16 @@ describe("AcceptFacilityInviteScreen", () => {
       mode: "facility",
       facilityId: "facility-1"
     };
-    screen.rerender(<AcceptFacilityInviteScreen />);
+    await screen.rerender(<AcceptFacilityInviteScreen />);
 
     await waitFor(() => {
       expect(mockReplace).toHaveBeenCalledWith("/home/facility");
     });
   }, 15_000);
 
-  it("shows a truthful non-writing state when the invitation token is missing", () => {
+  it("shows a truthful non-writing state when the invitation token is missing", async () => {
     mockParams = {};
-    const screen = render(<AcceptFacilityInviteScreen />);
+    const screen = await render(<AcceptFacilityInviteScreen />);
 
     expect(screen.getByRole("header", { name: "Join facility workspace" })).toBeTruthy();
     expect(screen.getByText("This invitation link is missing its token.")).toBeTruthy();
@@ -113,9 +113,9 @@ describe("AcceptFacilityInviteScreen", () => {
     expect(screen.queryByText("Accept invitation and sign in")).toBeNull();
   });
 
-  it("rejects a malformed invitation before collecting account details", () => {
+  it("rejects a malformed invitation before collecting account details", async () => {
     mockParams = { token: "invalid-production-verification-token" };
-    const screen = render(<AcceptFacilityInviteScreen />);
+    const screen = await render(<AcceptFacilityInviteScreen />);
 
     expect(
       screen.getByText(

@@ -199,7 +199,7 @@ describe("viewer-friendly timeline file export", () => {
       Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
       const share = jest
         .spyOn(Share, "share")
-        .mockResolvedValue({ action: "sharedAction" });
+        .mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
 
       await exportVisualTimeline("Calendar date", [{ timestamp, title: "Saved day" }]);
 
@@ -222,7 +222,7 @@ describe("viewer-friendly timeline file export", () => {
     Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
     const share = jest
       .spyOn(Share, "share")
-      .mockResolvedValue({ action: "sharedAction" });
+      .mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
     await exportVisualTimeline("Timed event", [savedEvent]);
     expect(share).toHaveBeenCalledWith({
       title: "Timed event",
@@ -484,7 +484,7 @@ describe("viewer-friendly timeline file export", () => {
     Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
     const share = jest
       .spyOn(Share, "share")
-      .mockResolvedValue({ action: Share.sharedAction });
+      .mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
     await expect(
       exportVisualTimeline("Native timeline", [
         event([photoPath], "Tomato remains vigorous.")

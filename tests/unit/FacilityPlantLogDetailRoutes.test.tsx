@@ -81,7 +81,7 @@ describe("facility plant and journal detail routes", () => {
     mockApiRequest.mockImplementation(
       () => new Promise((resolve) => (finishLoad = resolve))
     );
-    const screen = render(<FacilityPlantDetailRoute />);
+    const screen = await render(<FacilityPlantDetailRoute />);
 
     expect(screen.getByLabelText("Loading facility plant details").props).toMatchObject({
       accessibilityRole: "progressbar"
@@ -100,7 +100,7 @@ describe("facility plant and journal detail routes", () => {
     mockApiRequest.mockImplementation(
       () => new Promise((resolve) => (finishLoad = resolve))
     );
-    const screen = render(<FacilityLogDetailRoute />);
+    const screen = await render(<FacilityLogDetailRoute />);
 
     expect(screen.getByLabelText("Loading facility journal entry").props).toMatchObject({
       accessibilityRole: "progressbar"
@@ -151,7 +151,7 @@ describe("facility plant and journal detail routes", () => {
         mockCanWrite = capability;
         mockSelectedFacilityId = selected;
         mockApiRequest.mockResolvedValue({ plant });
-        const screen = render(<FacilityPlantDetailRoute />);
+        const screen = await render(<FacilityPlantDetailRoute />);
         await screen.findByText("GROW-12");
         expect(Boolean(screen.queryByLabelText(input))).toBe(allowed);
         expect(screen.getByText("Contextual plant tools")).toBeTruthy();
@@ -165,7 +165,7 @@ describe("facility plant and journal detail routes", () => {
           ? { plants: [other, { ...plant, externalPlantLabel: label }] }
           : { plant: other }
       );
-      const screen = render(<FacilityPlantDetailRoute />);
+      const screen = await render(<FacilityPlantDetailRoute />);
       expect((await screen.findByLabelText(input)).props.value).toBe(label);
       expect(screen.queryByDisplayValue("OTHER-ONLY")).toBeNull();
     });
@@ -174,7 +174,7 @@ describe("facility plant and journal detail routes", () => {
       mockApiRequest.mockResolvedValue({
         plant: { id: "record-1", name: "Older plant", tag: "OLDER-TAG" }
       });
-      const screen = render(<FacilityPlantDetailRoute />);
+      const screen = await render(<FacilityPlantDetailRoute />);
       await screen.findByText("OLDER-TAG");
       expect(screen.queryByLabelText(input)).toBeNull();
     });
@@ -198,10 +198,10 @@ describe("facility plant and journal detail routes", () => {
         if (endpoint === listPath) return { plants: [stored] };
         throw new Error("No Facility plant detail read");
       });
-      const screen = render(<FacilityPlantDetailRoute />);
-      fireEvent.changeText(await screen.findByLabelText(input), label);
-      fireEvent.press(screen.getByLabelText(save));
-      fireEvent.press(screen.getByLabelText(save));
+      const screen = await render(<FacilityPlantDetailRoute />);
+      await fireEvent.changeText(await screen.findByLabelText(input), label);
+      await fireEvent.press(screen.getByLabelText(save));
+      await fireEvent.press(screen.getByLabelText(save));
       expect(writes()).toEqual([
         [
           `${listPath}/record-1`,
@@ -222,32 +222,32 @@ describe("facility plant and journal detail routes", () => {
       expect(screen.getByText("GROW-12")).toBeTruthy();
       expect(screen.getByLabelText(save)).toBeDisabled();
 
-      fireEvent.changeText(screen.getByLabelText(input), "");
-      fireEvent.press(screen.getByLabelText(save));
+      await fireEvent.changeText(screen.getByLabelText(input), "");
+      await fireEvent.press(screen.getByLabelText(save));
       await screen.findByText("External label cleared.");
       expect(writes()[1][1].body).toEqual({ externalPlantLabel: null });
       expect(
         mockApiRequest.mock.calls.filter(([path]) => path === listPath)
       ).toHaveLength(3);
-      screen.unmount();
-      const reopened = render(<FacilityPlantDetailRoute />);
+      await screen.unmount();
+      const reopened = await render(<FacilityPlantDetailRoute />);
       expect((await reopened.findByLabelText(input)).props.value).toBe("");
       expect(reopened.getByText("GROW-12")).toBeTruthy();
     });
 
     it("preserves an unconfirmed draft and requires a refresh before retrying an older API", async () => {
       mockApiRequest.mockResolvedValue({ plant, updated: plant });
-      const screen = render(<FacilityPlantDetailRoute />);
-      fireEvent.changeText(await screen.findByLabelText(input), "123\n456");
-      fireEvent.press(screen.getByLabelText(save));
+      const screen = await render(<FacilityPlantDetailRoute />);
+      await fireEvent.changeText(await screen.findByLabelText(input), "123\n456");
+      await fireEvent.press(screen.getByLabelText(save));
       expect(screen.getByRole("alert").props.children).toMatch(/one line/);
       expect(writes()).toHaveLength(0);
-      fireEvent.changeText(screen.getByLabelText(input), label);
-      fireEvent.press(screen.getByLabelText(save));
+      await fireEvent.changeText(screen.getByLabelText(input), label);
+      await fireEvent.press(screen.getByLabelText(save));
       await screen.findByText(/Could not confirm the external plant label/);
       expect(screen.getByLabelText(input).props.value).toBe(label);
       expect(screen.getByLabelText(save)).toBeDisabled();
-      fireEvent.press(screen.getByLabelText("Retry plant details"));
+      await fireEvent.press(screen.getByLabelText("Retry plant details"));
       await waitFor(() => expect(screen.getByLabelText(save)).toBeEnabled());
       expect(writes()).toHaveLength(1);
     });
@@ -268,13 +268,13 @@ describe("facility plant and journal detail routes", () => {
         }
         return { plant: endpoint.startsWith("/api/facility/facility-2") ? other : plant };
       });
-      const screen = render(<FacilityPlantDetailRoute />);
-      fireEvent.changeText(await screen.findByLabelText(input), label);
-      fireEvent.press(screen.getByLabelText(save));
+      const screen = await render(<FacilityPlantDetailRoute />);
+      await fireEvent.changeText(await screen.findByLabelText(input), label);
+      await fireEvent.press(screen.getByLabelText(save));
       mockFacilityId = "facility-2";
       mockSelectedFacilityId = mockFacilityId;
       mockPlantId = "record-2";
-      screen.rerender(<FacilityPlantDetailRoute />);
+      await screen.rerender(<FacilityPlantDetailRoute />);
       await screen.findByDisplayValue("OTHER-2");
       await act(async () => {
         finishOld?.({ plant: { ...plant, externalPlantLabel: label } });

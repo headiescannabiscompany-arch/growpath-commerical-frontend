@@ -18,7 +18,7 @@ const mockUpdateFieldObservation = jest.fn();
 const mockUpdateFieldStudy = jest.fn();
 let mockFieldStudyResponse: any;
 
-jest.mock("@react-navigation/native", () => {
+jest.mock("expo-router/react-navigation", () => {
   const React = require("react");
   return {
     useFocusEffect: (callback: () => void) => {
@@ -184,7 +184,7 @@ describe("Personal Field Studies theme and workflow", () => {
   });
 
   it("keeps creating a private, location-protected study", async () => {
-    const screen = render(<FieldStudiesScreen />);
+    const screen = await render(<FieldStudiesScreen />);
     const palette = getThemePalette("night", "dark");
 
     await waitFor(() => expect(screen.getByText("Patapsco plant survey")).toBeTruthy());
@@ -205,12 +205,12 @@ describe("Personal Field Studies theme and workflow", () => {
     expect(screen.getByLabelText("Field Study region").props.selectionColor).toBe(
       palette.accent
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Field Study title"),
       "Neighborhood tree survey"
     );
-    fireEvent.changeText(screen.getByLabelText("Field Study region"), "Baltimore");
-    fireEvent.press(screen.getByText("Create Private Study"));
+    await fireEvent.changeText(screen.getByLabelText("Field Study region"), "Baltimore");
+    await fireEvent.press(screen.getByText("Create Private Study"));
 
     await waitFor(() =>
       expect(mockCreateFieldStudy).toHaveBeenCalledWith({
@@ -226,7 +226,7 @@ describe("Personal Field Studies theme and workflow", () => {
   });
 
   it("keeps owner observation, publishing, and collaborator controls available", async () => {
-    const screen = render(<FieldStudyDetailScreen />);
+    const screen = await render(<FieldStudyDetailScreen />);
     const palette = getThemePalette("night", "dark");
 
     await waitFor(() => expect(mockGetFieldStudy).toHaveBeenCalledWith("study-1"));
@@ -259,9 +259,9 @@ describe("Personal Field Studies theme and workflow", () => {
       ...mockFieldStudyResponse.study,
       visibility: "public"
     });
-    const screen = render(<FieldStudyDetailScreen />);
+    const screen = await render(<FieldStudyDetailScreen />);
 
-    fireEvent.press(await screen.findByText("Publish Study"));
+    await fireEvent.press(await screen.findByText("Publish Study"));
 
     await waitFor(() =>
       expect(mockUpdateFieldStudy).toHaveBeenCalledWith("study-1", {
@@ -284,12 +284,12 @@ describe("Personal Field Studies theme and workflow", () => {
       ...mockFieldStudyResponse.study,
       collaborators: []
     });
-    const screen = render(<FieldStudyDetailScreen />);
+    const screen = await render(<FieldStudyDetailScreen />);
 
-    fireEvent.press(await screen.findByText("Remove"));
+    await fireEvent.press(await screen.findByText("Remove"));
     expect(mockRemoveFieldStudyCollaborator).not.toHaveBeenCalled();
     expect(screen.getByText(/They will immediately lose access/i)).toBeTruthy();
-    fireEvent.press(screen.getByText("Confirm Remove"));
+    await fireEvent.press(screen.getByText("Confirm Remove"));
 
     await waitFor(() =>
       expect(mockRemoveFieldStudyCollaborator).toHaveBeenCalledWith("study-1", "member-1")
@@ -304,10 +304,10 @@ describe("Personal Field Studies theme and workflow", () => {
         ...patch
       })
     );
-    const screen = render(<FieldStudyDetailScreen />);
+    const screen = await render(<FieldStudyDetailScreen />);
 
     await waitFor(() => expect(screen.getByText("Confirm Identity")).toBeTruthy());
-    fireEvent.press(screen.getByText("Confirm Identity"));
+    await fireEvent.press(screen.getByText("Confirm Identity"));
     await waitFor(() =>
       expect(mockUpdateFieldObservation).toHaveBeenCalledWith(
         "study-1",
@@ -325,7 +325,7 @@ describe("Personal Field Studies theme and workflow", () => {
     );
     await waitFor(() => expect(screen.queryByText("Saving observation...")).toBeNull());
 
-    fireEvent.press(screen.getByText("Publish Observation"));
+    await fireEvent.press(screen.getByText("Publish Observation"));
     await waitFor(() =>
       expect(mockUpdateFieldObservation).toHaveBeenCalledWith(
         "study-1",
@@ -342,9 +342,9 @@ describe("Personal Field Studies theme and workflow", () => {
     );
     await waitFor(() => expect(screen.queryByText("Saving observation...")).toBeNull());
 
-    fireEvent.press(screen.getByText("Share Approximate Location"));
+    await fireEvent.press(screen.getByText("Share Approximate Location"));
     expect(screen.getByText(/Share a rounded location on Nature/i)).toBeTruthy();
-    fireEvent.press(screen.getByText("Confirm Approximate Sharing"));
+    await fireEvent.press(screen.getByText("Confirm Approximate Sharing"));
     await waitFor(() =>
       expect(mockUpdateFieldObservation).toHaveBeenCalledWith(
         "study-1",
@@ -375,7 +375,7 @@ describe("Personal Field Studies theme and workflow", () => {
       ]
     });
 
-    const screen = render(<FieldStudyDetailScreen />);
+    const screen = await render(<FieldStudyDetailScreen />);
 
     expect(await screen.findByText("Needed: Photo evidence attached")).toBeTruthy();
   });
@@ -410,14 +410,14 @@ describe("Personal Field Studies theme and workflow", () => {
       })
     );
 
-    const screen = render(<FieldStudyDetailScreen />);
+    const screen = await render(<FieldStudyDetailScreen />);
 
     expect(
       await screen.findByText("Needed: Cannabis/hemp public sharing is confirmed")
     ).toBeTruthy();
-    fireEvent.press(screen.getByText("Review Cannabis/Hemp Sharing"));
+    await fireEvent.press(screen.getByText("Review Cannabis/Hemp Sharing"));
     expect(screen.getByText(/This does not publish it by itself/i)).toBeTruthy();
-    fireEvent.press(screen.getByText("Confirm Cannabis/Hemp Sharing"));
+    await fireEvent.press(screen.getByText("Confirm Cannabis/Hemp Sharing"));
 
     await waitFor(() =>
       expect(mockUpdateFieldObservation).toHaveBeenCalledWith(
@@ -454,9 +454,9 @@ describe("Personal Field Studies theme and workflow", () => {
       })
     );
 
-    const screen = render(<FieldStudyDetailScreen />);
+    const screen = await render(<FieldStudyDetailScreen />);
 
-    fireEvent.press(await screen.findByText("Make Location Private"));
+    await fireEvent.press(await screen.findByText("Make Location Private"));
     await waitFor(() =>
       expect(mockUpdateFieldObservation).toHaveBeenCalledWith(
         "study-1",
@@ -488,17 +488,17 @@ describe("Personal Field Studies theme and workflow", () => {
       ]
     });
 
-    const screen = render(<FieldStudyDetailScreen />);
+    const screen = await render(<FieldStudyDetailScreen />);
 
     expect(
       await screen.findByText("Ready: Exact public location is explicitly confirmed")
     ).toBeTruthy();
   });
 
-  it("keeps the shared Back action available while detail is loading", () => {
+  it("keeps the shared Back action available while detail is loading", async () => {
     mockGetFieldStudy.mockReturnValueOnce(new Promise(() => undefined));
 
-    const screen = render(<FieldStudyDetailScreen />);
+    const screen = await render(<FieldStudyDetailScreen />);
 
     expect(screen.getByText("Loading Field Study...")).toBeTruthy();
     expect(screen.getAllByText("Shared Back /home/personal/field-studies")).toHaveLength(
@@ -509,7 +509,7 @@ describe("Personal Field Studies theme and workflow", () => {
   it("keeps the shared Back action and retry recovery when detail loading fails", async () => {
     mockGetFieldStudy.mockRejectedValueOnce(new Error("Survey service unavailable"));
 
-    const screen = render(<FieldStudyDetailScreen />);
+    const screen = await render(<FieldStudyDetailScreen />);
 
     await waitFor(() =>
       expect(screen.getByRole("header", { name: "Field Study unavailable" })).toBeTruthy()
@@ -520,7 +520,7 @@ describe("Personal Field Studies theme and workflow", () => {
     expect(screen.getByText("Survey service unavailable")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry Field Study" })).toBeTruthy();
 
-    fireEvent.press(screen.getByRole("button", { name: "Retry Field Study" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry Field Study" }));
 
     await waitFor(() => expect(mockGetFieldStudy).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByText("Patapsco plant survey")).toBeTruthy());

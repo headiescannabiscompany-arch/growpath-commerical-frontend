@@ -23,11 +23,11 @@ jest.mock("@/theme/appTheme", () => {
 describe("LockedScreen", () => {
   it.each(["day", "night"] as const)(
     "renders its access copy and action with the active %s palette",
-    (mode) => {
+    async (mode) => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
       const onAction = jest.fn();
-      const screen = render(
+      const screen = await render(
         <LockedScreen
           title="Forum posting unavailable"
           message="Upgrade access is required."
@@ -41,7 +41,7 @@ describe("LockedScreen", () => {
       const action = screen.getByText("Back to Forum");
       const styles = createLockedScreenStyles(palette);
 
-      expect(StyleSheet.flatten(styles.container).backgroundColor).toBe(palette.page);
+      expect(StyleSheet.flatten(styles.container)?.backgroundColor).toBe(palette.page);
       expect(StyleSheet.flatten(title.props.style).color).toBe(palette.text);
       expect(StyleSheet.flatten(message.props.style).color).toBe(palette.textMuted);
       expect(StyleSheet.flatten(styles.action)).toEqual(
@@ -52,7 +52,7 @@ describe("LockedScreen", () => {
       );
       expect(StyleSheet.flatten(action.props.style).color).toBe(palette.link);
 
-      fireEvent.press(action);
+      await fireEvent.press(action);
       expect(onAction).toHaveBeenCalledTimes(1);
     }
   );

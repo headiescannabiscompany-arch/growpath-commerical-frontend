@@ -1,5 +1,7 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 
 import CommercialInventoryCreateRoute from "@/app/home/commercial/inventory/new";
 
@@ -71,7 +73,7 @@ describe("CommercialInventoryCreateRoute", () => {
   });
 
   it("creates commercial inventory with only supported canonical fields", async () => {
-    const screen = render(<CommercialInventoryCreateRoute />);
+    const screen = await render(<CommercialInventoryCreateRoute />);
 
     expect(screen.getByText("Shared Back /home/commercial/inventory")).toBeTruthy();
     expect(screen.getByText("Create Inventory Support Record")).toBeTruthy();
@@ -79,46 +81,46 @@ describe("CommercialInventoryCreateRoute", () => {
     expect(screen.getByText(/Track a real stock record/)).toBeTruthy();
     expect(screen.queryByText("Create Support Item")).toBeNull();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item name"),
       "Veg Mix Bag"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item SKU"),
       "VEG-001"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item quantity"),
       "12"
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial inventory item unit"), "bags");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial inventory item unit"), "bags");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item reorder point"),
       "4"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item vendor"),
       "Living Soil Labs"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item category"),
       "soil"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item location"),
       "Rack A"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item authorized unit cost"),
       "18.25"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item currency"),
       "USD"
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial inventory item notes"), "Dry");
+    await fireEvent.changeText(screen.getByLabelText("Commercial inventory item notes"), "Dry");
 
-    fireEvent.press(screen.getByLabelText("Create commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Create commercial inventory item"));
 
     await waitFor(() => {
       expect(mockApiRequest).toHaveBeenCalledWith("/api/commercial/inventory", {
@@ -147,18 +149,18 @@ describe("CommercialInventoryCreateRoute", () => {
     });
   });
 
-  it("requires an explicit currency when authorized cost is recorded", () => {
-    const screen = render(<CommercialInventoryCreateRoute />);
+  it("requires an explicit currency when authorized cost is recorded", async () => {
+    const screen = await render(<CommercialInventoryCreateRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item name"),
       "Private Cost"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item authorized unit cost"),
       "12"
     );
-    fireEvent.press(screen.getByLabelText("Create commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Create commercial inventory item"));
 
     expect(
       screen.getByText("Choose a currency when recording an authorized unit cost.")
@@ -170,17 +172,17 @@ describe("CommercialInventoryCreateRoute", () => {
   });
 
   it("rejects invalid negative stock values without silently changing them to zero", async () => {
-    const screen = render(<CommercialInventoryCreateRoute />);
+    const screen = await render(<CommercialInventoryCreateRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item name"),
       "Invalid Stock"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item quantity"),
       "-2"
     );
-    fireEvent.press(screen.getByLabelText("Create commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Create commercial inventory item"));
 
     expect(
       screen.getByText("Quantity must be a number that is zero or greater.")
@@ -199,13 +201,13 @@ describe("CommercialInventoryCreateRoute", () => {
       }
       return Promise.resolve({});
     });
-    const screen = render(<CommercialInventoryCreateRoute />);
+    const screen = await render(<CommercialInventoryCreateRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item name"),
       "Retained Draft"
     );
-    fireEvent.press(screen.getByLabelText("Create commercial inventory item"));
+    await fireEvent.press(screen.getByLabelText("Create commercial inventory item"));
 
     await waitFor(() =>
       expect(screen.getByText("Inventory service unavailable")).toBeTruthy()
@@ -227,15 +229,22 @@ describe("CommercialInventoryCreateRoute", () => {
       }
       return Promise.resolve({});
     });
-    const screen = render(<CommercialInventoryCreateRoute />);
-    fireEvent.changeText(
+    const screen = await render(<CommercialInventoryCreateRoute />);
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial inventory item name"),
       "Single Flight"
     );
     const createAction = screen.getByLabelText("Create commercial inventory item");
 
-    fireEvent.press(createAction);
-    fireEvent.press(createAction);
+    let firstCompletion: unknown;
+    await act(() => {
+      const handler = isInstanceMounted(createAction)
+        ? findEventHandler(createAction, "press", { bubbles: true }).handler
+        : null;
+      if (!handler) throw new Error("Expected the first inventory press before settlement.");
+      firstCompletion = handler();
+    });
+    const secondCompletion = fireEvent.press(createAction);
 
     expect(
       mockApiRequest.mock.calls.filter(
@@ -250,7 +259,10 @@ describe("CommercialInventoryCreateRoute", () => {
       false
     );
 
-    resolveCreate?.({ id: "inventory-2" });
+    await act(async () => {
+      resolveCreate?.({ id: "inventory-2" });
+      await Promise.all([firstCompletion, secondCompletion]);
+    });
 
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith("/home/commercial/inventory")

@@ -7,7 +7,7 @@ const Context = createContext<{
   identity: Identity;
   setIdentity: React.Dispatch<React.SetStateAction<Identity>>;
 } | null>(null);
-export function FixtureAuthProvider({ children }: { children: React.ReactNode }) {
+export function FixtureAuthProvider({ children }: { children?: React.ReactNode }) {
   const [identity, setIdentity] = useState<Identity>({
     state: "signed_out",
     account: 1,

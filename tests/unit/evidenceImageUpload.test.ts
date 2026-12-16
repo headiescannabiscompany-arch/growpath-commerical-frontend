@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+import "../fixtures/scopedJestDom";
 
 import {
   EVIDENCE_IMAGE_MAX_DIMENSION,

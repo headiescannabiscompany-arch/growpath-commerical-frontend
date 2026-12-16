@@ -28,8 +28,8 @@ describe("AIResultCard", () => {
     expect(styles.mono.color).toBe(palette.textSoft);
   });
 
-  it("surfaces nested backend result summaries", () => {
-    const screen = render(
+  it("surfaces nested backend result summaries", async () => {
+    const screen = await render(
       <AIResultCard
         title="EC Result"
         data={{
@@ -47,8 +47,8 @@ describe("AIResultCard", () => {
     expect(screen.getByText("Increase EC gradually.")).toBeTruthy();
   });
 
-  it("renders persisted writes without mojibake", () => {
-    const screen = render(
+  it("renders persisted writes without mojibake", async () => {
+    const screen = await render(
       <AIResultCard
         data={{
           result: { status: "stable" },

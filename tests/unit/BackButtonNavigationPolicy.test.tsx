@@ -23,41 +23,41 @@ describe("BackButton navigation policy", () => {
     mockCanGoBack.mockReset();
   });
 
-  it("uses browser history for ordinary nested navigation", () => {
+  it("uses browser history for ordinary nested navigation", async () => {
     mockCanGoBack.mockReturnValue(true);
-    const screen = render(<BackButton fallbackHref="/home/personal/grows" />);
+    const screen = await render(<BackButton fallbackHref="/home/personal/grows" />);
 
-    fireEvent.press(screen.getByLabelText("Back"));
+    await fireEvent.press(screen.getByLabelText("Back"));
 
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it("uses the exact source fallback when the route prefers it", () => {
+  it("uses the exact source fallback when the route prefers it", async () => {
     mockCanGoBack.mockReturnValue(true);
-    const screen = render(
+    const screen = await render(
       <BackButton fallbackHref="/home/personal/grows/grow-1/journal" preferFallback />
     );
 
-    fireEvent.press(screen.getByLabelText("Back"));
+    await fireEvent.press(screen.getByLabelText("Back"));
 
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/grows/grow-1/journal");
     expect(mockBack).not.toHaveBeenCalled();
   });
 
-  it("uses the fallback when no browser history exists", () => {
+  it("uses the fallback when no browser history exists", async () => {
     mockCanGoBack.mockReturnValue(false);
-    const screen = render(<BackButton fallbackHref="/home/personal/grows" />);
+    const screen = await render(<BackButton fallbackHref="/home/personal/grows" />);
 
-    fireEvent.press(screen.getByLabelText("Back"));
+    await fireEvent.press(screen.getByLabelText("Back"));
 
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/grows");
     expect(mockBack).not.toHaveBeenCalled();
   });
 
-  it("provides a 44px touch target and visible keyboard focus", () => {
+  it("provides a 44px touch target and visible keyboard focus", async () => {
     mockCanGoBack.mockReturnValue(true);
-    const screen = render(<BackButton />);
+    const screen = await render(<BackButton />);
     const button = screen.getByLabelText("Back");
 
     expect(StyleSheet.flatten(button.props.style)).toMatchObject({
@@ -67,7 +67,7 @@ describe("BackButton navigation policy", () => {
     expect(button.props.hitSlop).toBe(4);
     expect(button.props.accessibilityHint).toBe("Returns to the previous page");
 
-    fireEvent(button, "focus");
+    await fireEvent(button, "focus");
     expect(StyleSheet.flatten(screen.getByLabelText("Back").props.style)).toMatchObject({
       outlineStyle: "solid",
       outlineWidth: 2

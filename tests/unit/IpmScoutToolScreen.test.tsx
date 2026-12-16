@@ -319,7 +319,7 @@ describe("IpmScoutToolRoute", () => {
   });
 
   it("starts unknown scout observations blank and explains the photo requirement", async () => {
-    const screen = render(<IpmScoutToolRoute />);
+    const screen = await render(<IpmScoutToolRoute />);
 
     expect(screen.getByLabelText("IPM Scout Pest or organism seen").props.value).toBe("");
     expect(screen.getByLabelText("IPM Scout Damage or symptom pattern").props.value).toBe(
@@ -350,19 +350,19 @@ describe("IpmScoutToolRoute", () => {
   });
 
   it("shows GrowPath AI and GPT verification answers from the IPM ToolRun", async () => {
-    const screen = render(<IpmScoutToolRoute />);
+    const screen = await render(<IpmScoutToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Pest or organism seen"),
       "mites"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Direct evidence, comma-separated"),
       "stippling, leaf underside specks"
     );
-    fireEvent.changeText(screen.getByLabelText("IPM Scout Plants checked"), "8");
-    fireEvent.changeText(screen.getByLabelText("IPM Scout Plants affected"), "2");
-    fireEvent.press(
+    await fireEvent.changeText(screen.getByLabelText("IPM Scout Plants checked"), "8");
+    await fireEvent.changeText(screen.getByLabelText("IPM Scout Plants affected"), "2");
+    await fireEvent.press(
       screen.getByLabelText("Run IPM Scout and GPT review for 1 AI credit")
     );
 
@@ -406,7 +406,7 @@ describe("IpmScoutToolRoute", () => {
       0
     );
     expect(screen.getAllByText(/dated sticky-trap comparison/).length).toBeGreaterThan(0);
-    fireEvent.press(screen.getByLabelText("How to add requested evidence"));
+    await fireEvent.press(screen.getByLabelText("How to add requested evidence"));
     expect(
       screen.getByText(
         /Requested next evidence: dated sticky-trap comparison; Inspect leaf undersides at 30x/
@@ -451,12 +451,12 @@ describe("IpmScoutToolRoute", () => {
       },
       toolRun: { id: "toolrun-conflict", _id: "toolrun-conflict" }
     });
-    const screen = render(<IpmScoutToolRoute />);
-    fireEvent.changeText(
+    const screen = await render(<IpmScoutToolRoute />);
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Damage or symptom pattern"),
       "silvering and white marks"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Run IPM Scout and GPT review for 1 AI credit")
     );
 
@@ -471,19 +471,19 @@ describe("IpmScoutToolRoute", () => {
   });
 
   it("asks an editable evidence-bound IPM follow-up without replacing the result", async () => {
-    const screen = render(<IpmScoutToolRoute />);
+    const screen = await render(<IpmScoutToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Damage or symptom pattern"),
       "white flecks and silver streaks"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Run IPM Scout and GPT review for 1 AI credit")
     );
 
     await waitFor(() => expect(screen.getByText("IPM Scout result")).toBeTruthy());
     expect(screen.queryByLabelText("Ask AI About This")).toBeNull();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Use suggested question: Compare thrips, mites, and powdery mildew."
       )
@@ -491,7 +491,7 @@ describe("IpmScoutToolRoute", () => {
     expect(screen.getByLabelText("Ask about this result").props.value).toBe(
       "Compare thrips, mites, and powdery mildew."
     );
-    fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
+    await fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
 
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
@@ -516,19 +516,19 @@ describe("IpmScoutToolRoute", () => {
   });
 
   it("creates an IPM follow-up task with GrowPath and GPT verification context", async () => {
-    const screen = render(<IpmScoutToolRoute />);
+    const screen = await render(<IpmScoutToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Pest or organism seen"),
       "mites"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Run IPM Scout and GPT review for 1 AI credit")
     );
 
     await waitFor(() => expect(screen.getByText("IPM Scout result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Follow-up Task"));
+    await fireEvent.press(screen.getByText("Create Follow-up Task"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(
@@ -567,16 +567,16 @@ describe("IpmScoutToolRoute", () => {
       },
       toolRun: { id: "toolrun-unresolved", _id: "toolrun-unresolved" }
     });
-    const screen = render(<IpmScoutToolRoute />);
-    fireEvent.changeText(
+    const screen = await render(<IpmScoutToolRoute />);
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Damage or symptom pattern"),
       "white flecks and silver streaks"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Run IPM Scout and GPT review for 1 AI credit")
     );
     await waitFor(() => expect(screen.getByText("IPM Scout result")).toBeTruthy());
-    fireEvent.press(screen.getByText("Create IPM Task Plan"));
+    await fireEvent.press(screen.getByText("Create IPM Task Plan"));
     await waitFor(() => expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalled());
     const tasks = mockSaveToolRunAndCreateTasks.mock.calls.at(-1)?.[0]?.tasks;
     expect(tasks).toHaveLength(1);
@@ -588,19 +588,19 @@ describe("IpmScoutToolRoute", () => {
   });
 
   it("creates an IPM task plan with verification and outcome tracking", async () => {
-    const screen = render(<IpmScoutToolRoute />);
+    const screen = await render(<IpmScoutToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Pest or organism seen"),
       "mites"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Run IPM Scout and GPT review for 1 AI credit")
     );
 
     await waitFor(() => expect(screen.getByText("IPM Scout result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create IPM Task Plan"));
+    await fireEvent.press(screen.getByText("Create IPM Task Plan"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -641,20 +641,20 @@ describe("IpmScoutToolRoute", () => {
   });
 
   it("saves an uncertain user decision to both the ToolRun and IPM record", async () => {
-    const screen = render(<IpmScoutToolRoute />);
+    const screen = await render(<IpmScoutToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IPM Scout Damage or symptom pattern"),
       "fine stippling"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Run IPM Scout and GPT review for 1 AI credit")
     );
 
     await waitFor(() => expect(screen.getByText("IPM Scout result")).toBeTruthy());
     await waitFor(() => expect(mockCreateGrowpathModuleRecord).toHaveBeenCalled());
 
-    fireEvent.press(screen.getByText("Mark as Not Sure"));
+    await fireEvent.press(screen.getByText("Mark as Not Sure"));
 
     await waitFor(() =>
       expect(mockUpdateIpmToolRunDecision).toHaveBeenCalledWith(

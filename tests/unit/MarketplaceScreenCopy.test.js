@@ -36,6 +36,11 @@ jest.mock("@/utils/openAuthorizedExternalUrl", () => ({
   openAuthorizedExternalUrl: (...args) => mockOpenAuthorizedExternalUrl(...args)
 }));
 
+// ScreenContainer uses the Expo Router navigation facade in SDK 58.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 describe("Marketplace compatibility screen copy", () => {
   beforeEach(() => {
     mockBrowseMarketplace.mockReset();
@@ -65,7 +70,7 @@ describe("Marketplace compatibility screen copy", () => {
   });
 
   it("presents the compatibility route as Storefront Offers", async () => {
-    const screen = render(<MarketplaceScreen />);
+    const screen = await render(<MarketplaceScreen />);
 
     await waitFor(() => expect(screen.getByText("Storefront Offers")).toBeTruthy());
 
@@ -86,7 +91,7 @@ describe("Marketplace compatibility screen copy", () => {
   });
 
   it("verifies a Checkout return without creating another purchase", async () => {
-    const screen = render(
+    const screen = await render(
       <MarketplaceScreen
         route={{ params: { checkout: "success", content: "offer-1" } }}
       />
@@ -130,8 +135,8 @@ describe("Marketplace compatibility screen copy", () => {
     expect(styles.purchaseButton.backgroundColor).toBe(palette.accent);
   });
 
-  it("uses storefront offer checkout labels in the detail content", () => {
-    const paid = render(
+  it("uses storefront offer checkout labels in the detail content", async () => {
+    const paid = await render(
       <MarketplaceDetailContent
         item={{ id: "offer-1", title: "NPK Workshop", price: 12 }}
         onPurchase={jest.fn()}
@@ -144,15 +149,15 @@ describe("Marketplace compatibility screen copy", () => {
   });
 
   it("loads the authenticated purchased library and authorizes its download", async () => {
-    const screen = render(<MarketplaceScreen />);
+    const screen = await render(<MarketplaceScreen />);
     await screen.findByText("Storefront Offers");
 
-    fireEvent.press(screen.getByLabelText("View purchased storefront offers"));
+    await fireEvent.press(screen.getByLabelText("View purchased storefront offers"));
 
     await waitFor(() => expect(mockGetMarketplacePurchases).toHaveBeenCalledWith(1, 20));
     expect(screen.getByText("Owned grow worksheet")).toBeTruthy();
     expect(screen.getByText(/confirmed purchases/i)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Download Owned grow worksheet"));
+    await fireEvent.press(screen.getByLabelText("Download Owned grow worksheet"));
     await waitFor(() =>
       expect(mockDownloadMarketplaceContent).toHaveBeenCalledWith("offer-owned", {
         signal: expect.any(AbortSignal),

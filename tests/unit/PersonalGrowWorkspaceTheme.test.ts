@@ -27,7 +27,9 @@ describe("Personal grow workspace active palette", () => {
     expect(nightStyles.stat.backgroundColor).toBe(nightPalette.surface);
     expect(nightStyles.action.backgroundColor).toBe(nightPalette.surface);
     expect(nightStyles.actionText.color).toBe(nightPalette.link);
-    expect(nightStyles.error.color).toBe(nightPalette.danger);
+    // Recovery uses the normal title, message and action palette.
+    expect(nightStyles.title.color).toBe(nightPalette.text);
+    expect(nightStyles.subtitle.color).toBe(nightPalette.textMuted);
     expect(dayStyles.container.backgroundColor).toBe(dayPalette.page);
     expect(dayStyles.panel.backgroundColor).toBe(dayPalette.surfaceMuted);
     expect(dayStyles.statValue.color).toBe(dayPalette.text);
@@ -163,7 +165,7 @@ describe("Personal grow workspace active palette", () => {
 
       expect(placeholders).toHaveLength(fields.length);
       expect(selections).toHaveLength(fields.length);
-      expect(source).toContain("<ActivityIndicator color={palette.accent} />");
+      expect(source).toMatch(/<ActivityIndicator\b[^>]*\bcolor={palette\.accent}/);
       expect(source).not.toMatch(/#[0-9a-f]{3,8}|rgba?\(/i);
     }
 

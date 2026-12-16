@@ -105,77 +105,104 @@ jest.mock("@/features/personal/tools/LockedToolCard", () => {
     React.createElement(Text, null, `Locked ${title}`);
 });
 
+// Only the PDF route requires an authenticated session before it checks access.
+// Keep the capability disabled and leave the other tools' hooks unchanged.
+async function renderLockedPdf(report: React.ReactElement) {
+  const session = {
+    user: { id: "owner-1" },
+    token: "session-1",
+    isAuthed: true,
+    isHydrating: false,
+    meStatus: "ready"
+  };
+  const access = { can: mockCan, ready: true, mode: "personal" };
+  const auth = jest.requireActual<{ useAuth: () => typeof session }>("@/auth/AuthContext");
+  const entitlements = jest.requireMock<{ useEntitlements: () => typeof access }>(
+    "@/entitlements"
+  );
+  const authHook = jest.spyOn(auth, "useAuth").mockReturnValue(session);
+  const accessHook = jest.spyOn(entitlements, "useEntitlements").mockReturnValue(access);
+  try {
+    return await render(report);
+  } finally {
+    accessHook.mockRestore();
+    authHook.mockRestore();
+  }
+}
+
 describe("legacy personal tool shared back routes", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCan.mockReturnValue(false);
   });
 
-  it("uses shared back behavior on Feeding Schedule Planner", () => {
-    const screen = render(<FeedingScheduleToolScreen />);
+  it("uses shared back behavior on Feeding Schedule Planner", async () => {
+    const screen = await render(<FeedingScheduleToolScreen />);
 
     expect(screen.getByText("Shared Back /home/personal/tools")).toBeTruthy();
     expect(screen.getByText("Feeding Schedule Planner")).toBeTruthy();
   });
 
-  it("uses shared back behavior on Watering Planner", () => {
-    const screen = render(<WateringToolScreen />);
+  it("uses shared back behavior on Watering Planner", async () => {
+    const screen = await render(<WateringToolScreen />);
 
     expect(screen.getByText("Shared Back /home/personal/tools")).toBeTruthy();
     expect(screen.getByText("Watering Planner")).toBeTruthy();
   });
 
-  it("uses shared back behavior on PPFD / DLI Planner", () => {
-    const screen = render(<PpfdToolScreen />);
+  it("uses shared back behavior on PPFD / DLI Planner", async () => {
+    const screen = await render(<PpfdToolScreen />);
 
     expect(screen.getByText("Shared Back /home/personal/tools")).toBeTruthy();
     expect(screen.getByText("PPFD / DLI Planner")).toBeTruthy();
   });
 
-  it("uses shared back behavior on Timeline Planner", () => {
-    const screen = render(<TimelinePlannerScreen />);
+  it("uses shared back behavior on Timeline Planner", async () => {
+    const screen = await render(<TimelinePlannerScreen />);
 
     expect(screen.getByText("Shared Back /home/personal/tools")).toBeTruthy();
     expect(screen.getByText("Timeline Planner")).toBeTruthy();
   });
 
-  it("uses shared back behavior on Environment Review", () => {
-    const screen = render(<EnvironmentAnalysisToolScreen />);
+  it("uses shared back behavior on Environment Review", async () => {
+    const screen = await render(<EnvironmentAnalysisToolScreen />);
 
     expect(screen.getByText("Shared Back /home/personal/tools")).toBeTruthy();
     expect(screen.getByText("Environment Review")).toBeTruthy();
   });
 
-  it("allows a workspace wrapper to override the Environment Review back hub", () => {
-    const screen = render(
+  it("allows a workspace wrapper to override the Environment Review back hub", async () => {
+    const screen = await render(
       <EnvironmentAnalysisToolScreen backFallbackHref="/home/facility/ai-tools" />
     );
 
     expect(screen.getByText("Shared Back /home/facility/ai-tools")).toBeTruthy();
   });
 
-  it("uses shared back behavior on PDF / Export", () => {
-    const screen = render(<PdfExportScreen />);
+  it("uses shared back behavior on PDF / Export", async () => {
+    const screen = await renderLockedPdf(<PdfExportScreen />);
 
     expect(screen.getByText("Shared Back /home/personal/profile")).toBeTruthy();
     expect(screen.getByText("Grow Reports & Export")).toBeTruthy();
   });
 
-  it("allows a workspace wrapper to override the report back hub", () => {
-    const screen = render(<PdfExportScreen backFallbackHref="/home/commercial/tools" />);
+  it("allows a workspace wrapper to override the report back hub", async () => {
+    const screen = await renderLockedPdf(
+      <PdfExportScreen backFallbackHref="/home/commercial/tools" />
+    );
 
     expect(screen.getByText("Shared Back /home/commercial/tools")).toBeTruthy();
   });
 
-  it("uses shared back behavior on VPD Calculator", () => {
-    const screen = render(<VpdToolScreen />);
+  it("uses shared back behavior on VPD Calculator", async () => {
+    const screen = await render(<VpdToolScreen />);
 
     expect(screen.getByText("Shared Back /home/personal/tools")).toBeTruthy();
     expect(screen.getByText("VPD Calculator")).toBeTruthy();
   });
 
-  it("uses shared back behavior on Nutrient Chemistry", () => {
-    const screen = render(<NutrientChemistryToolScreen />);
+  it("uses shared back behavior on Nutrient Chemistry", async () => {
+    const screen = await render(<NutrientChemistryToolScreen />);
 
     expect(screen.getByText("Shared Back /home/personal/tools")).toBeTruthy();
     expect(screen.getByText("Nutrient Chemistry")).toBeTruthy();

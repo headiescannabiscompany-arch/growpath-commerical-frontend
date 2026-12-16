@@ -1,5 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { buildTouchEvent } from "@testing-library/react-native/dist/events/builders/common";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import SoilBuilderToolScreen from "@/app/home/personal/(tabs)/tools/soil-builder";
 
@@ -72,6 +74,13 @@ jest.mock("@/features/personal/tools/saveToolRunAndOpenJournal", () => ({
 
 import { soilMeasure } from "@/features/personal/tools/SoilMixResult";
 
+// Dispatch the enabled press without waiting for the deliberately held request.
+function dispatchPendingPress(target: ReturnType<Awaited<ReturnType<typeof render>>["getByLabelText"]>) {
+  const { handler } = findEventHandler(target, "press", { bubbles: true });
+  if (!handler) throw new Error("Expected an enabled handler for the pending action");
+  void handler(buildTouchEvent());
+}
+
 const example = {
   totalVolume: 30,
   volumeUnit: "gallons",
@@ -103,8 +112,8 @@ describe("Soil result recovery", () => {
           late = resolve;
         })
     );
-    const screen = render(<SoilBuilderToolScreen />);
-    fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
+    const screen = await render(<SoilBuilderToolScreen />);
+    await act(() => dispatchPendingPress(screen.getByLabelText("Run Soil Mix Builder")));
     await act(async () => {
       jest.advanceTimersByTime(30001);
     });
@@ -116,15 +125,15 @@ describe("Soil result recovery", () => {
       late({ outputs: { mixName: "Late" }, toolRun: { id: "late" } })
     );
     expect(screen.queryByText("Soil Mix Builder result")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
+    await fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
     await act(async () => {});
     expect(screen.getByText("Measure for this batch")).toBeTruthy();
   });
   it("ends a stalled secondary save while preserving the successful measured result", async () => {
     jest.useFakeTimers();
     mockCreateGrowpathModuleRecord.mockImplementationOnce(() => new Promise(() => {}));
-    const screen = render(<SoilBuilderToolScreen />);
-    fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
+    const screen = await render(<SoilBuilderToolScreen />);
+    await act(() => dispatchPendingPress(screen.getByLabelText("Run Soil Mix Builder")));
     await act(async () => {});
     expect(screen.getByText("Measure for this batch")).toBeTruthy();
     await act(async () => {
@@ -143,8 +152,8 @@ describe("Soil result recovery", () => {
       },
       toolRun: { id: "old" }
     });
-    const screen = render(<SoilBuilderToolScreen />);
-    fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
+    const screen = await render(<SoilBuilderToolScreen />);
+    await fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
     await waitFor(() =>
       expect(screen.getByText(/older result contains bulk groups only/)).toBeTruthy()
     );

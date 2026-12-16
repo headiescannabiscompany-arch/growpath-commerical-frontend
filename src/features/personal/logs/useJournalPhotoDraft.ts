@@ -39,10 +39,11 @@ export function useJournalPhotoDraft(
   }, []);
 
   useEffect(() => {
+    const currentPreviews = previews.current;
     active.current = true;
     return () => {
       active.current = false;
-      previews.current.forEach(releasePreview);
+      currentPreviews.forEach(releasePreview);
     };
   }, [releasePreview]);
 

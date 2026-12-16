@@ -70,7 +70,7 @@ describe("AuthProvider push registration handoff", () => {
   });
 
   it("passes the hydrated session into push registration", async () => {
-    render(
+    await render(
       <AuthProvider>
         <React.Fragment />
       </AuthProvider>

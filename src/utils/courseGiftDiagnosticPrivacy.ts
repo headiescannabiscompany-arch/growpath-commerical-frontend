@@ -91,9 +91,18 @@ export function containsCourseGiftDiagnostic(value: unknown): boolean {
 export function suppressCourseGiftDiagnostic(...values: unknown[]): boolean {
   try {
     if (privatePanelScopes > 0) return true;
-    // Evaluated on every capture/hook, including before React mounts or scrubs a
-    // fragment. No token is extracted or retained; native remains a separate gate.
-    if (typeof window !== "undefined" && privateText(window.location.href)) return true;
+    // Native aliases window to the global object without a browser location.
+    // A browser URL, even one that cannot be read, still takes precedence.
+    if (typeof window !== "undefined") {
+      if ("location" in window) {
+        const href = window.location.href;
+        if (typeof href !== "string" || !href || privateText(href)) return true;
+      } else {
+        if (typeof document !== "undefined" || window !== globalThis) return true;
+        const { OS } = require("react-native").Platform;
+        if (OS !== "android" && OS !== "ios") return true;
+      }
+    }
     return values.some(containsCourseGiftDiagnostic);
   } catch {
     return true;
@@ -108,6 +117,12 @@ export function privateSafeConsole(
   level: "log" | "warn" | "error" | "info",
   ...values: unknown[]
 ): boolean {
+  // Keep the general logger and account console silent without a readable URL.
+  try {
+    if (typeof window !== "undefined" && !("location" in window)) return false;
+  } catch {
+    return false;
+  }
   if (suppressCourseGiftDiagnostic(...values)) return false;
   console[level](...values);
   return true;

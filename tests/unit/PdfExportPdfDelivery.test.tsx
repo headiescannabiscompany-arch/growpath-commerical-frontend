@@ -1,5 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { buildTouchEvent } from "@testing-library/react-native/dist/events/builders/common";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import PdfExportScreen from "@/app/home/personal/(tabs)/tools/pdf-export";
 import { listToolRuns } from "@/api/toolRuns";
@@ -61,17 +63,18 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function pressHandler(screen: ReturnType<typeof render>, label: string) {
-  let node = screen.getByLabelText(label);
-  while (typeof node.props.onPress !== "function" && node.parent) node = node.parent;
-  return node.props.onPress as () => Promise<void>;
+function pressHandler(screen: Awaited<ReturnType<typeof render>>, label: string) {
+  const { handler } = findEventHandler(screen.getByLabelText(label), "press", { bubbles: true });
+  if (!handler) throw new Error(`Expected an enabled handler for ${label}`);
+  // Capture now, so stale-action tests still invoke the same captured callback.
+  return () => handler(buildTouchEvent()) as Promise<void>;
 }
 
 function result(method = "web-download") {
   return { filename: "growpath-timeline.pdf", method, dispose: jest.fn() };
 }
 
-async function ready(screen: ReturnType<typeof render>) {
+async function ready(screen: Awaited<ReturnType<typeof render>>) {
   await waitFor(() => expect(screen.getByLabelText("Export PDF")).toBeTruthy());
 }
 
@@ -116,9 +119,13 @@ describe("selected Personal grow PDF delivery", () => {
     (exportVisualTimeline as jest.Mock).mockResolvedValue("web-download");
   });
 
+  async function readySelectedPdf(screen: Awaited<ReturnType<typeof render>>) {
+    await waitFor(() => expect(screen.getByLabelText("Export PDF")).toBeTruthy());
+  }
+
   it("requires an explicit action, preserves HTML/CSV, and states the actual PDF scope", async () => {
-    const screen = render(<PdfExportScreen />);
-    await ready(screen);
+    const screen = await render(<PdfExportScreen />);
+    await readySelectedPdf(screen);
     expect(downloadPersonalGrowTimelinePdf).not.toHaveBeenCalled();
     expect(mockCan).toHaveBeenCalledWith("TOOL_PDF_EXPORT");
     expect(screen.getByLabelText("Export CSV")).toBeTruthy();
@@ -147,7 +154,7 @@ describe("selected Personal grow PDF delivery", () => {
       if (scope === "commercial")
         mockAccess.mockReturnValue({ ready: true, mode: "commercial", can: mockCan });
       else mockParams.mockReturnValue({});
-      const screen = render(
+      const screen = await render(
         <PdfExportScreen
           workspaceType={scope === "commercial" ? "commercial" : "personal"}
         />
@@ -169,7 +176,7 @@ describe("selected Personal grow PDF delivery", () => {
       if (condition === "signed-out") mockAuth.mockReturnValue({ isAuthed: false });
       if (condition === "facility")
         mockAccess.mockReturnValue({ ready: true, mode: "facility", can: mockCan });
-      const screen = render(<PdfExportScreen />);
+      const screen = await render(<PdfExportScreen />);
       await act(async () => {});
       expect(screen.queryByLabelText("Export PDF")).toBeNull();
       expect(downloadPersonalGrowTimelinePdf).not.toHaveBeenCalled();
@@ -179,8 +186,8 @@ describe("selected Personal grow PDF delivery", () => {
   it("permits a known selected grow's empty timeline PDF without pretending CSV has rows", async () => {
     (listWorkspaceLogs as jest.Mock).mockResolvedValue([]);
     (getWorkspaceGrowTimeline as jest.Mock).mockResolvedValue([]);
-    const screen = render(<PdfExportScreen />);
-    await ready(screen);
+    const screen = await render(<PdfExportScreen />);
+    await readySelectedPdf(screen);
     await act(async () => fireEvent.press(screen.getByLabelText("Export PDF")));
     expect(downloadPersonalGrowTimelinePdf).toHaveBeenCalledTimes(1);
     expect(exportToCsv).not.toHaveBeenCalled();
@@ -193,8 +200,8 @@ describe("selected Personal grow PDF delivery", () => {
       timeZone: ""
     });
     try {
-      const screen = render(<PdfExportScreen />);
-      await ready(screen);
+      const screen = await render(<PdfExportScreen />);
+      await readySelectedPdf(screen);
       expect(screen.getByText(/device's time zone could not be determined/)).toBeTruthy();
       await act(async () => fireEvent.press(screen.getByLabelText("Export PDF")));
       expect(downloadPersonalGrowTimelinePdf).not.toHaveBeenCalled();
@@ -206,13 +213,13 @@ describe("selected Personal grow PDF delivery", () => {
   it("serializes simultaneous captured PDF/HTML/CSV callbacks before a render can disable them", async () => {
     const pending = deferred<any>();
     (downloadPersonalGrowTimelinePdf as jest.Mock).mockReturnValue(pending.promise);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await ready(screen);
     const pdf = pressHandler(screen, "Export PDF");
     const csv = pressHandler(screen, "Export CSV");
     const html = pressHandler(screen, "Export Visual Timeline");
     let first!: Promise<void>;
-    act(() => {
+    await act(() => {
       first = pdf();
       void pdf();
       void csv();
@@ -233,12 +240,12 @@ describe("selected Personal grow PDF delivery", () => {
       const pending = deferred<any>();
       const exporter = format === "CSV" ? exportToCsv : exportVisualTimeline;
       (exporter as jest.Mock).mockReturnValue(pending.promise);
-      const screen = render(<PdfExportScreen />);
+      const screen = await render(<PdfExportScreen />);
       await ready(screen);
       const pdf = pressHandler(screen, "Export PDF");
       const existing = pressHandler(screen, `Export ${format}`);
       let first!: Promise<void>;
-      act(() => {
+      await act(() => {
         first = existing();
         void pdf();
       });
@@ -254,8 +261,8 @@ describe("selected Personal grow PDF delivery", () => {
     (downloadPersonalGrowTimelinePdf as jest.Mock).mockResolvedValue(
       result("native-share-file")
     );
-    const screen = render(<PdfExportScreen />);
-    await ready(screen);
+    const screen = await render(<PdfExportScreen />);
+    await readySelectedPdf(screen);
     await act(async () => fireEvent.press(screen.getByLabelText("Export PDF")));
     expect(screen.getByText("PDF share sheet opened.")).toBeTruthy();
   });
@@ -273,7 +280,7 @@ describe("selected Personal grow PDF delivery", () => {
       code,
       message: "secret/path/customer@example.test"
     });
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await ready(screen);
     await act(async () => fireEvent.press(screen.getByLabelText("Export PDF")));
     expect(screen.getByText(message)).toBeTruthy();
@@ -297,11 +304,11 @@ describe("selected Personal grow PDF delivery", () => {
     async (change) => {
       const pending = deferred<any>();
       (downloadPersonalGrowTimelinePdf as jest.Mock).mockReturnValue(pending.promise);
-      const screen = render(<PdfExportScreen />);
+      const screen = await render(<PdfExportScreen />);
       await ready(screen);
       const oldPress = pressHandler(screen, "Export PDF");
       let first!: Promise<void>;
-      act(() => {
+      await act(() => {
         first = oldPress();
       });
       const options = (downloadPersonalGrowTimelinePdf as jest.Mock).mock.calls[0][1];
@@ -327,7 +334,7 @@ describe("selected Personal grow PDF delivery", () => {
           ...mockAuth(),
           user: { id: "owner-1", role: "admin" }
         });
-      screen.rerender(<PdfExportScreen />);
+      await screen.rerender(<PdfExportScreen />);
       await act(async () => {
         await oldPress();
       });
@@ -345,14 +352,14 @@ describe("selected Personal grow PDF delivery", () => {
   );
 
   it("does not revive an A-to-B-to-A captured PDF action", async () => {
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await ready(screen);
     const oldPress = pressHandler(screen, "Export PDF");
     mockParams.mockReturnValue({ growId: "grow-2" });
-    screen.rerender(<PdfExportScreen />);
+    await screen.rerender(<PdfExportScreen />);
     await ready(screen);
     mockParams.mockReturnValue({ growId: "grow-1" });
-    screen.rerender(<PdfExportScreen />);
+    await screen.rerender(<PdfExportScreen />);
     await ready(screen);
     await act(async () => {
       await oldPress();
@@ -363,14 +370,14 @@ describe("selected Personal grow PDF delivery", () => {
   it("aborts on unmount before delivery and disposes any late result", async () => {
     const pending = deferred<any>();
     (downloadPersonalGrowTimelinePdf as jest.Mock).mockReturnValue(pending.promise);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await ready(screen);
     let first!: Promise<void>;
-    act(() => {
+    await act(() => {
       first = pressHandler(screen, "Export PDF")();
     });
     const options = (downloadPersonalGrowTimelinePdf as jest.Mock).mock.calls[0][1];
-    screen.unmount();
+    await screen.unmount();
     expect(options.signal.aborted).toBe(true);
     expect(options.isCurrentScope()).toBe(false);
     const stale = result();
@@ -387,14 +394,14 @@ describe("selected Personal grow PDF delivery", () => {
     (downloadPersonalGrowTimelinePdf as jest.Mock)
       .mockResolvedValueOnce(first)
       .mockResolvedValueOnce(second);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await ready(screen);
     await act(async () => fireEvent.press(screen.getByLabelText("Export PDF")));
     expect(first.dispose).not.toHaveBeenCalled();
     await act(async () => fireEvent.press(screen.getByLabelText("Export PDF")));
     expect(first.dispose).toHaveBeenCalledTimes(1);
     expect(second.dispose).not.toHaveBeenCalled();
-    screen.unmount();
+    await screen.unmount();
     expect(second.dispose).toHaveBeenCalledTimes(1);
   });
 
@@ -403,29 +410,31 @@ describe("selected Personal grow PDF delivery", () => {
     async (replacement) => {
       const pending = deferred<any>();
       (downloadPersonalGrowTimelinePdf as jest.Mock).mockReturnValueOnce(pending.promise);
-      let screen = render(<PdfExportScreen />);
+      let screen = await render(<PdfExportScreen />);
       await ready(screen);
       let first!: Promise<void>;
-      act(() => {
+      await act(() => {
         first = pressHandler(screen, "Export PDF")();
       });
       const options = (downloadPersonalGrowTimelinePdf as jest.Mock).mock.calls[0][1];
       if (replacement === "context") {
         mockParams.mockReturnValue({ growId: "grow-2" });
-        screen.rerender(<PdfExportScreen />);
+        await screen.rerender(<PdfExportScreen />);
       } else {
-        screen.unmount();
-        screen = render(<PdfExportScreen />);
+        await screen.unmount();
+        screen = await render(<PdfExportScreen />);
       }
       await ready(screen);
       expect(options.signal.aborted).toBe(true);
       expect(
         screen.getByText(/Another export or share sheet is still open/)
       ).toBeTruthy();
-      await act(async () => {
-        fireEvent.press(screen.getByLabelText("Export PDF"));
-        fireEvent.press(screen.getByLabelText("Export CSV"));
-        fireEvent.press(screen.getByLabelText("Export Visual Timeline"));
+      await act(() => {
+        for (const label of ["Export PDF", "Export CSV", "Export Visual Timeline"]) {
+          const { handler } = findEventHandler(screen.getByLabelText(label), "press", { bubbles: true });
+          // As in fireEvent, do not dispatch when the enabled resolver declines.
+          void handler?.(buildTouchEvent());
+        }
       });
       expect(downloadPersonalGrowTimelinePdf).toHaveBeenCalledTimes(1);
       expect(exportToCsv).not.toHaveBeenCalled();

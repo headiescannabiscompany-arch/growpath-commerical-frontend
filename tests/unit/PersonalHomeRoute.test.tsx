@@ -188,7 +188,7 @@ describe("PersonalHomeRoute", () => {
   });
 
   it("renders the personal command surface with grow, task, and tool context", async () => {
-    const screen = render(<PersonalHomeRoute />);
+    const screen = await render(<PersonalHomeRoute />);
 
     await waitFor(() => expect(screen.getByText("Blue Dream Run")).toBeTruthy());
 
@@ -229,14 +229,14 @@ describe("PersonalHomeRoute", () => {
       })
       .mockResolvedValueOnce([]);
 
-    const screen = render(<PersonalHomeRoute />);
+    const screen = await render(<PersonalHomeRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Unable to refresh your grow overview.")).toBeTruthy()
     );
     expect(screen.queryByText("Start a grow")).toBeNull();
     expect(screen.queryByRole("link", { name: "Sign in again" })).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Retry grow overview" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry grow overview" }));
     await waitFor(() => expect(screen.getByText("Start a grow")).toBeTruthy());
     expect(screen.getByRole("button", { name: "Create Grow" })).toBeTruthy();
   });
@@ -246,13 +246,13 @@ describe("PersonalHomeRoute", () => {
       .mockRejectedValueOnce(Object.assign(new Error("Not authenticated"), { status: 401 }))
       .mockResolvedValueOnce([]);
 
-    const screen = render(<PersonalHomeRoute />);
+    const screen = await render(<PersonalHomeRoute />);
 
     await waitFor(() =>
       expect(screen.getByRole("link", { name: "Sign in again" })).toBeTruthy()
     );
     expect(screen.queryByText("Start a grow")).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Retry grow overview" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry grow overview" }));
     await waitFor(() => expect(screen.getByText("Start a grow")).toBeTruthy());
     expect(screen.queryByRole("link", { name: "Sign in again" })).toBeNull();
   });
@@ -262,9 +262,14 @@ describe("PersonalHomeRoute", () => {
       user: { email: "admin@growpathai.com", role: "admin" }
     });
 
-    const screen = render(<PersonalHomeRoute />);
+    const screen = await render(<PersonalHomeRoute />);
 
     await waitFor(() => expect(screen.getByText("Blue Dream Run")).toBeTruthy());
     expect(screen.getByText("Platform Administration")).toBeTruthy();
   });
 });
+
+// SDK 58 routes consume the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);

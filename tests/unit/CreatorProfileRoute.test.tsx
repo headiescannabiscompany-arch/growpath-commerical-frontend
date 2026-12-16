@@ -7,11 +7,10 @@ import {
   waitFor,
   within
 } from "@testing-library/react-native";
-import { Linking, StyleSheet, View } from "react-native";
+import { Linking, StyleSheet } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 
 import CreatorProfileRoute from "@/app/creators/[ownerId]";
-import AppCard from "@/components/layout/AppCard";
 
 const mockSearchVideos = jest.fn();
 const mockGetPublicCreatorProfile = jest.fn();
@@ -120,7 +119,7 @@ describe("CreatorProfileRoute", () => {
   });
 
   it("shows only the accessible creator library and canonical follow action", async () => {
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
 
     await waitFor(() => expect(screen.getByText("Propagation basics")).toBeTruthy());
     expect(mockSearchVideos).toHaveBeenCalledWith({
@@ -147,10 +146,10 @@ describe("CreatorProfileRoute", () => {
     async ({ from, editor }) => {
       mockParams = { ...mockParams, from };
       mockGetPublicCreatorProfile.mockResolvedValue(published());
-      render(<CreatorProfileRoute />);
+      await render(<CreatorProfileRoute />);
       await screen.findByText("Learning one plant at a time.");
 
-      fireEvent.press(screen.getByRole("button", { name: "Back" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Back" }));
       if (editor) {
         expect(mockReplace).toHaveBeenCalledWith("/home/personal/more/links");
         expect(mockBack).not.toHaveBeenCalled();
@@ -166,13 +165,13 @@ describe("CreatorProfileRoute", () => {
 
   it.each(["authentication", "entitlements", "failed access"])(
     "retains the fixed editor return during %s readiness without reading records",
-    (status) => {
+    async (status) => {
       mockParams = { ...mockParams, from: "creator-profile-editor" };
       if (status === "authentication") mockAuth.isHydrating = true;
       else mockAccess.ready = false;
       if (status === "failed access") mockAccess.bootstrapError = new Error("offline");
-      render(<CreatorProfileRoute />);
-      fireEvent.press(screen.getByRole("button", { name: "Back" }));
+      await render(<CreatorProfileRoute />);
+      await fireEvent.press(screen.getByRole("button", { name: "Back" }));
       expect(mockReplace).toHaveBeenCalledWith("/home/personal/more/links");
       expect(mockBack).not.toHaveBeenCalled();
       expect(mockGetPublicCreatorProfile).not.toHaveBeenCalled();
@@ -180,11 +179,11 @@ describe("CreatorProfileRoute", () => {
     }
   );
 
-  it("ignores an arbitrary return URL while readiness is unresolved", () => {
+  it("ignores an arbitrary return URL while readiness is unresolved", async () => {
     mockParams = { ...mockParams, from: "https://example.com" };
     mockAuth.isHydrating = true;
-    render(<CreatorProfileRoute />);
-    fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    await render(<CreatorProfileRoute />);
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(mockReplace).not.toHaveBeenCalled();
   });
@@ -193,7 +192,7 @@ describe("CreatorProfileRoute", () => {
     mockAuth = { ...mockAuth, isAuthed: false, user: null, token: null };
     mockSearchVideos.mockResolvedValue([]);
     mockGetPublicCreatorProfile.mockResolvedValue(published());
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     await waitFor(() =>
       expect(screen.getByText("Learning one plant at a time.")).toBeTruthy()
     );
@@ -207,14 +206,14 @@ describe("CreatorProfileRoute", () => {
     );
     expect(mockGetPublicCreatorProfile).toHaveBeenCalledWith("owner-1");
     expect(Linking.openURL).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("My channel (external website)"));
+    await fireEvent.press(screen.getByLabelText("My channel (external website)"));
     expect(Linking.openURL).toHaveBeenCalledWith("https://example.com/channel");
   });
 
   it("creator preview uses only the published snapshot and a rebuilt versioned API URL", async () => {
     mockParams = { ...mockParams, from: "creator-profile-editor", title: "PRIVATE QUERY" };
     mockGetPublicCreatorProfile.mockResolvedValue(published({ draft: { bio: "PRIVATE DRAFT" }, email: "private@example.invalid" }));
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     const details = JSON.parse((await screen.findByTestId("public-share-details")).props.children);
     expect(details.description).toBe("Learning one plant at a time.");
     const url = new URL(details.socialPreviewUrl);
@@ -234,7 +233,7 @@ describe("CreatorProfileRoute", () => {
         name: "Private legal name"
       })
     );
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     await waitFor(() =>
       expect(screen.getByText("Learning one plant at a time.")).toBeTruthy()
     );
@@ -250,19 +249,22 @@ describe("CreatorProfileRoute", () => {
       if (!signedIn) mockAuth = { ...mockAuth, isAuthed: false, user: null, token: null };
       mockSearchVideos.mockResolvedValue([]);
       mockGetPublicCreatorProfile.mockResolvedValue(published({ displayName }));
-      render(<CreatorProfileRoute />);
+      await render(<CreatorProfileRoute />);
       await waitFor(() => expect(screen.getAllByText(displayName)).toHaveLength(2));
 
       // Use the real AppCard: it wraps children in its own content View. A row
       // on the outer card lets that wrapper overflow before the name can wrap.
-      const card = screen.UNSAFE_getAllByType(AppCard)[0];
+      const heading = screen.getByRole("header", { name: displayName });
+      const identity = screen.getAllByText(displayName).find((node) => node !== heading);
+      const card = identity?.parent?.parent?.parent;
+      if (!card) throw new Error("Missing creator identity card");
       expect(StyleSheet.flatten(card.props.style)).toMatchObject({
         alignItems: "stretch",
         flexDirection: "column"
       });
       expect(
         card
-          .findAllByType(View)
+          .queryAll((node) => node.type === "View")
           .some((node: { props: { style?: StyleProp<ViewStyle> } }) => {
             const style = StyleSheet.flatten(node.props.style);
             return style?.minWidth === 0 && style?.width === "100%";
@@ -276,7 +278,7 @@ describe("CreatorProfileRoute", () => {
   it("keeps an absent/withdrawn profile private and does not invent a public name from the session", async () => {
     mockAuth.user = { id: "owner-1", name: "Private account name" };
     mockSearchVideos.mockResolvedValue([]);
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     await waitFor(() =>
       expect(screen.getByText("No public creator page is available.")).toBeTruthy()
     );
@@ -288,13 +290,13 @@ describe("CreatorProfileRoute", () => {
   it("keeps a published profile usable when the video request fails and retries only videos", async () => {
     mockGetPublicCreatorProfile.mockResolvedValue(published());
     mockSearchVideos.mockRejectedValueOnce(new Error("Temporary network error"));
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     await waitFor(() =>
       expect(screen.getByText("Creator videos unavailable")).toBeTruthy()
     );
     expect(screen.getByText("Learning one plant at a time.")).toBeTruthy();
     expect(screen.queryByText(/0 videos|No videos are available/)).toBeNull();
-    fireEvent.press(screen.getByLabelText("Retry creator videos unavailable"));
+    await fireEvent.press(screen.getByLabelText("Retry creator videos unavailable"));
     await waitFor(() => expect(screen.getByText("Propagation basics")).toBeTruthy());
     expect(mockGetPublicCreatorProfile).toHaveBeenCalledTimes(1);
     expect(mockSearchVideos).toHaveBeenCalledTimes(2);
@@ -304,7 +306,7 @@ describe("CreatorProfileRoute", () => {
     mockGetPublicCreatorProfile.mockRejectedValueOnce(
       new Error("Temporary network error")
     );
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     await waitFor(() =>
       expect(screen.getByText("Creator profile unavailable")).toBeTruthy()
     );
@@ -314,9 +316,9 @@ describe("CreatorProfileRoute", () => {
     const read = deferred();
     mockGetPublicCreatorProfile.mockReturnValueOnce(read.promise);
     const retry = screen.getByLabelText("Retry creator profile unavailable");
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
+    await act(async () => {
+      await fireEvent.press(retry);
+      await fireEvent.press(retry);
     });
     expect(mockGetPublicCreatorProfile).toHaveBeenCalledTimes(2);
     await act(async () => read.resolve(published()));
@@ -335,7 +337,7 @@ describe("CreatorProfileRoute", () => {
     mockGetPublicCreatorProfile.mockResolvedValue(
       published({ links: [{ label: "Unsafe destination", url }] })
     );
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     await waitFor(() =>
       expect(screen.getByText("Learning one plant at a time.")).toBeTruthy()
     );
@@ -347,11 +349,11 @@ describe("CreatorProfileRoute", () => {
   it("reports external navigation failure without removing the published page", async () => {
     mockGetPublicCreatorProfile.mockResolvedValue(published());
     jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error("Cannot open"));
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("My channel (external website)")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("My channel (external website)"));
+    await fireEvent.press(screen.getByLabelText("My channel (external website)"));
     await waitFor(() =>
       expect(
         screen.getByText("This external link could not be opened. Please try again.")
@@ -365,21 +367,21 @@ describe("CreatorProfileRoute", () => {
     async (source) => {
       if (source === "authentication") mockAuth.isHydrating = true;
       else mockAccess.ready = false;
-      const view = render(<CreatorProfileRoute />);
+      const view = await render(<CreatorProfileRoute />);
       expect(mockGetPublicCreatorProfile).not.toHaveBeenCalled();
       expect(mockSearchVideos).not.toHaveBeenCalled();
       expect(screen.queryByLabelText("Follow owner-1")).toBeNull();
       mockAuth.isHydrating = false;
       mockAccess.ready = true;
-      view.rerender(<CreatorProfileRoute />);
+      await view.rerender(<CreatorProfileRoute />);
       await waitFor(() => expect(screen.getByText("Propagation basics")).toBeTruthy());
     }
   );
 
   it("offers recoverable access-check retry without starting record requests", async () => {
     mockAccess = { ...mockAccess, ready: false, bootstrapError: new Error("offline") };
-    render(<CreatorProfileRoute />);
-    fireEvent.press(screen.getByLabelText("Retry video access"));
+    await render(<CreatorProfileRoute />);
+    await fireEvent.press(screen.getByLabelText("Retry video access"));
     await waitFor(() => expect(mockRetryMe).toHaveBeenCalledTimes(1));
     expect(mockGetPublicCreatorProfile).not.toHaveBeenCalled();
     expect(mockSearchVideos).not.toHaveBeenCalled();
@@ -390,7 +392,7 @@ describe("CreatorProfileRoute", () => {
     const oldVideos = deferred();
     mockGetPublicCreatorProfile.mockReturnValueOnce(oldProfile.promise);
     mockSearchVideos.mockReturnValueOnce(oldVideos.promise);
-    const view = render(<CreatorProfileRoute />);
+    const view = await render(<CreatorProfileRoute />);
     mockParams = { ownerId: "owner-2" };
     mockGetPublicCreatorProfile.mockResolvedValue(
       published({
@@ -401,7 +403,7 @@ describe("CreatorProfileRoute", () => {
       })
     );
     mockSearchVideos.mockResolvedValue(videoRows("owner-2", "Second video"));
-    view.rerender(<CreatorProfileRoute />);
+    await view.rerender(<CreatorProfileRoute />);
     await waitFor(() => expect(screen.getByText("Second bio")).toBeTruthy());
     await act(async () => {
       oldProfile.resolve(published());
@@ -419,7 +421,7 @@ describe("CreatorProfileRoute", () => {
     "clears profile, videos and follow state on %s changes before reloading",
     async (change) => {
       mockGetPublicCreatorProfile.mockResolvedValueOnce(published());
-      const view = render(<CreatorProfileRoute />);
+      const view = await render(<CreatorProfileRoute />);
       await waitFor(() =>
         expect(screen.getByText("Learning one plant at a time.")).toBeTruthy()
       );
@@ -433,7 +435,7 @@ describe("CreatorProfileRoute", () => {
       if (change === "facility") mockAccess.facilityId = "facility-b";
       if (change === "signout")
         mockAuth = { ...mockAuth, isAuthed: false, user: null, token: null };
-      view.rerender(<CreatorProfileRoute />);
+      await view.rerender(<CreatorProfileRoute />);
       expect(screen.queryByText("Learning one plant at a time.")).toBeNull();
       expect(screen.queryByText("Propagation basics")).toBeNull();
       expect(screen.queryByLabelText("Follow owner-1")).toBeNull();
@@ -451,7 +453,7 @@ describe("CreatorProfileRoute", () => {
       published({ ownerId: "different-owner" })
     );
     mockSearchVideos.mockResolvedValue([]);
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     await waitFor(() =>
       expect(screen.getByText("Creator profile unavailable")).toBeTruthy()
     );
@@ -463,7 +465,7 @@ describe("CreatorProfileRoute", () => {
   it("rejects mismatched video owners without hiding a verified public profile", async () => {
     mockGetPublicCreatorProfile.mockResolvedValue(published());
     mockSearchVideos.mockResolvedValue(videoRows("different-owner", "Wrong-owner video"));
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     await waitFor(() =>
       expect(screen.getByText("Creator videos unavailable")).toBeTruthy()
     );
@@ -473,7 +475,7 @@ describe("CreatorProfileRoute", () => {
 
   it("does not request malformed owner routes or share untrusted query paths", async () => {
     mockParams = { ownerId: "owner-1?token=secret" };
-    render(<CreatorProfileRoute />);
+    await render(<CreatorProfileRoute />);
     await waitFor(() =>
       expect(screen.getByText("Creator profile unavailable")).toBeTruthy()
     );

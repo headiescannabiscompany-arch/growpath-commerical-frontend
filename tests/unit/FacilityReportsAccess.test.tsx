@@ -1,5 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 
 import FacilityReportsTab from "@/app/home/facility/(tabs)/reports";
 import { getFacilityComplianceExport } from "@/api/complianceExport";
@@ -79,6 +81,18 @@ jest.mock("@/components/ScreenBoundary", () => {
   };
 });
 
+async function startPendingExport(button: Parameters<typeof findEventHandler>[0]) {
+  let completion: unknown;
+  await act(() => {
+    const handler = isInstanceMounted(button)
+      ? findEventHandler(button, "press", { bubbles: true }).handler
+      : null;
+    if (!handler) throw new Error("Expected an enabled export control before settlement.");
+    completion = handler();
+  });
+  return { completion };
+}
+
 describe("FacilityReportsTab viewer access", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -95,12 +109,19 @@ describe("FacilityReportsTab viewer access", () => {
   });
 
   it("keeps compliance export hidden for a viewer", async () => {
-    const screen = render(<FacilityReportsTab />);
+    let finishReport!: (report: ReturnType<typeof reportFixture>) => void;
+    jest.mocked(getFacilityReport).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishReport = resolve;
+      })
+    );
+    const screen = await render(<FacilityReportsTab />);
     expect(screen.getByLabelText("Loading facility reports").props).toMatchObject({
       accessibilityLiveRegion: "polite",
       accessibilityRole: "progressbar"
     });
     await act(async () => {
+      finishReport(reportFixture());
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -143,27 +164,27 @@ describe("FacilityReportsTab viewer access", () => {
         .mockReturnValueOnce("blob:packet-3")
     });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
-    let screen: ReturnType<typeof render> | undefined;
+    let screen: Awaited<ReturnType<typeof render>> | undefined;
     try {
-      screen = render(<FacilityReportsTab />);
+      screen = await render(<FacilityReportsTab />);
       await screen.findByText("Tasks");
-      fireEvent.press(screen.getByLabelText("Export compliance packet"));
+      await fireEvent.press(screen.getByLabelText("Export compliance packet"));
       await screen.findByText(/Download requested:/);
       expect(click).toHaveBeenCalledTimes(1);
       expect(remove).toHaveBeenCalledTimes(1);
       expect(revoke).not.toHaveBeenCalled();
       expect(screen.queryByText(/Export ready/)).toBeNull();
-      fireEvent.press(screen.getByLabelText("Export compliance packet"));
+      await fireEvent.press(screen.getByLabelText("Export compliance packet"));
       await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
       expect(revoke.mock.calls).toEqual([["blob:packet-1"]]);
       mockAuth = { user: { id: "another-owner" }, token: "another-session" };
-      screen.rerender(<FacilityReportsTab />);
+      await screen.rerender(<FacilityReportsTab />);
       expect(revoke.mock.calls).toEqual([["blob:packet-1"], ["blob:packet-2"]]);
       expect(screen.queryByText(/Download requested:/)).toBeNull();
       click.mockImplementationOnce(() => {
         throw new Error("Browser download unavailable");
       });
-      fireEvent.press(screen.getByLabelText("Export compliance packet"));
+      await fireEvent.press(screen.getByLabelText("Export compliance packet"));
       await waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:packet-3"));
       expect(revoke.mock.calls).toEqual([
         ["blob:packet-1"],
@@ -173,14 +194,17 @@ describe("FacilityReportsTab viewer access", () => {
       expect(screen.queryByText(/Download requested:/)).toBeNull();
       expect(screen.queryByRole("header", { name: "Export packet coverage" })).toBeNull();
     } finally {
-      screen?.unmount();
-      for (const [target, key, descriptor] of [
-        [globalThis, "document", previousDocument],
-        [URL, "createObjectURL", previousCreate],
-        [URL, "revokeObjectURL", previousRevoke]
-      ] as const) {
-        if (descriptor) Object.defineProperty(target, key, descriptor);
-        else Reflect.deleteProperty(target, key);
+      try {
+        await screen?.unmount();
+      } finally {
+        for (const [target, key, descriptor] of [
+          [globalThis, "document", previousDocument],
+          [URL, "createObjectURL", previousCreate],
+          [URL, "revokeObjectURL", previousRevoke]
+        ] as const) {
+          if (descriptor) Object.defineProperty(target, key, descriptor);
+          else Reflect.deleteProperty(target, key);
+        }
       }
     }
   });
@@ -194,20 +218,20 @@ describe("FacilityReportsTab viewer access", () => {
           finishExport = resolve;
         })
     );
-    const screen = render(<FacilityReportsTab />);
+    const screen = await render(<FacilityReportsTab />);
     await waitFor(() =>
       expect(screen.getByRole("header", { name: "Facility Reports" })).toBeTruthy()
     );
     const exportButton = screen.getByLabelText("Export compliance packet");
 
-    fireEvent.press(exportButton);
-    fireEvent.press(exportButton);
+    const { completion: firstExport } = await startPendingExport(exportButton);
+    const repeatPress = fireEvent.press(screen.getByLabelText("Export compliance packet"));
 
     expect(getFacilityComplianceExport).toHaveBeenCalledTimes(1);
     expect(
       screen.getByLabelText("Export compliance packet").props.accessibilityState
     ).toMatchObject({ busy: true, disabled: true });
-    finishExport?.({
+    const packet = {
       ...packetFixture(),
       facilityName: "Viewer Facility",
       generatedAt: "2026-08-11T00:00:00.000Z",
@@ -230,6 +254,10 @@ describe("FacilityReportsTab viewer access", () => {
           cancelledDeviations: 0
         }
       }
+    };
+    await act(async () => {
+      finishExport?.(packet);
+      await Promise.all([firstExport, repeatPress]);
     });
 
     const feedback = await screen.findByText("Export ready with 2 records.");
@@ -239,7 +267,7 @@ describe("FacilityReportsTab viewer access", () => {
 
   it("keeps first-load failure unknown and recovers through single-flight Retry", async () => {
     jest.mocked(getFacilityReport).mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<FacilityReportsTab />);
+    const screen = await render(<FacilityReportsTab />);
     await screen.findByText("Report unavailable");
     expect(screen.queryByText("No report available")).toBeNull();
     expect(screen.queryByRole("header", { name: "Tasks" })).toBeNull();
@@ -250,21 +278,30 @@ describe("FacilityReportsTab viewer access", () => {
           finish = r;
         })
     );
-    fireEvent.press(screen.getByLabelText("Refresh facility reports"));
-    fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+    const retry = screen.getByLabelText("Refresh facility reports");
+    let firstCompletion: unknown;
+    await act(() => {
+      const handler = isInstanceMounted(retry)
+        ? findEventHandler(retry, "press", { bubbles: true }).handler
+        : null;
+      if (!handler) throw new Error("Expected the initial report retry before settlement.");
+      firstCompletion = handler();
+    });
+    const secondCompletion = fireEvent.press(screen.getByLabelText("Refresh facility reports"));
     expect(getFacilityReport).toHaveBeenCalledTimes(2);
     await act(async () => {
       finish(reportFixture());
+      await Promise.all([firstCompletion, secondCompletion]);
     });
     expect(screen.getByText("11")).toBeTruthy();
     expect(screen.queryByText("Report unavailable")).toBeNull();
   });
 
   it("retains a labeled summary after failed refresh and clears the label on recovery", async () => {
-    const screen = render(<FacilityReportsTab />);
+    const screen = await render(<FacilityReportsTab />);
     await screen.findByText("11");
     jest.mocked(getFacilityReport).mockRejectedValueOnce(new Error("offline"));
-    fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility reports"));
     await screen.findByText("Retry");
     expect(screen.getByText("11")).toBeTruthy();
     expect(screen.getByText(/Previously loaded report/)).toBeTruthy();
@@ -273,9 +310,7 @@ describe("FacilityReportsTab viewer access", () => {
         screen.getByLabelText("Refresh facility reports").props.accessibilityState.busy
       ).toBe(false)
     );
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Refresh facility reports"));
-    });
+    await fireEvent.press(screen.getByLabelText("Refresh facility reports"));
     await waitFor(() =>
       expect(screen.queryByText(/Previously loaded report/)).toBeNull()
     );
@@ -287,7 +322,7 @@ describe("FacilityReportsTab viewer access", () => {
     { ...reportFixture(), tasks: { total: -1 } }
   ])("rejects malformed or wrong-Facility summaries", async (value) => {
     jest.mocked(getFacilityReport).mockResolvedValueOnce(value as any);
-    const screen = render(<FacilityReportsTab />);
+    const screen = await render(<FacilityReportsTab />);
     await screen.findByText("Report unavailable");
     expect(screen.queryByRole("header", { name: "Tasks" })).toBeNull();
   });
@@ -310,8 +345,10 @@ describe("FacilityReportsTab viewer access", () => {
             finishExport = r;
           })
       );
-      const screen = render(<FacilityReportsTab />);
-      fireEvent.press(screen.getByLabelText("Export compliance packet"));
+      const screen = await render(<FacilityReportsTab />);
+      const { completion: oldExport } = await startPendingExport(
+        screen.getByLabelText("Export compliance packet")
+      );
       if (kind === "account") mockAuth = { ...mockAuth, user: { id: "new-user" } };
       if (kind === "session") mockAuth = { ...mockAuth, token: "new-token" };
       if (kind === "facility") mockFacilityId = "facility-2";
@@ -321,11 +358,12 @@ describe("FacilityReportsTab viewer access", () => {
         ...reportFixture(mockFacilityId),
         tasks: { ...reportFixture().tasks, total: 22 }
       });
-      screen.rerender(<FacilityReportsTab />);
+      await screen.rerender(<FacilityReportsTab />);
       await screen.findByText("22");
       await act(async () => {
         finishReport(reportFixture());
         finishExport(packetFixture());
+        await oldExport;
       });
       expect(screen.queryByText("11")).toBeNull();
       expect(screen.queryByRole("header", { name: "Export packet coverage" })).toBeNull();
@@ -335,12 +373,12 @@ describe("FacilityReportsTab viewer access", () => {
 
   it("removes earlier export success during a retry and does not retain it after failure", async () => {
     mockCanExport = true;
-    const screen = render(<FacilityReportsTab />);
+    const screen = await render(<FacilityReportsTab />);
     await screen.findByText("11");
-    fireEvent.press(screen.getByLabelText("Export compliance packet"));
+    await fireEvent.press(screen.getByLabelText("Export compliance packet"));
     await screen.findByText("Export ready with 2 records.");
     jest.mocked(getFacilityComplianceExport).mockRejectedValueOnce(new Error("offline"));
-    fireEvent.press(screen.getByLabelText("Export compliance packet"));
+    await fireEvent.press(screen.getByLabelText("Export compliance packet"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Export compliance packet").props.accessibilityState.busy
@@ -359,9 +397,9 @@ describe("FacilityReportsTab viewer access", () => {
   ])("rejects invalid export metadata", async (packet) => {
     mockCanExport = true;
     jest.mocked(getFacilityComplianceExport).mockResolvedValueOnce(packet as any);
-    const screen = render(<FacilityReportsTab />);
+    const screen = await render(<FacilityReportsTab />);
     await screen.findByText("11");
-    fireEvent.press(screen.getByLabelText("Export compliance packet"));
+    await fireEvent.press(screen.getByLabelText("Export compliance packet"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Export compliance packet").props.accessibilityState.busy

@@ -43,7 +43,7 @@ describe("DiagnosisHistoryScreen", () => {
   });
 
   it("shows provider, crop context, and latest feedback after reload", async () => {
-    const screen = render(
+    const screen = await render(
       <DiagnosisHistoryScreen navigation={{ navigate: mockNavigate }} />
     );
 
@@ -58,7 +58,7 @@ describe("DiagnosisHistoryScreen", () => {
       screen.getByText("Latest note: New growth improved after pH correction.")
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Open diagnosis Possible pH drift"));
+    await fireEvent.press(screen.getByLabelText("Open diagnosis Possible pH drift"));
 
     expect(mockNavigate).toHaveBeenCalledWith("DiagnoseScreen", {
       diagnosisId: "diag-1",

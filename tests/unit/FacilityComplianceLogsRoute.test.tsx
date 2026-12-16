@@ -63,9 +63,9 @@ describe("Facility compliance logs direct route", () => {
     mockFacilityRole = "VIEWER";
   });
 
-  it("is read-only and accurately headed for a Viewer", () => {
+  it("is read-only and accurately headed for a Viewer", async () => {
     mockCan.mockReturnValue(false);
-    const screen = render(<ComplianceLogsScreen />);
+    const screen = await render(<ComplianceLogsScreen />);
 
     expect(screen.getByText("Compliance Logs")).toBeTruthy();
     expect(screen.getByText("No compliance logs yet")).toBeTruthy();
@@ -79,18 +79,18 @@ describe("Facility compliance logs direct route", () => {
     mockFacilityRole = "STAFF";
     mockCan.mockReturnValue(true);
     mockCreateLog.mockResolvedValue({ id: "log-1" });
-    const screen = render(<ComplianceLogsScreen />);
+    const screen = await render(<ComplianceLogsScreen />);
 
     expect(screen.getAllByRole("radio")).toHaveLength(8);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Compliance log title"),
       "Daily room check"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Compliance log notes"),
       "No issues found"
     );
-    fireEvent.press(screen.getByLabelText("Create compliance log"));
+    await fireEvent.press(screen.getByLabelText("Create compliance log"));
 
     await waitFor(() =>
       expect(mockCreateLog).toHaveBeenCalledWith({

@@ -95,7 +95,7 @@ describe("CommercialTaskDetailRoute", () => {
   });
 
   it("marks a commercial task complete through the global task endpoint", async () => {
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
@@ -105,7 +105,7 @@ describe("CommercialTaskDetailRoute", () => {
       params: { workspaceType: "commercial" }
     });
 
-    fireEvent.press(screen.getByLabelText("Complete commercial task"));
+    await fireEvent.press(screen.getByLabelText("Complete commercial task"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -129,12 +129,12 @@ describe("CommercialTaskDetailRoute", () => {
       recordStore: "commercial_grow",
       sourceGrowId: "grow-record-7"
     };
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
     );
-    fireEvent.press(screen.getByLabelText("Complete commercial task"));
+    await fireEvent.press(screen.getByLabelText("Complete commercial task"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -166,7 +166,7 @@ describe("CommercialTaskDetailRoute", () => {
       return Promise.resolve(null);
     });
 
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Nested commercial task").length).toBeGreaterThan(0)
@@ -174,7 +174,7 @@ describe("CommercialTaskDetailRoute", () => {
   });
 
   it("opens the linked source object from the task detail", async () => {
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
@@ -216,7 +216,7 @@ describe("CommercialTaskDetailRoute", () => {
     expect(screen.getAllByText("weekly").length).toBeGreaterThan(0);
     expect(screen.getByText("1 hour before")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("View commercial task source"));
+    await fireEvent.press(screen.getByLabelText("View commercial task source"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/commercial/products/product-1");
   });
@@ -227,20 +227,20 @@ describe("CommercialTaskDetailRoute", () => {
       sourceId: "alert-1",
       linkedAlertId: "alert-1"
     };
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
     );
 
-    fireEvent.press(screen.getByLabelText("View commercial task source"));
+    await fireEvent.press(screen.getByLabelText("View commercial task source"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/commercial/products/product-1");
     expect(screen.queryByLabelText("View commercial task linked object")).toBeNull();
   });
 
   it("does not duplicate linked object action when the source already opens it", async () => {
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
@@ -255,13 +255,13 @@ describe("CommercialTaskDetailRoute", () => {
       sourceId: "",
       linkedForumThreadId: "thread-product"
     };
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
     );
 
-    fireEvent.press(screen.getByLabelText("View commercial task source"));
+    await fireEvent.press(screen.getByLabelText("View commercial task source"));
 
     expect(mockPush).toHaveBeenCalledWith("/forum/post?id=thread-product");
   });
@@ -273,13 +273,13 @@ describe("CommercialTaskDetailRoute", () => {
       linkedCourseId: "course-1",
       linkedLessonId: "lesson-1"
     };
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
     );
 
-    fireEvent.press(screen.getByLabelText("View commercial task source"));
+    await fireEvent.press(screen.getByLabelText("View commercial task source"));
 
     expect(mockPush).toHaveBeenCalledWith(
       "/home/commercial/courses/course-1?lessonId=lesson-1"
@@ -294,7 +294,7 @@ describe("CommercialTaskDetailRoute", () => {
       linkedLessonId: "lesson-1",
       linkedCourseAssignmentId: "assignment-1"
     };
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
@@ -304,7 +304,7 @@ describe("CommercialTaskDetailRoute", () => {
     expect(screen.getByText("Lesson")).toBeTruthy();
     expect(screen.getAllByText("lesson-1").length).toBeGreaterThan(0);
 
-    fireEvent.press(screen.getByLabelText("View commercial task source"));
+    await fireEvent.press(screen.getByLabelText("View commercial task source"));
 
     expect(mockPush).toHaveBeenCalledWith(
       "/home/commercial/courses/course-1?lessonId=lesson-1&assignmentId=assignment-1"
@@ -318,13 +318,13 @@ describe("CommercialTaskDetailRoute", () => {
       sourceObjectId: "",
       linkedFeedCampaignId: "campaign-1"
     };
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
     );
 
-    fireEvent.press(screen.getByLabelText("View commercial task source"));
+    await fireEvent.press(screen.getByLabelText("View commercial task source"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/commercial/feed?campaignId=campaign-1");
   });
@@ -337,13 +337,13 @@ describe("CommercialTaskDetailRoute", () => {
       linkedProductId: "product-1",
       linkedProductBatchId: "batch-1"
     };
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
     );
 
-    fireEvent.press(screen.getByLabelText("View commercial task source"));
+    await fireEvent.press(screen.getByLabelText("View commercial task source"));
 
     expect(mockPush).toHaveBeenCalledWith(
       "/home/commercial/products/product-1?batchId=batch-1"
@@ -358,7 +358,7 @@ describe("CommercialTaskDetailRoute", () => {
       linkedProductTrialId: "",
       linkedTrialId: "trial-linked-1"
     };
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
@@ -366,7 +366,7 @@ describe("CommercialTaskDetailRoute", () => {
     expect(screen.getByText("Product trial")).toBeTruthy();
     expect(screen.getAllByText("trial-linked-1").length).toBeGreaterThan(0);
 
-    fireEvent.press(screen.getByLabelText("View commercial task source"));
+    await fireEvent.press(screen.getByLabelText("View commercial task source"));
 
     expect(mockPush).toHaveBeenCalledWith(
       "/home/commercial/evidence-runs/trial-linked-1"
@@ -382,7 +382,7 @@ describe("CommercialTaskDetailRoute", () => {
       linkedStorefrontId: "",
       publicSlug: "living-soil-labs"
     };
-    const screen = render(<CommercialTaskDetailRoute />);
+    const screen = await render(<CommercialTaskDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Connect Stripe price").length).toBeGreaterThan(0)
@@ -390,7 +390,7 @@ describe("CommercialTaskDetailRoute", () => {
     expect(screen.getByText("Storefront")).toBeTruthy();
     expect(screen.getAllByText("living-soil-labs").length).toBeGreaterThan(0);
 
-    fireEvent.press(screen.getByLabelText("View commercial task source"));
+    await fireEvent.press(screen.getByLabelText("View commercial task source"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/commercial/storefront");
   });

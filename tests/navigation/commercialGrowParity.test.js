@@ -92,8 +92,8 @@ describe("Commercial crop-aware grow parity", () => {
 
     expect(adapter).toContain('"/api/commercial/grows"');
     expect(adapter).toContain('workspaceType: "commercial"');
-    expect(adapter).toContain("listWorkspaceLogs(workspace, growId)");
-    expect(adapter).toContain("listWorkspaceTasks(workspace, growId)");
+    expect(adapter).toContain("listWorkspaceLogs(workspace, growId, options)");
+    expect(adapter).toContain("listWorkspaceTasks(workspace, growId, options)");
     expect(adapter).toContain('commercialGrowChildPath(growId, "plants")');
     expect(adapter).toContain('commercialGrowChildPath(data.growId, "plants")');
     expect(adapter).toContain('commercialGrowChildPath(growId, "logs")');
@@ -157,7 +157,9 @@ describe("Commercial crop-aware grow parity", () => {
     expect(routeBuilder).toContain('workspaceType === "commercial"');
     expect(routeBuilder).toContain("${basePath}/tools/saved-runs?");
     expect(comparison).toContain('workspaceType: "commercial"');
-    expect(comparison).toContain("listWorkspaceGrows(workspace)");
+    expect(comparison).toContain(
+      "listWorkspaceGrows(workspace, { verifyRecords: true })"
+    );
     expect(comparison).toContain("createTaskFromToolRun(");
   });
 

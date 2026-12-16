@@ -133,7 +133,7 @@ describe("Business Desk provider operation recovery", () => {
     );
     mockGetOperation.mockResolvedValue(terminalPacket("terminal-operation"));
 
-    const screen = render(<Probe workspace={{ workspaceType: "commercial" }} />);
+    const screen = await render(<Probe workspace={{ workspaceType: "commercial" }} />);
 
     expect(await screen.findByText(/idle\|terminal-operation\|Recovered/i)).toBeTruthy();
     expect(mockLoadLatest).toHaveBeenCalledWith("account-one:commercial", "business_ask");
@@ -146,10 +146,10 @@ describe("Business Desk provider operation recovery", () => {
         : null
     );
     mockGetOperation.mockResolvedValue(terminalPacket("commercial-operation"));
-    const screen = render(<Probe workspace={{ workspaceType: "commercial" }} />);
+    const screen = await render(<Probe workspace={{ workspaceType: "commercial" }} />);
     expect(await screen.findByText(/commercial-operation/i)).toBeTruthy();
 
-    screen.rerender(
+    await screen.rerender(
       <Probe workspace={{ workspaceType: "facility", facilityId: "facility-2" }} />
     );
     await waitFor(() => expect(screen.getByText(/idle\|none\|\|no-error/i)).toBeTruthy());
@@ -166,13 +166,13 @@ describe("Business Desk provider operation recovery", () => {
         : null
     );
     mockGetOperation.mockResolvedValue(terminalPacket("owner-operation"));
-    const screen = render(
+    const screen = await render(
       <Probe workspace={{ workspaceType: "facility", facilityId: "facility-2" }} />
     );
     expect(await screen.findByText(/owner-operation/i)).toBeTruthy();
 
     mockFacilityRole = "MANAGER";
-    screen.rerender(
+    await screen.rerender(
       <Probe workspace={{ workspaceType: "facility", facilityId: "facility-2" }} />
     );
     await waitFor(() => expect(screen.getByText(/idle\|none\|\|no-error/i)).toBeTruthy());
@@ -189,7 +189,7 @@ describe("Business Desk provider operation recovery", () => {
     denied.message = "Forbidden";
     mockGetOperation.mockRejectedValue(denied);
 
-    const screen = render(<Probe workspace={{ workspaceType: "commercial" }} />);
+    const screen = await render(<Probe workspace={{ workspaceType: "commercial" }} />);
 
     expect(await screen.findByText(/local retry metadata was removed/i)).toBeTruthy();
     expect(mockForget).toHaveBeenCalledWith(

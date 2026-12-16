@@ -1,6 +1,7 @@
 import React from "react";
 import { Picker } from "@react-native-picker/picker";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { getCurrentFiber } from "@testing-library/react-native/dist/helpers/fiber";
 
 import StripeConnectPayoutCard from "@/components/account/StripeConnectPayoutCard";
 import { SELLER_COUNTRIES } from "@/constants/sellerCountries";
@@ -41,6 +42,17 @@ function connectStatus(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function sellerCountryProps(screen: Awaited<ReturnType<typeof render>>): React.ComponentProps<typeof Picker> {
+  // The label resolves to a host node in RNTL 14. Read the actual Picker's committed props.
+  let fiber = screen.getByLabelText("Seller country").unstable_fiber;
+  while (fiber !== null) {
+    const current = getCurrentFiber(fiber);
+    if (current.type === Picker) return current.memoizedProps;
+    fiber = current.return;
+  }
+  throw new Error("Seller country Picker is not mounted");
+}
+
 describe("StripeConnectPayoutCard", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -60,13 +72,13 @@ describe("StripeConnectPayoutCard", () => {
 
   it("keeps a failed initial read unknown and retries without starting setup", async () => {
     mockGetStatus.mockRejectedValueOnce(new Error("Status unavailable"));
-    const screen = render(<StripeConnectPayoutCard />);
+    const screen = await render(<StripeConnectPayoutCard />);
     await screen.findByText("Status unavailable");
     expect(screen.getByText("Unable to verify")).toBeTruthy();
     expect(screen.queryByText("Not connected")).toBeNull();
     expect(screen.queryByLabelText("Seller country")).toBeNull();
     expect(screen.queryByTestId("stripe-connect-provider-action")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Refresh Stripe payout status"));
+    await fireEvent.press(screen.getByLabelText("Refresh Stripe payout status"));
     await screen.findByText("Not connected");
     expect(screen.getByLabelText("Seller country")).toBeTruthy();
     expect(mockStartOnboarding).not.toHaveBeenCalled();
@@ -77,10 +89,10 @@ describe("StripeConnectPayoutCard", () => {
     mockGetStatus.mockResolvedValueOnce(
       connectStatus({ connected: true, onboardingStatus: "pending" })
     );
-    const screen = render(<StripeConnectPayoutCard />);
+    const screen = await render(<StripeConnectPayoutCard />);
     await screen.findByText("Resume Stripe setup");
     mockGetStatus.mockRejectedValueOnce(new Error("Refresh unavailable"));
-    fireEvent.press(screen.getByLabelText("Refresh Stripe payout status"));
+    await fireEvent.press(screen.getByLabelText("Refresh Stripe payout status"));
     await screen.findByText("Refresh unavailable");
     expect(screen.getByText("Unable to verify")).toBeTruthy();
     expect(screen.queryByText("Not connected")).toBeNull();
@@ -89,7 +101,7 @@ describe("StripeConnectPayoutCard", () => {
     mockGetStatus.mockResolvedValueOnce(
       connectStatus({ connected: true, onboardingStatus: "pending" })
     );
-    fireEvent.press(screen.getByLabelText("Refresh Stripe payout status"));
+    await fireEvent.press(screen.getByLabelText("Refresh Stripe payout status"));
     await screen.findByText("Resume Stripe setup");
     expect(mockStartOnboarding).not.toHaveBeenCalled();
   });
@@ -103,7 +115,7 @@ describe("StripeConnectPayoutCard", () => {
       detailsSubmitted: true
     });
     mockGetStatus.mockResolvedValueOnce(ready);
-    const screen = render(<StripeConnectPayoutCard />);
+    const screen = await render(<StripeConnectPayoutCard />);
     await screen.findByText("Ready");
     let resolveStatus!: (value: any) => void;
     mockGetStatus.mockReturnValueOnce(
@@ -111,7 +123,7 @@ describe("StripeConnectPayoutCard", () => {
         resolveStatus = resolve;
       })
     );
-    fireEvent.press(screen.getByLabelText("Refresh Stripe payout status"));
+    await fireEvent.press(screen.getByLabelText("Refresh Stripe payout status"));
     expect(screen.getByText("Checking Stripe payout status...")).toBeTruthy();
     expect(screen.queryByText("Ready")).toBeNull();
     expect(screen.queryByTestId("stripe-connect-provider-action")).toBeNull();
@@ -120,10 +132,10 @@ describe("StripeConnectPayoutCard", () => {
   });
 
   it("starts server-controlled onboarding for a disconnected seller", async () => {
-    const screen = render(<StripeConnectPayoutCard />);
+    const screen = await render(<StripeConnectPayoutCard />);
     await screen.findByText("Set up Stripe payouts");
-    fireEvent(screen.getByLabelText("Seller country"), "valueChange", "US");
-    fireEvent.press(screen.getByText("Set up Stripe payouts"));
+    await fireEvent(screen.getByLabelText("Seller country"), "valueChange", "US");
+    await fireEvent.press(screen.getByText("Set up Stripe payouts"));
 
     await waitFor(() => expect(mockStartOnboarding).toHaveBeenCalledTimes(1));
     expect(mockStartOnboarding).toHaveBeenCalledWith("US");
@@ -148,12 +160,12 @@ describe("StripeConnectPayoutCard", () => {
         payoutManagement: "stripe_connect_dashboard"
       });
 
-      const screen = render(<StripeConnectPayoutCard />);
+      const screen = await render(<StripeConnectPayoutCard />);
       await screen.findByText(resuming ? "Resume Stripe setup" : "Set up Stripe payouts");
       if (!resuming) {
-        fireEvent(screen.getByLabelText("Seller country"), "valueChange", "CA");
+        await fireEvent(screen.getByLabelText("Seller country"), "valueChange", "CA");
       }
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByText(resuming ? "Resume Stripe setup" : "Set up Stripe payouts")
       );
 
@@ -171,7 +183,7 @@ describe("StripeConnectPayoutCard", () => {
       connectStatus({ connected: true, onboardingStatus: "pending" })
     );
 
-    const screen = render(<StripeConnectPayoutCard />);
+    const screen = await render(<StripeConnectPayoutCard />);
 
     expect(await screen.findByText("Setup in progress")).toBeTruthy();
     expect(screen.getByText("Resume Stripe setup")).toBeTruthy();
@@ -189,9 +201,9 @@ describe("StripeConnectPayoutCard", () => {
       })
     );
 
-    const screen = render(<StripeConnectPayoutCard />);
+    const screen = await render(<StripeConnectPayoutCard />);
     const action = await screen.findByText("Open Stripe payouts");
-    fireEvent.press(action);
+    await fireEvent.press(action);
 
     await waitFor(() => expect(mockDashboardLink).toHaveBeenCalledTimes(1));
     expect(mockStartOnboarding).not.toHaveBeenCalled();
@@ -220,10 +232,10 @@ describe("StripeConnectPayoutCard", () => {
       payoutManagement: "stripe_connect_dashboard"
     });
 
-    const screen = render(<StripeConnectPayoutCard />);
+    const screen = await render(<StripeConnectPayoutCard />);
     await screen.findByText("Set up Stripe payouts");
-    fireEvent(screen.getByLabelText("Seller country"), "valueChange", "US");
-    fireEvent.press(screen.getByText("Set up Stripe payouts"));
+    await fireEvent(screen.getByLabelText("Seller country"), "valueChange", "US");
+    await fireEvent.press(screen.getByText("Set up Stripe payouts"));
 
     expect(
       await screen.findByText("Stripe returned an invalid payout-management link.")
@@ -231,25 +243,25 @@ describe("StripeConnectPayoutCard", () => {
     expect(mockOpenExternalUrl).not.toHaveBeenCalled();
   });
 
-  it("does not load or render outside the caller's entitlement boundary", () => {
-    const screen = render(<StripeConnectPayoutCard enabled={false} />);
+  it("does not load or render outside the caller's entitlement boundary", async () => {
+    const screen = await render(<StripeConnectPayoutCard enabled={false} />);
 
     expect(screen.toJSON()).toBeNull();
     expect(mockGetStatus).not.toHaveBeenCalled();
   });
 
   it("requires a country choice without defaulting to the United States", async () => {
-    const screen = render(<StripeConnectPayoutCard />);
+    const screen = await render(<StripeConnectPayoutCard />);
     await screen.findByText("Set up Stripe payouts");
-    expect(screen.UNSAFE_getByType(Picker).props.selectedValue).toBe("");
+    expect(sellerCountryProps(screen).selectedValue).toBe("");
     expect(
       screen.getByTestId("stripe-connect-provider-action").props.accessibilityState
         .disabled
     ).toBe(true);
-    fireEvent.press(screen.getByText("Set up Stripe payouts"));
+    await fireEvent.press(screen.getByText("Set up Stripe payouts"));
     expect(mockStartOnboarding).not.toHaveBeenCalled();
-    fireEvent(screen.getByLabelText("Seller country"), "valueChange", "ZZ");
-    fireEvent.press(screen.getByText("Set up Stripe payouts"));
+    await fireEvent(screen.getByLabelText("Seller country"), "valueChange", "ZZ");
+    await fireEvent.press(screen.getByText("Set up Stripe payouts"));
     expect(mockStartOnboarding).not.toHaveBeenCalled();
   });
 
@@ -260,14 +272,14 @@ describe("StripeConnectPayoutCard", () => {
         rejectSetup = reject;
       })
     );
-    const screen = render(<StripeConnectPayoutCard />);
+    const screen = await render(<StripeConnectPayoutCard />);
     await screen.findByText("Set up Stripe payouts");
-    fireEvent(screen.getByLabelText("Seller country"), "valueChange", "GB");
-    fireEvent.press(screen.getByText("Set up Stripe payouts"));
-    expect(screen.UNSAFE_getByType(Picker).props.enabled).toBe(false);
-    rejectSetup(new Error("Setup verification failed"));
+    await fireEvent(screen.getByLabelText("Seller country"), "valueChange", "GB");
+    await fireEvent.press(screen.getByText("Set up Stripe payouts"));
+    expect(sellerCountryProps(screen).enabled).toBe(false);
+    await act(async () => rejectSetup(new Error("Setup verification failed")));
     await screen.findByText("Setup verification failed");
-    expect(screen.UNSAFE_getByType(Picker).props.selectedValue).toBe("GB");
+    expect(sellerCountryProps(screen).selectedValue).toBe("GB");
     expect(mockStartOnboarding).toHaveBeenCalledTimes(1);
   });
 

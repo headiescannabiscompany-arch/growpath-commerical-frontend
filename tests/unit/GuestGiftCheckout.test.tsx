@@ -1,5 +1,7 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 import { apiRequest } from "@/api/apiRequest";
 import { GuestGiftOrder, GuestGiftStatus } from "@/features/billing/GuestGiftCheckout";
 import {
@@ -71,10 +73,27 @@ beforeEach(() => {
     value: require("node:crypto").webcrypto
   });
 });
-function order() {
+// Start both original taps before an async action can settle.
+async function pressTwice(button: Parameters<typeof findEventHandler>[0]) {
+  const completions: unknown[] = [];
+  await act(() => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const handler = isInstanceMounted(button)
+        ? findEventHandler(button, "press", { bubbles: true }).handler
+        : null;
+      if (handler) completions.push(handler());
+      else if (attempt === 0) throw new Error("Expected the enabled first press.");
+    }
+  });
+  await act(async () => {
+    await Promise.all(completions);
+  });
+}
+
+async function order() {
   const onReceipt = jest.fn();
   const openCheckout = jest.fn().mockResolvedValue(undefined);
-  const screen = render(
+  const screen = await render(
     <GuestGiftOrder
       plan="pro"
       interval="yearly"
@@ -82,11 +101,11 @@ function order() {
       openCheckout={openCheckout}
     />
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Your receipt email"),
     " Buyer@example.test "
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Gift recipient email"),
     "Recipient@example.test"
   );
@@ -116,15 +135,14 @@ test("requests a review, then one deliberate payment, with a durable guest recei
       expiresAt: "2099-12-31T00:00:00.000Z"
     };
   });
-  const { screen, onReceipt, openCheckout } = order();
-  fireEvent.press(screen.getByText("Add a name or gift message"));
-  fireEvent.changeText(screen.getByLabelText("Gift message"), "Happy growing!");
-  fireEvent.press(screen.getByText("Review gift price"));
+  const { screen, onReceipt, openCheckout } = await order();
+  await fireEvent.press(screen.getByText("Add a name or gift message"));
+  await fireEvent.changeText(screen.getByLabelText("Gift message"), "Happy growing!");
+  await fireEvent.press(screen.getByText("Review gift price"));
   const pay = await screen.findByText(/Pay .*68.13 with Stripe/);
   expect(openCheckout).not.toHaveBeenCalled();
   expect(req).toHaveBeenCalledTimes(1);
-  fireEvent.press(pay);
-  fireEvent.press(pay);
+  await pressTwice(pay);
   await waitFor(() => expect(onReceipt).toHaveBeenCalledTimes(1));
   expect(req).toHaveBeenCalledTimes(2);
   expect(openCheckout).toHaveBeenCalledWith(hosted);
@@ -136,12 +154,12 @@ test("retains the attempt and secret after a lost quote response including a rel
   req
     .mockRejectedValueOnce(new Error("network interrupted"))
     .mockResolvedValueOnce({ quote: quoted, guestAccessToken: token });
-  const first = order();
-  fireEvent.press(first.screen.getByText("Review gift price"));
+  const first = await order();
+  await fireEvent.press(first.screen.getByText("Review gift price"));
   await first.screen.findByText("network interrupted");
-  first.screen.unmount();
-  const second = order();
-  fireEvent.press(second.screen.getByText("Review gift price"));
+  await first.screen.unmount();
+  const second = await order();
+  await fireEvent.press(second.screen.getByText("Review gift price"));
   await second.screen.findByText(/Pay /);
   const submitted = req.mock.calls.map(([, args]) => args.body);
   expect(submitted[0].checkoutAttemptId).toEqual(submitted[1].checkoutAttemptId);
@@ -149,10 +167,10 @@ test("retains the attempt and secret after a lost quote response including a rel
 });
 test("edited details require a new price review before paying", async () => {
   req.mockResolvedValue({ quote: quoted, guestAccessToken: token });
-  const { screen, openCheckout } = order();
-  fireEvent.press(screen.getByText("Review gift price"));
+  const { screen, openCheckout } = await order();
+  await fireEvent.press(screen.getByText("Review gift price"));
   await screen.findByText(/Pay /);
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Gift recipient email"),
     "other@example.test"
   );
@@ -162,13 +180,13 @@ test("edited details require a new price review before paying", async () => {
 });
 test("stops before checkout when storage fails and never follows an unverified payment URL", async () => {
   req.mockResolvedValueOnce({ quote: quoted, guestAccessToken: token });
-  const { screen, onReceipt, openCheckout } = order();
-  fireEvent.press(screen.getByText("Review gift price"));
+  const { screen, onReceipt, openCheckout } = await order();
+  await fireEvent.press(screen.getByText("Review gift price"));
   const pay = await screen.findByText(/Pay /);
   (SecureStore.setItemAsync as jest.Mock).mockRejectedValueOnce(
     new Error("storage unavailable")
   );
-  fireEvent.press(pay);
+  await fireEvent.press(pay);
   await screen.findByText("storage unavailable");
   expect(req).toHaveBeenCalledTimes(1);
   req.mockImplementationOnce(async (_url, opts) => ({
@@ -178,7 +196,7 @@ test("stops before checkout when storage fails and never follows an unverified p
     url: "https://example.test/invalid",
     expiresAt: "2099-12-31T00:00:00.000Z"
   }));
-  fireEvent.press(pay);
+  await fireEvent.press(pay);
   await waitFor(() => expect(onReceipt).toHaveBeenCalled());
   expect(openCheckout).not.toHaveBeenCalled();
 });
@@ -187,7 +205,7 @@ test("recovers an ambiguous payment without a second checkout and confirms only 
     .mockResolvedValueOnce(state("open_unpaid", { canResume: true, checkoutUrl: hosted }))
     .mockResolvedValueOnce(state("settled"));
   const openCheckout = jest.fn().mockResolvedValue(undefined);
-  const screen = render(
+  const screen = await render(
     <GuestGiftStatus
       receipt={receipt}
       onNew={jest.fn()}
@@ -195,9 +213,9 @@ test("recovers an ambiguous payment without a second checkout and confirms only 
       openCheckout={openCheckout}
     />
   );
-  fireEvent.press(await screen.findByText("Resume the same Stripe checkout"));
+  await fireEvent.press(await screen.findByText("Resume the same Stripe checkout"));
   expect(openCheckout).toHaveBeenCalledWith(hosted);
-  fireEvent.press(screen.getByText("Check gift status"));
+  await fireEvent.press(screen.getByText("Check gift status"));
   await screen.findByText(/Payment confirmed/);
   expect(req).toHaveBeenCalledTimes(2);
   for (const [endpoint, opts] of req.mock.calls) {
@@ -230,7 +248,7 @@ test("keeps automatic status checks read-only and recovers an unbound checkout o
       state("open_unpaid", { canResume: true, checkoutUrl: hosted })
     );
   const openCheckout = jest.fn().mockResolvedValue(undefined);
-  const screen = render(
+  const screen = await render(
     <GuestGiftStatus
       receipt={receipt}
       onNew={jest.fn()}
@@ -242,8 +260,7 @@ test("keeps automatic status checks read-only and recovers an unbound checkout o
   expect(req.mock.calls.map(([p]) => p)).toEqual([
     "/api/subscription/gifts/guest/status"
   ]);
-  fireEvent.press(retry);
-  fireEvent.press(retry);
+  await pressTwice(retry);
   const resume = await screen.findByText("Resume the same Stripe checkout");
   expect(req.mock.calls.map(([p]) => p)).toEqual([
     "/api/subscription/gifts/guest/status",
@@ -254,6 +271,6 @@ test("keeps automatic status checks read-only and recovers an unbound checkout o
     guestAccessToken: token
   });
   expect(openCheckout).not.toHaveBeenCalled();
-  fireEvent.press(resume);
+  await fireEvent.press(resume);
   expect(openCheckout).toHaveBeenCalledWith(hosted);
 });

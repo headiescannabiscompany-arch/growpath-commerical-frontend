@@ -3,9 +3,9 @@ import { fireEvent, render as baseRender, waitFor } from "@testing-library/react
 
 import ExpenseReceiptTool from "@/features/businessDesk/ExpenseReceiptTool";
 
-function render(...args: Parameters<typeof baseRender>) {
-  const screen = baseRender(...args);
-  fireEvent.changeText(screen.getByLabelText("Currency"), "USD");
+async function render(...args: Parameters<typeof baseRender>) {
+  const screen = await baseRender(...args);
+  await fireEvent.changeText(screen.getByLabelText("Currency"), "USD");
   return screen;
 }
 
@@ -238,7 +238,7 @@ describe("ExpenseReceiptTool", () => {
       mockCapabilityLoading = state === "loading";
       mockCapabilityError = state === "failed" ? new Error("Unavailable") : null;
       if (state === "unsupported") mockUploadTypes = [];
-      const screen = render(
+      const screen = await render(
         <ExpenseReceiptTool
           workspace={{ workspaceType: "commercial" }}
           workspaceLabel="Commercial"
@@ -248,12 +248,12 @@ describe("ExpenseReceiptTool", () => {
       await waitFor(() => expect(mockList).toHaveBeenCalled());
       expect(screen.getByLabelText("Test add expense_receipt attachment")).toBeDisabled();
       expect(screen.queryByText(/uploads are available for/i)).toBeNull();
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Record title"),
         "Manual receipt retained"
       );
       if (state !== "loading") {
-        fireEvent.press(screen.getByLabelText("Retry receipt availability check"));
+        await fireEvent.press(screen.getByLabelText("Retry receipt availability check"));
         expect(mockReloadCapabilities).toHaveBeenCalledTimes(1);
         expect(screen.getByLabelText("Record title").props.value).toBe(
           "Manual receipt retained"
@@ -264,7 +264,7 @@ describe("ExpenseReceiptTool", () => {
   );
 
   it("allows supported uploads while AI extraction remains unavailable", async () => {
-    const screen = render(
+    const screen = await render(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -292,7 +292,7 @@ describe("ExpenseReceiptTool", () => {
       version: 1,
       payload: input.payload
     }));
-    const screen = render(
+    const screen = await render(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "facility", facilityId: "facility-1" }}
         workspaceLabel="Facility"
@@ -301,17 +301,17 @@ describe("ExpenseReceiptTool", () => {
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
 
-    fireEvent.changeText(screen.getByLabelText("Record title"), "Supply receipt");
-    fireEvent.changeText(screen.getByLabelText("Merchant or vendor"), "Garden Supply");
-    fireEvent.press(screen.getByLabelText("Expense date"));
-    fireEvent.changeText(screen.getByLabelText("Full amount"), "15.25");
-    fireEvent.changeText(screen.getByLabelText("Tax shown on source"), "1.25");
-    fireEvent.changeText(screen.getByLabelText("Category"), "supplies");
-    fireEvent.press(screen.getByLabelText("Add expense item line"));
-    fireEvent.changeText(screen.getByLabelText("Expense item 1 description"), "Soil bag");
-    fireEvent.changeText(screen.getByLabelText("Expense item 1 quantity"), "1.5");
-    fireEvent.changeText(screen.getByLabelText("Expense item 1 unit amount"), "9.00");
-    fireEvent.press(screen.getByLabelText("Save expense draft"));
+    await fireEvent.changeText(screen.getByLabelText("Record title"), "Supply receipt");
+    await fireEvent.changeText(screen.getByLabelText("Merchant or vendor"), "Garden Supply");
+    await fireEvent.press(screen.getByLabelText("Expense date"));
+    await fireEvent.changeText(screen.getByLabelText("Full amount"), "15.25");
+    await fireEvent.changeText(screen.getByLabelText("Tax shown on source"), "1.25");
+    await fireEvent.changeText(screen.getByLabelText("Category"), "supplies");
+    await fireEvent.press(screen.getByLabelText("Add expense item line"));
+    await fireEvent.changeText(screen.getByLabelText("Expense item 1 description"), "Soil bag");
+    await fireEvent.changeText(screen.getByLabelText("Expense item 1 quantity"), "1.5");
+    await fireEvent.changeText(screen.getByLabelText("Expense item 1 unit amount"), "9.00");
+    await fireEvent.press(screen.getByLabelText("Save expense draft"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate).toHaveBeenCalledWith(
@@ -355,7 +355,7 @@ describe("ExpenseReceiptTool", () => {
       version: 1,
       payload: input.payload
     }));
-    const screen = render(
+    const screen = await render(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -364,11 +364,11 @@ describe("ExpenseReceiptTool", () => {
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
 
-    fireEvent.changeText(screen.getByLabelText("Record title"), "Unknown-tax receipt");
-    fireEvent.press(screen.getByLabelText("Expense date"));
-    fireEvent.changeText(screen.getByLabelText("Currency"), "USD");
-    fireEvent.changeText(screen.getByLabelText("Full amount"), "10.00");
-    fireEvent.press(screen.getByLabelText("Save expense draft"));
+    await fireEvent.changeText(screen.getByLabelText("Record title"), "Unknown-tax receipt");
+    await fireEvent.press(screen.getByLabelText("Expense date"));
+    await fireEvent.changeText(screen.getByLabelText("Currency"), "USD");
+    await fireEvent.changeText(screen.getByLabelText("Full amount"), "10.00");
+    await fireEvent.press(screen.getByLabelText("Save expense draft"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate.mock.calls[0][1].payload.expense.taxMinor).toBeNull();
@@ -399,7 +399,7 @@ describe("ExpenseReceiptTool", () => {
         }
       }
     ]);
-    const screen = render(
+    const screen = await render(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -407,7 +407,7 @@ describe("ExpenseReceiptTool", () => {
       />
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText(
         `Open expense / receipt helper Saved tax ${String(taxMinor)}`
       )
@@ -448,17 +448,17 @@ describe("ExpenseReceiptTool", () => {
       version: 4
     }));
 
-    const screen = render(
+    const screen = await render(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
         basePath="/home/commercial/business-desk"
       />
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText("Open expense / receipt helper Receipt")
     );
-    fireEvent.press(screen.getByLabelText(actionLabel));
+    await fireEvent.press(screen.getByLabelText(actionLabel));
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     expect(mockUpdate).toHaveBeenCalledWith(
@@ -477,7 +477,7 @@ describe("ExpenseReceiptTool", () => {
   });
 
   it("keeps review disabled until an exact draft has been saved", async () => {
-    const screen = render(
+    const screen = await render(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -485,9 +485,9 @@ describe("ExpenseReceiptTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByLabelText("Record title"), "Receipt");
-    fireEvent.press(screen.getByLabelText("Expense date"));
-    fireEvent.changeText(screen.getByLabelText("Full amount"), "10");
+    await fireEvent.changeText(screen.getByLabelText("Record title"), "Receipt");
+    await fireEvent.press(screen.getByLabelText("Expense date"));
+    await fireEvent.changeText(screen.getByLabelText("Full amount"), "10");
     expect(
       screen.getByLabelText("Review saved expense draft").props.accessibilityState
         .disabled
@@ -505,7 +505,7 @@ describe("ExpenseReceiptTool", () => {
       version: 1,
       payload: input.payload
     }));
-    const screen = render(
+    const screen = await render(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -513,11 +513,11 @@ describe("ExpenseReceiptTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fireEvent.press(screen.getByLabelText("Test add expense_receipt attachment"));
-    fireEvent.changeText(screen.getByLabelText("Record title"), "Protected receipt");
-    fireEvent.press(screen.getByLabelText("Expense date"));
-    fireEvent.changeText(screen.getByLabelText("Full amount"), "10.00");
-    fireEvent.press(screen.getByLabelText("Save expense draft"));
+    await fireEvent.press(screen.getByLabelText("Test add expense_receipt attachment"));
+    await fireEvent.changeText(screen.getByLabelText("Record title"), "Protected receipt");
+    await fireEvent.press(screen.getByLabelText("Expense date"));
+    await fireEvent.changeText(screen.getByLabelText("Full amount"), "10.00");
+    await fireEvent.press(screen.getByLabelText("Save expense draft"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate.mock.calls[0][1].payload.expense.receiptAssetId).toBe(
@@ -550,20 +550,20 @@ describe("ExpenseReceiptTool", () => {
         }
       }
     ]);
-    const screen = render(
+    const screen = await render(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
         basePath="/home/commercial/business-desk"
       />
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText(
         "Open expense / receipt helper Saved protected receipt"
       )
     );
     expect(screen.getByText(`Protected attachment IDs: ${savedReceiptId}`)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Start new expense / receipt helper record"));
+    await fireEvent.press(screen.getByLabelText("Start new expense / receipt helper record"));
     expect(screen.getByText("Protected attachment IDs: ")).toBeTruthy();
     expect(screen.getByLabelText("Currency").props.value).toBe("");
   });
@@ -593,7 +593,7 @@ describe("ExpenseReceiptTool", () => {
       legacyExpense("draft", "expense-legacy-draft"),
       legacyExpense("reviewed", "expense-legacy-reviewed")
     ]);
-    const screen = baseRender(
+    const screen = await baseRender(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -616,7 +616,7 @@ describe("ExpenseReceiptTool", () => {
         .accessibilityState.disabled
     ).toBe(true);
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Open expense / receipt helper Legacy draft expense")
     );
     expect(screen.getByLabelText("Currency").props.value).toBe("");
@@ -625,11 +625,11 @@ describe("ExpenseReceiptTool", () => {
         .disabled
     ).toBe(true);
 
-    fireEvent.changeText(screen.getByLabelText("Currency"), "CAD");
+    await fireEvent.changeText(screen.getByLabelText("Currency"), "CAD");
     expect(
       screen.getByLabelText("Save expense draft").props.accessibilityState.disabled
     ).toBe(false);
-    fireEvent.press(screen.getByLabelText("Start new expense / receipt helper record"));
+    await fireEvent.press(screen.getByLabelText("Start new expense / receipt helper record"));
     expect(screen.getByLabelText("Currency").props.value).toBe("");
   });
 
@@ -685,7 +685,7 @@ describe("ExpenseReceiptTool", () => {
       rowCount: 0,
       method: "native-share-text"
     });
-    const screen = render(
+    const screen = await render(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -695,9 +695,9 @@ describe("ExpenseReceiptTool", () => {
     await screen.findByText("Receipt");
     expect(screen.getByText(/2 matching saved records/i)).toBeTruthy();
     expect(screen.getByText(/1 reviewed revision eligible/i)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Preview filtered reviewed Expense CSV"));
+    await fireEvent.press(screen.getByLabelText("Preview filtered reviewed Expense CSV"));
     await screen.findByLabelText("Reviewed filtered Expense CSV preview content");
-    fireEvent.press(screen.getByLabelText("Confirm and export reviewed Expense CSV"));
+    await fireEvent.press(screen.getByLabelText("Confirm and export reviewed Expense CSV"));
 
     await waitFor(() => expect(mockPrepareBatch).toHaveBeenCalledTimes(1));
     expect(mockPreviewBatch).toHaveBeenCalledWith(
@@ -753,7 +753,7 @@ describe("ExpenseReceiptTool", () => {
     mockPrepareBatch
       .mockRejectedValueOnce(new Error("Connection interrupted"))
       .mockResolvedValueOnce(expensePreparedArtifact(true));
-    const screen = render(
+    const screen = await render(
       <ExpenseReceiptTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -762,11 +762,11 @@ describe("ExpenseReceiptTool", () => {
     );
     await screen.findByText("Receipt");
 
-    fireEvent.press(screen.getByLabelText("Preview filtered reviewed Expense CSV"));
+    await fireEvent.press(screen.getByLabelText("Preview filtered reviewed Expense CSV"));
     await screen.findByLabelText("Reviewed filtered Expense CSV preview content");
-    fireEvent.press(screen.getByLabelText("Confirm and export reviewed Expense CSV"));
+    await fireEvent.press(screen.getByLabelText("Confirm and export reviewed Expense CSV"));
     expect(await screen.findByText("Connection interrupted")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Confirm and export reviewed Expense CSV"));
+    await fireEvent.press(screen.getByLabelText("Confirm and export reviewed Expense CSV"));
     await waitFor(() => expect(mockPrepareBatch).toHaveBeenCalledTimes(2));
 
     expect(mockPrepareBatch.mock.calls[0][1].idempotencyKey).toBe(

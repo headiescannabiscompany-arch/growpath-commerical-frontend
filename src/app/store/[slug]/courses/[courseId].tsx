@@ -262,13 +262,15 @@ export default function PublicStorefrontCourseRoute() {
     }
   }, [slug, requestedCourseId, scope]);
 
+  const invalidateLoad = useCallback(() => {
+    loadGeneration.current++;
+    activeLoadScope.current = null;
+  }, []);
+
   useEffect(() => {
     void load();
-    return () => {
-      loadGeneration.current++;
-      activeLoadScope.current = null;
-    };
-  }, [load]);
+    return invalidateLoad;
+  }, [invalidateLoad, load]);
 
   const course = useMemo(() => {
     if (loading || error || loadedScope !== scope) return undefined;

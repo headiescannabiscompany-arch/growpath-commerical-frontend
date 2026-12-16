@@ -95,7 +95,13 @@ export default function FeedingScheduleToolScreen() {
   );
 }
 
-function FeedingScheduleForm({ accountId, token }: { accountId: string; token: string | null }) {
+function FeedingScheduleForm({
+  accountId,
+  token
+}: {
+  accountId: string;
+  token: string | null;
+}) {
   const {
     growId: rawGrowId,
     plantId: rawPlantId,
@@ -119,11 +125,28 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
   const navigation = useNavigation();
   const router = useRouter();
   const personalTaskRoute = usePathname() === "/home/personal/tools/feeding-schedule";
-  const taskScopeKey = JSON.stringify([accountId, growId, plantContext.plantId, enabled, personalTaskRoute]);
-  const taskScope = useMemo(() => ({ active: true, revision: 0 }), [navigation, taskScopeKey, token]);
+  const taskScopeKey = JSON.stringify([
+    accountId,
+    growId,
+    plantContext.plantId,
+    enabled,
+    personalTaskRoute
+  ]);
+  const taskScope = useMemo(
+    () => ({
+      active: true,
+      revision: 0,
+      navigation,
+      key: taskScopeKey,
+      signedIn: Boolean(token)
+    }),
+    [navigation, taskScopeKey, token]
+  );
   useLayoutEffect(() => {
     taskScope.active = true;
-    const removeBlur = navigation.addListener?.("blur", () => { taskScope.revision += 1; });
+    const removeBlur = navigation.addListener?.("blur", () => {
+      taskScope.revision += 1;
+    });
     return () => {
       taskScope.active = false;
       removeBlur?.();
@@ -132,11 +155,19 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
 
   function captureTaskScope() {
     const revision = taskScope.revision;
-    return () => taskScope.active && taskScope.revision === revision && navigation.isFocused?.() !== false;
+    return () =>
+      taskScope.active &&
+      taskScope.revision === revision &&
+      taskScope.navigation.isFocused?.() !== false;
   }
 
   const taskSave = useFeedingReviewTask(
-    { accountId: personalTaskRoute ? accountId : "", token, growId, plantId: plantContext.plantId || null },
+    {
+      accountId: personalTaskRoute ? accountId : "",
+      token,
+      growId,
+      plantId: plantContext.plantId || null
+    },
     captureTaskScope
   );
 
@@ -186,7 +217,13 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
   };
   const inputKey = JSON.stringify(engineInput);
   const calculationKey = personalTaskRoute
-    ? JSON.stringify([inputKey, accountId, growId, plantContext.plantId, plantContext.toolRunContext])
+    ? JSON.stringify([
+        inputKey,
+        accountId,
+        growId,
+        plantContext.plantId,
+        plantContext.toolRunContext
+      ])
     : inputKey;
   const stale = Boolean(result && generatedInput !== calculationKey);
   const reviewDraft = {
@@ -207,7 +244,9 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
     revision: personalTaskRoute ? resultRevision : undefined
   });
   const currentSaveKey = useRef(saveKey);
-  useLayoutEffect(() => { currentSaveKey.current = saveKey; }, [saveKey]);
+  useLayoutEffect(() => {
+    currentSaveKey.current = saveKey;
+  }, [saveKey]);
 
   function captureReviewedTask() {
     const operationIsCurrent = captureTaskScope();
@@ -238,9 +277,9 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
     if (flowerStart && flowerEnd && flowerEnd < flowerStart)
       throw new Error("The planned flowering end must be on or after its start.");
   }
-  function ensureReviewedRun(): Promise<string>;
-  function ensureReviewedRun(isCurrent: () => boolean, writeToken: string): Promise<string | null>;
-  async function ensureReviewedRun(isCurrent?: () => boolean, writeToken?: string) {
+  async function ensureReviewedRun(
+    ...[isCurrent, writeToken]: [] | [() => boolean, string]
+  ) {
     if (isCurrent && !isCurrent()) return null;
     if (reviewedRun.current.key === saveKey) return reviewedRun.current.id;
     const input = {
@@ -254,12 +293,13 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
       },
       output: reviewedOutput
     };
-    const saved = writeToken && isCurrent
-      ? await saveToolRunResult(
-          { ...input, workspaceType: "personal" },
-          { token: writeToken, isCurrent }
-        )
-      : await saveToolRunResult(input);
+    const saved =
+      writeToken && isCurrent
+        ? await saveToolRunResult(
+            { ...input, workspaceType: "personal" },
+            { token: writeToken, isCurrent }
+          )
+        : await saveToolRunResult(input);
     if (isCurrent && !isCurrent()) return null;
     if (!saved.ok) throw new Error(saved.error);
     reviewedRun.current = { key: saveKey, id: saved.toolRunId };
@@ -314,7 +354,8 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
         `AI suggested feeding inputs from the grow context. Verify them against your records before running the nutrient engine. Dates are not inferred.${response.missingInformation?.length ? ` Optional missing details: ${response.missingInformation.join(", ")}.` : ""}`
       );
     } catch (error: any) {
-      if (!personalTaskRoute || isCurrent()) setFeedback(error?.message || "AI could not prefill the feeding schedule.");
+      if (!personalTaskRoute || isCurrent())
+        setFeedback(error?.message || "AI could not prefill the feeding schedule.");
     } finally {
       setPrefilling(false);
     }
@@ -351,7 +392,8 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
   const reviewTaskDraft: FeedingReviewTaskDraft = {
     version: 1,
     dueDate,
-    sourceStage: review.riskLevel === "high" ? "feeding_risk_review" : "feeding_schedule_review",
+    sourceStage:
+      review.riskLevel === "high" ? "feeding_risk_review" : "feeding_schedule_review",
     description: [
       dateSummary,
       `Product: ${productName.trim() || "Unspecified"}`,
@@ -361,7 +403,9 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
       `Rows: ${scheduleRows.length}`,
       ...review.warnings.map((warning) => `Warning: ${warning}`),
       notes
-    ].filter(Boolean).join("\n")
+    ]
+      .filter(Boolean)
+      .join("\n")
   };
 
   async function run() {
@@ -389,7 +433,8 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
         runoffPH: optionalNumeric(runoffPH),
         waterSource: waterSource.trim()
       });
-      if (personalTaskRoute && (!isCurrent() || nextCalculation.current !== revision)) return;
+      if (personalTaskRoute && (!isCurrent() || nextCalculation.current !== revision))
+        return;
       setResult(response);
       setResultRevision(revision);
       setGeneratedInput(calculationKey);
@@ -397,7 +442,8 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
         setFeedback("The feeding endpoint returned no schedule rows.");
       }
     } catch (error: any) {
-      if (!personalTaskRoute || isCurrent()) setFeedback(error?.message || "Unable to generate feeding schedule.");
+      if (!personalTaskRoute || isCurrent())
+        setFeedback(error?.message || "Unable to generate feeding schedule.");
     } finally {
       if (nextCalculation.current === revision) setRunning(false);
     }
@@ -450,8 +496,10 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
       runoffPH: optionalNumeric(runoffPH),
       waterSource: waterSource.trim()
     };
+    const toolRunId = await ensureReviewedRun();
+    if (toolRunId === null) throw new Error("The reviewed run is no longer current.");
     const created = await saveToolRunAndCreateLog({
-      toolRunId: await ensureReviewedRun(),
+      toolRunId,
       clientSaveKey: logKey.current || (logKey.current = journalSaveKey()),
       growId,
       ...plantContext.toolRunContext,
@@ -816,7 +864,10 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
                       if (personalTaskRoute) {
                         const saved = await taskSave.create(
                           reviewTaskDraft,
-                          () => token ? ensureReviewedRun(isReviewed, token) : Promise.resolve(null),
+                          () =>
+                            token
+                              ? ensureReviewedRun(isReviewed, token)
+                              : Promise.resolve(null),
                           isReviewed
                         );
                         if (!saved || !isReviewed()) return;
@@ -845,7 +896,10 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
                     },
                     disabled:
                       stale ||
-                      (personalTaskRoute && (!taskSave.ready || taskSave.busy || Boolean(taskSave.recovery))) ||
+                      (personalTaskRoute &&
+                        (!taskSave.ready ||
+                          taskSave.busy ||
+                          Boolean(taskSave.recovery))) ||
                       savedTargets.task === saveKey ||
                       Boolean(assistantDraftId && !handoff)
                   }
@@ -872,19 +926,22 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
                 accessibilityRole="button"
                 onPress={() => {
                   if (captureTaskScope()()) {
-                    router.push(`/home/personal/grows/${encodeURIComponent(growId)}/tasks` as any);
+                    router.push(
+                      `/home/personal/grows/${encodeURIComponent(growId)}/tasks` as any
+                    );
                   }
                 }}
               >
                 <Text style={{ color: palette.link }}>Open grow tasks</Text>
               </Pressable>
             ) : null}
-            {taskSave.recovery?.status === "saved" || taskSave.recovery?.status === "removed" ? (
+            {taskSave.recovery?.status === "saved" ||
+            taskSave.recovery?.status === "removed" ? (
               <Pressable
                 accessibilityRole="button"
                 disabled={taskSave.busy}
                 onPress={async () => {
-                  if (await taskSave.dismiss() === "removed" && captureTaskScope()()) {
+                  if ((await taskSave.dismiss()) === "removed" && captureTaskScope()()) {
                     setSavedTargets((current) => ({ ...current, task: "" }));
                   }
                 }}
@@ -895,11 +952,16 @@ function FeedingScheduleForm({ accountId, token }: { accountId: string; token: s
               <Pressable
                 accessibilityRole="button"
                 disabled={taskSave.busy}
-                onPress={() => taskSave.check(taskSave.recovery?.status === "unconfirmed")}
+                onPress={() =>
+                  taskSave.check(taskSave.recovery?.status === "unconfirmed")
+                }
               >
                 <Text style={{ color: palette.link }}>
-                  {taskSave.busy ? "Checking..." : taskSave.recovery.status === "unconfirmed"
-                    ? "Retry original task" : "Check earlier task"}
+                  {taskSave.busy
+                    ? "Checking..."
+                    : taskSave.recovery.status === "unconfirmed"
+                      ? "Retry original task"
+                      : "Check earlier task"}
                 </Text>
               </Pressable>
             ) : null}

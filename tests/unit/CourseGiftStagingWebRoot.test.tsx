@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 import React, { useContext } from "react";
 import http from "node:http";
 import https from "node:https";
@@ -15,6 +14,27 @@ import CourseGiftWebScreen, {
   InternalCourseGiftWebContext
 } from "@/components/courseGifts/CourseGiftWebScreen";
 import { suppressCourseGiftDiagnostic } from "@/utils/courseGiftDiagnosticPrivacy";
+
+// Install the real DOM after the React Native Jest preset initializes its globals.
+const { createRequire } = require("node:module");
+const requireFromEnvironment = createRequire(require.resolve("jest-environment-jsdom"));
+const { JSDOM } = require("node:module").prototype.require(requireFromEnvironment.resolve("jsdom"));
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
+  url: "https://growpath-web-staging.onrender.com/courses"
+});
+Object.defineProperties(globalThis, {
+  window: { configurable: true, writable: true, value: dom.window },
+  document: { configurable: true, writable: true, value: dom.window.document }
+});
+afterAll(() => {
+  dom.window.close();
+  if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+  else Reflect.deleteProperty(globalThis, "window");
+  if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
+  else Reflect.deleteProperty(globalThis, "document");
+});
 
 const COURSE = "a".repeat(24),
   USER = "b".repeat(24),
@@ -112,8 +132,8 @@ beforeEach(() => {
   if (typeof global.fetch === "function")
     jest.spyOn(global, "fetch").mockImplementation(forbidden);
 });
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await cleanup();
   // Unmount does not leave a private browser URL. That URL must remain protected
   // until navigation, independently of the component-owned diagnostic scope.
   window.history.replaceState(null, "", "/courses");
@@ -121,8 +141,8 @@ afterEach(() => {
 });
 
 describe("R09 staging web root", () => {
-  test("standalone public boundary stays inert; candidate root selects only the pinned staging wrapper", () => {
-    const screen = render(<PublicBoundary>{content()}</PublicBoundary>);
+  test("standalone public boundary stays inert and is selected by the ordinary root", async () => {
+    const screen = await render(<PublicBoundary>{content()}</PublicBoundary>);
     expect(screen.getByText("Ordinary content")).toBeTruthy();
     expect(screen.queryByText("Review gifting this course")).toBeNull();
     expect(mockApi).not.toHaveBeenCalled();
@@ -131,12 +151,15 @@ describe("R09 staging web root", () => {
       "utf8"
     );
     expect(source).toContain(
-      'import { PreparedStagingCourseGiftWebBoundary as CourseGiftWebBoundary } from "@/components/courseGifts/PreparedStagingCourseGiftWebBoundary"'
+      'import CourseGiftWebBoundary from "@/components/courseGifts/CourseGiftWebBoundary"'
     );
+    expect(source).toContain("<CourseGiftWebBoundary>");
+    expect(source).not.toContain("PreparedStagingCourseGiftWebBoundary");
+    expect(source).not.toContain("PreparedProductionCourseGiftWebBoundary");
     expect(source).not.toContain("InternalCourseGiftEntryBoundary");
   });
-  test("loopback fixture boundary is not relaxed for staging", () => {
-    const screen = render(
+  test("loopback fixture boundary is not relaxed for staging", async () => {
+    const screen = await render(
       <InternalCourseGiftEntryBoundary
         storage={window.sessionStorage}
         newRequestId={() => ATTEMPT}
@@ -148,22 +171,22 @@ describe("R09 staging web root", () => {
     expect(screen.queryByText("Review gifting this course")).toBeNull();
     expect(mockApi).not.toHaveBeenCalled();
   });
-  test("prepared entry makes no request and preserves plan and credits", () => {
+  test("prepared entry makes no request and preserves plan and credits", async () => {
     mockAuth.user.aiCredits = 37;
     const before = JSON.stringify([mockAuth, mockEntitlements, mockFacility]);
-    const screen = render(<Root>{content()}</Root>);
+    const screen = await render(<Root>{content()}</Root>);
     expect(screen.getByText("Review gifting this course")).toBeTruthy();
     expect(mockApi).not.toHaveBeenCalled();
     expect(window.crypto.randomUUID).not.toHaveBeenCalled();
     expect(JSON.stringify([mockAuth, mockEntitlements, mockFacility])).toBe(before);
   });
   test("creator review uses existing guarded client and privacy scope", async () => {
-    const screen = render(<Root>{content("creator")}</Root>);
-    fireEvent.press(screen.getByText("Review course gift settings"));
+    const screen = await render(<Root>{content("creator")}</Root>);
+    await fireEvent.press(screen.getByText("Review course gift settings"));
     await flush();
     expect(mockApi).not.toHaveBeenCalled();
     expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(true);
-    fireEvent.press(screen.getByText("Review current gift permission"));
+    await fireEvent.press(screen.getByText("Review current gift permission"));
     await flush();
     expect(mockApi).toHaveBeenCalledTimes(1);
     expect(mockApi.mock.calls[0][0]).toBe("/api/course-gifts/creator/review");
@@ -185,8 +208,8 @@ describe("R09 staging web root", () => {
         }
       })
     );
-    const screen = render(<Root>{content()}</Root>);
-    fireEvent.press(screen.getByText("Review gifting this course"));
+    const screen = await render(<Root>{content()}</Root>);
+    await fireEvent.press(screen.getByText("Review gifting this course"));
     await flush();
     expect(window.crypto.randomUUID).not.toHaveBeenCalled();
     expect(mockApi).not.toHaveBeenCalled();
@@ -194,18 +217,18 @@ describe("R09 staging web root", () => {
   });
   test.each(["pending", "unverified", "facility"] as const)(
     "does not open %s sale entry",
-    (kind) => {
+    async (kind) => {
       if (kind === "pending") mockAuth.isHydrating = true;
       if (kind === "unverified") mockAuth.user.emailVerified = false;
       if (kind === "facility") mockEntitlements.mode = "facility";
-      const screen = render(<Root>{content()}</Root>);
+      const screen = await render(<Root>{content()}</Root>);
       expect(screen.queryByText("Review gifting this course")).toBeNull();
       expect(mockApi).not.toHaveBeenCalled();
     }
   );
-  test("API mismatch preserves ordinary content without gift context", () => {
+  test("API mismatch preserves ordinary content without gift context", async () => {
     mockApiUrl = "https://growpath-api.onrender.com";
-    const screen = render(<Root>{content()}</Root>);
+    const screen = await render(<Root>{content()}</Root>);
     expect(screen.getByText("Ordinary content")).toBeTruthy();
     expect(screen.queryByText("Review gifting this course")).toBeNull();
     expect(current).toBeNull();
@@ -214,7 +237,7 @@ describe("R09 staging web root", () => {
   test("recipient capture scrubs the URL and uses the same guarded transport", async () => {
     mockPath = "/claim-course-gift#token=" + HASH;
     window.history.replaceState(null, "", mockPath);
-    const screen = render(
+    const screen = await render(
       <Root>
         <Probe />
         <CourseGiftWebScreen />
@@ -235,15 +258,15 @@ describe("R09 staging web root", () => {
     expect(mockApi.mock.calls[0][0]).toBe("/api/course-gifts/recipient/review");
     expect(mockApi.mock.calls[0][1].body).toEqual({ token: HASH });
     expect(window.sessionStorage.length).toBe(0);
-    screen.unmount();
+    await screen.unmount();
   });
   test("session replacement discards an open private form without request", async () => {
-    const screen = render(<Root>{content()}</Root>);
-    fireEvent.press(screen.getByText("Review gifting this course"));
+    const screen = await render(<Root>{content()}</Root>);
+    await fireEvent.press(screen.getByText("Review gifting this course"));
     await flush();
     expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(true);
     mockAuth = { ...mockAuth, token: "replacement-token" };
-    screen.rerender(<Root>{content()}</Root>);
+    await screen.rerender(<Root>{content()}</Root>);
     await flush();
     expect(screen.getByText("Review gifting this course")).toBeTruthy();
     expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
@@ -257,19 +280,19 @@ describe("R09 staging web root", () => {
           release = resolve;
         })
     );
-    const screen = render(<Root>{content("creator")}</Root>);
-    fireEvent.press(screen.getByText("Review course gift settings"));
+    const screen = await render(<Root>{content("creator")}</Root>);
+    await fireEvent.press(screen.getByText("Review course gift settings"));
     await flush();
-    fireEvent.press(screen.getByText("Review current gift permission"));
+    await fireEvent.press(screen.getByText("Review current gift permission"));
     await flush();
     expect(mockApi).toHaveBeenCalledTimes(1);
     const signal = mockApi.mock.calls[0][1].signal;
-    act(() => window.dispatchEvent(new Event("pagehide")));
+    await act(() => window.dispatchEvent(new window.Event("pagehide")));
     expect(signal.aborted).toBe(true);
     await act(async () => {
       release({ success: true, data: { late: true } });
     });
-    act(() => window.dispatchEvent(new Event("pageshow")));
+    await act(() => window.dispatchEvent(new window.Event("pageshow")));
     expect(screen.queryByText("Review course gift settings")).toBeNull();
     expect(screen.getByText("Ordinary content")).toBeTruthy();
     expect(mockApi).toHaveBeenCalledTimes(1);
@@ -277,13 +300,13 @@ describe("R09 staging web root", () => {
   test("unmount cancels work without changing the signed-in account", async () => {
     mockApi.mockImplementation(() => new Promise(() => undefined));
     const before = JSON.stringify(mockAuth);
-    const screen = render(<Root>{content("creator")}</Root>);
-    fireEvent.press(screen.getByText("Review course gift settings"));
+    const screen = await render(<Root>{content("creator")}</Root>);
+    await fireEvent.press(screen.getByText("Review course gift settings"));
     await flush();
-    fireEvent.press(screen.getByText("Review current gift permission"));
+    await fireEvent.press(screen.getByText("Review current gift permission"));
     await flush();
     const signal = mockApi.mock.calls[0][1].signal;
-    screen.unmount();
+    await screen.unmount();
     expect(signal.aborted).toBe(true);
     expect(JSON.stringify(mockAuth)).toBe(before);
   });

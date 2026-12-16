@@ -76,10 +76,10 @@ describe("grow-scoped export Back navigation", () => {
     ]);
   });
 
-  it("returns a locked export to its grow instead of unrelated router history", () => {
-    const screen = render(<PdfExportScreen />);
+  it("returns a locked export to its grow instead of unrelated router history", async () => {
+    const screen = await render(<PdfExportScreen />);
     expect(screen.getByText("Export locked")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Back"));
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/grows/grow-1/timeline");
     expect(mockBack).not.toHaveBeenCalled();
     expect(listWorkspaceLogs).not.toHaveBeenCalled();
@@ -88,72 +88,72 @@ describe("grow-scoped export Back navigation", () => {
 
   it("keeps the same return path when export is enabled", async () => {
     mockCan.mockReturnValue(true);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() =>
       expect(listWorkspaceLogs).toHaveBeenCalledWith("personal", "grow-1", {
         throwOnError: true,
         verifyRecords: true
       })
     );
-    fireEvent.press(screen.getByLabelText("Back"));
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/grows/grow-1/timeline");
     expect(mockBack).not.toHaveBeenCalled();
   });
 
-  it("retains workspace and encoded array parameters without history", () => {
+  it("retains workspace and encoded array parameters without history", async () => {
     mockParams.mockReturnValue({ growId: ["grow/2", "unused"] });
     mockCanGoBack.mockReturnValue(false);
-    const screen = render(<PdfExportScreen workspaceType="commercial" />);
-    fireEvent.press(screen.getByLabelText("Back"));
+    const screen = await render(<PdfExportScreen workspaceType="commercial" />);
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockReplace).toHaveBeenCalledWith("/home/commercial/grows/grow%2F2/timeline");
   });
 
-  it("uses the first grow and presentation parameters and encodes the return segment", () => {
+  it("uses the first grow and presentation parameters and encodes the return segment", async () => {
     mockParams.mockReturnValue({
       growId: ["grow/2", "unused"],
       presentation: ["timeline", "unused"]
     });
-    const screen = render(<PdfExportScreen />);
-    fireEvent.press(screen.getByLabelText("Back"));
+    const screen = await render(<PdfExportScreen />);
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/grows/grow%2F2/timeline");
     expect(mockBack).not.toHaveBeenCalled();
   });
 
-  it("does not override the explicit wrapper's history behavior", () => {
-    const screen = render(<PdfExportScreen backFallbackHref="/home/commercial/tools" />);
-    fireEvent.press(screen.getByLabelText("Back"));
+  it("does not override the explicit wrapper's history behavior", async () => {
+    const screen = await render(<PdfExportScreen backFallbackHref="/home/commercial/tools" />);
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it("does not override commercial report history", () => {
-    const screen = render(<PdfExportScreen workspaceType="commercial" />);
-    fireEvent.press(screen.getByLabelText("Back"));
+  it("does not override commercial report history", async () => {
+    const screen = await render(<PdfExportScreen workspaceType="commercial" />);
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it("keeps history for a grow report without the timeline presentation", () => {
+  it("keeps history for a grow report without the timeline presentation", async () => {
     mockParams.mockReturnValue({ growId: "grow-1" });
-    const screen = render(<PdfExportScreen />);
-    fireEvent.press(screen.getByLabelText("Back"));
+    const screen = await render(<PdfExportScreen />);
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it("keeps ordinary history behavior when no grow is selected", () => {
+  it("keeps ordinary history behavior when no grow is selected", async () => {
     mockParams.mockReturnValue({});
-    const screen = render(<PdfExportScreen />);
-    fireEvent.press(screen.getByLabelText("Back"));
+    const screen = await render(<PdfExportScreen />);
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it("keeps the default profile fallback for a context-free direct link", () => {
+  it("keeps the default profile fallback for a context-free direct link", async () => {
     mockParams.mockReturnValue({});
     mockCanGoBack.mockReturnValue(false);
-    const screen = render(<PdfExportScreen />);
-    fireEvent.press(screen.getByLabelText("Back"));
+    const screen = await render(<PdfExportScreen />);
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/profile");
   });
 });

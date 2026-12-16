@@ -7,13 +7,13 @@ const mockRunCalculator = jest.fn();
 const mockCreateGrowpathModuleRecord = jest.fn();
 const mockSaveToolRunAndCreateTasks = jest.fn();
 
-function chooseApplyDate(screen: ReturnType<typeof render>) {
+async function chooseApplyDate(screen: Awaited<ReturnType<typeof render>>) {
   const label = "Topdress Planner Planned apply date";
-  fireEvent.press(screen.getByLabelText(label));
-  fireEvent(screen.getByLabelText(`${label} year`), "valueChange", 2026);
-  fireEvent(screen.getByLabelText(`${label} month`), "valueChange", 7);
-  fireEvent.press(screen.getByLabelText(`${label} day 2026-07-10`));
-  fireEvent.press(screen.getByLabelText(`${label} use selected date`));
+  await fireEvent.press(screen.getByLabelText(label));
+  await fireEvent(screen.getByLabelText(`${label} year`), "valueChange", 2026);
+  await fireEvent(screen.getByLabelText(`${label} month`), "valueChange", 7);
+  await fireEvent.press(screen.getByLabelText(`${label} day 2026-07-10`));
+  await fireEvent.press(screen.getByLabelText(`${label} use selected date`));
 }
 
 jest.mock("expo-router", () => ({
@@ -99,14 +99,14 @@ describe("TopdressToolScreen", () => {
   });
 
   it("creates a topdress application and follow-up task schedule", async () => {
-    const screen = render(<TopdressToolScreen />);
+    const screen = await render(<TopdressToolScreen />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Topdress Planner Product or recipe name"),
       "Bloom topdress"
     );
-    chooseApplyDate(screen);
-    fireEvent.press(screen.getByLabelText("Run Topdress Planner"));
+    await chooseApplyDate(screen);
+    await fireEvent.press(screen.getByLabelText("Run Topdress Planner"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -123,7 +123,7 @@ describe("TopdressToolScreen", () => {
     );
     await waitFor(() => expect(screen.getByText("Topdress Planner result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Topdress Follow-up Tasks"));
+    await fireEvent.press(screen.getByText("Create Topdress Follow-up Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -179,21 +179,21 @@ describe("TopdressToolScreen", () => {
     );
   });
 
-  it("builds an AI topdress brief without replacing rate and task math", () => {
-    const screen = render(<TopdressToolScreen />);
+  it("builds an AI topdress brief without replacing rate and task math", async () => {
+    const screen = await render(<TopdressToolScreen />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Topdress Planner Product or recipe name"),
       "Bloom topdress"
     );
-    fireEvent.changeText(screen.getByLabelText("Topdress Planner Stage"), "flower");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Topdress Planner Stage"), "flower");
+    await fireEvent.changeText(
       screen.getByLabelText("Topdress Planner Days until harvest"),
       "42"
     );
-    chooseApplyDate(screen);
+    await chooseApplyDate(screen);
 
-    fireEvent.press(screen.getByLabelText("Ask AI to build topdress plan"));
+    await fireEvent.press(screen.getByLabelText("Ask AI to build topdress plan"));
 
     expect(screen.getByText("AI topdress plan brief")).toBeTruthy();
     expect(screen.getByText(/Product\/recipe: Bloom topdress/)).toBeTruthy();

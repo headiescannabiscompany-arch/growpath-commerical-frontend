@@ -1,6 +1,6 @@
 import React from "react";
-import { ActivityIndicator, ScrollView, StyleSheet } from "react-native";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import AnalyticsScreen, { createAnalyticsStyles } from "@/screens/AnalyticsScreen";
 import { getThemePalette } from "@/theme/appTheme";
@@ -134,7 +134,7 @@ describe("AnalyticsScreen", () => {
   });
 
   it("renders real personal analytics and attention rows", async () => {
-    const screen = render(<AnalyticsScreen />);
+    const screen = await render(<AnalyticsScreen />);
 
     await waitFor(() => expect(screen.getByText("Flower Room")).toBeTruthy());
 
@@ -171,14 +171,31 @@ describe("AnalyticsScreen", () => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
       const styles = createAnalyticsStyles(palette);
-      const screen = render(<AnalyticsScreen />);
+      const overview = mockFetchPersonalAnalyticsOverview.getMockImplementation();
+      let release;
+      const pending = new Promise((resolve) => {
+        release = resolve;
+      });
+      mockFetchPersonalAnalyticsOverview.mockReturnValueOnce(pending);
+      const screen = await render(<AnalyticsScreen />);
 
-      expect(screen.UNSAFE_getByType(ActivityIndicator).props.color).toBe(palette.accent);
+      try {
+        const indicators = screen.container.queryAll(
+          (element) => element.type === "ActivityIndicator"
+        );
+        expect(indicators).toHaveLength(1);
+        expect(indicators[0]).toHaveProp("color", palette.accent);
+      } finally {
+        await act(async () => {
+          release(overview());
+          await pending;
+        });
+      }
       await waitFor(() => expect(screen.getByText("Flower Room")).toBeTruthy());
 
       expect(
         StyleSheet.flatten(
-          screen.UNSAFE_getByType(ScrollView).props.contentContainerStyle
+          screen.container.queryAll((element) => element.type === "RCTScrollView")[0].props.contentContainerStyle
         ).backgroundColor
       ).toBe(palette.page);
       expect(
@@ -217,7 +234,7 @@ describe("AnalyticsScreen", () => {
     mockFetchPersonalAnalyticsOverview.mockRejectedValueOnce(
       new Error("Summary temporarily unavailable")
     );
-    const screen = render(<AnalyticsScreen />);
+    const screen = await render(<AnalyticsScreen />);
 
     await waitFor(() => expect(screen.getByText("Flower Room")).toBeTruthy());
     expect(
@@ -225,7 +242,7 @@ describe("AnalyticsScreen", () => {
     ).toBeTruthy();
     expect(screen.getByLabelText("Active grows: 2")).toBeTruthy();
 
-    fireEvent.press(screen.getByRole("button", { name: "Refresh grow analytics" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Refresh grow analytics" }));
     await waitFor(() =>
       expect(mockFetchPersonalAnalyticsOverview).toHaveBeenCalledTimes(2)
     );

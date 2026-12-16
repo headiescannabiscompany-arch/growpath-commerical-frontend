@@ -20,19 +20,19 @@ describe("legacy dashboard shim", () => {
     mockSelectedFacilityId = null;
   });
 
-  it("sends unselected facility users to facility selection", () => {
+  it("sends unselected facility users to facility selection", async () => {
     const DashboardShim = require("@/app/dashboard").default;
 
-    render(<DashboardShim />);
+    await render(<DashboardShim />);
 
     expect(screen.getByText("Redirect /home/facility/select")).toBeTruthy();
   });
 
-  it("sends selected facility users directly to the canonical dashboard tab", () => {
+  it("sends selected facility users directly to the canonical dashboard tab", async () => {
     mockSelectedFacilityId = "facility-1";
     const DashboardShim = require("@/app/dashboard").default;
 
-    render(<DashboardShim />);
+    await render(<DashboardShim />);
 
     expect(screen.getByText("Redirect /home/facility/dashboard")).toBeTruthy();
   });

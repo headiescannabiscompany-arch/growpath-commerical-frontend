@@ -47,7 +47,16 @@ export default function TermsPage() {
         }
       ]}
     >
-      <Link href={"/course-withdrawal" as Href} accessibilityRole="link" style={{ color: palette.link, paddingVertical: 16, fontWeight: "700", textDecorationLine: "underline" }}>
+      <Link
+        href={"/course-withdrawal" as Href}
+        accessibilityRole="link"
+        style={{
+          color: palette.link,
+          paddingVertical: 16,
+          fontWeight: "700",
+          textDecorationLine: "underline"
+        }}
+      >
         Withdraw from a course contract / Vertrag widerrufen
       </Link>
     </PublicInfoPage>

@@ -5,28 +5,38 @@ import PrivacyPage from "@/app/privacy";
 import TermsPage from "@/app/terms";
 
 jest.mock("expo-router", () => ({
+  Link: jest.requireActual<typeof import("expo-router")>("expo-router/build/link/Link").Link,
   useRouter: () => ({ back: jest.fn(), canGoBack: () => true, replace: jest.fn() })
 }));
-
 describe("owner-confirmed policy contacts", () => {
   it.each([
-    ["Privacy Policy", PrivacyPage, "October 4, 2026"],
-    ["Terms of Service", TermsPage, "October 21, 2026"]
-  ] as const)("shows the monitored mailbox on %s", (title, Page, updated) => {
-    const screen = render(<Page />);
+    [
+      "Privacy Policy",
+      PrivacyPage,
+      "November 11, 2026",
+      /^For privacy questions or data-rights requests, contact admin@growpathai\.com\. For legal notices, use admin@growpathai\.com\./
+    ],
+    [
+      "Terms of Service",
+      TermsPage,
+      "November 6, 2026",
+      /^For terms, legal, or account notices, contact admin@growpathai\.com\./
+    ]
+  ] as const)("shows the monitored mailbox on %s", async (title, Page, updated, contactCopy) => {
+    const screen = await render(<Page />);
     expect(screen.getByRole("header", { name: title })).toBeTruthy();
-    expect(screen.getByText(/admin@growpathai\.com/)).toBeTruthy();
+    expect(screen.getByText(contactCopy)).toBeTruthy();
     expect(screen.queryByText(/privacy@growpathai\.com/)).toBeNull();
     expect(screen.queryByText(/legal@growpathai\.com/)).toBeNull();
     expect(screen.getByText(`Last updated: ${updated}`)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
   });
 
-  it("customer rights clarification separates payment processing from refund rights", () => {
+  it("customer rights clarification separates payment processing from refund rights", async () => {
     const fetchGuard = jest.spyOn(global, "fetch").mockImplementation(() => {
       throw new Error("Network forbidden in customer-rights copy checks");
     });
-    const screen = render(<TermsPage />);
+    const screen = await render(<TermsPage />);
     try {
       expect(
         screen.getByText(/Payments are processed through the billing provider shown at checkout\./)
@@ -40,7 +50,7 @@ describe("owner-confirmed policy contacts", () => {
       expect(screen.queryByText(/refunds are handled through the billing provider/)).toBeNull();
       expect(fetchGuard).not.toHaveBeenCalled();
     } finally {
-      screen.unmount();
+      await screen.unmount();
       fetchGuard.mockRestore();
     }
   });

@@ -37,7 +37,7 @@ describe("TokenInfoScreen action costs", () => {
   it("uses the active palette and exposes one page heading", async () => {
     const palette = getThemePalette("night", "dark");
     const styles = createStyles(palette);
-    const screen = render(<TokenInfoScreen />);
+    const screen = await render(<TokenInfoScreen />);
 
     expect(styles.balanceCard.backgroundColor).toBe(palette.surfaceMuted);
     expect(styles.estimateCard.backgroundColor).toBe(palette.surface);
@@ -57,7 +57,7 @@ describe("TokenInfoScreen action costs", () => {
   });
 
   it("shows the exact customer token cost for each action", async () => {
-    const screen = render(<TokenInfoScreen />);
+    const screen = await render(<TokenInfoScreen />);
 
     expect(screen.getByText("What actions cost")).toBeTruthy();
     expect(screen.getByText("Rule-based calculators and fallbacks")).toBeTruthy();
@@ -88,7 +88,7 @@ describe("TokenInfoScreen action costs", () => {
       subscriptionStatus: "active"
     });
 
-    const screen = render(<TokenInfoScreen />);
+    const screen = await render(<TokenInfoScreen />);
 
     await waitFor(() => expect(screen.getByText("1999 / 2000")).toBeTruthy());
     expect(screen.getByText("Selected Facility's live AI-credit balance")).toBeTruthy();
@@ -115,7 +115,7 @@ describe("TokenInfoScreen action costs", () => {
       allowanceSource: "plan"
     });
 
-    const screen = render(<TokenInfoScreen />);
+    const screen = await render(<TokenInfoScreen />);
 
     await waitFor(() => expect(screen.getByText("1800 / 2000")).toBeTruthy());
     expect(

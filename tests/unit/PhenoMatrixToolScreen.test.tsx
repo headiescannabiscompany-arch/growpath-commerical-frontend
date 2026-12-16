@@ -85,12 +85,12 @@ describe("PhenoMatrixScreen", () => {
   });
 
   it("creates a source-linked pheno decision task plan from the matrix result", async () => {
-    const screen = render(<PhenoMatrixScreen />);
+    const screen = await render(<PhenoMatrixScreen />);
 
     expect(screen.getByText("Pheno Matrix")).toBeTruthy();
     expect(screen.getByText("Shared Back /home/personal/tools")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Create Pheno Decision Tasks"));
+    await fireEvent.press(screen.getByText("Create Pheno Decision Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -123,9 +123,9 @@ describe("PhenoMatrixScreen", () => {
   });
 
   it("saves ranked keeper decisions into plant growth profiles", async () => {
-    const screen = render(<PhenoMatrixScreen />);
+    const screen = await render(<PhenoMatrixScreen />);
 
-    fireEvent.press(screen.getByText("Save Plant Decisions"));
+    await fireEvent.press(screen.getByText("Save Plant Decisions"));
 
     await waitFor(() =>
       expect(mockSavePlantGrowthProfile).toHaveBeenCalledWith(

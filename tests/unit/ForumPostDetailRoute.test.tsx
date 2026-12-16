@@ -167,7 +167,7 @@ describe("ForumPostDetailRoute", () => {
       linkedGrowId: "private-record",
       author: "author-1"
     });
-    const view = render(<ForumPostDetailRoute />);
+    const view = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(view.getByText("Open shared grow timeline")).toBeTruthy());
     expect(view.getByTestId(`forum-link-/grow-timeline/${token}`).props.href).toBe(
       `/grow-timeline/${token}`
@@ -183,21 +183,21 @@ describe("ForumPostDetailRoute", () => {
       body: `https://growpathai.com.example/grow-timeline/${token} https://growpathai.com/grow-timeline/${token}/extra`,
       author: "author-1"
     });
-    const view = render(<ForumPostDetailRoute />);
+    const view = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(view.getByText("Ordinary forum post")).toBeTruthy());
     expect(view.queryByText("Open shared grow timeline")).toBeNull();
   });
 
-  it("defers shared-discussion reads until access is ready, preserving genuine denial", () => {
+  it("defers shared-discussion reads until access is ready, preserving genuine denial", async () => {
     mockAccessReady = false;
     mockCanView = false;
-    const view = render(<ForumPostDetailRoute />);
+    const view = await render(<ForumPostDetailRoute />);
     expect(view.getByLabelText("Checking Forum access")).toBeTruthy();
     expect(view.queryByText("Forum unavailable")).toBeNull();
     expect(mockGetForumPost).not.toHaveBeenCalled();
     expect(mockListForumComments).not.toHaveBeenCalled();
     mockAccessReady = true;
-    view.rerender(<ForumPostDetailRoute />);
+    await view.rerender(<ForumPostDetailRoute />);
     expect(
       view.getByText("This account does not have Forum viewing access.")
     ).toBeTruthy();
@@ -206,7 +206,7 @@ describe("ForumPostDetailRoute", () => {
 
   it("shows an action-free handoff when no post id is present", async () => {
     mockParams = {};
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Choose a discussion from Forum / Q&A.")).toBeTruthy()
@@ -228,7 +228,7 @@ describe("ForumPostDetailRoute", () => {
     mockGetForumPost.mockRejectedValueOnce(
       new Error('Cast to ObjectId failed at path "_id" for model "ForumPost"')
     );
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("This discussion is unavailable.")).toBeTruthy()
@@ -240,12 +240,12 @@ describe("ForumPostDetailRoute", () => {
 
   it("offers read-only Retry for the post and defers comments until it succeeds", async () => {
     mockGetForumPost.mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() =>
       expect(screen.getByText("This discussion is unavailable.")).toBeTruthy()
     );
     expect(mockListForumComments).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Retry forum discussion"));
+    await fireEvent.press(screen.getByLabelText("Retry forum discussion"));
     await waitFor(() => expect(screen.getByText("Leaf spot follow-up")).toBeTruthy());
     expect(mockListForumComments).toHaveBeenCalledTimes(1);
     expect(mockAddForumComment).not.toHaveBeenCalled();
@@ -253,15 +253,15 @@ describe("ForumPostDetailRoute", () => {
 
   it("keeps an accessible post and unsent draft when comments fail and retry", async () => {
     mockListForumComments.mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() =>
       expect(screen.getByText("Comments unavailable. Try again.")).toBeTruthy()
     );
     expect(screen.getByText("Leaf spot follow-up")).toBeTruthy();
     expect(screen.getByText("Share this discussion")).toBeTruthy();
     expect(screen.queryByText("No comments yet.")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Forum comment"), "Unsent draft");
-    fireEvent.press(screen.getByLabelText("Retry forum comments"));
+    await fireEvent.changeText(screen.getByLabelText("Forum comment"), "Unsent draft");
+    await fireEvent.press(screen.getByLabelText("Retry forum comments"));
     await waitFor(() =>
       expect(
         screen.getByText("Inspect again in three days and compare photos.")
@@ -273,14 +273,14 @@ describe("ForumPostDetailRoute", () => {
 
   it("hides comment actions until the post itself is loaded", async () => {
     mockGetForumPost.mockReturnValue(new Promise(() => {}));
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     expect(screen.queryByLabelText("Forum comment")).toBeNull();
     expect(mockListForumComments).not.toHaveBeenCalled();
   });
 
   it("rejects a mismatched post payload without sharing or comment reads", async () => {
     mockGetForumPost.mockResolvedValueOnce({ id: "wrong-post", title: "Wrong post" });
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() =>
       expect(screen.getByText("This discussion is unavailable.")).toBeTruthy()
     );
@@ -290,12 +290,12 @@ describe("ForumPostDetailRoute", () => {
   });
 
   it("clears the prior post, reply draft and actions when the route changes", async () => {
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("Leaf spot follow-up")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Forum comment"), "Old draft");
+    await fireEvent.changeText(screen.getByLabelText("Forum comment"), "Old draft");
     mockGetForumPost.mockReturnValue(new Promise(() => {}));
     mockParams = { id: "post-2" };
-    screen.rerender(<ForumPostDetailRoute />);
+    await screen.rerender(<ForumPostDetailRoute />);
     expect(screen.queryByText("Leaf spot follow-up")).toBeNull();
     expect(screen.queryByText("Share this discussion")).toBeNull();
     expect(screen.queryByLabelText("Forum comment")).toBeNull();
@@ -308,10 +308,10 @@ describe("ForumPostDetailRoute", () => {
         resolveOld = resolve;
       })
     );
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     mockParams = { id: "post-2" };
     mockGetForumPost.mockResolvedValueOnce({ id: "post-2", title: "Current discussion" });
-    screen.rerender(<ForumPostDetailRoute />);
+    await screen.rerender(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("Current discussion")).toBeTruthy());
     await act(async () => resolveOld({ id: "post-1", title: "Late old discussion" }));
     expect(screen.queryByText("Late old discussion")).toBeNull();
@@ -327,14 +327,14 @@ describe("ForumPostDetailRoute", () => {
         resolveOld = resolve;
       })
     );
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("Leaf spot follow-up")).toBeTruthy());
     expect(screen.queryByText("No comments yet.")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Forum comment"), "Old draft");
+    await fireEvent.changeText(screen.getByLabelText("Forum comment"), "Old draft");
     mockParams = { id: "post-2" };
     mockGetForumPost.mockResolvedValueOnce({ id: "post-2", title: "Current discussion" });
     mockListForumComments.mockResolvedValueOnce([]);
-    screen.rerender(<ForumPostDetailRoute />);
+    await screen.rerender(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("No comments yet.")).toBeTruthy());
     await act(async () => resolveOld([{ id: "old-comment", body: "Late old comment" }]));
     expect(screen.queryByText("Late old comment")).toBeNull();
@@ -342,21 +342,21 @@ describe("ForumPostDetailRoute", () => {
   });
 
   it("contains a post-write comments-read failure without submitting the comment again", async () => {
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() =>
       expect(
         screen.getByText("Inspect again in three days and compare photos.")
       ).toBeTruthy()
     );
     mockListForumComments.mockRejectedValueOnce(new Error("offline"));
-    fireEvent.changeText(screen.getByLabelText("Forum comment"), "Confirmed once");
-    fireEvent.press(screen.getByLabelText("Submit forum comment"));
+    await fireEvent.changeText(screen.getByLabelText("Forum comment"), "Confirmed once");
+    await fireEvent.press(screen.getByLabelText("Submit forum comment"));
     await waitFor(() =>
       expect(screen.getByText("Comments unavailable. Try again.")).toBeTruthy()
     );
     expect(screen.getByLabelText("Forum comment").props.value).toBe("");
     expect(screen.queryByText("Unable to add comment.")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Retry forum comments"));
+    await fireEvent.press(screen.getByLabelText("Retry forum comments"));
     await waitFor(() =>
       expect(
         screen.getByText("Inspect again in three days and compare photos.")
@@ -367,7 +367,7 @@ describe("ForumPostDetailRoute", () => {
 
   it("uses one comments Retry request at a time and rejects malformed rows", async () => {
     mockListForumComments.mockResolvedValueOnce({ invalid: true });
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() =>
       expect(screen.getByText("Comments unavailable. Try again.")).toBeTruthy()
     );
@@ -378,8 +378,10 @@ describe("ForumPostDetailRoute", () => {
       })
     );
     const retry = screen.getByLabelText("Retry forum comments");
-    fireEvent.press(retry);
-    fireEvent.press(retry);
+    await act(async () => {
+      await fireEvent.press(retry);
+      await fireEvent.press(retry);
+    });
     expect(mockListForumComments).toHaveBeenCalledTimes(2);
     await act(async () => resolveRetry([]));
     expect(screen.getByText("No comments yet.")).toBeTruthy();
@@ -388,14 +390,14 @@ describe("ForumPostDetailRoute", () => {
   it.each(["account", "workspace", "linked grow"])(
     "clears discussion actions and drafts after a %s change",
     async (change) => {
-      const screen = render(<ForumPostDetailRoute />);
+      const screen = await render(<ForumPostDetailRoute />);
       await waitFor(() => expect(screen.getByText("Leaf spot follow-up")).toBeTruthy());
-      fireEvent.changeText(screen.getByLabelText("Forum comment"), "Old context draft");
+      await fireEvent.changeText(screen.getByLabelText("Forum comment"), "Old context draft");
       mockGetForumPost.mockReturnValue(new Promise(() => {}));
       if (change === "account") mockViewerId = "viewer-2";
       if (change === "workspace") mockFacilityId = "facility-2";
       if (change === "linked grow") mockParams = { ...mockParams, growId: "grow-2" };
-      screen.rerender(<ForumPostDetailRoute />);
+      await screen.rerender(<ForumPostDetailRoute />);
       expect(screen.queryByText("Leaf spot follow-up")).toBeNull();
       expect(screen.queryByText("Share this discussion")).toBeNull();
       expect(screen.queryByLabelText("Forum comment")).toBeNull();
@@ -403,7 +405,7 @@ describe("ForumPostDetailRoute", () => {
   );
 
   it("creates a grow task from forum advice with the forum source link", async () => {
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Leaf spot follow-up")).toBeTruthy());
     expect(screen.getByRole("header", { name: "Leaf spot follow-up" })).toHaveProp(
@@ -414,7 +416,7 @@ describe("ForumPostDetailRoute", () => {
     expect(screen.getByLabelText("Shared back /forum")).toBeTruthy();
     expect(screen.getByLabelText("Forum post photo 1")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Create forum follow-up task"));
+    await fireEvent.press(screen.getByLabelText("Create forum follow-up task"));
 
     await waitFor(() =>
       expect(mockCreatePersonalTask).toHaveBeenCalledWith(
@@ -447,7 +449,7 @@ describe("ForumPostDetailRoute", () => {
       { id: "comment-1", body: "Check the underside of the leaves." }
     ]);
 
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Anonymous forum question")).toBeTruthy()
@@ -464,14 +466,14 @@ describe("ForumPostDetailRoute", () => {
       moderationStatus: "held",
       moderationNotice: "This comment is hidden while a human moderator reviews it."
     });
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("Leaf spot follow-up")).toBeTruthy());
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Forum comment"),
       "Cannabis flower for sale. DM me for shipping."
     );
-    fireEvent.press(screen.getByLabelText("Submit forum comment"));
+    await fireEvent.press(screen.getByLabelText("Submit forum comment"));
 
     await waitFor(() =>
       expect(
@@ -495,7 +497,7 @@ describe("ForumPostDetailRoute", () => {
         user: { id: "viewer-1", username: "EtGU_Jay" }
       }
     ]);
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("Owner post")).toBeTruthy());
 
     expect(screen.getByText("Your post")).toBeTruthy();
@@ -503,12 +505,12 @@ describe("ForumPostDetailRoute", () => {
     expect(screen.getByLabelText("Delete your forum post")).toBeTruthy();
     expect(screen.queryByLabelText("Report forum post")).toBeNull();
     expect(screen.queryByLabelText("Report forum comment")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Delete your comment"));
+    await fireEvent.press(screen.getByLabelText("Delete your comment"));
     expect(mockDeleteForumComment).not.toHaveBeenCalled();
     expect(
       screen.getByText("Permanently remove this comment from the discussion?")
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Confirm delete forum comment"));
+    await fireEvent.press(screen.getByLabelText("Confirm delete forum comment"));
 
     await waitFor(() =>
       expect(mockDeleteForumComment).toHaveBeenCalledWith("comment-owner")
@@ -524,14 +526,14 @@ describe("ForumPostDetailRoute", () => {
       author: { username: "EtGU_Jay" }
     });
     mockListForumComments.mockResolvedValueOnce([]);
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("Owner post")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Edit your forum post"));
+    await fireEvent.press(screen.getByLabelText("Edit your forum post"));
     expect(screen.queryByLabelText(/visibility/i)).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Edit forum post title"), "Revised");
-    fireEvent.changeText(screen.getByLabelText("Edit forum post body"), "Revised copy");
-    fireEvent.press(screen.getByLabelText("Save forum post changes"));
+    await fireEvent.changeText(screen.getByLabelText("Edit forum post title"), "Revised");
+    await fireEvent.changeText(screen.getByLabelText("Edit forum post body"), "Revised copy");
+    await fireEvent.press(screen.getByLabelText("Save forum post changes"));
 
     await waitFor(() =>
       expect(mockUpdateForumPost).toHaveBeenCalledWith("post-1", {
@@ -549,22 +551,22 @@ describe("ForumPostDetailRoute", () => {
       title: "Owner post",
       author: { username: "EtGU_Jay" }
     });
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("Owner post")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Delete your forum post"));
+    await fireEvent.press(screen.getByLabelText("Delete your forum post"));
     expect(mockDeleteForumPost).not.toHaveBeenCalled();
     expect(
       screen.getByText(/Delete this discussion from Forum and public feeds/)
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Confirm delete forum post"));
+    await fireEvent.press(screen.getByLabelText("Confirm delete forum post"));
 
     await waitFor(() => expect(mockDeleteForumPost).toHaveBeenCalledWith("post-1"));
     expect(mockRouterReplace).toHaveBeenCalledWith("/forum");
   });
 
   it("keeps report controls for content owned by another member", async () => {
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("Leaf spot follow-up")).toBeTruthy());
 
     expect(screen.getByLabelText("Report forum post")).toBeTruthy();
@@ -576,12 +578,12 @@ describe("ForumPostDetailRoute", () => {
   it("lets a signed-in Free reader report the visible post while comments stay locked", async () => {
     mockCanPost = false;
     mockReportForumPost.mockResolvedValue({ message: "Reported" });
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
 
     const report = await screen.findByRole("button", { name: "Report forum post" });
     expect(report).toBeEnabled();
     expect(screen.queryByLabelText("Submit forum comment")).toBeNull();
-    fireEvent.press(report);
+    await fireEvent.press(report);
 
     expect(await screen.findByText("Report sent for moderation review.")).toBeTruthy();
     expect(mockReportForumPost).toHaveBeenCalledTimes(1);
@@ -594,22 +596,22 @@ describe("ForumPostDetailRoute", () => {
   it("requires a signed-in reader to report a visible post", async () => {
     mockCanPost = false;
     mockIsAuthed = false;
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
 
     const report = await screen.findByRole("button", { name: "Report forum post" });
     expect(report).toBeDisabled();
-    fireEvent.press(report);
+    await fireEvent.press(report);
     expect(mockReportForumPost).not.toHaveBeenCalled();
   });
 
   it("replies to a visible comment with its parent id", async () => {
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("Leaf spot follow-up")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Reply to Soil Helper"));
+    await fireEvent.press(screen.getByLabelText("Reply to Soil Helper"));
     expect(screen.getByText("Replying to Soil Helper")).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Forum comment"), "Follow-up detail");
-    fireEvent.press(screen.getByLabelText("Submit forum comment"));
+    await fireEvent.changeText(screen.getByLabelText("Forum comment"), "Follow-up detail");
+    await fireEvent.press(screen.getByLabelText("Submit forum comment"));
 
     await waitFor(() =>
       expect(mockAddForumComment).toHaveBeenCalledWith(
@@ -634,12 +636,12 @@ describe("ForumPostDetailRoute", () => {
         user: { id: "viewer-1", username: "EtGU_Jay" }
       }
     ]);
-    const screen = render(<ForumPostDetailRoute />);
+    const screen = await render(<ForumPostDetailRoute />);
     await waitFor(() => expect(screen.getByText("Original comment")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Edit your comment"));
-    fireEvent.changeText(screen.getByLabelText("Edit forum comment"), "Revised comment");
-    fireEvent.press(screen.getByLabelText("Save forum comment changes"));
+    await fireEvent.press(screen.getByLabelText("Edit your comment"));
+    await fireEvent.changeText(screen.getByLabelText("Edit forum comment"), "Revised comment");
+    await fireEvent.press(screen.getByLabelText("Save forum comment changes"));
 
     await waitFor(() =>
       expect(mockUpdateForumComment).toHaveBeenCalledWith(

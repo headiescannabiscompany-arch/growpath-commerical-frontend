@@ -1,6 +1,15 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { buildTouchEvent } from "@testing-library/react-native/dist/events/builders/common";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 import AiScreen from "@/app/home/personal/(tabs)/ai";
+
+// Dispatch the enabled press without waiting for the deliberately held request.
+function dispatchPendingPress(target: ReturnType<Awaited<ReturnType<typeof render>>["getByLabelText"]>) {
+  const { handler } = findEventHandler(target, "press", { bubbles: true });
+  if (!handler) throw new Error("Expected an enabled handler for the pending action");
+  void handler(buildTouchEvent());
+}
 
 const mockAsk = jest.fn();
 const mockConfirm = jest.fn();
@@ -67,20 +76,20 @@ it("does not reuse a delayed SOP from another grow and binds a fresh review to t
     .mockImplementationOnce(() => new Promise((resolve) => { returnEast = resolve; }))
     .mockResolvedValueOnce(sopReply("west"));
   mockConfirm.mockResolvedValue(true);
-  const screen = render(<AiScreen />);
+  const screen = await render(<AiScreen />);
   const west = await screen.findByText("West grow");
 
-  fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review this procedure");
-  fireEvent.press(screen.getByText("Send"));
+  await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review this procedure");
+  await act(() => dispatchPendingPress(screen.getByText("Send")));
   await waitFor(() => expect(mockAsk).toHaveBeenCalledWith(expect.objectContaining({ growId: "grow-a" })));
-  fireEvent.press(west);
+  await fireEvent.press(west);
   await act(async () => { returnEast?.(sopReply("east")); });
   expect(screen.queryByLabelText("Review Observe east as a task")).toBeNull();
   expect(mockConfirm).not.toHaveBeenCalled();
 
-  fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review the west procedure");
-  fireEvent.press(await screen.findByText("Send"));
-  fireEvent.press(await screen.findByLabelText("Review Observe west as a task"));
-  fireEvent.press(await screen.findByLabelText("Confirm Review: Observe west"));
+  await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review the west procedure");
+  await fireEvent.press(await screen.findByText("Send"));
+  await fireEvent.press(await screen.findByLabelText("Review Observe west as a task"));
+  await fireEvent.press(await screen.findByLabelText("Confirm Review: Observe west"));
   expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({ growId: "grow-b" }), expect.any(Number));
 });

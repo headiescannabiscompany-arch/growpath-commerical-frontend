@@ -1,7 +1,7 @@
 import React from "react";
 import { fireEvent, render } from "@testing-library/react-native";
-import { Image, Platform, StyleSheet } from "react-native";
-import { Link } from "expo-router";
+import { Platform, StyleSheet } from "react-native";
+
 
 import DemoWalkthrough, {
   DEMO_WALKTHROUGH_IMAGES,
@@ -54,16 +54,25 @@ const story: DemoWalkthroughStory = {
   ]
 };
 
+jest.mock("expo-router", () => {
+  const React = require("react");
+  const { Text } = require("react-native");
+  return {
+    Link: ({ children, href, target, rel, style }: any) =>
+      React.createElement(Text, { accessibilityRole: "link", href, target, rel, style }, children)
+  };
+});
+
 describe("bundled demo walkthrough", () => {
-  it("shows one labeled screenshot, result, limits and the standalone card containment fix", () => {
-    const screen = render(<DemoWalkthrough story={story} />);
+  it("shows one labeled screenshot, result, limits and the standalone card containment fix", async () => {
+    const screen = await render(<DemoWalkthrough story={story} />);
 
     expect(screen.getByText("Step 1 of 3: Find the record")).toBeTruthy();
     expect(screen.getByText(story.result)).toBeTruthy();
     expect(screen.getByText(story.limits)).toBeTruthy();
     expect(screen.getByText(story.scenes[0].caption)).toBeTruthy();
     expect(screen.getByText(/Screenshot controls are not interactive/)).toBeTruthy();
-    expect(screen.UNSAFE_getAllByType(Image)).toHaveLength(1);
+    expect(screen.container.queryAll((node) => node.type === "Image")).toHaveLength(1);
     expect(screen.getByLabelText(story.scenes[0].alt)).toBeTruthy();
     expect(screen.queryByText(story.scenes[1].caption)).toBeNull();
     expect(
@@ -71,38 +80,38 @@ describe("bundled demo walkthrough", () => {
     ).toMatchObject({ flexBasis: "auto", flexGrow: 0 });
   });
 
-  it("offers named steps and Previous/Next controls with disabled ends", () => {
-    const screen = render(<DemoWalkthrough story={story} />);
+  it("offers named steps and Previous/Next controls with disabled ends", async () => {
+    const screen = await render(<DemoWalkthrough story={story} />);
     const previous = () => screen.getByRole("button", { name: "Previous step" });
     const next = () => screen.getByRole("button", { name: "Next step" });
 
     expect(previous().props.accessibilityState.disabled).toBe(true);
-    fireEvent.press(previous());
+    await fireEvent.press(previous());
     expect(screen.getByText("Step 1 of 3: Find the record")).toBeTruthy();
-    fireEvent.press(next());
+    await fireEvent.press(next());
     expect(screen.getByText("Step 2 of 3: Review the observations")).toBeTruthy();
     expect(previous().props.accessibilityState.disabled).toBe(false);
-    fireEvent.press(next());
+    await fireEvent.press(next());
     expect(screen.getByText("Step 3 of 3: Inspect publication controls")).toBeTruthy();
     expect(next().props.accessibilityState.disabled).toBe(true);
-    fireEvent.press(next());
+    await fireEvent.press(next());
     expect(screen.getByText("Step 3 of 3: Inspect publication controls")).toBeTruthy();
-    fireEvent.press(previous());
+    await fireEvent.press(previous());
     expect(screen.getByText("Step 2 of 3: Review the observations")).toBeTruthy();
 
-    fireEvent.press(screen.getByRole("button", { name: "Show step 1: Find the record" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Show step 1: Find the record" }));
     expect(
       screen.getByLabelText("Show step 1: Find the record").props.accessibilityState
     ).toEqual({ selected: true });
-    expect(screen.UNSAFE_getAllByType(Image)).toHaveLength(1);
+    expect(screen.container.queryAll((node) => node.type === "Image")).toHaveLength(1);
     expect(StyleSheet.flatten(next().props.style).minHeight).toBeGreaterThanOrEqual(44);
   });
 
-  it("resets to step one when story identity changes", () => {
-    const screen = render(<DemoWalkthrough story={story} />);
-    fireEvent.press(screen.getByLabelText("Show step 3: Inspect publication controls"));
+  it("resets to step one when story identity changes", async () => {
+    const screen = await render(<DemoWalkthrough story={story} />);
+    await fireEvent.press(screen.getByLabelText("Show step 3: Inspect publication controls"));
 
-    screen.rerender(<DemoWalkthrough story={{ ...story, id: "second-story" }} />);
+    await screen.rerender(<DemoWalkthrough story={{ ...story, id: "second-story" }} />);
 
     expect(screen.getByText("Step 1 of 3: Find the record")).toBeTruthy();
     expect(screen.getByLabelText("Previous step").props.accessibilityState.disabled).toBe(
@@ -110,8 +119,8 @@ describe("bundled demo walkthrough", () => {
     );
   });
 
-  it("keeps web pressed state and native selection in sync for every step", () => {
-    const screen = render(<DemoWalkthrough story={story} />);
+  it("keeps web pressed state and native selection in sync for every step", async () => {
+    const screen = await render(<DemoWalkthrough story={story} />);
     const expectSelectedStep = (selected: number) => {
       story.scenes.forEach((scene, index) => {
         const button = screen.getByLabelText(`Show step ${index + 1}: ${scene.title}`);
@@ -121,27 +130,27 @@ describe("bundled demo walkthrough", () => {
     };
 
     expectSelectedStep(0);
-    fireEvent.press(screen.getByLabelText("Next step"));
+    await fireEvent.press(screen.getByLabelText("Next step"));
     expectSelectedStep(1);
-    fireEvent.press(screen.getByLabelText("Show step 3: Inspect publication controls"));
+    await fireEvent.press(screen.getByLabelText("Show step 3: Inspect publication controls"));
     expectSelectedStep(2);
-    fireEvent.press(screen.getByLabelText("Previous step"));
+    await fireEvent.press(screen.getByLabelText("Previous step"));
     expectSelectedStep(1);
-    screen.rerender(<DemoWalkthrough story={{ ...story, id: "second-story" }} />);
+    await screen.rerender(<DemoWalkthrough story={{ ...story, id: "second-story" }} />);
     expectSelectedStep(0);
   });
 
   it.each(["web", "ios"] as const)(
     "uses only the bundled image and public full-size destination on %s",
-    (platform) => {
+    async (platform) => {
       const override = jest.replaceProperty(Platform, "OS", platform);
       try {
-        const screen = render(<DemoWalkthrough story={story} />);
+        const screen = await render(<DemoWalkthrough story={story} />);
         const image = screen.getByLabelText(story.scenes[0].alt);
         expect(image.props.source.uri).toBe(
           `${platform === "web" ? "" : "https://growpathai.com"}${story.scenes[0].image}`
         );
-        const links = screen.UNSAFE_getAllByType(Link);
+        const links = screen.getAllByRole("link");
         expect(links).toHaveLength(1);
         expect(links[0].props).toMatchObject({
           href: story.scenes[0].image,
@@ -160,8 +169,8 @@ describe("bundled demo walkthrough", () => {
     "/images/unreviewed.png",
     "/images/../private.png",
     `${DEMO_WALKTHROUGH_IMAGES[0]}?token=private`
-  ])("withholds an unreviewed image and full-size link: %s", (image) => {
-    const screen = render(
+  ])("withholds an unreviewed image and full-size link: %s", async (image) => {
+    const screen = await render(
       <DemoWalkthrough
         story={{
           ...story,
@@ -170,15 +179,15 @@ describe("bundled demo walkthrough", () => {
       />
     );
     expect(screen.queryAllByRole("image")).toHaveLength(0);
-    expect(screen.UNSAFE_queryAllByType(Image)).toHaveLength(0);
-    expect(screen.UNSAFE_queryAllByType(Link)).toHaveLength(0);
+    expect(screen.container.queryAll((node) => node.type === "Image")).toHaveLength(0);
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
     expect(screen.getByText("Screenshot unavailable for this step.")).toBeTruthy();
   });
 
   it.each([0, MAX_DEMO_WALKTHROUGH_SCENES + 1])(
     "handles an unavailable %s-scene collection without navigation or an image",
-    (length) => {
-      const screen = render(
+    async (length) => {
+      const screen = await render(
         <DemoWalkthrough
           story={{
             ...story,
@@ -191,16 +200,16 @@ describe("bundled demo walkthrough", () => {
       );
       expect(screen.getByText("No walkthrough steps are available yet.")).toBeTruthy();
       expect(screen.queryAllByRole("button")).toHaveLength(0);
-      expect(screen.UNSAFE_queryAllByType(Image)).toHaveLength(0);
-      expect(screen.UNSAFE_queryAllByType(Link)).toHaveLength(0);
+      expect(screen.container.queryAll((node) => node.type === "Image")).toHaveLength(0);
+      expect(screen.queryAllByRole("link")).toHaveLength(0);
       expect(screen.getByText(story.limits)).toBeTruthy();
     }
   );
 
-  it("handles one step and a shorter replacement collection safely", () => {
-    const screen = render(<DemoWalkthrough story={story} />);
-    fireEvent.press(screen.getByLabelText("Show step 3: Inspect publication controls"));
-    screen.rerender(
+  it("handles one step and a shorter replacement collection safely", async () => {
+    const screen = await render(<DemoWalkthrough story={story} />);
+    await fireEvent.press(screen.getByLabelText("Show step 3: Inspect publication controls"));
+    await screen.rerender(
       <DemoWalkthrough story={{ ...story, scenes: story.scenes.slice(0, 1) }} />
     );
     expect(screen.getByText("Step 1 of 1: Find the record")).toBeTruthy();
@@ -212,12 +221,17 @@ describe("bundled demo walkthrough", () => {
     );
   });
 
-  it("does not call account, record, or testimonial APIs while reading steps", () => {
-    const screen = render(<DemoWalkthrough story={story} />);
-    fireEvent.press(screen.getByLabelText("Next step"));
-    fireEvent.press(screen.getByLabelText("Previous step"));
-    expect(apiRequest).not.toHaveBeenCalled();
-    expect(getPublicTestimonials).not.toHaveBeenCalled();
-    expect(global.fetch).not.toHaveBeenCalled();
+  it("does not call account, record, or testimonial APIs while reading steps", async () => {
+    const fetchSpy = jest.spyOn(global, "fetch");
+    try {
+      const screen = await render(<DemoWalkthrough story={story} />);
+      await fireEvent.press(screen.getByLabelText("Next step"));
+      await fireEvent.press(screen.getByLabelText("Previous step"));
+      expect(apiRequest).not.toHaveBeenCalled();
+      expect(getPublicTestimonials).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

@@ -17,8 +17,8 @@ jest.mock("../../src/components/nav/BackButton", () => {
 });
 
 describe("ScreenBoundary back behavior", () => {
-  it("shows a back button by default for root-style screens", () => {
-    const screen = render(
+  it("shows a back button by default for root-style screens", async () => {
+    const screen = await render(
       <ScreenBoundary title="Root">
         <Text>Root screen</Text>
       </ScreenBoundary>
@@ -30,8 +30,8 @@ describe("ScreenBoundary back behavior", () => {
     expect(screen.getByText("Root screen")).toBeTruthy();
   });
 
-  it("shows the shared back button when nested pages opt in", () => {
-    const screen = render(
+  it("shows the shared back button when nested pages opt in", async () => {
+    const screen = await render(
       <ScreenBoundary title="Detail" showBack backFallbackHref="/home/facility/tasks">
         <Text>Detail screen</Text>
       </ScreenBoundary>
@@ -43,8 +43,8 @@ describe("ScreenBoundary back behavior", () => {
     expect(screen.getByText("Detail screen")).toBeTruthy();
   });
 
-  it("can prefer an exact source fallback over unrelated browser history", () => {
-    const screen = render(
+  it("can prefer an exact source fallback over unrelated browser history", async () => {
+    const screen = await render(
       <ScreenBoundary
         title="Detail"
         showBack
@@ -62,13 +62,13 @@ describe("ScreenBoundary back behavior", () => {
     ).toBeTruthy();
   });
 
-  it("keeps exception details out of the user-facing crash state", () => {
+  it("keeps exception details out of the user-facing crash state", async () => {
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
     function BrokenScreen(): React.ReactNode {
       throw new Error("secret-internal-object-id stack detail");
     }
 
-    const screen = render(
+    const screen = await render(
       <ScreenBoundary title="Sensitive screen">
         <BrokenScreen />
       </ScreenBoundary>

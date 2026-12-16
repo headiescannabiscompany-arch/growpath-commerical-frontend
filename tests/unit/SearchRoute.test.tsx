@@ -40,10 +40,10 @@ describe("Search web route mapping", () => {
     expect(searchHref("Subscription", "personal")).toBe("/offers");
   });
 
-  it("routes results from the effective entitled workspace context", () => {
-    const screen = render(<SearchRoute />);
+  it("routes results from the effective entitled workspace context", async () => {
+    const screen = await render(<SearchRoute />);
 
-    fireEvent.press(screen.getByLabelText("Open mocked Tools result"));
+    await fireEvent.press(screen.getByLabelText("Open mocked Tools result"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/commercial/tools");
   });

@@ -391,7 +391,7 @@ function FacilityLogsContent() {
                   When logs exist on the backend, they’ll show up here.
                 </Text>
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => {
             const id = pickId(item);

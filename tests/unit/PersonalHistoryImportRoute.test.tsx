@@ -26,22 +26,22 @@ describe("Personal history import route", () => {
     mockParams = {};
   });
 
-  it("requires an owned grow before opening the importer", () => {
-    const screen = render(<PersonalHistoryImportRoute />);
+  it("requires an owned grow before opening the importer", async () => {
+    const screen = await render(<PersonalHistoryImportRoute />);
     expect(
       screen.getByText(/Controller history must attach to one of your grows\./)
     ).toBeTruthy();
     expect(screen.queryByText("History importer ready")).toBeNull();
   });
 
-  it("reuses the reviewed importer with Personal grow context", () => {
+  it("reuses the reviewed importer with Personal grow context", async () => {
     mockParams = {
       growId: "grow-1",
       growName: "Tomato Patio Grow",
       roomId: "space-1",
       roomName: "Patio"
     };
-    const screen = render(<PersonalHistoryImportRoute />);
+    const screen = await render(<PersonalHistoryImportRoute />);
 
     expect(screen.getByText("History importer ready")).toBeTruthy();
     expect(mockImporter).toHaveBeenCalledWith({

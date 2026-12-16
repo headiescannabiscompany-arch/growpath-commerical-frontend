@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, userEvent, waitFor } from "@testing-library/react-native";
 
 import InventoryItemDetailScreen from "@/app/home/facility/inventory/[id]";
 import { createFacilityInventoryDetailStyles } from "@/screens/facility/FacilityInventoryItemDetailScreen";
@@ -134,9 +134,9 @@ describe("InventoryItemDetailScreen", () => {
   };
   const blocked = (screen: any, label: string) =>
     expect(screen.getByLabelText(label).props.accessibilityState.disabled).toBe(true);
-  const fillMovement = (screen: any) => {
-    fireEvent.changeText(screen.getByLabelText("Inventory movement quantity"), "2");
-    fireEvent.changeText(
+  const fillMovement = async (screen: any) => {
+    await fireEvent.changeText(screen.getByLabelText("Inventory movement quantity"), "2");
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory movement reason"),
       "Synthetic delivery"
     );
@@ -187,11 +187,19 @@ describe("InventoryItemDetailScreen", () => {
   });
 
   it("uses the shared back control for the nested facility inventory detail page", async () => {
-    const screen = render(<InventoryItemDetailScreen />);
+    const initialRead = deferred();
+    const readInventory = mockApiRequest.getMockImplementation()!;
+    mockApiRequest.mockImplementationOnce(async (...args) => {
+      await initialRead.promise;
+      return readInventory(...args);
+    });
+    const screen = await render(<InventoryItemDetailScreen />);
 
     expect(
       screen.getByLabelText("Loading facility inventory item").props.accessibilityRole
     ).toBe("progressbar");
+
+    await act(async () => initialRead.resolve(undefined));
 
     await waitFor(() => expect(screen.getByText("Kelp Meal")).toBeTruthy());
 
@@ -269,22 +277,22 @@ describe("InventoryItemDetailScreen", () => {
         }
       });
     });
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
     await screen.findByLabelText("Inventory detail item name");
 
-    fireEvent.changeText(screen.getByLabelText("Inventory detail item unit"), "kg");
-    fireEvent.changeText(screen.getByLabelText("Inventory detail category"), "input");
-    fireEvent.changeText(screen.getByLabelText("Inventory detail vendor"), "Vendor B");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Inventory detail item unit"), "kg");
+    await fireEvent.changeText(screen.getByLabelText("Inventory detail category"), "input");
+    await fireEvent.changeText(screen.getByLabelText("Inventory detail vendor"), "Vendor B");
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory detail authorized unit cost"),
       "14.25"
     );
-    fireEvent.changeText(screen.getByLabelText("Inventory detail currency"), "CAD");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Inventory detail currency"), "CAD");
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory detail source freshness date"),
       "2026-08-01"
     );
-    fireEvent.press(screen.getByLabelText("Save inventory details"));
+    await fireEvent.press(screen.getByLabelText("Save inventory details"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -309,7 +317,7 @@ describe("InventoryItemDetailScreen", () => {
 
   it("shows a useful error and stops loading when the detail URL has no item ID", async () => {
     mockInventoryItemId = "";
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
 
     await waitFor(() =>
       expect(
@@ -322,7 +330,7 @@ describe("InventoryItemDetailScreen", () => {
 
   it("maps load failures into the visible inline error", async () => {
     mockApiRequest.mockRejectedValueOnce(new Error("Facility inventory unavailable"));
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
 
     await waitFor(() =>
       expect(screen.getByText("Facility inventory unavailable")).toBeTruthy()
@@ -372,10 +380,10 @@ describe("InventoryItemDetailScreen", () => {
         movementPage: { limit: 50, hasMore: true, nextCursor: "cursor/1" }
       });
     });
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
     await screen.findByText("Newest delivery");
 
-    fireEvent.press(screen.getByLabelText("Load older inventory movements"));
+    await fireEvent.press(screen.getByLabelText("Load older inventory movements"));
 
     await screen.findByText("Older use");
     expect(screen.getAllByText("Newest delivery")).toHaveLength(1);
@@ -399,7 +407,7 @@ describe("InventoryItemDetailScreen", () => {
 
   it("shows one clear read-only state when the inventory record is unavailable", async () => {
     mockApiRequest.mockResolvedValueOnce(null);
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
 
     await waitFor(() =>
       expect(screen.getByText("Inventory item unavailable")).toBeTruthy()
@@ -412,14 +420,14 @@ describe("InventoryItemDetailScreen", () => {
   });
 
   it("confirms and removes an inventory item through the canonical endpoint", async () => {
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
 
     await waitFor(() => expect(screen.getByText("Kelp Meal")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Remove inventory item"));
+    await fireEvent.press(screen.getByLabelText("Remove inventory item"));
 
     expect(screen.getByText("Remove Kelp Meal?")).toBeTruthy();
     expect(screen.getByText(/retains its ledger history/)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Confirm remove inventory item"));
+    await fireEvent.press(screen.getByLabelText("Confirm remove inventory item"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -443,29 +451,30 @@ describe("InventoryItemDetailScreen", () => {
     "rejects unavailable or malformed stock without inventing a zero balance: %j",
     async (response) => {
       mockApiRequest.mockResolvedValueOnce(response);
-      const screen = render(<InventoryItemDetailScreen />);
+      const screen = await render(<InventoryItemDetailScreen />);
       await screen.findByText("Inventory item unavailable");
       expect(screen.queryByText("out of stock")).toBeNull();
       expect(screen.queryByLabelText("Save inventory details")).toBeNull();
-      fireEvent.press(screen.getByLabelText("Refresh inventory item"));
+      await fireEvent.press(screen.getByLabelText("Refresh inventory item"));
       await screen.findByText("Kelp Meal");
       expect(mockApiRequest).toHaveBeenCalledTimes(2);
     }
   );
 
   it("retains all drafts through failed refresh and serializes Retry before re-enabling changes", async () => {
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
     await screen.findByText("Kelp Meal");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory detail item name"),
       "Unsaved name"
     );
-    fillMovement(screen);
-    fireEvent.changeText(screen.getByLabelText("New inventory lot code"), "Unsaved lot");
+    await fillMovement(screen);
+    await fireEvent.changeText(screen.getByLabelText("New inventory lot code"), "Unsaved lot");
     const read = deferred();
     mockApiRequest.mockReturnValueOnce(read.promise);
-    fireEvent.press(screen.getByLabelText("Refresh inventory item"));
-    fireEvent.press(screen.getByLabelText("Refresh inventory item"));
+    const user = userEvent.setup();
+    await user.press(screen.getByLabelText("Refresh inventory item"));
+    await user.press(screen.getByLabelText("Refresh inventory item"));
     [
       "Save inventory details",
       "Record inventory receive",
@@ -478,7 +487,7 @@ describe("InventoryItemDetailScreen", () => {
     expect(screen.queryByText("Inventory item unavailable")).toBeNull();
     blocked(screen, "Save inventory details");
     mockApiRequest.mockResolvedValueOnce(record());
-    fireEvent.press(screen.getByLabelText("Refresh inventory item"));
+    await fireEvent.press(screen.getByLabelText("Refresh inventory item"));
     await screen.findByText("Saved stock");
     expect(screen.getByLabelText("Inventory detail item name").props.value).toBe(
       "Unsaved name"
@@ -496,14 +505,15 @@ describe("InventoryItemDetailScreen", () => {
 
   it("serializes a detail save with child actions, removal, refresh and history", async () => {
     mockApiRequest.mockResolvedValue(record());
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
     await screen.findByText("Saved stock");
-    fillMovement(screen);
-    fireEvent.changeText(screen.getByLabelText("New inventory lot code"), "Lot draft");
+    await fillMovement(screen);
+    await fireEvent.changeText(screen.getByLabelText("New inventory lot code"), "Lot draft");
     const write = deferred();
     mockApiRequest.mockReturnValueOnce(write.promise);
-    fireEvent.press(screen.getByLabelText("Save inventory details"));
-    fireEvent.press(screen.getByLabelText("Save inventory details"));
+    const user = userEvent.setup();
+    await user.press(screen.getByLabelText("Save inventory details"));
+    await user.press(screen.getByLabelText("Save inventory details"));
     [
       "Record inventory receive",
       "Create inventory lot",
@@ -511,7 +521,7 @@ describe("InventoryItemDetailScreen", () => {
       "Refresh inventory item",
       "Load older inventory movements"
     ].forEach((label) => blocked(screen, label));
-    fireEvent.press(screen.getByLabelText("Record inventory receive"));
+    await user.press(screen.getByLabelText("Record inventory receive"));
     expect(mockMovement).not.toHaveBeenCalled();
     await act(async () => write.resolve({ success: true }));
     await screen.findByText("Item details saved.");
@@ -522,11 +532,11 @@ describe("InventoryItemDetailScreen", () => {
   });
 
   it("preserves failed saves and distinguishes a successful write from a failed follow-up read", async () => {
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
     await screen.findByText("Kelp Meal");
-    fireEvent.changeText(screen.getByLabelText("Inventory detail item name"), "My draft");
+    await fireEvent.changeText(screen.getByLabelText("Inventory detail item name"), "My draft");
     mockApiRequest.mockRejectedValueOnce(new Error("Write rejected"));
-    fireEvent.press(screen.getByLabelText("Save inventory details"));
+    await fireEvent.press(screen.getByLabelText("Save inventory details"));
     await screen.findByText("Write rejected");
     expect(screen.getByLabelText("Inventory detail item name").props.value).toBe(
       "My draft"
@@ -534,7 +544,7 @@ describe("InventoryItemDetailScreen", () => {
     mockApiRequest
       .mockResolvedValueOnce({ success: true })
       .mockRejectedValueOnce(new Error("Read offline"));
-    fireEvent.press(screen.getByLabelText("Save inventory details"));
+    await fireEvent.press(screen.getByLabelText("Save inventory details"));
     await screen.findByText(
       /Item details saved, but current inventory could not be refreshed/
     );
@@ -546,21 +556,22 @@ describe("InventoryItemDetailScreen", () => {
     "coordinates %s writes with parent operations and retains parent drafts",
     async (kind) => {
       mockApiRequest.mockResolvedValue(record());
-      const screen = render(<InventoryItemDetailScreen />);
+      const screen = await render(<InventoryItemDetailScreen />);
       await screen.findByText("Saved stock");
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Inventory detail item name"),
         "Parent draft"
       );
-      fillMovement(screen);
-      fireEvent.changeText(screen.getByLabelText("New inventory lot code"), "Lot draft");
+      await fillMovement(screen);
+      await fireEvent.changeText(screen.getByLabelText("New inventory lot code"), "Lot draft");
       const write = deferred();
       const operation = kind === "movement" ? mockMovement : mockCreateLot;
       operation.mockReturnValueOnce(write.promise);
       const label =
         kind === "movement" ? "Record inventory receive" : "Create inventory lot";
-      fireEvent.press(screen.getByLabelText(label));
-      fireEvent.press(screen.getByLabelText(label));
+      const user = userEvent.setup();
+      await user.press(screen.getByLabelText(label));
+      await user.press(screen.getByLabelText(label));
       [
         "Save inventory details",
         "Remove inventory item",
@@ -580,22 +591,22 @@ describe("InventoryItemDetailScreen", () => {
   );
 
   it("names the saved item, preserves edits on Cancel and invalidates removal confirmation on Refresh", async () => {
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
     await screen.findByText("Kelp Meal");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory detail item name"),
       "Not yet saved"
     );
-    fireEvent.press(screen.getByLabelText("Remove inventory item"));
+    await fireEvent.press(screen.getByLabelText("Remove inventory item"));
     expect(screen.getByText("Remove Kelp Meal?")).toBeTruthy();
     blocked(screen, "Save inventory details");
     blocked(screen, "Record inventory receive");
-    fireEvent.press(screen.getByLabelText("Cancel inventory removal"));
+    await fireEvent.press(screen.getByLabelText("Cancel inventory removal"));
     expect(screen.getByLabelText("Inventory detail item name").props.value).toBe(
       "Not yet saved"
     );
-    fireEvent.press(screen.getByLabelText("Remove inventory item"));
-    fireEvent.press(screen.getByLabelText("Refresh inventory item"));
+    await fireEvent.press(screen.getByLabelText("Remove inventory item"));
+    await fireEvent.press(screen.getByLabelText("Refresh inventory item"));
     await waitFor(() =>
       expect(screen.queryByLabelText("Confirm remove inventory item")).toBeNull()
     );
@@ -605,11 +616,11 @@ describe("InventoryItemDetailScreen", () => {
   });
 
   it("retains a blocked removal error without navigating or claiming archival", async () => {
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
     await screen.findByText("Kelp Meal");
     mockApiRequest.mockRejectedValueOnce(new Error("Inventory balance remains"));
-    fireEvent.press(screen.getByLabelText("Remove inventory item"));
-    fireEvent.press(screen.getByLabelText("Confirm remove inventory item"));
+    await fireEvent.press(screen.getByLabelText("Remove inventory item"));
+    await fireEvent.press(screen.getByLabelText("Confirm remove inventory item"));
     await screen.findByText("Inventory balance remains");
     expect(mockReplace).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Confirm remove inventory item")).toBeTruthy();
@@ -617,13 +628,13 @@ describe("InventoryItemDetailScreen", () => {
 
   it("keeps archived history readable and retries the same history cursor after failure", async () => {
     mockApiRequest.mockResolvedValue(record({ itemStatus: "archived" }));
-    const screen = render(<InventoryItemDetailScreen />);
+    const screen = await render(<InventoryItemDetailScreen />);
     await screen.findByText("Saved stock");
     blocked(screen, "Save inventory details");
     blocked(screen, "Record inventory receive");
     blocked(screen, "Remove inventory item");
     mockApiRequest.mockResolvedValueOnce({ movements: null });
-    fireEvent.press(screen.getByLabelText("Load older inventory movements"));
+    await fireEvent.press(screen.getByLabelText("Load older inventory movements"));
     await screen.findByText("Movement history is unavailable. Retry the same page.");
     mockApiRequest.mockResolvedValueOnce({
       movements: [],
@@ -634,7 +645,7 @@ describe("InventoryItemDetailScreen", () => {
         screen.getByLabelText("Load older inventory movements").props.accessibilityState
       ).toEqual({ busy: false, disabled: false })
     );
-    fireEvent.press(screen.getByLabelText("Load older inventory movements"));
+    await fireEvent.press(screen.getByLabelText("Load older inventory movements"));
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalledTimes(3));
     await waitFor(() =>
       expect(screen.queryByLabelText("Load older inventory movements")).toBeNull()
@@ -645,22 +656,23 @@ describe("InventoryItemDetailScreen", () => {
   it.each(["account", "token", "facility", "role", "route"])(
     "clears drafts and ignores late reads on %s context changes",
     async (kind) => {
-      const screen = render(<InventoryItemDetailScreen />);
+      const screen = await render(<InventoryItemDetailScreen />);
       await screen.findByText("Kelp Meal");
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Inventory detail item name"),
         "Private old draft"
       );
       const oldRead = deferred();
       mockApiRequest.mockReturnValueOnce(oldRead.promise);
-      fireEvent.press(screen.getByLabelText("Refresh inventory item"));
+      const user = userEvent.setup();
+      await user.press(screen.getByLabelText("Refresh inventory item"));
       if (kind === "account") mockUserId = "other";
       if (kind === "token") mockToken = "other-session";
       if (kind === "facility") mockFacilityId = "other-facility";
       if (kind === "role") mockRole = "VIEWER";
       if (kind === "route") mockInventoryItemId = "other-item";
       mockApiRequest.mockResolvedValueOnce(record({ name: "New context" }));
-      screen.rerender(<InventoryItemDetailScreen />);
+      await screen.rerender(<InventoryItemDetailScreen />);
       await screen.findByText("New context");
       await act(async () => oldRead.resolve(record({ name: "Late old record" })));
       expect(screen.queryByText("Late old record")).toBeNull();
@@ -673,31 +685,32 @@ describe("InventoryItemDetailScreen", () => {
   it.each(["PATCH", "DELETE", "movement", "lot"])(
     "ignores late %s completion after context change, without old refresh/navigation",
     async (kind) => {
-      const screen = render(<InventoryItemDetailScreen />);
+      const screen = await render(<InventoryItemDetailScreen />);
       await screen.findByText("Kelp Meal");
       const write = deferred();
+      const user = userEvent.setup();
       if (kind === "PATCH") {
         mockApiRequest.mockReturnValueOnce(write.promise);
-        fireEvent.press(screen.getByLabelText("Save inventory details"));
+        await user.press(screen.getByLabelText("Save inventory details"));
       } else if (kind === "DELETE") {
         mockApiRequest.mockReturnValueOnce(write.promise);
-        fireEvent.press(screen.getByLabelText("Remove inventory item"));
-        fireEvent.press(screen.getByLabelText("Confirm remove inventory item"));
+        await fireEvent.press(screen.getByLabelText("Remove inventory item"));
+        await user.press(screen.getByLabelText("Confirm remove inventory item"));
       } else if (kind === "movement") {
         mockMovement.mockReturnValueOnce(write.promise);
-        fillMovement(screen);
-        fireEvent.press(screen.getByLabelText("Record inventory receive"));
+        await fillMovement(screen);
+        await user.press(screen.getByLabelText("Record inventory receive"));
       } else {
         mockCreateLot.mockReturnValueOnce(write.promise);
-        fireEvent.changeText(
+        await fireEvent.changeText(
           screen.getByLabelText("New inventory lot code"),
           "Private lot"
         );
-        fireEvent.press(screen.getByLabelText("Create inventory lot"));
+        await user.press(screen.getByLabelText("Create inventory lot"));
       }
       mockFacilityId = "other-facility";
       mockApiRequest.mockResolvedValueOnce(record({ name: "New context" }));
-      screen.rerender(<InventoryItemDetailScreen />);
+      await screen.rerender(<InventoryItemDetailScreen />);
       await screen.findByText("New context");
       const calls = mockApiRequest.mock.calls.length;
       await act(async () => write.resolve({ success: true }));

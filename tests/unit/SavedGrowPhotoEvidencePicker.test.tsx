@@ -82,7 +82,7 @@ describe("SavedGrowPhotoEvidencePicker", () => {
   });
 
   it("requires an explicit selection and creates an IPM-purpose evidence link", async () => {
-    const screen = render(<Harness />);
+    const screen = await render(<Harness />);
 
     await waitFor(() =>
       expect(screen.getByText("Source log: Ready to chop")).toBeTruthy()
@@ -103,7 +103,7 @@ describe("SavedGrowPhotoEvidencePicker", () => {
       )
     ).toBeTruthy();
 
-    fireEvent.press(usePhoto);
+    await fireEvent.press(usePhoto);
 
     await waitFor(() =>
       expect(mockCreateEvidenceAsset).toHaveBeenCalledWith(
@@ -137,7 +137,7 @@ describe("SavedGrowPhotoEvidencePicker", () => {
       aiUsable: true,
       qualityWarnings: []
     });
-    const screen = render(<Harness purpose="harvest" />);
+    const screen = await render(<Harness purpose="harvest" />);
 
     await waitFor(() =>
       expect(
@@ -146,7 +146,7 @@ describe("SavedGrowPhotoEvidencePicker", () => {
         )
       ).toBeTruthy()
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Use saved photo Ready to chop, item 1 for harvest readiness")
     );
 

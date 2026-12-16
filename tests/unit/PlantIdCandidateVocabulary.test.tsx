@@ -18,27 +18,27 @@ const result = {
 };
 
 describe("Plant ID candidate vocabulary display", () => {
-  test("the proposed leader and both lower-confidence alternatives stay accessible without rewriting owner identity", () => {
-    const before = JSON.stringify(result), view = render(<PlantIdentificationResultDetails outputs={result} />);
+  test("the proposed leader and both lower-confidence alternatives stay accessible without rewriting owner identity", async () => {
+    const before = JSON.stringify(result), view = await render(<PlantIdentificationResultDetails outputs={result} />);
     expect(plantIdentificationHeadline(result)).toEqual({ name: "Ponderosa-type lemon", label: "Best candidate · tentative" });
     expect(view.getByText("Ponderosa-type lemon")).toBeTruthy();
     expect(view.queryByText("Meyer lemon")).toBeNull();
-    fireEvent.press(view.getByRole("button", { name: "Compare other candidates" }));
+    await fireEvent.press(view.getByRole("button", { name: "Compare other candidates" }));
     expect(view.getByText("Pomelo")).toBeTruthy();
     expect(view.getByText("Meyer lemon")).toBeTruthy();
     expect(view.getByText(/Hybrid hypothesis, not verified.*low confidence/)).toBeTruthy();
     expect(JSON.stringify(result)).toBe(before);
     expect(result.confirmationAvailable).toBe(false);
   });
-  test("a named hybrid can be displayed as the selected hypothesis without claiming a cultivar or probability", () => {
+  test("a named hybrid can be displayed as the selected hypothesis without claiming a cultivar or probability", async () => {
     const selected = { ...result, candidateSelection: { ...result.candidateSelection, candidateIndexes: [2] } };
     expect(plantIdentificationHeadline(selected)).toEqual({ name: "Meyer lemon", label: "Best candidate · tentative" });
-    const view = render(<PlantIdentificationResultDetails outputs={selected} />);
+    const view = await render(<PlantIdentificationResultDetails outputs={selected} />);
     expect(view.getByText(/Hybrid hypothesis, not verified/)).toBeTruthy();
     expect(view.queryByText(/\d+%/)).toBeNull();
   });
-  test("a saved photo discriminator appears once despite the missing-information copy, without changing history", () => {
-    const before = JSON.stringify(result), view = render(<PlantIdentificationResultDetails outputs={result} />);
+  test("a saved photo discriminator appears once despite the missing-information copy, without changing history", async () => {
+    const before = JSON.stringify(result), view = await render(<PlantIdentificationResultDetails outputs={result} />);
     expect(view.getAllByText(`• ${photo}`)).toHaveLength(1);
     expect(view.getByText("Optional next photo")).toBeTruthy();
     expect(view.queryByText("One optional way to narrow it down")).toBeNull();

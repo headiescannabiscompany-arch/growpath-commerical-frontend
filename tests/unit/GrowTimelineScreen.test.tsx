@@ -3,6 +3,9 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import GrowTimelineScreen from "@/app/home/personal/(tabs)/grows/[growId]/timeline";
 
+// Initialize the preset-backed native view before Jest resets the lazy registry mock.
+void jest.requireActual<typeof import("react-native")>("react-native").SafeAreaView;
+
 const mockGetWorkspaceGrowTimeline = jest.fn();
 const mockGetWorkspaceTimelineLog = jest.fn();
 const mockUpdateWorkspaceTimelineLog = jest.fn();
@@ -194,11 +197,11 @@ describe("GrowTimelineScreen", () => {
         ...stored,
         title: "Corrected watering"
       });
-      const screen = render(<GrowTimelineScreen workspace={workspace} />);
-      fireEvent.press(
+      const screen = await render(<GrowTimelineScreen workspace={workspace} />);
+      await fireEvent.press(
         await screen.findByLabelText("Open timeline entry 1: First watering")
       );
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByRole("button", { name: "Edit journal entry: First watering" })
       );
       await screen.findByLabelText("Edit log notes");
@@ -209,12 +212,12 @@ describe("GrowTimelineScreen", () => {
         "log-7"
       );
       expect(screen.getByLabelText("Add photos to journal entry")).toBeTruthy();
-      fireEvent.changeText(screen.getByLabelText("Edit log title"), "Corrected watering");
+      await fireEvent.changeText(screen.getByLabelText("Edit log title"), "Corrected watering");
       mockGetWorkspaceGrowTimeline.mockResolvedValue([
         newer,
         { ...initial, title: "Corrected watering" }
       ]);
-      fireEvent.press(screen.getByLabelText("Save log changes"));
+      await fireEvent.press(screen.getByLabelText("Save log changes"));
       await screen.findByLabelText("Selected timeline entry: Corrected watering");
       expect(mockUpdateWorkspaceTimelineLog).toHaveBeenCalledWith(
         workspace,
@@ -228,7 +231,7 @@ describe("GrowTimelineScreen", () => {
           `Timeline source link /home/${workspace}/logs/new?growId=grow-1`
         )
       ).toBeTruthy();
-      fireEvent.press(screen.getByLabelText("Open timeline entry 2: Newer result"));
+      await fireEvent.press(screen.getByLabelText("Open timeline entry 2: Newer result"));
       expect(screen.queryByLabelText("Edit journal entry: Newer result")).toBeNull();
       expect(screen.getByText("Open Tool Source")).toBeTruthy();
     }
@@ -245,29 +248,29 @@ describe("GrowTimelineScreen", () => {
       tags: []
     });
     mockUpdateWorkspaceTimelineLog.mockRejectedValue(new Error("Temporary failure"));
-    const screen = render(<GrowTimelineScreen />);
+    const screen = await render(<GrowTimelineScreen />);
     await screen.findByLabelText("Visual grow timeline flowchart");
-    fireEvent.press(screen.getByText("Detailed List"));
-    fireEvent.press(screen.getByLabelText("Edit journal entry: Watered blueberry"));
+    await fireEvent.press(screen.getByText("Detailed List"));
+    await fireEvent.press(screen.getByLabelText("Edit journal entry: Watered blueberry"));
     await screen.findByLabelText("Edit log notes");
-    fireEvent.changeText(screen.getByLabelText("Edit log notes"), "Corrected quantity");
-    fireEvent.press(screen.getByLabelText("Save log changes"));
+    await fireEvent.changeText(screen.getByLabelText("Edit log notes"), "Corrected quantity");
+    await fireEvent.press(screen.getByLabelText("Save log changes"));
     await screen.findByText(/Your changes are still here/);
     expect(screen.getByLabelText("Edit log notes").props.value).toBe(
       "Corrected quantity"
     );
-    fireEvent.press(screen.getByLabelText("Cancel log editing"));
+    await fireEvent.press(screen.getByLabelText("Cancel log editing"));
     expect(screen.queryByLabelText("Edit log notes")).toBeNull();
     expect(mockUpdateWorkspaceTimelineLog).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Added 500 ml.")).toBeTruthy();
   });
 
   it("retries a failed timeline read for the same grow and preserves the selected view", async () => {
-    const screen = render(<GrowTimelineScreen />);
+    const screen = await render(<GrowTimelineScreen />);
     await screen.findByLabelText("Visual grow timeline flowchart");
-    fireEvent.press(screen.getByText("Detailed List"));
-    fireEvent.press(screen.getByLabelText("Show timeline by Day"));
-    fireEvent.press(screen.getByText("Journal"));
+    await fireEvent.press(screen.getByText("Detailed List"));
+    await fireEvent.press(screen.getByLabelText("Show timeline by Day"));
+    await fireEvent.press(screen.getByText("Journal"));
     expect(screen.getByText("Watered blueberry")).toBeTruthy();
     expect(screen.queryByText("VPD result saved")).toBeNull();
 
@@ -278,9 +281,9 @@ describe("GrowTimelineScreen", () => {
       })
     );
     mockFocused = false;
-    screen.rerender(<GrowTimelineScreen />);
+    await screen.rerender(<GrowTimelineScreen />);
     mockFocused = true;
-    screen.rerender(<GrowTimelineScreen />);
+    await screen.rerender(<GrowTimelineScreen />);
     await act(async () => {
       rejectRead(new Error("Simulated timeline read failure"));
     });
@@ -289,7 +292,7 @@ describe("GrowTimelineScreen", () => {
     expect(screen.queryByText(/No timeline events match this view/)).toBeNull();
     const retry = screen.getByRole("button", { name: "Retry" });
     await act(async () => {
-      fireEvent.press(retry);
+      await fireEvent.press(retry);
     });
 
     expect(screen.queryByText("Could not load this timeline")).toBeNull();
@@ -315,7 +318,7 @@ describe("GrowTimelineScreen", () => {
         resolveRead = resolve;
       })
     );
-    const screen = render(<GrowTimelineScreen />);
+    const screen = await render(<GrowTimelineScreen />);
     expect(screen.queryByText(/No timeline events match this view/)).toBeNull();
 
     await act(async () => {
@@ -329,7 +332,7 @@ describe("GrowTimelineScreen", () => {
   it.each(["personal", "commercial"] as const)(
     "keeps the clearly named Share Timeline link and selected presentation in %s",
     async (workspace) => {
-      const screen = render(<GrowTimelineScreen workspace={workspace} />);
+      const screen = await render(<GrowTimelineScreen workspace={workspace} />);
 
       await waitFor(() =>
         expect(mockGetWorkspaceGrowTimeline).toHaveBeenCalledWith(workspace, "grow-1", {
@@ -347,7 +350,7 @@ describe("GrowTimelineScreen", () => {
         )
       ).toBeTruthy();
 
-      fireEvent.press(screen.getByText("Detailed List"));
+      await fireEvent.press(screen.getByText("Detailed List"));
       expect(screen.getByRole("link", { name: "Share Timeline" })).toBeTruthy();
       expect(
         screen.getByLabelText(
@@ -358,7 +361,7 @@ describe("GrowTimelineScreen", () => {
   );
 
   it("renders diagnosis feedback outcome details on the grow timeline", async () => {
-    const screen = render(<GrowTimelineScreen />);
+    const screen = await render(<GrowTimelineScreen />);
 
     await waitFor(() =>
       expect(mockGetWorkspaceGrowTimeline).toHaveBeenCalledWith("personal", "grow-1", {
@@ -366,7 +369,7 @@ describe("GrowTimelineScreen", () => {
       })
     );
 
-    fireEvent.press(screen.getByText("Detailed List"));
+    await fireEvent.press(screen.getByText("Detailed List"));
 
     expect(screen.getByText("Possible pH drift")).toBeTruthy();
     expect(screen.getByText("Overall health: watch")).toBeTruthy();
@@ -410,7 +413,7 @@ describe("GrowTimelineScreen", () => {
   });
 
   it("filters timeline events by canonical event group", async () => {
-    const screen = render(<GrowTimelineScreen />);
+    const screen = await render(<GrowTimelineScreen />);
 
     await waitFor(() =>
       expect(mockGetWorkspaceGrowTimeline).toHaveBeenCalledWith("personal", "grow-1", {
@@ -418,9 +421,9 @@ describe("GrowTimelineScreen", () => {
       })
     );
 
-    fireEvent.press(screen.getByText("Detailed List"));
+    await fireEvent.press(screen.getByText("Detailed List"));
 
-    fireEvent.press(screen.getByText("Journal"));
+    await fireEvent.press(screen.getByText("Journal"));
     expect(screen.getByText("Watered blueberry")).toBeTruthy();
     expect(screen.queryByText("Photo attached")).toBeNull();
     expect(
@@ -429,11 +432,11 @@ describe("GrowTimelineScreen", () => {
     expect(screen.getByText("1 saved event")).toBeTruthy();
     expect(screen.queryByText("VPD result saved")).toBeNull();
 
-    fireEvent.press(screen.getByText("Tools"));
+    await fireEvent.press(screen.getByText("Tools"));
     expect(screen.getByText("VPD result saved")).toBeTruthy();
     expect(screen.queryByText("Watered blueberry")).toBeNull();
 
-    fireEvent.press(screen.getByText("Tasks"));
+    await fireEvent.press(screen.getByText("Tasks"));
     expect(screen.getByText("Review irrigation")).toBeTruthy();
     expect(screen.queryByText("VPD result saved")).toBeNull();
   });
@@ -479,12 +482,12 @@ describe("GrowTimelineScreen", () => {
           tags: ["task"]
         }
       ]);
-      const screen = render(<GrowTimelineScreen workspace={workspace} />);
+      const screen = await render(<GrowTimelineScreen workspace={workspace} />);
       await screen.findByText("3 points");
       expect(mockGetWorkspaceGrowTimeline).toHaveBeenCalledWith(workspace, "grow-1", {
         verifyRecords: true
       });
-      fireEvent.press(screen.getByText("Journal"));
+      await fireEvent.press(screen.getByText("Journal"));
 
       expect(screen.getByText("2 points")).toBeTruthy();
       expect(screen.queryByText("Unrelated task")).toBeNull();
@@ -494,21 +497,21 @@ describe("GrowTimelineScreen", () => {
       expect(screen.queryByText("Photo added: first journal")).toBeNull();
       expect(screen.queryByText("Photo added: second journal")).toBeNull();
       expect(screen.getByText("second distinct journal notes")).toBeTruthy();
-      fireEvent.press(screen.getByLabelText("Open timeline entry 1: Same-day journal"));
+      await fireEvent.press(screen.getByLabelText("Open timeline entry 1: Same-day journal"));
       expect(screen.getByText("first distinct journal notes")).toBeTruthy();
       expect(
         screen.getByLabelText("Photo 1 for Same-day journal").props.source.uri
       ).toEqual(expect.stringContaining("/uploads/first-journal.jpg"));
-      fireEvent.press(screen.getByLabelText("Open timeline entry 2: Same-day journal"));
+      await fireEvent.press(screen.getByLabelText("Open timeline entry 2: Same-day journal"));
       expect(screen.getByText("second distinct journal notes")).toBeTruthy();
       expect(screen.queryByText("first distinct journal notes")).toBeNull();
       expect(
         screen.getByLabelText("Photo 1 for Same-day journal").props.source.uri
       ).toEqual(expect.stringContaining("/uploads/second-journal.jpg"));
 
-      fireEvent.press(screen.getByText("Detailed List"));
+      await fireEvent.press(screen.getByText("Detailed List"));
       for (const zoom of ["Lifecycle", "Day"]) {
-        fireEvent.press(screen.getByLabelText(`Show timeline by ${zoom}`));
+        await fireEvent.press(screen.getByLabelText(`Show timeline by ${zoom}`));
         expect(screen.getByText("2 saved events")).toBeTruthy();
         expect(screen.getAllByText("Same-day journal")).toHaveLength(2);
         expect(screen.getByText("first distinct journal notes")).toBeTruthy();
@@ -535,7 +538,7 @@ describe("GrowTimelineScreen", () => {
           );
         }
       }
-      fireEvent.press(screen.getByText("Visual Flow"));
+      await fireEvent.press(screen.getByText("Visual Flow"));
       expect(screen.getByText("2 points")).toBeTruthy();
     }
   );
@@ -556,9 +559,9 @@ describe("GrowTimelineScreen", () => {
           tags: ["photo"]
         }
       ]);
-      const screen = render(<GrowTimelineScreen workspace={workspace} />);
+      const screen = await render(<GrowTimelineScreen workspace={workspace} />);
       await screen.findByText("1 points");
-      fireEvent.press(screen.getByText("Journal"));
+      await fireEvent.press(screen.getByText("Journal"));
       expect(
         screen.getByLabelText("Open timeline entry 1: Standalone evidence photo")
       ).toBeTruthy();
@@ -566,8 +569,8 @@ describe("GrowTimelineScreen", () => {
         screen.getByLabelText("Photo 1 for Standalone evidence photo").props.source.uri
       ).toEqual(expect.stringContaining("/uploads/standalone.jpg"));
 
-      fireEvent.press(screen.getByText("Detailed List"));
-      fireEvent.press(screen.getByLabelText("Show timeline by Day"));
+      await fireEvent.press(screen.getByText("Detailed List"));
+      await fireEvent.press(screen.getByLabelText("Show timeline by Day"));
       expect(screen.getByText("1 saved event")).toBeTruthy();
       expect(screen.getByText("Standalone evidence photo")).toBeTruthy();
       expect(
@@ -582,3 +585,8 @@ describe("GrowTimelineScreen", () => {
     }
   );
 });
+
+// SDK 58 routes consume the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);

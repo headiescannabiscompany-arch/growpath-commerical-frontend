@@ -142,7 +142,7 @@ describe("LeadFollowUpTool", () => {
       payload: input.payload,
       sourceLinks: input.sourceLinks
     }));
-    const screen = render(
+    const screen = await render(
       <LeadFollowUpTool
         workspace={workspace}
         workspaceLabel="Facility"
@@ -158,25 +158,25 @@ describe("LeadFollowUpTool", () => {
     );
     await screen.findByLabelText("Related workspace records Irrigation quote");
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Lead record title"),
       "Spring install lead"
     );
-    fireEvent.changeText(screen.getByLabelText("Lead person name"), "Alex Garden");
-    fireEvent.changeText(screen.getByLabelText("Lead email"), "ALEX@EXAMPLE.COM");
-    fireEvent.press(
+    await fireEvent.changeText(screen.getByLabelText("Lead person name"), "Alex Garden");
+    await fireEvent.changeText(screen.getByLabelText("Lead email"), "ALEX@EXAMPLE.COM");
+    await fireEvent.press(
       screen.getByLabelText("Lead contact details were supplied voluntarily")
     );
-    fireEvent.changeText(screen.getByLabelText("Lead interest"), "Irrigation estimate");
-    fireEvent.changeText(screen.getByLabelText("Lead estimated value"), "125.50");
-    fireEvent.changeText(screen.getByLabelText("Lead estimated value currency"), "usd");
-    fireEvent.changeText(screen.getByLabelText("Lead source"), "Website form");
-    fireEvent.press(screen.getByLabelText("Lead last contacted date and time"));
-    fireEvent.changeText(screen.getByLabelText("Lead next action"), "Prepare quote");
-    fireEvent.press(screen.getByLabelText("Lead next follow-up date and time"));
-    fireEvent.changeText(screen.getByLabelText("Lead tags"), "design, warm");
-    fireEvent.press(screen.getByLabelText("Related workspace records Irrigation quote"));
-    fireEvent.press(screen.getByLabelText("Save lead record"));
+    await fireEvent.changeText(screen.getByLabelText("Lead interest"), "Irrigation estimate");
+    await fireEvent.changeText(screen.getByLabelText("Lead estimated value"), "125.50");
+    await fireEvent.changeText(screen.getByLabelText("Lead estimated value currency"), "usd");
+    await fireEvent.changeText(screen.getByLabelText("Lead source"), "Website form");
+    await fireEvent.press(screen.getByLabelText("Lead last contacted date and time"));
+    await fireEvent.changeText(screen.getByLabelText("Lead next action"), "Prepare quote");
+    await fireEvent.press(screen.getByLabelText("Lead next follow-up date and time"));
+    await fireEvent.changeText(screen.getByLabelText("Lead tags"), "design, warm");
+    await fireEvent.press(screen.getByLabelText("Related workspace records Irrigation quote"));
+    await fireEvent.press(screen.getByLabelText("Save lead record"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate).toHaveBeenCalledWith(
@@ -238,16 +238,16 @@ describe("LeadFollowUpTool", () => {
         lead: { ...(existing.payload as any).lead, stage: input.status }
       }
     }));
-    const screen = render(
+    const screen = await render(
       <LeadFollowUpTool
         workspace={workspace}
         workspaceLabel="Facility"
         basePath="/home/facility/business-desk"
       />
     );
-    fireEvent.press(await screen.findByLabelText("Open lead follow-up Existing lead"));
-    fireEvent.press(screen.getByLabelText("Next lead status Quote requested"));
-    fireEvent.press(screen.getByLabelText("Change lead status"));
+    await fireEvent.press(await screen.findByLabelText("Open lead follow-up Existing lead"));
+    await fireEvent.press(screen.getByLabelText("Next lead status Quote requested"));
+    await fireEvent.press(screen.getByLabelText("Change lead status"));
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     const transition = mockUpdate.mock.calls[0][2];
@@ -266,17 +266,17 @@ describe("LeadFollowUpTool", () => {
     mockList.mockImplementation(async (_workspace, options) =>
       options?.kind === "lead" ? [existing] : [quote]
     );
-    const screen = render(
+    const screen = await render(
       <LeadFollowUpTool
         workspace={workspace}
         workspaceLabel="Facility"
         basePath="/home/facility/business-desk"
       />
     );
-    fireEvent.press(await screen.findByLabelText("Open lead follow-up Existing lead"));
-    fireEvent.changeText(screen.getByLabelText("Lead notes"), "Unsaved detail");
-    fireEvent.press(screen.getByLabelText("Next lead status Quote requested"));
-    fireEvent.press(screen.getByLabelText("Change lead status"));
+    await fireEvent.press(await screen.findByLabelText("Open lead follow-up Existing lead"));
+    await fireEvent.changeText(screen.getByLabelText("Lead notes"), "Unsaved detail");
+    await fireEvent.press(screen.getByLabelText("Next lead status Quote requested"));
+    await fireEvent.press(screen.getByLabelText("Change lead status"));
 
     expect(
       await screen.findByText(/Save or discard the unsaved lead changes/i)
@@ -298,16 +298,16 @@ describe("LeadFollowUpTool", () => {
       payload: input.payload,
       sourceLinks: input.sourceLinks
     }));
-    const screen = render(
+    const screen = await render(
       <LeadFollowUpTool
         workspace={workspace}
         workspaceLabel="Facility"
         basePath="/home/facility/business-desk"
       />
     );
-    fireEvent.press(await screen.findByLabelText("Open lead follow-up Existing lead"));
-    fireEvent.changeText(screen.getByLabelText("Lead notes"), "Contact confirmed");
-    fireEvent.press(screen.getByLabelText("Save lead record"));
+    await fireEvent.press(await screen.findByLabelText("Open lead follow-up Existing lead"));
+    await fireEvent.changeText(screen.getByLabelText("Lead notes"), "Contact confirmed");
+    await fireEvent.press(screen.getByLabelText("Save lead record"));
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     expect(mockUpdate.mock.calls[0][2]).toEqual(
@@ -322,7 +322,7 @@ describe("LeadFollowUpTool", () => {
   });
 
   it("blocks unconfirmed contact details and unsupported currency precision", async () => {
-    const screen = render(
+    const screen = await render(
       <LeadFollowUpTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -330,22 +330,22 @@ describe("LeadFollowUpTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByLabelText("Lead record title"), "Private lead");
-    fireEvent.changeText(screen.getByLabelText("Lead person name"), "Jordan");
-    fireEvent.changeText(screen.getByLabelText("Lead email"), "jordan@example.com");
-    fireEvent.press(screen.getByLabelText("Save lead record"));
+    await fireEvent.changeText(screen.getByLabelText("Lead record title"), "Private lead");
+    await fireEvent.changeText(screen.getByLabelText("Lead person name"), "Jordan");
+    await fireEvent.changeText(screen.getByLabelText("Lead email"), "jordan@example.com");
+    await fireEvent.press(screen.getByLabelText("Save lead record"));
 
     expect(
       await screen.findByText(/voluntarily supplied the email or phone/i)
     ).toBeTruthy();
     expect(mockCreate).not.toHaveBeenCalled();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Lead contact details were supplied voluntarily")
     );
-    fireEvent.changeText(screen.getByLabelText("Lead estimated value"), "1.005");
-    fireEvent.changeText(screen.getByLabelText("Lead estimated value currency"), "USD");
-    fireEvent.press(screen.getByLabelText("Save lead record"));
+    await fireEvent.changeText(screen.getByLabelText("Lead estimated value"), "1.005");
+    await fireEvent.changeText(screen.getByLabelText("Lead estimated value currency"), "USD");
+    await fireEvent.press(screen.getByLabelText("Save lead record"));
 
     expect(
       await screen.findByText(/supports at most 2 decimal places in USD/i)

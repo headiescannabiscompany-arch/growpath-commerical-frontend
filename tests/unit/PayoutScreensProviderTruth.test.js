@@ -63,6 +63,11 @@ function safeLedger() {
   };
 }
 
+// ScreenContainer uses the Expo Router navigation facade in SDK 58.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 describe("provider-backed payout screens", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -73,7 +78,7 @@ describe("provider-backed payout screens", () => {
   });
 
   it("uses the safe earnings ledger and exposes no local payout request", async () => {
-    const screen = render(<CreatorPayoutScreen />);
+    const screen = await render(<CreatorPayoutScreen />);
 
     expect(await screen.findAllByText("$85.00")).toHaveLength(2);
     expect(screen.getByText("Bank Payout Status")).toBeTruthy();
@@ -82,7 +87,7 @@ describe("provider-backed payout screens", () => {
   });
 
   it("keeps earnings separate from Stripe bank-payout state", async () => {
-    const screen = render(<EarningsScreen />);
+    const screen = await render(<EarningsScreen />);
 
     expect(await screen.findByText("Estimated Seller Net")).toBeTruthy();
     expect(screen.getByText("Bank Payout Status")).toBeTruthy();
@@ -100,7 +105,7 @@ describe("provider-backed payout screens", () => {
         createdAt: "2026-09-02T10:00:00.000Z"
       }
     ]);
-    const screen = render(<AdminPayoutsScreen />);
+    const screen = await render(<AdminPayoutsScreen />);
 
     await waitFor(() => expect(mockGetPayoutHistory).toHaveBeenCalledTimes(1));
     expect(screen.getByText(/Legacy local paid marker — unverified/)).toBeTruthy();

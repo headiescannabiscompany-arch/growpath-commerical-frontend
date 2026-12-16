@@ -38,12 +38,12 @@ const copy = (value: any) => JSON.parse(JSON.stringify(value));
 function entry(id: string, label: string, details: object = {}) {
   return { id, title: label, payload: { kind: "genetics_catalog_entry", catalog: "plant", schemaVersion: 1, revision: 1, entryType: "seed_lot", label, ...details } };
 }
-async function open(screen: ReturnType<typeof render>, label: string) {
-  fireEvent.press(await screen.findByLabelText(`Open ${label}`));
+async function open(screen: Awaited<ReturnType<typeof render>>, label: string) {
+  await fireEvent.press(await screen.findByLabelText(`Open ${label}`));
   await screen.findByLabelText("Add direct observation");
 }
-async function save(screen: ReturnType<typeof render>, button = "Save record") {
-  fireEvent.press(screen.getByLabelText(button));
+async function save(screen: Awaited<ReturnType<typeof render>>, button = "Save record") {
+  await fireEvent.press(screen.getByLabelText(button));
   await screen.findByText("Saved to your library.");
 }
 
@@ -71,10 +71,10 @@ beforeEach(() => {
 });
 
 it("saves a label-only plant lot, reloads it and adds optional species without inventing parents", async () => {
-  let screen = render(<PlantGeneticsCatalogRoute />);
+  let screen = await render(<PlantGeneticsCatalogRoute />);
   await screen.findByLabelText("Open Patio tomato B");
-  fireEvent.press(screen.getByLabelText("Add seed lot or cultivar"));
-  fireEvent.changeText(screen.getByLabelText("Pack, seed lot or cultivar label"), "Patio tomato A");
+  await fireEvent.press(screen.getByLabelText("Add seed lot or cultivar"));
+  await fireEvent.changeText(screen.getByLabelText("Pack, seed lot or cultivar label"), "Patio tomato A");
   await save(screen);
   const saved = stored.find((item) => item.title === "Patio tomato A");
   expect(saved.payload).toMatchObject({ catalog: "plant", entryType: "seed_lot", label: "Patio tomato A" });
@@ -82,48 +82,48 @@ it("saves a label-only plant lot, reloads it and adds optional species without i
   expect(saved.payload.species).toBeUndefined();
   expect(saved.growId).toBeNull();
   expect(saved.plantId).toBeNull();
-  screen.unmount();
-  screen = render(<PlantGeneticsCatalogRoute />);
+  await screen.unmount();
+  screen = await render(<PlantGeneticsCatalogRoute />);
   await open(screen, "Patio tomato A");
   expect(screen.getByText("Species: Unknown")).toBeTruthy();
   expect(screen.getByText("Parentage: Unknown")).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("Edit this record"));
-  fireEvent.changeText(screen.getByLabelText("Species (optional)"), "Tomato (Solanum lycopersicum)");
-  fireEvent.changeText(screen.getByLabelText("Source name (optional)"), "Synthetic packet A");
+  await fireEvent.press(screen.getByLabelText("Edit this record"));
+  await fireEvent.changeText(screen.getByLabelText("Species (optional)"), "Tomato (Solanum lycopersicum)");
+  await fireEvent.changeText(screen.getByLabelText("Source name (optional)"), "Synthetic packet A");
   await save(screen);
   expect(stored.find((item) => item.id === saved.id).payload.parentage).toBeUndefined();
   expect(mockApiRequest).toHaveBeenCalledWith(`/api/growpath-modules/${saved.id}`, expect.objectContaining({ method: "PATCH", body: expect.objectContaining({ expectedRevision: 1 }) }));
-  screen.unmount();
-  screen = render(<PlantGeneticsCatalogRoute />);
+  await screen.unmount();
+  screen = await render(<PlantGeneticsCatalogRoute />);
   await open(screen, "Patio tomato A");
   expect(screen.getByText("Species: Tomato (Solanum lycopersicum)")).toBeTruthy();
   expect(screen.getByText("Source: Synthetic packet A")).toBeTruthy();
 });
 
 it("retains distinct dated tomato observations and keeps a package claim separate after reload", async () => {
-  let screen = render(<PlantGeneticsCatalogRoute />);
+  let screen = await render(<PlantGeneticsCatalogRoute />);
   for (const [date, sample, trait, value] of [
     ["2026-08-20", "B-plant-01/fruit-01", "Fruit mass", "82 g, synthetic scale reading"],
     ["2026-08-27", "B-plant-01", "Growth habit", "Continued stem growth observed"]
   ]) {
     await open(screen, "Patio tomato B");
-    fireEvent.press(screen.getByLabelText("Add direct observation"));
+    await fireEvent.press(screen.getByLabelText("Add direct observation"));
     expect(screen.getByText(/Fruit mass \(g\)/)).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Trait or topic"), trait);
-    fireEvent.changeText(screen.getByLabelText("What you directly observed"), value);
-    fireEvent.changeText(screen.getByLabelText("Observation date"), date);
-    fireEvent.changeText(screen.getByLabelText("Actual plant tag or sample reference"), sample);
+    await fireEvent.changeText(screen.getByLabelText("Trait or topic"), trait);
+    await fireEvent.changeText(screen.getByLabelText("What you directly observed"), value);
+    await fireEvent.changeText(screen.getByLabelText("Observation date"), date);
+    await fireEvent.changeText(screen.getByLabelText("Actual plant tag or sample reference"), sample);
     await save(screen);
   }
   await open(screen, "Patio tomato B");
-  fireEvent.press(screen.getByLabelText("Add sourced claim"));
-  fireEvent.changeText(screen.getByLabelText("Trait or topic"), "Fruit color");
-  fireEvent.changeText(screen.getByLabelText("Claim as reported"), "Yellow (synthetic claim)");
-  fireEvent(screen.getByLabelText("Source type"), "valueChange", "package_label");
-  fireEvent.changeText(screen.getByLabelText("Source / publisher"), "Synthetic packet B");
+  await fireEvent.press(screen.getByLabelText("Add sourced claim"));
+  await fireEvent.changeText(screen.getByLabelText("Trait or topic"), "Fruit color");
+  await fireEvent.changeText(screen.getByLabelText("Claim as reported"), "Yellow (synthetic claim)");
+  await fireEvent(screen.getByLabelText("Source type"), "valueChange", "package_label");
+  await fireEvent.changeText(screen.getByLabelText("Source / publisher"), "Synthetic packet B");
   await save(screen);
-  screen.unmount();
-  screen = render(<PlantGeneticsCatalogRoute />);
+  await screen.unmount();
+  screen = await render(<PlantGeneticsCatalogRoute />);
   await open(screen, "Patio tomato B");
   expect(screen.getByText("Fruit mass: 82 g, synthetic scale reading")).toBeTruthy();
   expect(screen.getByText("Growth habit: Continued stem growth observed")).toBeTruthy();
@@ -136,37 +136,37 @@ it("retains distinct dated tomato observations and keeps a package claim separat
 
 it("searches saved parents, reloads a proposal, then separately records a cross and explicit offspring", async () => {
   stored.push(entry("tomato-a", "Patio tomato A", { species: "Tomato" }), entry("bean-c", "Garden bean"), entry("offspring-c", "Synthetic tomato offspring C"));
-  let screen = render(<PlantGeneticsCatalogRoute />);
+  let screen = await render(<PlantGeneticsCatalogRoute />);
   await screen.findByLabelText("Open Patio tomato A");
-  fireEvent.press(screen.getByLabelText("Compare parents"));
-  fireEvent.changeText(screen.getByLabelText("Search seed parent"), "Patio tomato A");
+  await fireEvent.press(screen.getByLabelText("Compare parents"));
+  await fireEvent.changeText(screen.getByLabelText("Search seed parent"), "Patio tomato A");
   expect(screen.queryByLabelText("Select seed parent: Garden bean")).toBeNull();
-  fireEvent.press(screen.getByLabelText("Select seed parent: Patio tomato A"));
-  fireEvent.changeText(screen.getByLabelText("Search pollen parent"), "Patio tomato B");
-  fireEvent.press(screen.getByLabelText("Select pollen parent: Patio tomato B"));
-  fireEvent.press(screen.getByLabelText("Create proposed pairing"));
-  fireEvent.changeText(screen.getByLabelText("Trait goals"), "Compare fruit color and measured fruit mass");
+  await fireEvent.press(screen.getByLabelText("Select seed parent: Patio tomato A"));
+  await fireEvent.changeText(screen.getByLabelText("Search pollen parent"), "Patio tomato B");
+  await fireEvent.press(screen.getByLabelText("Select pollen parent: Patio tomato B"));
+  await fireEvent.press(screen.getByLabelText("Create proposed pairing"));
+  await fireEvent.changeText(screen.getByLabelText("Trait goals"), "Compare fruit color and measured fruit mass");
   await save(screen, "Save proposed pairing");
   const plan = stored.find((item) => item.payload.kind === "genetics_cross_plan");
   expect(plan.payload.parents.map((parent: any) => parent.recordId)).toEqual(["tomato-a", "tomato-b"]);
   expect(stored.filter((item) => item.payload.kind === "genetics_cross_event")).toHaveLength(0);
   expect(plan.payload.offspringRecordIds).toBeUndefined();
-  screen.unmount();
-  screen = render(<PlantGeneticsCatalogRoute />);
+  await screen.unmount();
+  screen = await render(<PlantGeneticsCatalogRoute />);
   await screen.findByLabelText("Open Patio tomato A");
-  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
-  fireEvent.press(screen.getByLabelText("Flowchart view"));
+  await fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  await fireEvent.press(screen.getByLabelText("Flowchart view"));
   expect(screen.getByTestId(`cross-flow-${plan.id}`)).toBeTruthy();
   expect(screen.getByText("Proposed pairing")).toBeTruthy();
   expect(screen.getByText("None. A proposal does not record a completed cross or offspring.")).toBeTruthy();
-  fireEvent.press(screen.getByLabelText(`Open proposal: ${plan.title}`));
+  await fireEvent.press(screen.getByLabelText(`Open proposal: ${plan.title}`));
   await screen.findByLabelText("Record a completed cross from this proposal");
-  fireEvent.press(screen.getByLabelText("Record a completed cross from this proposal"));
-  fireEvent.changeText(screen.getByLabelText("Seed parent actual plant tag or sample"), "A-plant-01");
-  fireEvent.changeText(screen.getByLabelText("Pollen parent actual plant tag or sample"), "B-plant-02");
-  fireEvent.changeText(screen.getByLabelText("Completed cross date"), "2026-08-28");
-  fireEvent.changeText(screen.getByLabelText("Search offspring"), "offspring C");
-  fireEvent.press(screen.getByLabelText("Select offspring: Synthetic tomato offspring C"));
+  await fireEvent.press(screen.getByLabelText("Record a completed cross from this proposal"));
+  await fireEvent.changeText(screen.getByLabelText("Seed parent actual plant tag or sample"), "A-plant-01");
+  await fireEvent.changeText(screen.getByLabelText("Pollen parent actual plant tag or sample"), "B-plant-02");
+  await fireEvent.changeText(screen.getByLabelText("Completed cross date"), "2026-08-28");
+  await fireEvent.changeText(screen.getByLabelText("Search offspring"), "offspring C");
+  await fireEvent.press(screen.getByLabelText("Select offspring: Synthetic tomato offspring C"));
   await save(screen, "Save recorded cross");
   const event = stored.find((item) => item.payload.kind === "genetics_cross_event");
   expect(event.id).not.toBe(plan.id);
@@ -174,11 +174,11 @@ it("searches saved parents, reloads a proposal, then separately records a cross 
   expect(event.payload.occurredAt).toBe("2026-08-28");
   expect(event.payload.offspringRecordIds).toEqual(["offspring-c"]);
   expect(stored.find((item) => item.id === plan.id).payload.state).toBe("proposed");
-  screen.unmount();
-  screen = render(<PlantGeneticsCatalogRoute />);
+  await screen.unmount();
+  screen = await render(<PlantGeneticsCatalogRoute />);
   await screen.findByLabelText("Open Patio tomato A");
-  fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
-  fireEvent.press(screen.getByLabelText("Flowchart view"));
+  await fireEvent.press(screen.getByLabelText("Crosses and flowcharts"));
+  await fireEvent.press(screen.getByLabelText("Flowchart view"));
   expect(screen.getByTestId(`cross-flow-${event.id}`)).toBeTruthy();
   expect(screen.getByText(`Recorded date: ${displayCatalogDate("2026-08-28")}`)).toBeTruthy();
   expect(screen.getByText(/Seed parent: Patio tomato A\. Pollen parent: Patio tomato B\. Recorded cross:/)).toBeTruthy();
@@ -187,14 +187,14 @@ it("searches saved parents, reloads a proposal, then separately records a cross 
 
 it("offers read retry and keeps a failed label-only save as an unsaved draft", async () => {
   failNextRead = true;
-  const screen = render(<PlantGeneticsCatalogRoute />);
+  const screen = await render(<PlantGeneticsCatalogRoute />);
   await screen.findByText("The library could not load. Your draft is still here. Retry loading.");
-  fireEvent.press(screen.getByLabelText("Refresh library"));
+  await fireEvent.press(screen.getByLabelText("Refresh library"));
   await screen.findByLabelText("Open Patio tomato B");
-  fireEvent.press(screen.getByLabelText("Add seed lot or cultivar"));
-  fireEvent.changeText(screen.getByLabelText("Pack, seed lot or cultivar label"), "Unsaved tomato");
+  await fireEvent.press(screen.getByLabelText("Add seed lot or cultivar"));
+  await fireEvent.changeText(screen.getByLabelText("Pack, seed lot or cultivar label"), "Unsaved tomato");
   failNextSave = true;
-  fireEvent.press(screen.getByLabelText("Save record"));
+  await fireEvent.press(screen.getByLabelText("Save record"));
   await screen.findByText(/Synthetic save failure.*Your draft is kept\./);
   expect(screen.getByLabelText("Pack, seed lot or cultivar label").props.value).toBe("Unsaved tomato");
   expect(screen.queryByText("Saved to your library.")).toBeNull();
@@ -207,7 +207,7 @@ it("rejects an unexpected cannabis record response before rendering it in the pl
   const wrongDomain = entry("other-domain", "Must not appear");
   wrongDomain.payload.catalog = "cannabis";
   mockApiRequest.mockResolvedValueOnce({ items: [wrongDomain] });
-  const screen = render(<PlantGeneticsCatalogRoute />);
+  const screen = await render(<PlantGeneticsCatalogRoute />);
   await screen.findByText("The library could not load. Your draft is still here. Retry loading.");
   expect(screen.queryByText("Must not appear")).toBeNull();
 });

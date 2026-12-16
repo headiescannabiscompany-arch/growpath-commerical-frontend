@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, userEvent, waitFor } from "@testing-library/react-native";
 
 import { BusinessInventoryOperations } from "@/components/inventory/BusinessInventoryOperations";
 
@@ -53,9 +53,9 @@ const movements = [
   }
 ];
 
-function renderOperations(overrides: Record<string, unknown> = {}) {
+async function renderOperations(overrides: Record<string, unknown> = {}) {
   const onReload = jest.fn().mockResolvedValue(undefined);
-  const screen = render(
+  const screen = await render(
     <BusinessInventoryOperations
       canWrite
       itemId="item-1"
@@ -76,8 +76,8 @@ describe("BusinessInventoryOperations", () => {
     mockCreateLot.mockReset();
   });
 
-  it("keeps lot and movement history visible for a read-only role", () => {
-    const { screen } = renderOperations({ canWrite: false });
+  it("keeps lot and movement history visible for a read-only role", async () => {
+    const { screen } = await renderOperations({ canWrite: false });
 
     expect(screen.getByText("LOT-1 · 2 lb")).toBeTruthy();
     expect(screen.getByText("receive · +2")).toBeTruthy();
@@ -92,7 +92,7 @@ describe("BusinessInventoryOperations", () => {
     ).toEqual({ checked: true, disabled: true });
   });
 
-  it("shows every loaded movement and provides an explicit older-history action", () => {
+  it("shows every loaded movement and provides an explicit older-history action", async () => {
     const onLoadOlderMovements = jest.fn();
     const manyMovements = Array.from({ length: 51 }, (_, index) => ({
       id: `movement-${index + 1}`,
@@ -100,7 +100,7 @@ describe("BusinessInventoryOperations", () => {
       quantityDelta: 1,
       reason: `History ${index + 1}`
     }));
-    const { screen } = renderOperations({
+    const { screen } = await renderOperations({
       canWrite: false,
       hasMoreMovements: true,
       movements: manyMovements,
@@ -108,12 +108,12 @@ describe("BusinessInventoryOperations", () => {
     });
 
     expect(screen.getByText("History 51")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Load older inventory movements"));
+    await fireEvent.press(screen.getByLabelText("Load older inventory movements"));
     expect(onLoadOlderMovements).toHaveBeenCalledTimes(1);
   });
 
-  it("describes relocations and status actions without misleading zero deltas", () => {
-    const { screen } = renderOperations({
+  it("describes relocations and status actions without misleading zero deltas", async () => {
+    const { screen } = await renderOperations({
       canWrite: false,
       movements: [
         {
@@ -158,11 +158,11 @@ describe("BusinessInventoryOperations", () => {
 
   it("creates a zero-quantity lot without inventing a receipt timestamp", async () => {
     mockCreateLot.mockResolvedValue({ lot: { id: "lot-2" } });
-    const { onReload, screen } = renderOperations();
+    const { onReload, screen } = await renderOperations();
 
-    fireEvent.changeText(screen.getByLabelText("New inventory lot code"), " LOT-2 ");
-    fireEvent.changeText(screen.getByLabelText("New inventory batch code"), " BATCH-8 ");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("New inventory lot code"), " LOT-2 ");
+    await fireEvent.changeText(screen.getByLabelText("New inventory batch code"), " BATCH-8 ");
+    await fireEvent.changeText(
       screen.getByLabelText("New inventory lot location"),
       " Shelf B "
     );
@@ -170,24 +170,24 @@ describe("BusinessInventoryOperations", () => {
       screen.getByLabelText("New inventory lot expiration").props.accessibilityRole
     ).toBe("button");
     expect(screen.queryByPlaceholderText("Expiration YYYY-MM-DD (optional)")).toBeNull();
-    fireEvent.press(screen.getByLabelText("New inventory lot expiration"));
-    fireEvent(
+    await fireEvent.press(screen.getByLabelText("New inventory lot expiration"));
+    await fireEvent(
       screen.getByLabelText("New inventory lot expiration year"),
       "valueChange",
       2027,
       1
     );
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText("New inventory lot expiration month"),
       "valueChange",
       6,
       5
     );
-    fireEvent.press(screen.getByLabelText("New inventory lot expiration day 2027-06-30"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("New inventory lot expiration day 2027-06-30"));
+    await fireEvent.press(
       screen.getByLabelText("New inventory lot expiration use selected date")
     );
-    fireEvent.press(screen.getByLabelText("Create inventory lot"));
+    await fireEvent.press(screen.getByLabelText("Create inventory lot"));
 
     await waitFor(() => expect(mockCreateLot).toHaveBeenCalledTimes(1));
     expect(mockCreateLot).toHaveBeenCalledWith({ facilityId: "facility-1" }, "item-1", {
@@ -210,17 +210,18 @@ describe("BusinessInventoryOperations", () => {
           resolveMovement = resolve;
         })
     );
-    const { onReload, screen } = renderOperations();
+    const { onReload, screen } = await renderOperations();
 
-    fireEvent.press(screen.getByRole("radio", { name: "LOT-1 · 2 lb" }));
-    fireEvent.changeText(screen.getByLabelText("Inventory movement quantity"), "3");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByRole("radio", { name: "LOT-1 · 2 lb" }));
+    await fireEvent.changeText(screen.getByLabelText("Inventory movement quantity"), "3");
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory movement reason"),
       " Reviewed receipt "
     );
     const submit = screen.getByLabelText("Record inventory receive");
-    fireEvent.press(submit);
-    fireEvent.press(submit);
+    const user = userEvent.setup();
+    await user.press(submit);
+    await user.press(submit);
 
     expect(mockApplyMovement).toHaveBeenCalledTimes(1);
     expect(mockApplyMovement).toHaveBeenCalledWith(
@@ -248,9 +249,9 @@ describe("BusinessInventoryOperations", () => {
 
   it("locks move and transfer to the selected scope's full quantity", async () => {
     mockApplyMovement.mockResolvedValue({ movement: { id: "movement-2" } });
-    const { screen } = renderOperations();
+    const { screen } = await renderOperations();
 
-    fireEvent.press(screen.getByRole("radio", { name: "Move" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Move" }));
     expect(
       screen.getByText(
         "Select a stocked lot above. Whole-item relocation is unavailable while active lot balances exist, so each lot location stays auditable."
@@ -261,7 +262,7 @@ describe("BusinessInventoryOperations", () => {
     ).toBe(true);
     expect(mockApplyMovement).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByRole("radio", { name: "LOT-1 · 2 lb" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "LOT-1 · 2 lb" }));
     expect(screen.getByLabelText("Inventory movement quantity").props).toEqual(
       expect.objectContaining({
         accessibilityState: { disabled: true },
@@ -274,18 +275,18 @@ describe("BusinessInventoryOperations", () => {
         "Move and transfer relocate the full on-hand quantity for the selected item or lot. Partial location moves are not supported yet."
       )
     ).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Inventory movement reason"), "Relocate");
-    fireEvent.press(screen.getByLabelText("Record inventory move"));
+    await fireEvent.changeText(screen.getByLabelText("Inventory movement reason"), "Relocate");
+    await fireEvent.press(screen.getByLabelText("Record inventory move"));
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Choose or enter the destination location."
     );
     expect(mockApplyMovement).not.toHaveBeenCalled();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory movement destination"),
       "Room 2"
     );
-    fireEvent.press(screen.getByLabelText("Record inventory move"));
+    await fireEvent.press(screen.getByLabelText("Record inventory move"));
 
     await waitFor(() => expect(mockApplyMovement).toHaveBeenCalledTimes(1));
     expect(mockApplyMovement).toHaveBeenCalledWith(
@@ -301,10 +302,10 @@ describe("BusinessInventoryOperations", () => {
     );
   });
 
-  it("allows whole-item relocation when no stocked lots exist", () => {
-    const { screen } = renderOperations({ lots: [] });
+  it("allows whole-item relocation when no stocked lots exist", async () => {
+    const { screen } = await renderOperations({ lots: [] });
 
-    fireEvent.press(screen.getByRole("radio", { name: "Transfer" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Transfer" }));
 
     expect(screen.getByLabelText("Inventory movement quantity").props.value).toBe("6");
     expect(
@@ -317,16 +318,16 @@ describe("BusinessInventoryOperations", () => {
     mockApplyMovement.mockRejectedValue(
       new Error("Move quantity must equal the selected lot's full on-hand quantity.")
     );
-    const { screen } = renderOperations();
+    const { screen } = await renderOperations();
 
-    fireEvent.press(screen.getByRole("radio", { name: "Move" }));
-    fireEvent.press(screen.getByRole("radio", { name: "LOT-1 · 2 lb" }));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByRole("radio", { name: "Move" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "LOT-1 · 2 lb" }));
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory movement destination"),
       "Room 2"
     );
-    fireEvent.changeText(screen.getByLabelText("Inventory movement reason"), "Relocate");
-    fireEvent.press(screen.getByLabelText("Record inventory move"));
+    await fireEvent.changeText(screen.getByLabelText("Inventory movement reason"), "Relocate");
+    await fireEvent.press(screen.getByLabelText("Record inventory move"));
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(
@@ -337,15 +338,15 @@ describe("BusinessInventoryOperations", () => {
 
   it("sends signed adjustment evidence separately from its absolute quantity", async () => {
     mockApplyMovement.mockResolvedValue({ movement: { id: "movement-2" } });
-    const { screen } = renderOperations();
+    const { screen } = await renderOperations();
 
-    fireEvent.press(screen.getByRole("radio", { name: "Adjust" }));
-    fireEvent.changeText(screen.getByLabelText("Inventory movement quantity"), "-2");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByRole("radio", { name: "Adjust" }));
+    await fireEvent.changeText(screen.getByLabelText("Inventory movement quantity"), "-2");
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory movement reason"),
       "Cycle count"
     );
-    fireEvent.press(screen.getByLabelText("Record inventory adjust"));
+    await fireEvent.press(screen.getByLabelText("Record inventory adjust"));
 
     await waitFor(() => expect(mockApplyMovement).toHaveBeenCalledTimes(1));
     expect(mockApplyMovement).toHaveBeenCalledWith(
@@ -362,10 +363,10 @@ describe("BusinessInventoryOperations", () => {
 
   it("records hold against the selected scope's full audited balance", async () => {
     mockApplyMovement.mockResolvedValue({ movement: { id: "movement-hold" } });
-    const { screen } = renderOperations();
+    const { screen } = await renderOperations();
 
-    fireEvent.press(screen.getByRole("radio", { name: "Hold" }));
-    fireEvent.press(screen.getByRole("radio", { name: "LOT-1 · 2 lb" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Hold" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "LOT-1 · 2 lb" }));
     expect(screen.getByLabelText("Inventory movement quantity").props).toEqual(
       expect.objectContaining({
         accessibilityState: { disabled: true },
@@ -373,11 +374,11 @@ describe("BusinessInventoryOperations", () => {
         value: "2"
       })
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory movement reason"),
       "Quality review"
     );
-    fireEvent.press(screen.getByLabelText("Record inventory hold"));
+    await fireEvent.press(screen.getByLabelText("Record inventory hold"));
 
     await waitFor(() => expect(mockApplyMovement).toHaveBeenCalledTimes(1));
     expect(mockApplyMovement).toHaveBeenCalledWith(
@@ -396,17 +397,17 @@ describe("BusinessInventoryOperations", () => {
     mockApplyMovement
       .mockRejectedValueOnce(new Error("Response lost after submit"))
       .mockResolvedValueOnce({ movement: { id: "movement-2" } });
-    const { screen } = renderOperations();
+    const { screen } = await renderOperations();
 
-    fireEvent.changeText(screen.getByLabelText("Inventory movement quantity"), "5");
-    fireEvent.changeText(screen.getByLabelText("Inventory movement reason"), "Delivery");
-    fireEvent.press(screen.getByLabelText("Record inventory receive"));
+    await fireEvent.changeText(screen.getByLabelText("Inventory movement quantity"), "5");
+    await fireEvent.changeText(screen.getByLabelText("Inventory movement reason"), "Delivery");
+    await fireEvent.press(screen.getByLabelText("Record inventory receive"));
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Response lost after submit")
     );
     const firstKey = mockApplyMovement.mock.calls[0][2].idempotencyKey;
 
-    fireEvent.press(screen.getByLabelText("Record inventory receive"));
+    await fireEvent.press(screen.getByLabelText("Record inventory receive"));
     await waitFor(() => expect(mockApplyMovement).toHaveBeenCalledTimes(2));
 
     expect(mockApplyMovement.mock.calls[1][2].idempotencyKey).toBe(firstKey);

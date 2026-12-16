@@ -160,9 +160,9 @@ describe("CommercialTasksRoute", () => {
     });
   });
 
-  it("keeps pending task counts unknown", () => {
+  it("keeps pending task counts unknown", async () => {
     mockApiRequest.mockReturnValue(new Promise(() => {}));
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
     expect(screen.getAllByText("—")).toHaveLength(4);
     expect(screen.queryByText("No tasks.")).toBeNull();
   });
@@ -170,13 +170,13 @@ describe("CommercialTasksRoute", () => {
   it("retries an unavailable list once without losing the unfinished task", async () => {
     let resolveRead!: (value: any) => void;
     mockApiRequest.mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
     await waitFor(() =>
       expect(screen.getByText("Unable to load commercial tasks.")).toBeTruthy()
     );
     expect(screen.queryByText("No tasks.")).toBeNull();
     expect(screen.getAllByText("—")).toHaveLength(4);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial task title"),
       "Unsubmitted draft"
     );
@@ -187,8 +187,8 @@ describe("CommercialTasksRoute", () => {
         })
     );
     const retry = screen.getByLabelText("Retry commercial tasks");
-    fireEvent.press(retry);
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
+    await fireEvent.press(retry);
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
     await act(async () => resolveRead({ tasks: [] }));
     expect(screen.getAllByText("No tasks.")).toHaveLength(4);
@@ -201,16 +201,16 @@ describe("CommercialTasksRoute", () => {
   });
 
   it("keeps prior tasks and separate success feedback when the post-write read fails", async () => {
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
     await waitFor(() => expect(screen.getByText("Connect Stripe price")).toBeTruthy());
     mockApiRequest
       .mockResolvedValueOnce({ task: { id: "new-task" } })
       .mockRejectedValueOnce(new Error("offline"));
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial task title"),
       "Synthetic task"
     );
-    fireEvent.press(screen.getByLabelText("Create commercial task"));
+    await fireEvent.press(screen.getByLabelText("Create commercial task"));
     await waitFor(() =>
       expect(screen.getByText("Commercial task created.")).toBeTruthy()
     );
@@ -228,10 +228,10 @@ describe("CommercialTasksRoute", () => {
       hasMore: true,
       nextOffset: 100
     });
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
     await waitFor(() => expect(screen.getByText("First page")).toBeTruthy());
     mockApiRequest.mockRejectedValueOnce(new Error("offline"));
-    fireEvent.press(screen.getByLabelText("Load more commercial tasks"));
+    await fireEvent.press(screen.getByLabelText("Load more commercial tasks"));
     await waitFor(() =>
       expect(screen.getByLabelText("Retry commercial tasks")).toBeTruthy()
     );
@@ -240,7 +240,7 @@ describe("CommercialTasksRoute", () => {
       tasks: [{ id: "second", title: "Second page" }],
       hasMore: false
     });
-    fireEvent.press(screen.getByLabelText("Retry commercial tasks"));
+    await fireEvent.press(screen.getByLabelText("Retry commercial tasks"));
     await waitFor(() => expect(screen.getByText("Second page")).toBeTruthy());
     expect(screen.getByText("First page")).toBeTruthy();
     expect(mockApiRequest.mock.calls[2][1].params.offset).toBe(100);
@@ -254,15 +254,15 @@ describe("CommercialTasksRoute", () => {
           resolveOld = resolve;
         })
     );
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
     mockApiRequest
       .mockResolvedValueOnce({ task: { id: "new" } })
       .mockResolvedValueOnce({ tasks: [{ id: "new", title: "Current saved task" }] });
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial task title"),
       "Current saved task"
     );
-    fireEvent.press(screen.getByLabelText("Create commercial task"));
+    await fireEvent.press(screen.getByLabelText("Create commercial task"));
     await waitFor(() => expect(screen.getByText("Current saved task")).toBeTruthy());
     await act(async () => resolveOld({ tasks: [{ id: "old", title: "Outdated task" }] }));
     expect(screen.queryByText("Outdated task")).toBeNull();
@@ -270,34 +270,34 @@ describe("CommercialTasksRoute", () => {
   });
 
   it("keeps a visible Back control on the task center", async () => {
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Connect Stripe price")).toBeTruthy());
     expect(screen.getByLabelText("Back")).toBeTruthy();
   });
 
   it("filters the commercial queue by assignment, status, and source", async () => {
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Connect Stripe price")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Commercial task queue filter assigned"));
+    await fireEvent.press(screen.getByLabelText("Commercial task queue filter assigned"));
     expect(screen.getByText("Connect Stripe price")).toBeTruthy();
     expect(screen.queryByText("Publish storefront")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Commercial task queue filter all"));
-    fireEvent.press(screen.getByLabelText("Commercial task source filter storefront"));
+    await fireEvent.press(screen.getByLabelText("Commercial task queue filter all"));
+    await fireEvent.press(screen.getByLabelText("Commercial task source filter storefront"));
     expect(screen.getByText("Publish storefront")).toBeTruthy();
     expect(screen.getByText("Review public storefront alias")).toBeTruthy();
     expect(screen.queryByText("Connect Stripe price")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Commercial task queue filter completed"));
+    await fireEvent.press(screen.getByLabelText("Commercial task queue filter completed"));
     expect(screen.getByText("Publish storefront")).toBeTruthy();
     expect(screen.queryByText("Review public storefront alias")).toBeNull();
   });
 
   it("loads, creates, and completes source-linked commercial tasks", async () => {
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Commercial Task Center")).toBeTruthy());
     await waitFor(() =>
@@ -376,22 +376,22 @@ describe("CommercialTasksRoute", () => {
     expect(screen.getByText(/Reminder: 24 hours before/)).toBeTruthy();
     expect(screen.getAllByText("feed campaign").length).toBeGreaterThan(0);
 
-    fireEvent.changeText(screen.getByLabelText("Commercial task title"), "Launch live");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial task title"), "Launch live");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial task description"),
       "Schedule product demo and replay follow-up."
     );
-    fireEvent.press(screen.getByLabelText("Commercial task quick date In 7 days"));
-    fireEvent.press(screen.getByLabelText("Commercial task source live"));
-    fireEvent.changeText(screen.getByLabelText("Commercial task source ID"), "live-1");
-    fireEvent.changeText(screen.getByLabelText("Commercial task assignee"), "user-1");
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Commercial task quick date In 7 days"));
+    await fireEvent.press(screen.getByLabelText("Commercial task source live"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial task source ID"), "live-1");
+    await fireEvent.changeText(screen.getByLabelText("Commercial task assignee"), "user-1");
+    await fireEvent.press(
       screen.getByLabelText("Commercial task reminder preset 24 hours before")
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Commercial task recurrence preset does not repeat")
     );
-    fireEvent.press(screen.getByLabelText("Create commercial task"));
+    await fireEvent.press(screen.getByLabelText("Create commercial task"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -420,7 +420,7 @@ describe("CommercialTasksRoute", () => {
       expect(screen.getByText("Commercial task created.")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getAllByLabelText("Complete commercial task")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Complete commercial task")[0]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/tasks/task-1",
@@ -438,11 +438,11 @@ describe("CommercialTasksRoute", () => {
   });
 
   it("updates grow-scoped tasks through the aggregate task contract with canonical grow scope", async () => {
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Inspect commercial grow")).toBeTruthy());
     const completeButtons = screen.getAllByLabelText("Complete commercial task");
-    fireEvent.press(completeButtons[completeButtons.length - 1]);
+    await fireEvent.press(completeButtons[completeButtons.length - 1]);
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -505,10 +505,10 @@ describe("CommercialTasksRoute", () => {
       });
     });
 
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("First page task")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Load more commercial tasks"));
+    await fireEvent.press(screen.getByLabelText("Load more commercial tasks"));
 
     await waitFor(() => expect(screen.getByText("Second page task")).toBeTruthy());
     expect(screen.getByText("First page task")).toBeTruthy();
@@ -520,20 +520,20 @@ describe("CommercialTasksRoute", () => {
   });
 
   it("creates feed-campaign linked commercial tasks with campaign ids", async () => {
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Commercial Task Center")).toBeTruthy());
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial task title"),
       "Review campaign analytics"
     );
-    fireEvent.press(screen.getByLabelText("Commercial task source feed_campaign"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Commercial task source feed_campaign"));
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial task source ID"),
       "campaign-7"
     );
-    fireEvent.press(screen.getByLabelText("Create commercial task"));
+    await fireEvent.press(screen.getByLabelText("Create commercial task"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -557,17 +557,17 @@ describe("CommercialTasksRoute", () => {
   });
 
   it("creates product-trial linked commercial tasks with both trial aliases", async () => {
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Commercial Task Center")).toBeTruthy());
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial task title"),
       "Review product trial"
     );
-    fireEvent.press(screen.getByLabelText("Commercial task source product_trial"));
-    fireEvent.changeText(screen.getByLabelText("Commercial task source ID"), "trial-7");
-    fireEvent.press(screen.getByLabelText("Create commercial task"));
+    await fireEvent.press(screen.getByLabelText("Commercial task source product_trial"));
+    await fireEvent.changeText(screen.getByLabelText("Commercial task source ID"), "trial-7");
+    await fireEvent.press(screen.getByLabelText("Create commercial task"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -592,20 +592,20 @@ describe("CommercialTasksRoute", () => {
   });
 
   it("creates course-assignment linked commercial tasks with assignment ids", async () => {
-    const screen = render(<CommercialTasksRoute />);
+    const screen = await render(<CommercialTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Commercial Task Center")).toBeTruthy());
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial task title"),
       "Review course assignment"
     );
-    fireEvent.press(screen.getByLabelText("Commercial task source course_assignment"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Commercial task source course_assignment"));
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial task source ID"),
       "assignment-7"
     );
-    fireEvent.press(screen.getByLabelText("Create commercial task"));
+    await fireEvent.press(screen.getByLabelText("Create commercial task"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(

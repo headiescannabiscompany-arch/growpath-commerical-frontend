@@ -45,11 +45,11 @@ describe("useModeSwitcher", () => {
     jest.clearAllMocks();
   });
 
-  it("uses the authoritative entitlement mode instead of the default local store", () => {
-    const screen = render(<ModeProbe />);
+  it("uses the authoritative entitlement mode instead of the default local store", async () => {
+    const screen = await render(<ModeProbe />);
 
     expect(screen.getByText("commercial")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Switch probe to Personal"));
+    await fireEvent.press(screen.getByLabelText("Switch probe to Personal"));
 
     expect(switchAccountMode).toHaveBeenCalledWith(
       "personal",

@@ -26,30 +26,30 @@ describe("Full Course Builder source return", () => {
     "/home/personal/courses"
   ])(
     "returns to the explicit supported source %s instead of unrelated history",
-    (from) => {
+    async (from) => {
       mockParams.mockReturnValue({ from });
-      const view = render(<CreateCourseRoute />);
+      const view = await render(<CreateCourseRoute />);
       expect(view.getAllByLabelText("Back")).toHaveLength(1);
-      fireEvent.press(view.getByLabelText("Back"));
+      await fireEvent.press(view.getByLabelText("Back"));
       expect(mockReplace).toHaveBeenCalledWith(from);
       expect(mockBack).not.toHaveBeenCalled();
     }
   );
 
-  it("retains its Commercial source after a direct load without router history", () => {
+  it("retains its Commercial source after a direct load without router history", async () => {
     mockParams.mockReturnValue({ from: "/home/commercial/courses" });
     mockCanGoBack.mockReturnValue(false);
-    const view = render(<CreateCourseRoute />);
-    fireEvent.press(view.getByLabelText("Back"));
+    const view = await render(<CreateCourseRoute />);
+    await fireEvent.press(view.getByLabelText("Back"));
     expect(mockReplace).toHaveBeenCalledWith("/home/commercial/courses");
   });
 
-  it("uses only the first source parameter", () => {
+  it("uses only the first source parameter", async () => {
     mockParams.mockReturnValue({
       from: ["/home/commercial/storefront", "https://example.com"]
     });
-    const view = render(<CreateCourseRoute />);
-    fireEvent.press(view.getByLabelText("Back"));
+    const view = await render(<CreateCourseRoute />);
+    await fireEvent.press(view.getByLabelText("Back"));
     expect(mockReplace).toHaveBeenCalledWith("/home/commercial/storefront");
   });
 
@@ -61,21 +61,21 @@ describe("Full Course Builder source return", () => {
     "/admin",
     "/home/commercial/courses?unexpected=1",
     ["/admin", "/home/commercial/courses"]
-  ])("keeps ordinary history for an absent or unsupported source %j", (from) => {
+  ])("keeps ordinary history for an absent or unsupported source %j", async (from) => {
     mockParams.mockReturnValue({ from });
-    const view = render(<CreateCourseRoute />);
-    fireEvent.press(view.getByLabelText("Back"));
+    const view = await render(<CreateCourseRoute />);
+    await fireEvent.press(view.getByLabelText("Back"));
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it.each([undefined, "https://example.com", "/admin", []])(
     "uses the existing safe default without history for %j",
-    (from) => {
+    async (from) => {
       mockParams.mockReturnValue({ from });
       mockCanGoBack.mockReturnValue(false);
-      const view = render(<CreateCourseRoute />);
-      fireEvent.press(view.getByLabelText("Back"));
+      const view = await render(<CreateCourseRoute />);
+      await fireEvent.press(view.getByLabelText("Back"));
       expect(mockReplace).toHaveBeenCalledWith("/home/personal/courses");
       expect(mockBack).not.toHaveBeenCalled();
     }

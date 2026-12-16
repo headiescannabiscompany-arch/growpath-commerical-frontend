@@ -45,9 +45,9 @@ function billing(
 }
 
 describe("AccountBillingSummary", () => {
-  it("shows authoritative Stripe payment, renewal, end, and link state", () => {
+  it("shows authoritative Stripe payment, renewal, end, and link state", async () => {
     const palette = getThemePalette("night", "dark");
-    const screen = render(<AccountBillingSummary billing={billing()} />);
+    const screen = await render(<AccountBillingSummary billing={billing()} />);
 
     expect(screen.getByText("Source: Stripe")).toBeTruthy();
     expect(screen.getByText("Status: Active")).toBeTruthy();
@@ -65,8 +65,8 @@ describe("AccountBillingSummary", () => {
     );
   });
 
-  it("shows nonpaid complimentary access without implying renewal or Stripe payment", () => {
-    const screen = render(
+  it("shows nonpaid complimentary access without implying renewal or Stripe payment", async () => {
+    const screen = await render(
       <AccountBillingSummary
         billing={billing({
           source: "complimentary",
@@ -99,8 +99,8 @@ describe("AccountBillingSummary", () => {
   it.each([
     ["platform" as const, "Platform-provided access"],
     ["test" as const, "Test access"]
-  ])("shows %s authority as explicitly nonpaid", (source, label) => {
-    const screen = render(
+  ])("shows %s authority as explicitly nonpaid", async (source, label) => {
+    const screen = await render(
       <AccountBillingSummary
         billing={billing({
           source,
@@ -118,8 +118,8 @@ describe("AccountBillingSummary", () => {
     expect(screen.getByText("Renewal: Does not renew")).toBeTruthy();
   });
 
-  it("fails closed for unresolved billing and reports cancel-at-period-end distinctly", () => {
-    const unresolved = render(
+  it("fails closed for unresolved billing and reports cancel-at-period-end distinctly", async () => {
+    const unresolved = await render(
       <AccountBillingSummary
         billing={billing({
           source: "unknown",
@@ -138,7 +138,7 @@ describe("AccountBillingSummary", () => {
       )
     ).toBeTruthy();
 
-    unresolved.rerender(
+    await unresolved.rerender(
       <AccountBillingSummary
         billing={billing({ cancelAtPeriodEnd: true, renews: false })}
       />

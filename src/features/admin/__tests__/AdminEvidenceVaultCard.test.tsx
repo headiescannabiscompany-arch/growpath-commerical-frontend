@@ -121,41 +121,41 @@ function removalReview(allowed = true) {
   };
 }
 
-function fillRemovalInputs(screen: ReturnType<typeof render>, email = FIRST_USER.email) {
-  fireEvent.changeText(screen.getByLabelText("Type the reviewed account email"), email);
-  fireEvent.changeText(
+async function fillRemovalInputs(screen: Awaited<ReturnType<typeof render>>, email = FIRST_USER.email) {
+  await fireEvent.changeText(screen.getByLabelText("Type the reviewed account email"), email);
+  await fireEvent.changeText(
     screen.getByLabelText("Account removal reason"),
     "Owner reviewed safety acceptance"
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Account removal case reference"),
     "ADMIN-204"
   );
 }
 
 async function requestedRemovalScreen() {
-  const screen = render(
+  const screen = await render(
     <AdminEvidenceVaultCard users={USERS} requestedUser={FIRST_USER} />
   );
   await screen.findByLabelText("Account selected for removal review");
-  fillRemovalInputs(screen);
+  await fillRemovalInputs(screen);
   return screen;
 }
 
-function changeRemovalContext(
-  screen: ReturnType<typeof render>,
+async function changeRemovalContext(
+  screen: Awaited<ReturnType<typeof render>>,
   change: "row" | "picker" | "input"
 ) {
   if (change === "row") {
-    screen.rerender(<AdminEvidenceVaultCard users={USERS} requestedUser={SECOND_USER} />);
+    await screen.rerender(<AdminEvidenceVaultCard users={USERS} requestedUser={SECOND_USER} />);
   } else if (change === "picker") {
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText("Account selected for removal review"),
       "valueChange",
       SECOND_USER.id
     );
   } else {
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Account removal reason"),
       "Updated owner safety acceptance"
     );
@@ -192,10 +192,10 @@ async function twoArchiveRestoreScreen() {
     })),
     nextCursor: null
   });
-  const screen = render(<AdminEvidenceVaultCard users={USERS} />);
-  fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
+  const screen = await render(<AdminEvidenceVaultCard users={USERS} />);
+  await fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
   await screen.findByText(`removed-account-${SECOND_ARCHIVE_ID}`);
-  fireEvent.press(screen.getAllByText("Start reviewed restore")[0]);
+  await fireEvent.press(screen.getAllByText("Start reviewed restore")[0]);
   return screen;
 }
 
@@ -218,7 +218,7 @@ async function readyAccountAction(
     targetUserId: TARGET_ID,
     quarantineStatus: "restored"
   });
-  const screen = render(
+  const screen = await render(
     <AdminEvidenceVaultCard
       users={USERS}
       requestedUser={FIRST_USER}
@@ -227,18 +227,18 @@ async function readyAccountAction(
   );
   await screen.findByText(`removed-account-${ARCHIVE_ID}`);
   if (action === "quarantine") {
-    fillRemovalInputs(screen);
-    fireEvent.press(screen.getByText("Review account removal"));
+    await fillRemovalInputs(screen);
+    await fireEvent.press(screen.getByText("Review account removal"));
     await screen.findByText(PASSED_FEEDBACK);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact account quarantine confirmation"),
       removalReview().nextConfirmation
     );
   } else {
-    fireEvent.press(screen.getByText("Start reviewed restore"));
-    fireEvent.press(screen.getByLabelText("Review selected account restore"));
+    await fireEvent.press(screen.getByText("Start reviewed restore"));
+    await fireEvent.press(screen.getByLabelText("Review selected account restore"));
     await screen.findByText(RESTORE_FEEDBACK);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact account restore confirmation"),
       restoreReviewFor().nextConfirmation
     );
@@ -257,9 +257,9 @@ describe("AdminEvidenceVaultCard", () => {
     mockRemoved
       .mockResolvedValueOnce({ ...first, nextCursor: ARCHIVE_ID })
       .mockResolvedValueOnce({ accounts: [...first.accounts, second], nextCursor: null });
-    const screen = render(<AdminEvidenceVaultCard users={USERS} />);
-    fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
-    fireEvent.press(await screen.findByLabelText("Load more removed accounts"));
+    const screen = await render(<AdminEvidenceVaultCard users={USERS} />);
+    await fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
+    await fireEvent.press(await screen.findByLabelText("Load more removed accounts"));
     await screen.findByText(`removed-account-${SECOND_ARCHIVE_ID}`);
     expect(screen.getAllByText(`removed-account-${ARCHIVE_ID}`)).toHaveLength(1);
     expect(mockRemoved).toHaveBeenLastCalledWith(ARCHIVE_ID);
@@ -277,10 +277,10 @@ describe("AdminEvidenceVaultCard", () => {
         })
       )
       .mockResolvedValueOnce({ accounts: [], nextCursor: null });
-    const screen = render(<AdminEvidenceVaultCard users={USERS} />);
-    fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
-    fireEvent.press(await screen.findByLabelText("Load more removed accounts"));
-    fireEvent.press(screen.getByLabelText("Refresh removed accounts"));
+    const screen = await render(<AdminEvidenceVaultCard users={USERS} />);
+    await fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
+    await fireEvent.press(await screen.findByLabelText("Load more removed accounts"));
+    await fireEvent.press(screen.getByLabelText("Refresh removed accounts"));
     await screen.findByText("No quarantined or restored account archives were returned.");
     await act(async () => resolve(first));
     expect(screen.queryByText(`removed-account-${ARCHIVE_ID}`)).toBeNull();
@@ -291,9 +291,9 @@ describe("AdminEvidenceVaultCard", () => {
     mockRemoved
       .mockResolvedValueOnce({ ...first, nextCursor: ARCHIVE_ID })
       .mockRejectedValueOnce(new Error("test failure"));
-    const screen = render(<AdminEvidenceVaultCard users={USERS} />);
-    fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
-    fireEvent.press(await screen.findByLabelText("Load more removed accounts"));
+    const screen = await render(<AdminEvidenceVaultCard users={USERS} />);
+    await fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
+    await fireEvent.press(await screen.findByLabelText("Load more removed accounts"));
     await screen.findByText(
       "Unable to load more archives. Existing rows are unchanged; retry when ready."
     );
@@ -373,10 +373,10 @@ describe("AdminEvidenceVaultCard", () => {
       }))
     );
     mockRecords.mockResolvedValue([]);
-    const screen = render(<AdminEvidenceVaultCard users={[]} />);
-    fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
+    const screen = await render(<AdminEvidenceVaultCard users={[]} />);
+    await fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
     await screen.findAllByText("Open encrypted case record");
-    fireEvent.press(screen.getAllByText("Open encrypted case record")[0]);
+    await fireEvent.press(screen.getAllByText("Open encrypted case record")[0]);
     await waitFor(() => expect(mockRecords).toHaveBeenCalledWith(CASE_A));
     await act(async () => {});
     return screen;
@@ -385,21 +385,21 @@ describe("AdminEvidenceVaultCard", () => {
   test("records only the selected case with exact note confirmation", async () => {
     const screen = await caseScreen();
     mockNote.mockResolvedValue({ id: "note-a" });
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Restricted case note"),
       "  Synthetic private note  "
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact restricted case note confirmation"),
       `ADD RESTRICTED NOTE ${CASE_B}`
     );
-    fireEvent.press(screen.getByText("Encrypt and add case note"));
+    await fireEvent.press(screen.getByText("Encrypt and add case note"));
     expect(mockNote).not.toHaveBeenCalled();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact restricted case note confirmation"),
       `ADD RESTRICTED NOTE ${CASE_A}`
     );
-    fireEvent.press(screen.getByText("Encrypt and add case note"));
+    await fireEvent.press(screen.getByText("Encrypt and add case note"));
     await screen.findByText(
       "Encrypted restricted case note recorded. Nothing was transmitted."
     );
@@ -414,19 +414,19 @@ describe("AdminEvidenceVaultCard", () => {
   test("clears private records and drafts before loading another case, including failed loads", async () => {
     const screen = await caseScreen();
     mockRecords.mockResolvedValueOnce([savedNote]);
-    fireEvent.press(screen.getAllByText("Open encrypted case record")[0]);
+    await fireEvent.press(screen.getAllByText("Open encrypted case record")[0]);
     await screen.findByText(/Synthetic private case A note/);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Restricted case note"),
       "Case A unsaved draft"
     );
-    fireEvent.press(screen.getByText("Record an outside report already submitted"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByText("Record an outside report already submitted"));
+    await fireEvent.changeText(
       screen.getByLabelText("Outside agency reference"),
       "Case A agency"
     );
     mockRecords.mockRejectedValueOnce(new Error("Synthetic case B load denied"));
-    fireEvent.press(screen.getAllByText("Open encrypted case record")[1]);
+    await fireEvent.press(screen.getAllByText("Open encrypted case record")[1]);
     await screen.findByText("Synthetic case B load denied");
     expect(screen.queryByText(/Synthetic private case A note/)).toBeNull();
     expect(screen.getByLabelText("Restricted case note")).toHaveProp("value", "");
@@ -437,15 +437,15 @@ describe("AdminEvidenceVaultCard", () => {
     const screen = await caseScreen();
     mockNote.mockResolvedValue({ id: "note-a" });
     mockRecords.mockRejectedValueOnce(new Error("Synthetic refresh unavailable"));
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Restricted case note"),
       "Synthetic private note"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact restricted case note confirmation"),
       `ADD RESTRICTED NOTE ${CASE_A}`
     );
-    fireEvent.press(screen.getByText("Encrypt and add case note"));
+    await fireEvent.press(screen.getByText("Encrypt and add case note"));
     await screen.findByText(/recorded.*refresh failed/i);
     expect(mockNote).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Restricted case note")).toHaveProp("value", "");
@@ -460,20 +460,20 @@ describe("AdminEvidenceVaultCard", () => {
           finish = resolve;
         })
     );
-    fireEvent.press(screen.getAllByText("Open encrypted case record")[0]);
-    act(() => clearAdminStepUp());
+    await fireEvent.press(screen.getAllByText("Open encrypted case record")[0]);
+    await act(() => clearAdminStepUp());
     await act(async () => finish([savedNote]));
     expect(screen.queryByLabelText("Restricted case note")).toBeNull();
     expect(screen.queryByText(/Synthetic private case A note/)).toBeNull();
     mockRecords.mockResolvedValueOnce([]);
-    fireEvent.press(screen.getAllByText("Open encrypted case record")[1]);
+    await fireEvent.press(screen.getAllByText("Open encrypted case record")[1]);
     await act(async () => {});
     expect(screen.queryByText(/Synthetic private case A note/)).toBeNull();
   });
 
   test("does not load or expose restricted case controls without the reviewer capability", async () => {
-    const screen = render(<AdminEvidenceVaultCard users={[]} />);
-    fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
+    const screen = await render(<AdminEvidenceVaultCard users={[]} />);
+    await fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
     await waitFor(() => expect(mockCapabilities).toHaveBeenCalled());
     expect(mockCases).not.toHaveBeenCalled();
     expect(mockRecords).not.toHaveBeenCalled();
@@ -488,36 +488,36 @@ describe("AdminEvidenceVaultCard", () => {
         id: "report-a",
         externalTransmissionPerformed: false
       });
-      fireEvent.press(screen.getByText("Record an outside report already submitted"));
-      fireEvent.changeText(
+      await fireEvent.press(screen.getByText("Record an outside report already submitted"));
+      await fireEvent.changeText(
         screen.getByLabelText("Outside agency reference"),
         " Synthetic agency "
       );
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Outside report reference"),
         " Synthetic reference "
       );
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Outside report submitted at"),
         "2026-09-20T12:00:00Z"
       );
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Outside report summary"),
         " Synthetic report summary "
       );
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Exact outside report confirmation"),
         `RECORD EXTERNAL REPORT ${CASE_B}`
       );
-      fireEvent.press(screen.getByText("Encrypt submitted-report record"));
+      await fireEvent.press(screen.getByText("Encrypt submitted-report record"));
       expect(mockReport).not.toHaveBeenCalled();
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Exact outside report confirmation"),
         `RECORD EXTERNAL REPORT ${CASE_A}`
       );
       if (refreshFails)
         mockRecords.mockRejectedValueOnce(new Error("Synthetic refresh failed"));
-      fireEvent.press(screen.getByText("Encrypt submitted-report record"));
+      await fireEvent.press(screen.getByText("Encrypt submitted-report record"));
       await screen.findByText(
         refreshFails
           ? /recorded.*refresh failed/i
@@ -546,24 +546,24 @@ describe("AdminEvidenceVaultCard", () => {
           finish = resolve;
         })
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Restricted case note"),
       "Synthetic private note"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact restricted case note confirmation"),
       `ADD RESTRICTED NOTE ${CASE_A}`
     );
-    fireEvent.press(screen.getByText("Encrypt and add case note"));
-    act(() => clearAdminStepUp());
+    await fireEvent.press(screen.getByText("Encrypt and add case note"));
+    await act(() => clearAdminStepUp());
     await act(async () => finish({ id: "note-a" }));
     expect(mockRecords).toHaveBeenCalledTimes(1);
     expect(screen.queryByLabelText("Restricted case note")).toBeNull();
     expect(screen.queryByText(/Encrypted restricted case note recorded/)).toBeNull();
   });
 
-  test("stays collapsed and makes no restricted request until explicitly opened", () => {
-    const screen = render(
+  test("stays collapsed and makes no restricted request until explicitly opened", async () => {
+    const screen = await render(
       <AdminEvidenceVaultCard users={[{ id: TARGET_ID, email: "member@example.com" }]} />
     );
 
@@ -599,10 +599,10 @@ describe("AdminEvidenceVaultCard", () => {
         scope: "Account identity records only."
       }
     ]);
-    const screen = render(<AdminEvidenceVaultCard users={[]} />);
+    const screen = await render(<AdminEvidenceVaultCard users={[]} />);
 
     expect(mockEvidenceRequests).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
+    await fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
 
     expect(await screen.findByText("Independent legal review")).toBeTruthy();
     expect(mockEvidenceRequests).toHaveBeenCalledTimes(1);
@@ -614,7 +614,7 @@ describe("AdminEvidenceVaultCard", () => {
       email: "member@example.com",
       label: "Member"
     };
-    const screen = render(
+    const screen = await render(
       <AdminEvidenceVaultCard users={[requestedUser]} requestedUser={requestedUser} />
     );
 
@@ -646,43 +646,43 @@ describe("AdminEvidenceVaultCard", () => {
       purgeAfter: "2030-04-01T00:00:00.000Z",
       reversible: true
     });
-    const screen = render(
+    const screen = await render(
       <AdminEvidenceVaultCard
         users={[{ id: TARGET_ID, email: "member@example.com", label: "Member" }]}
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
+    await fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
     await screen.findByLabelText("Account selected for removal review");
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText("Account selected for removal review"),
       "valueChange",
       TARGET_ID
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Type the reviewed account email"),
       "member@example.com"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Account removal reason"),
       "Owner reviewed cleanup"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Account removal case reference"),
       "SUP-204"
     );
-    fireEvent.press(screen.getByText("Review account removal"));
+    await fireEvent.press(screen.getByText("Review account removal"));
 
     await waitFor(() => expect(mockReview).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Review passed")).toBeTruthy();
     expect(screen.getByText(/Billing action: none/)).toBeTruthy();
     expect(mockQuarantine).not.toHaveBeenCalled();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact account quarantine confirmation"),
       `QUARANTINE ${TARGET_ID} member@example.com`
     );
-    fireEvent.press(screen.getByText("Quarantine reviewed account"));
+    await fireEvent.press(screen.getByText("Quarantine reviewed account"));
 
     await waitFor(() =>
       expect(mockQuarantine).toHaveBeenCalledWith(
@@ -704,30 +704,30 @@ describe("AdminEvidenceVaultCard", () => {
 
   test("shows fail-closed Stripe blockers and never exposes a quarantine action", async () => {
     mockReview.mockResolvedValue(removalReview(false));
-    const screen = render(
+    const screen = await render(
       <AdminEvidenceVaultCard users={[{ id: TARGET_ID, email: "member@example.com" }]} />
     );
 
-    fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
+    await fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
     await screen.findByLabelText("Account selected for removal review");
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText("Account selected for removal review"),
       "valueChange",
       TARGET_ID
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Type the reviewed account email"),
       "member@example.com"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Account removal reason"),
       "Owner reviewed cleanup"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Account removal case reference"),
       "SUP-204"
     );
-    fireEvent.press(screen.getByText("Review account removal"));
+    await fireEvent.press(screen.getByText("Review account removal"));
 
     expect(await screen.findByText("Removal blocked")).toBeTruthy();
     expect(screen.getByText(/Stripe could not be verified/)).toBeTruthy();
@@ -745,16 +745,16 @@ describe("AdminEvidenceVaultCard", () => {
     async (change, allowed) => {
       mockReview.mockResolvedValue(removalReview(allowed));
       const screen = await requestedRemovalScreen();
-      fireEvent.press(screen.getByText("Review account removal"));
+      await fireEvent.press(screen.getByText("Review account removal"));
       await screen.findByText(allowed ? PASSED_FEEDBACK : BLOCKED_FEEDBACK);
       if (allowed) {
-        fireEvent.changeText(
+        await fireEvent.changeText(
           screen.getByLabelText("Exact account quarantine confirmation"),
           removalReview().nextConfirmation
         );
       }
 
-      changeRemovalContext(screen, change);
+      await changeRemovalContext(screen, change);
 
       expect(
         screen.getByText(
@@ -789,14 +789,14 @@ describe("AdminEvidenceVaultCard", () => {
     async (label, value, event) => {
       mockReview.mockResolvedValue(removalReview());
       const screen = await requestedRemovalScreen();
-      fireEvent.press(screen.getByText("Review account removal"));
+      await fireEvent.press(screen.getByText("Review account removal"));
       await screen.findByText(PASSED_FEEDBACK);
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Exact account quarantine confirmation"),
         removalReview().nextConfirmation
       );
 
-      fireEvent(screen.getByLabelText(label), event, value);
+      await fireEvent(screen.getByLabelText(label), event, value);
 
       expect(screen.queryByText(PASSED_FEEDBACK)).toBeNull();
       expect(screen.queryByLabelText("Account removal safety review")).toBeNull();
@@ -826,10 +826,10 @@ describe("AdminEvidenceVaultCard", () => {
         })
       );
       const screen = await requestedRemovalScreen();
-      fireEvent.press(screen.getByText("Review account removal"));
+      await fireEvent.press(screen.getByText("Review account removal"));
       expect(mockReview).toHaveBeenCalledTimes(1);
 
-      changeRemovalContext(screen, change);
+      await changeRemovalContext(screen, change);
       await act(async () => {
         if (result === "success") resolveReview(removalReview());
         else rejectReview(new Error("Obsolete review failure"));
@@ -847,8 +847,8 @@ describe("AdminEvidenceVaultCard", () => {
         target: currentUser,
         blockers: ["protected_platform_identity"]
       });
-      fillRemovalInputs(screen, currentUser.email);
-      fireEvent.press(screen.getByText("Review account removal"));
+      await fillRemovalInputs(screen, currentUser.email);
+      await fireEvent.press(screen.getByText("Review account removal"));
       expect(await screen.findByText(BLOCKED_FEEDBACK)).toBeTruthy();
       expect(
         screen.getByText("This immutable platform identity is protected.")
@@ -865,14 +865,14 @@ describe("AdminEvidenceVaultCard", () => {
   test("preserves an unchanged current review across rerenders", async () => {
     mockReview.mockResolvedValue(removalReview());
     const screen = await requestedRemovalScreen();
-    fireEvent.press(screen.getByText("Review account removal"));
+    await fireEvent.press(screen.getByText("Review account removal"));
     await screen.findByText(PASSED_FEEDBACK);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact account quarantine confirmation"),
       "Not the complete confirmation"
     );
 
-    screen.rerender(<AdminEvidenceVaultCard users={USERS} requestedUser={FIRST_USER} />);
+    await screen.rerender(<AdminEvidenceVaultCard users={USERS} requestedUser={FIRST_USER} />);
 
     expect(screen.getByText(PASSED_FEEDBACK)).toBeTruthy();
     expect(screen.getByText("Review passed")).toBeTruthy();
@@ -887,12 +887,12 @@ describe("AdminEvidenceVaultCard", () => {
   test("shows a current review error and clears it when retrying successfully", async () => {
     mockReview.mockRejectedValueOnce(new Error("Current review failed closed"));
     const screen = await requestedRemovalScreen();
-    fireEvent.press(screen.getByText("Review account removal"));
+    await fireEvent.press(screen.getByText("Review account removal"));
     expect(await screen.findByText("Current review failed closed")).toBeTruthy();
     expect(screen.queryByLabelText("Account removal safety review")).toBeNull();
 
     mockReview.mockResolvedValueOnce(removalReview());
-    fireEvent.press(screen.getByText("Review account removal"));
+    await fireEvent.press(screen.getByText("Review account removal"));
 
     expect(await screen.findByText(PASSED_FEEDBACK)).toBeTruthy();
     expect(screen.queryByText("Current review failed closed")).toBeNull();
@@ -913,23 +913,23 @@ describe("AdminEvidenceVaultCard", () => {
       targetUserId: TARGET_ID,
       quarantineStatus: "restored"
     });
-    const screen = render(
+    const screen = await render(
       <AdminEvidenceVaultCard users={[{ id: TARGET_ID, email: "member@example.com" }]} />
     );
 
-    fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
+    await fireEvent.press(screen.getByLabelText("Open evidence vault controls"));
     await screen.findByText(`removed-account-${ARCHIVE_ID}`);
-    fireEvent.press(screen.getByText("Start reviewed restore"));
+    await fireEvent.press(screen.getByText("Start reviewed restore"));
 
     expect(screen.queryByLabelText("Exact target user ID for restore")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Review selected account restore"));
+    await fireEvent.press(screen.getByLabelText("Review selected account restore"));
     await waitFor(() => expect(mockRestoreReview).toHaveBeenCalledWith(ARCHIVE_ID));
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact account restore confirmation"),
       `RESTORE ${ARCHIVE_ID} ${TARGET_ID}`
     );
-    fireEvent.press(screen.getByText("Restore reviewed account"));
+    await fireEvent.press(screen.getByText("Restore reviewed account"));
 
     await waitFor(() =>
       expect(mockRestore).toHaveBeenCalledWith(ARCHIVE_ID, {
@@ -954,18 +954,18 @@ describe("AdminEvidenceVaultCard", () => {
       else
         mockRestoreReview.mockRejectedValueOnce(new Error("First archive review failed"));
       const screen = await twoArchiveRestoreScreen();
-      fireEvent.press(screen.getByLabelText("Review selected account restore"));
+      await fireEvent.press(screen.getByLabelText("Review selected account restore"));
       await screen.findByText(
         result === "success" ? RESTORE_FEEDBACK : "First archive review failed"
       );
       if (result === "success") {
-        fireEvent.changeText(
+        await fireEvent.changeText(
           screen.getByLabelText("Exact account restore confirmation"),
           restoreReviewFor().nextConfirmation
         );
       }
 
-      fireEvent.press(screen.getAllByText("Start reviewed restore")[1]);
+      await fireEvent.press(screen.getAllByText("Start reviewed restore")[1]);
 
       expect(screen.getByText(`Restore ${SECOND_ARCHIVE_ID}`)).toBeTruthy();
       expect(screen.queryByText(`Restore ${ARCHIVE_ID}`)).toBeNull();
@@ -990,9 +990,9 @@ describe("AdminEvidenceVaultCard", () => {
         })
       );
       const screen = await twoArchiveRestoreScreen();
-      fireEvent.press(screen.getByLabelText("Review selected account restore"));
+      await fireEvent.press(screen.getByLabelText("Review selected account restore"));
       expect(mockRestoreReview).toHaveBeenCalledWith(ARCHIVE_ID);
-      fireEvent.press(screen.getAllByText("Start reviewed restore")[1]);
+      await fireEvent.press(screen.getAllByText("Start reviewed restore")[1]);
 
       await act(async () => {
         if (result === "success") resolveReview(restoreReviewFor());
@@ -1014,15 +1014,15 @@ describe("AdminEvidenceVaultCard", () => {
         targetUserId: SECOND_USER.id,
         quarantineStatus: "restored"
       });
-      fireEvent.press(screen.getByLabelText("Review selected account restore"));
+      await fireEvent.press(screen.getByLabelText("Review selected account restore"));
       expect(await screen.findByText(RESTORE_FEEDBACK)).toBeTruthy();
       expect(mockRestoreReview).toHaveBeenLastCalledWith(SECOND_ARCHIVE_ID);
       expect(mockRestoreReview).toHaveBeenCalledTimes(2);
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Exact account restore confirmation"),
         currentReview.nextConfirmation
       );
-      fireEvent.press(screen.getByText("Restore reviewed account"));
+      await fireEvent.press(screen.getByText("Restore reviewed account"));
 
       await waitFor(() =>
         expect(mockRestore).toHaveBeenCalledWith(SECOND_ARCHIVE_ID, {
@@ -1065,7 +1065,7 @@ describe("AdminEvidenceVaultCard", () => {
         mockRemoved.mockResolvedValueOnce({ accounts: [], nextCursor: null });
       }
 
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByText(
           action === "quarantine"
             ? "Quarantine reviewed account"
@@ -1113,7 +1113,7 @@ describe("AdminEvidenceVaultCard", () => {
       const mutation = action === "quarantine" ? mockQuarantine : mockRestore;
       mutation.mockRejectedValueOnce(new Error("Mutation refused"));
 
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByText(
           action === "quarantine"
             ? "Quarantine reviewed account"

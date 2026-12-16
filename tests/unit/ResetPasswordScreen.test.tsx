@@ -32,11 +32,11 @@ describe("ResetPasswordScreen", () => {
       ok: true,
       email: "grower@example.com"
     });
-    const screen = render(<ResetPasswordScreen />);
+    const screen = await render(<ResetPasswordScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("New password"), "new-password");
-    fireEvent.changeText(screen.getByLabelText("Confirm new password"), "new-password");
-    fireEvent.press(screen.getByLabelText("Update password"));
+    await fireEvent.changeText(screen.getByLabelText("New password"), "new-password");
+    await fireEvent.changeText(screen.getByLabelText("Confirm new password"), "new-password");
+    await fireEvent.press(screen.getByLabelText("Update password"));
 
     await waitFor(() => {
       expect(mockResetPassword).toHaveBeenCalledWith("reset-token", "new-password");
@@ -50,39 +50,39 @@ describe("ResetPasswordScreen", () => {
     mockResetPassword.mockResolvedValue({ ok: true });
 
     mockParams = { resetToken: "reset-alias" };
-    const aliasScreen = render(<ResetPasswordScreen />);
-    fireEvent.changeText(aliasScreen.getByLabelText("New password"), "new-password");
-    fireEvent.changeText(
+    const aliasScreen = await render(<ResetPasswordScreen />);
+    await fireEvent.changeText(aliasScreen.getByLabelText("New password"), "new-password");
+    await fireEvent.changeText(
       aliasScreen.getByLabelText("Confirm new password"),
       "new-password"
     );
-    fireEvent.press(aliasScreen.getByLabelText("Update password"));
+    await fireEvent.press(aliasScreen.getByLabelText("Update password"));
     await waitFor(() =>
       expect(mockResetPassword).toHaveBeenCalledWith("reset-alias", "new-password")
     );
-    aliasScreen.unmount();
+    await aliasScreen.unmount();
 
     mockParams = { code: ["code-alias"] };
-    const codeScreen = render(<ResetPasswordScreen />);
-    fireEvent.changeText(codeScreen.getByLabelText("New password"), "new-password");
-    fireEvent.changeText(
+    const codeScreen = await render(<ResetPasswordScreen />);
+    await fireEvent.changeText(codeScreen.getByLabelText("New password"), "new-password");
+    await fireEvent.changeText(
       codeScreen.getByLabelText("Confirm new password"),
       "new-password"
     );
-    fireEvent.press(codeScreen.getByLabelText("Update password"));
+    await fireEvent.press(codeScreen.getByLabelText("Update password"));
     await waitFor(() =>
       expect(mockResetPassword).toHaveBeenCalledWith("code-alias", "new-password")
     );
-    codeScreen.unmount();
+    await codeScreen.unmount();
 
     mockParams = { token_hash: "token-hash-alias" };
-    const hashScreen = render(<ResetPasswordScreen />);
-    fireEvent.changeText(hashScreen.getByLabelText("New password"), "new-password");
-    fireEvent.changeText(
+    const hashScreen = await render(<ResetPasswordScreen />);
+    await fireEvent.changeText(hashScreen.getByLabelText("New password"), "new-password");
+    await fireEvent.changeText(
       hashScreen.getByLabelText("Confirm new password"),
       "new-password"
     );
-    fireEvent.press(hashScreen.getByLabelText("Update password"));
+    await fireEvent.press(hashScreen.getByLabelText("Update password"));
     await waitFor(() =>
       expect(mockResetPassword).toHaveBeenCalledWith("token-hash-alias", "new-password")
     );
@@ -97,11 +97,11 @@ describe("ResetPasswordScreen", () => {
       value: { location: { search: "", hash: "#access_token=browser-token" } }
     });
     try {
-      const screen = render(<ResetPasswordScreen />);
+      const screen = await render(<ResetPasswordScreen />);
 
-      fireEvent.changeText(screen.getByLabelText("New password"), "new-password");
-      fireEvent.changeText(screen.getByLabelText("Confirm new password"), "new-password");
-      fireEvent.press(screen.getByLabelText("Update password"));
+      await fireEvent.changeText(screen.getByLabelText("New password"), "new-password");
+      await fireEvent.changeText(screen.getByLabelText("Confirm new password"), "new-password");
+      await fireEvent.press(screen.getByLabelText("Update password"));
 
       await waitFor(() =>
         expect(mockResetPassword).toHaveBeenCalledWith("browser-token", "new-password")
@@ -116,59 +116,59 @@ describe("ResetPasswordScreen", () => {
 
   it("shows actionable validation errors before calling the API", async () => {
     mockParams = {};
-    const screen = render(<ResetPasswordScreen />);
+    const screen = await render(<ResetPasswordScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("New password"), "short");
-    fireEvent.changeText(screen.getByLabelText("Confirm new password"), "different");
-    fireEvent.press(screen.getByLabelText("Update password"));
+    await fireEvent.changeText(screen.getByLabelText("New password"), "short");
+    await fireEvent.changeText(screen.getByLabelText("Confirm new password"), "different");
+    await fireEvent.press(screen.getByLabelText("Update password"));
 
     expect(screen.getByText("This reset link is missing a token.")).toBeTruthy();
     expect(mockResetPassword).not.toHaveBeenCalled();
   });
 
-  it("routes back to sign in after reset", () => {
-    const screen = render(<ResetPasswordScreen />);
+  it("routes back to sign in after reset", async () => {
+    const screen = await render(<ResetPasswordScreen />);
 
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
 
     expect(mockReplace).toHaveBeenCalledWith("/login?reset=success");
   });
 
-  it("keeps the raw gift token out of the sign-in continuation", () => {
+  it("keeps the raw gift token out of the sign-in continuation", async () => {
     mockParams = {
       token: "reset-token",
       next: "/claim-gift?token=private-gift-token"
     };
-    const screen = render(<ResetPasswordScreen />);
+    const screen = await render(<ResetPasswordScreen />);
 
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
 
     expect(mockReplace).toHaveBeenCalledWith("/login?next=%2Fclaim-gift&reset=success");
     expect(JSON.stringify(mockReplace.mock.calls)).not.toContain("private-gift-token");
   });
 
-  it("preserves a validated purchaser checkout after password reset", () => {
+  it("preserves a validated purchaser checkout after password reset", async () => {
     mockParams = {
       token: "reset-token",
       next: "/account/gift-checkout/cancel?checkout_attempt_id=123e4567-e89b-42d3-a456-426614174000"
     };
-    const screen = render(<ResetPasswordScreen />);
+    const screen = await render(<ResetPasswordScreen />);
 
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
 
     expect(mockReplace).toHaveBeenCalledWith(
       "/login?next=%2Faccount%2Fgift-checkout%2Fcancel%3Fcheckout_attempt_id%3D123e4567-e89b-42d3-a456-426614174000&reset=success"
     );
   });
 
-  it("preserves only the exact gift offers continuation after password reset", () => {
+  it("preserves only the exact gift offers continuation after password reset", async () => {
     mockParams = {
       token: "reset-token",
       next: "/offers?gift=1"
     };
-    const screen = render(<ResetPasswordScreen />);
+    const screen = await render(<ResetPasswordScreen />);
 
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
 
     expect(mockReplace).toHaveBeenCalledWith(
       "/login?next=%2Foffers%3Fgift%3D1&reset=success"
@@ -180,18 +180,18 @@ describe("ResetPasswordScreen", () => {
       ok: true,
       email: "Grower@Example.com"
     });
-    const screen = render(<ResetPasswordScreen />);
+    const screen = await render(<ResetPasswordScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("New password"), "new-password");
-    fireEvent.changeText(screen.getByLabelText("Confirm new password"), "new-password");
-    fireEvent.press(screen.getByLabelText("Update password"));
+    await fireEvent.changeText(screen.getByLabelText("New password"), "new-password");
+    await fireEvent.changeText(screen.getByLabelText("Confirm new password"), "new-password");
+    await fireEvent.press(screen.getByLabelText("Update password"));
     await waitFor(() =>
       expect(
         screen.getByText("Your password has been updated. You can sign in now.")
       ).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
 
     expect(mockReplace).toHaveBeenCalledWith(
       "/login?email=grower%40example.com&reset=success"
@@ -205,16 +205,16 @@ describe("ResetPasswordScreen", () => {
         message: "Reset token is invalid or expired"
       })
     );
-    const screen = render(<ResetPasswordScreen />);
+    const screen = await render(<ResetPasswordScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("New password"), "new-password");
-    fireEvent.changeText(screen.getByLabelText("Confirm new password"), "new-password");
-    fireEvent.press(screen.getByLabelText("Update password"));
+    await fireEvent.changeText(screen.getByLabelText("New password"), "new-password");
+    await fireEvent.changeText(screen.getByLabelText("Confirm new password"), "new-password");
+    await fireEvent.press(screen.getByLabelText("Update password"));
 
     await waitFor(() =>
       expect(screen.getByLabelText("Request another reset link")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Request another reset link"));
+    await fireEvent.press(screen.getByLabelText("Request another reset link"));
     expect(mockReplace).toHaveBeenCalledWith("/forgot-password");
   });
 });

@@ -1,7 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { AppState, StyleSheet } from "react-native";
-import { Link, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import PublicGrowDemo from "@/app/demo";
 import demo from "@/components/marketing/syntheticGrowDemo.json";
 import { getRoutePolicy } from "@/navigation/routeAccess";
@@ -14,7 +14,7 @@ jest.mock("@/api/testimonials", () => ({ getPublicTestimonials: jest.fn() }));
 jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(),
   useRouter: jest.fn(),
-  Link: ({ children }: { children: React.ReactNode }) => children
+  Link: jest.requireActual<typeof import("expo-router")>("expo-router/build/link/Link").Link
 }));
 
 const mockPush = jest.fn();
@@ -27,7 +27,7 @@ const stories: Array<[DemoStoryId, string, string]> = [
 ];
 
 async function renderDemo() {
-  const screen = render(<PublicGrowDemo />);
+  const screen = await render(<PublicGrowDemo />);
   await act(async () => {});
   return screen;
 }
@@ -63,7 +63,7 @@ describe("public synthetic grow demo", () => {
     );
     expect(screen.getByText("Feedback from growers")).toBeTruthy();
     expect(screen.getByText(demo.disclosure)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Refresh public feedback"));
+    await fireEvent.press(screen.getByLabelText("Refresh public feedback"));
     await waitFor(() =>
       expect(screen.queryByText("My notes are easier to revisit.")).toBeNull()
     );
@@ -77,16 +77,16 @@ describe("public synthetic grow demo", () => {
     expect(screen.getByText(demo.title).props["aria-level"]).toBe(1);
     const watering = demo.events.find((event) => event.id === demo.featuredEventId)!;
     expect(screen.getByText(watering.summary)).toBeTruthy();
-    demo.events.forEach((event, i) => {
-      fireEvent.press(
+    for (const [i, event] of demo.events.entries()) {
+      await fireEvent.press(
         screen.getByLabelText(`Open timeline entry ${i + 1}: ${event.title}`)
       );
       expect(screen.getByText(event.summary)).toBeTruthy();
-    });
+    }
     expect(screen.queryByText("Edit Entry")).toBeNull();
     expect(
       screen
-        .UNSAFE_getAllByType(Link)
+        .getAllByRole("link", { name: "Create free account" })
         .some((link) => link.props.href === "/register?plan=free")
     ).toBe(true);
   });
@@ -103,11 +103,11 @@ describe("public synthetic grow demo", () => {
       }
     };
     expectJournalView(false);
-    fireEvent.press(screen.getByText("Read all 5 entries"));
+    await fireEvent.press(screen.getByText("Read all 5 entries"));
     expectJournalView(true);
     demo.events.forEach((event) => expect(screen.getByText(event.summary)).toBeTruthy());
     expect(screen.queryByLabelText("Visual grow timeline flowchart")).toBeNull();
-    fireEvent.press(screen.getByText("Visual timeline"));
+    await fireEvent.press(screen.getByText("Visual timeline"));
     expectJournalView(false);
     expect(screen.getByLabelText("Visual grow timeline flowchart")).toBeTruthy();
   });
@@ -120,7 +120,7 @@ describe("public synthetic grow demo", () => {
       });
     expectContentSize("demo-journal-card");
     expectContentSize("demo-next-step-card");
-    fireEvent.press(screen.getByRole("button", { name: "Read all 5 entries" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Read all 5 entries" }));
     demo.events.forEach((event) => expectContentSize(`demo-entry-${event.id}`));
   });
   it("shares the default public demo path without a current query or account", async () => {
@@ -128,7 +128,7 @@ describe("public synthetic grow demo", () => {
       .mocked(sharePublicLink)
       .mockResolvedValue({ method: "web-clipboard", url: "https://growpathai.com/demo" });
     const screen = await renderDemo();
-    fireEvent.press(screen.getByText("Share this demo"));
+    await fireEvent.press(screen.getByText("Share this demo"));
     await waitFor(() => expect(screen.getByText("Demo link copied.")).toBeTruthy());
     expect(sharePublicLink).toHaveBeenCalledWith(
       "GrowPathAI — synthetic grow journal demo",
@@ -155,14 +155,12 @@ describe("public synthetic grow demo", () => {
       expect(
         screen.getByLabelText(`Explore ${label}`).props.accessibilityState.selected
       ).toBe(true);
-      const address = screen
-        .UNSAFE_getAllByType(Link)
-        .find((link) => link.props.href === path);
-      expect(address).toBeTruthy();
+      const address = screen.getByRole("link", { name: `Demo address: growpathai.com${path}` });
+      expect(address.props.href).toBe(path);
       expect(
         screen.queryByText(/private-grow|private-token|Private Person|private-campaign/)
       ).toBeNull();
-      fireEvent.press(screen.getByText("Share this demo"));
+      await fireEvent.press(screen.getByText("Share this demo"));
       await waitFor(() => expect(screen.getByText("Demo link copied.")).toBeTruthy());
       expect(sharePublicLink).toHaveBeenCalledWith(
         "GrowPathAI — synthetic grow journal demo",
@@ -192,7 +190,7 @@ describe("public synthetic grow demo", () => {
       screen.getByLabelText("Explore Free · around the house").props.accessibilityState
         .selected
     ).toBe(true);
-    fireEvent.press(screen.getByText("Share this demo"));
+    await fireEvent.press(screen.getByText("Share this demo"));
     await waitFor(() =>
       expect(sharePublicLink).toHaveBeenCalledWith(
         "GrowPathAI — synthetic grow journal demo",
@@ -205,16 +203,16 @@ describe("public synthetic grow demo", () => {
       .mocked(useLocalSearchParams)
       .mockReturnValue({ story: "pro", token: "private-token" });
     const screen = await renderDemo();
-    fireEvent.press(screen.getByText("Read all 5 entries"));
-    fireEvent.press(screen.getByLabelText("Explore Pro · more growing room"));
+    await fireEvent.press(screen.getByText("Read all 5 entries"));
+    await fireEvent.press(screen.getByLabelText("Explore Pro · more growing room"));
     expect(mockPush).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Explore Commercial · educators & hosts"));
+    await fireEvent.press(screen.getByLabelText("Explore Commercial · educators & hosts"));
     expect(mockPush).toHaveBeenLastCalledWith("/demo?story=creator");
 
     // The router, not an independent component state, selects direct/history links.
     for (const story of ["creator", "pro", "creator"]) {
       jest.mocked(useLocalSearchParams).mockReturnValue({ story });
-      screen.rerender(<PublicGrowDemo />);
+      await screen.rerender(<PublicGrowDemo />);
       const [, label] = stories.find(([id]) => id === story)!;
       expect(
         screen.getByLabelText(`Explore ${label}`).props.accessibilityState.selected
@@ -223,7 +221,7 @@ describe("public synthetic grow demo", () => {
         expect(screen.getByText(event.summary)).toBeTruthy()
       );
     }
-    fireEvent.press(screen.getByLabelText("Explore Free · around the house"));
+    await fireEvent.press(screen.getByLabelText("Explore Free · around the house"));
     expect(mockPush).toHaveBeenLastCalledWith("/demo");
     expect(mockPush).toHaveBeenCalledTimes(2);
   });
@@ -237,9 +235,9 @@ describe("public synthetic grow demo", () => {
     );
     jest.mocked(useLocalSearchParams).mockReturnValue({ story: "pro" });
     const screen = await renderDemo();
-    fireEvent.press(screen.getByText("Share this demo"));
+    await fireEvent.press(screen.getByText("Share this demo"));
     jest.mocked(useLocalSearchParams).mockReturnValue({ story: "creator" });
-    screen.rerender(<PublicGrowDemo />);
+    await screen.rerender(<PublicGrowDemo />);
     await act(async () =>
       finishShare({
         method: "web-clipboard",
@@ -251,7 +249,7 @@ describe("public synthetic grow demo", () => {
   it("does not claim a copy succeeded when sharing is canceled", async () => {
     jest.mocked(sharePublicLink).mockRejectedValue(new Error("canceled"));
     const screen = await renderDemo();
-    fireEvent.press(screen.getByText("Share this demo"));
+    await fireEvent.press(screen.getByText("Share this demo"));
     await waitFor(() =>
       expect(screen.getByText(/Sharing was canceled or unavailable/)).toBeTruthy()
     );

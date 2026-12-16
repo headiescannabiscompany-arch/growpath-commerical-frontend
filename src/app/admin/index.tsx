@@ -24,7 +24,12 @@ import { useAuth } from "@/auth/AuthContext";
 import CalendarDateField from "@/components/forms/CalendarDateField";
 import AppCard from "@/components/layout/AppCard";
 import CourseWithdrawalReviewPanel from "@/features/admin/CourseWithdrawalReviewPanel";
-import { validWithdrawalSummary, withdrawalCaseCanClose, withdrawalCaseVersion, type WithdrawalSummary } from "@/api/courseWithdrawalReview";
+import {
+  validWithdrawalSummary,
+  withdrawalCaseCanClose,
+  withdrawalCaseVersion,
+  type WithdrawalSummary
+} from "@/api/courseWithdrawalReview";
 import AppPage from "@/components/layout/AppPage";
 import TestimonialReviewPanel from "@/components/admin/TestimonialReviewPanel";
 import ComplimentaryGrantsAdminCard from "@/features/admin/ComplimentaryGrantsAdminCard";
@@ -828,7 +833,7 @@ export default function PlatformAdminRoute() {
     changeNote: "Initial governance review"
   });
   const [query, setQuery] = useState("");
-  const userSearchInput = useRef<TextInput>(null);
+  const userSearchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [showComplimentaryAccess, setShowComplimentaryAccess] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1513,7 +1518,9 @@ export default function PlatformAdminRoute() {
   ) {
     const normalizedReason = String(reason || "").trim();
     if (["resolved", "spam"].includes(status) && !withdrawalCaseCanClose(item)) {
-      setError("Record and complete the withdrawal rights review before closing this notice.");
+      setError(
+        "Record and complete the withdrawal rights review before closing this notice."
+      );
       return;
     }
     if (status === "open" && !normalizedReason) {
@@ -1525,8 +1532,13 @@ export default function PlatformAdminRoute() {
     try {
       await apiRequest(`/api/admin/support-requests/${item._id}`, {
         method: "PATCH",
-        body: { status, reason: normalizedReason,
-          ...(Object.hasOwn(item, "withdrawal") ? { withdrawalVersion: withdrawalCaseVersion(item) } : {}) }
+        body: {
+          status,
+          reason: normalizedReason,
+          ...(Object.hasOwn(item, "withdrawal")
+            ? { withdrawalVersion: withdrawalCaseVersion(item) }
+            : {})
+        }
       });
       if (status === "open") {
         setSupportReopenReasons((current) => ({ ...current, [item._id]: "" }));
@@ -1556,7 +1568,9 @@ export default function PlatformAdminRoute() {
         body: {
           ...(options.assignToSelf ? { assignToSelf: true } : {}),
           ...(note ? { note, reason: "Platform owner support case note" } : {}),
-          ...(Object.hasOwn(item, "withdrawal") ? { withdrawalVersion: withdrawalCaseVersion(item) } : {})
+          ...(Object.hasOwn(item, "withdrawal")
+            ? { withdrawalVersion: withdrawalCaseVersion(item) }
+            : {})
         }
       });
       if (note) {
@@ -1596,14 +1610,27 @@ export default function PlatformAdminRoute() {
       });
       if (releasesPreservationHold && status === "closed") {
         const saved = result?.request;
-        if (saved?.id !== item._id || saved.status !== "closed" || saved.preservationHold !== false) {
-          throw new Error("Refresh this request to confirm whether the preservation hold was released.");
+        if (
+          saved?.id !== item._id ||
+          saved.status !== "closed" ||
+          saved.preservationHold !== false
+        ) {
+          throw new Error(
+            "Refresh this request to confirm whether the preservation hold was released."
+          );
         }
-        setEvidenceRequests((current) => current.map((request) => (
-          request._id === item._id
-            ? { ...request, status: "closed", preservationHold: false, canCloseCasePreservation: false }
-            : request
-        )));
+        setEvidenceRequests((current) =>
+          current.map((request) =>
+            request._id === item._id
+              ? {
+                  ...request,
+                  status: "closed",
+                  preservationHold: false,
+                  canCloseCasePreservation: false
+                }
+              : request
+          )
+        );
         setEvidenceFeedback((current) => ({
           ...current,
           [item._id]: { success: "Request closed. Preservation hold released." }
@@ -3041,14 +3068,19 @@ export default function PlatformAdminRoute() {
                 <Text style={styles.meta}>
                   Email delivery: {item.emailDelivery?.sent ? "sent" : "not confirmed"}
                 </Text>
-                {Object.hasOwn(item, "withdrawal") && <>
-                  <Text style={styles.meta}>
-                    {validWithdrawalSummary(item.withdrawal)
-                      ? `Withdrawal: ${item.withdrawal.outcome}. ${item.withdrawal.dueAt ? `Operational due (UTC): ${item.withdrawal.dueAt}${item.withdrawal.overdue ? " — OVERDUE" : ""}` : "Deadline unclassified — urgent rights review."}`
-                      : "Withdrawal rights state could not be verified. Refresh before acting."}
-                  </Text>
-                  <CourseWithdrawalReviewPanel noticeId={item._id} onReviewed={() => void load()} />
-                </>}
+                {Object.hasOwn(item, "withdrawal") && (
+                  <>
+                    <Text style={styles.meta}>
+                      {validWithdrawalSummary(item.withdrawal)
+                        ? `Withdrawal: ${item.withdrawal.outcome}. ${item.withdrawal.dueAt ? `Operational due (UTC): ${item.withdrawal.dueAt}${item.withdrawal.overdue ? " — OVERDUE" : ""}` : "Deadline unclassified — urgent rights review."}`
+                        : "Withdrawal rights state could not be verified. Refresh before acting."}
+                    </Text>
+                    <CourseWithdrawalReviewPanel
+                      noticeId={item._id}
+                      onReviewed={() => void load()}
+                    />
+                  </>
+                )}
                 <Text style={styles.meta}>
                   Assignment:{" "}
                   {item.assignedTo ? "assigned to an administrator" : "unassigned"}
@@ -3166,7 +3198,9 @@ export default function PlatformAdminRoute() {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Resolve ${item.subject}`}
-                      accessibilityState={{ disabled: busyId === item._id || !withdrawalCaseCanClose(item) }}
+                      accessibilityState={{
+                        disabled: busyId === item._id || !withdrawalCaseCanClose(item)
+                      }}
                       disabled={busyId === item._id || !withdrawalCaseCanClose(item)}
                       style={styles.primaryButton}
                       onPress={() => void updateSupportStatus(item, "resolved")}
@@ -3555,10 +3589,14 @@ export default function PlatformAdminRoute() {
               );
             }
             const legacyReviewAllowed = item.legacyReviewAllowed !== false;
-            const ownerCanClose = item.canCloseCasePreservation === true && item.preservationHold;
-            const ownerNeedsPasskey = ownerCanClose && !(Date.parse(getAdminStepUpExpiry() || "") > Date.now());
+            const ownerCanClose =
+              item.canCloseCasePreservation === true && item.preservationHold;
+            const ownerNeedsPasskey =
+              ownerCanClose && !(Date.parse(getAdminStepUpExpiry() || "") > Date.now());
             const canBeginIdentity = legacyReviewAllowed && item.status === "received";
-            const canSendLegal = legacyReviewAllowed && ["identity_review", "preserved"].includes(item.status);
+            const canSendLegal =
+              legacyReviewAllowed &&
+              ["identity_review", "preserved"].includes(item.status);
             const canReviewStatus = [
               "received",
               "identity_review",
@@ -3646,33 +3684,43 @@ export default function PlatformAdminRoute() {
                       ))}
                     </View>
                   ) : null}
-                  {canClose || canSendLegal || canBeginIdentity ? <TextInput
-                    {...inputThemeProps}
-                    accessibilityLabel={`Review reason for ${item.requestType} request`}
-                    value={evidenceReasons[item._id] || ""}
-                    onChangeText={(reason) =>
-                      setEvidenceReasons((current) => ({
-                        ...current,
-                        [item._id]: reason
-                      }))
-                    }
-                    placeholder="Required preservation or review reason"
-                    multiline
-                    style={styles.input}
-                  /> : null}
+                  {canClose || canSendLegal || canBeginIdentity ? (
+                    <TextInput
+                      {...inputThemeProps}
+                      accessibilityLabel={`Review reason for ${item.requestType} request`}
+                      value={evidenceReasons[item._id] || ""}
+                      onChangeText={(reason) =>
+                        setEvidenceReasons((current) => ({
+                          ...current,
+                          [item._id]: reason
+                        }))
+                      }
+                      placeholder="Required preservation or review reason"
+                      multiline
+                      style={styles.input}
+                    />
+                  ) : null}
                   {ownerNeedsPasskey ? (
-                    <Text style={styles.meta}>Verify your passkey in Admin security to release this hold.</Text>
+                    <Text style={styles.meta}>
+                      Verify your passkey in Admin security to release this hold.
+                    </Text>
                   ) : null}
                   {feedback?.error ? (
-                    <Text accessibilityRole="alert" style={styles.error}>{feedback.error}</Text>
+                    <Text accessibilityRole="alert" style={styles.error}>
+                      {feedback.error}
+                    </Text>
                   ) : feedback?.success ? (
-                    <Text accessibilityLiveRegion="polite" style={styles.secondaryText}>{feedback.success}</Text>
+                    <Text accessibilityLiveRegion="polite" style={styles.secondaryText}>
+                      {feedback.success}
+                    </Text>
                   ) : null}
                   <View style={styles.actions}>
                     {canReject || item.preservationHold ? (
                       <Pressable
                         accessibilityRole="button"
-                        disabled={!canReject || busyId === item._id || item.preservationHold}
+                        disabled={
+                          !canReject || busyId === item._id || item.preservationHold
+                        }
                         style={
                           item.preservationHold
                             ? styles.secondaryButton
@@ -3738,8 +3786,8 @@ export default function PlatformAdminRoute() {
                           {busyId === item._id && ownerCanClose
                             ? "Closing request…"
                             : item.preservationHold
-                            ? "Close without disclosure and release hold"
-                            : "Close without disclosure"}
+                              ? "Close without disclosure and release hold"
+                              : "Close without disclosure"}
                         </Text>
                       </Pressable>
                     ) : null}

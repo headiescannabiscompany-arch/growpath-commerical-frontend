@@ -1,5 +1,7 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { buildTouchEvent } from "@testing-library/react-native/dist/events/builders/common";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import MarketplaceDetailScreen from "@/screens/MarketplaceDetailScreen";
 
@@ -90,7 +92,7 @@ describe("MarketplaceDetailScreen payment support", () => {
   });
 
   test("submits a support report for the exact paid Marketplace record", async () => {
-    const screen = render(
+    const screen = await render(
       <MarketplaceDetailScreen
         route={{ params: { id: "market-1" } }}
         navigation={{ goBack: jest.fn() }}
@@ -99,12 +101,12 @@ describe("MarketplaceDetailScreen payment support", () => {
 
     await screen.findByText("Exact paid Marketplace guide");
     await waitFor(() => expect(mockGetPurchaseStatus).toHaveBeenCalledWith("market-1"));
-    fireEvent.press(screen.getByLabelText("Open payment support"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Open payment support"));
+    await fireEvent.changeText(
       screen.getByLabelText("Payment issue reason"),
       "This payment needs a separate GrowPath support review."
     );
-    fireEvent.press(screen.getByText("Report payment issue"));
+    await fireEvent.press(screen.getByText("Report payment issue"));
 
     await waitFor(() =>
       expect(mockReportPaymentIssue).toHaveBeenCalledWith("market-1", {
@@ -129,7 +131,7 @@ describe("MarketplaceDetailScreen payment support", () => {
       disputeReportStatus: "none",
       canDownload: true
     });
-    const screen = render(
+    const screen = await render(
       <MarketplaceDetailScreen
         route={{ params: { id: "market-1" } }}
         navigation={{ goBack: jest.fn() }}
@@ -139,7 +141,7 @@ describe("MarketplaceDetailScreen payment support", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Download storefront offer")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Download storefront offer"));
+    await fireEvent.press(screen.getByLabelText("Download storefront offer"));
 
     await waitFor(() =>
       expect(mockDownloadMarketplaceContent).toHaveBeenCalledWith("market-1", {
@@ -155,13 +157,13 @@ describe("MarketplaceDetailScreen payment support", () => {
       if (result instanceof Error)
         mockGetMarketplaceContent.mockRejectedValueOnce(result);
       else mockGetMarketplaceContent.mockResolvedValueOnce(result);
-      const screen = render(
+      const screen = await render(
         <MarketplaceDetailScreen route={{ params: { id: "market-1" } }} navigation={{}} />
       );
       await screen.findAllByText("Storefront offer not found.");
       const purchase = screen.getByLabelText("Start storefront offer checkout");
       expect(purchase).toBeDisabled();
-      fireEvent.press(purchase);
+      await fireEvent.press(purchase);
       expect(mockPurchase).not.toHaveBeenCalled();
     }
   );
@@ -172,24 +174,28 @@ describe("MarketplaceDetailScreen payment support", () => {
       price: 12,
       fileUrl: "https://example.test/file"
     });
-    const screen = render(
+    const screen = await render(
       <MarketplaceDetailScreen route={{ params: { id: "market-1" } }} navigation={{}} />
     );
     await screen.findByText("Legacy paid");
     expect(screen.getByLabelText("Start storefront offer checkout")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Start storefront offer checkout"));
+    await fireEvent.press(screen.getByLabelText("Start storefront offer checkout"));
     expect(mockPurchase).not.toHaveBeenCalled();
   });
   test("account switch aborts in-flight download and clears the previous buyer", async () => {
     mockGetPurchaseStatus.mockResolvedValueOnce({ canDownload: true });
     mockDownloadMarketplaceContent.mockImplementationOnce(() => new Promise(() => {}));
     const props = { route: { params: { id: "market-1" } }, navigation: {} };
-    const screen = render(<MarketplaceDetailScreen {...props} />);
-    fireEvent.press(await screen.findByLabelText("Download storefront offer"));
+    const screen = await render(<MarketplaceDetailScreen {...props} />);
+    const download = await screen.findByLabelText("Download storefront offer");
+    const { handler } = findEventHandler(download, "press", { bubbles: true });
+    if (!handler) throw new Error("Expected an enabled download action");
+    // Keep the request pending so the account switch must abort it.
+    await act(() => { void handler(buildTouchEvent()); });
     const signal = mockDownloadMarketplaceContent.mock.calls[0][1].signal;
     mockUser = { id: "buyer-2" };
     mockGetPurchaseStatus.mockResolvedValue({ canDownload: false });
-    screen.rerender(<MarketplaceDetailScreen {...props} />);
+    await screen.rerender(<MarketplaceDetailScreen {...props} />);
     await screen.findByText("Exact paid Marketplace guide");
     expect(signal.aborted).toBe(true);
     expect(screen.queryByLabelText("Download storefront offer")).toBeNull();

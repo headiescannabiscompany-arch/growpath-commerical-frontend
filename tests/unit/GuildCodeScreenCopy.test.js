@@ -9,9 +9,14 @@ jest.mock("@react-navigation/native", () => ({
   })
 }));
 
+// ScreenContainer uses the Expo Router navigation facade in SDK 58.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 describe("GuildCodeScreen forum copy", () => {
-  it("keeps forum rules separate from storefront and feed sales flows", () => {
-    const screen = render(<GuildCodeScreen />);
+  it("keeps forum rules separate from storefront and feed sales flows", async () => {
+    const screen = await render(<GuildCodeScreen />);
 
     expect(screen.getByText(/The Forum is not a Storefront/)).toBeTruthy();
     expect(

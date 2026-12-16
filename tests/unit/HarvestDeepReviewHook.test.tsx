@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, Text, View } from "react-native";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import { useHarvestDeepReview } from "@/features/personal/tools/useHarvestDeepReview";
 
@@ -131,7 +131,13 @@ function Probe({ scopeKey = "scope-1" }: { scopeKey?: string }) {
   latestHook = review;
   return (
     <View>
-      <Pressable accessibilityLabel="quote" onPress={review.requestQuote} />
+      {/* Flush the press without waiting for the quote request, which may stay pending. */}
+      <Pressable
+        accessibilityLabel="quote"
+        onPress={() => {
+          void review.requestQuote();
+        }}
+      />
       <Pressable accessibilityLabel="accept" onPress={review.acceptQuote} />
       <Pressable accessibilityLabel="start" onPress={review.start} />
       <Pressable accessibilityLabel="recover" onPress={review.refresh} />
@@ -204,20 +210,20 @@ describe("Harvest Deep review durable frontend operation", () => {
     });
   });
 
-  async function quoteAndAccept(screen: ReturnType<typeof render>) {
+  async function quoteAndAccept(screen: Awaited<ReturnType<typeof render>>) {
     await waitFor(() => expect(screen.getByText("idle")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("quote"));
+    await fireEvent.press(screen.getByLabelText("quote"));
     await waitFor(() => expect(screen.getByText("deep")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("accept"));
+    await fireEvent.press(screen.getByLabelText("accept"));
     await waitFor(() => expect(screen.getByText("accepted")).toBeTruthy());
   }
 
   it("persists one stable key before the first provider-operation dispatch", async () => {
     mockStart.mockResolvedValue(operation("queued"));
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await quoteAndAccept(screen);
 
-    fireEvent.press(screen.getByLabelText("start"));
+    await fireEvent.press(screen.getByLabelText("start"));
     await waitFor(() => expect(screen.getByText("operation-deep-1")).toBeTruthy());
 
     expect(mockPrepare).toHaveBeenCalledWith(
@@ -246,12 +252,12 @@ describe("Harvest Deep review durable frontend operation", () => {
       .mockRejectedValueOnce(new Error("connection interrupted"))
       .mockResolvedValueOnce(operation("queued"));
     mockFind.mockResolvedValueOnce(null);
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await quoteAndAccept(screen);
 
-    fireEvent.press(screen.getByLabelText("start"));
+    await fireEvent.press(screen.getByLabelText("start"));
     await waitFor(() => expect(screen.getByText("recovery-pending")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("recover"));
+    await fireEvent.press(screen.getByLabelText("recover"));
     await waitFor(() => expect(screen.getByText("operation-deep-1")).toBeTruthy());
 
     expect(mockFind).toHaveBeenCalledTimes(1);
@@ -267,12 +273,12 @@ describe("Harvest Deep review durable frontend operation", () => {
   it("adopts a lost-202 operation by key without resubmitting it", async () => {
     mockStart.mockRejectedValueOnce(new Error("response lost"));
     mockFind.mockResolvedValueOnce(operation("processing"));
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await quoteAndAccept(screen);
 
-    fireEvent.press(screen.getByLabelText("start"));
+    await fireEvent.press(screen.getByLabelText("start"));
     await waitFor(() => expect(screen.getByText("recovery-pending")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("recover"));
+    await fireEvent.press(screen.getByLabelText("recover"));
     await waitFor(() => expect(screen.getByText("operation-deep-1")).toBeTruthy());
 
     expect(mockFind).toHaveBeenCalledTimes(1);
@@ -291,7 +297,7 @@ describe("Harvest Deep review durable frontend operation", () => {
     mockGet.mockRejectedValueOnce({ status: 404, code: "OPERATION_NOT_FOUND" });
     mockFind.mockResolvedValueOnce(operation("processing"));
 
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await waitFor(() => expect(screen.getByText("operation-deep-1")).toBeTruthy());
 
     expect(mockGet).toHaveBeenCalledWith(
@@ -317,10 +323,10 @@ describe("Harvest Deep review durable frontend operation", () => {
         failureMessage: "Provider unavailable before reservation."
       }
     });
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await quoteAndAccept(screen);
 
-    fireEvent.press(screen.getByLabelText("start"));
+    await fireEvent.press(screen.getByLabelText("start"));
     await waitFor(() =>
       expect(screen.getByText("Provider unavailable before reservation.")).toBeTruthy()
     );
@@ -337,7 +343,7 @@ describe("Harvest Deep review durable frontend operation", () => {
         failureMessage: "Provider unavailable before reservation."
       }
     });
-    fireEvent.press(screen.getByLabelText("retry same"));
+    await fireEvent.press(screen.getByLabelText("retry same"));
     await waitFor(() => expect(latestHook?.operation?.status).toBe("queued"));
 
     expect(mockRetry).toHaveBeenCalledWith(
@@ -360,10 +366,10 @@ describe("Harvest Deep review durable frontend operation", () => {
         failureMessage: "The accepted credits remain reserved for support reconciliation."
       }
     });
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await quoteAndAccept(screen);
 
-    fireEvent.press(screen.getByLabelText("start"));
+    await fireEvent.press(screen.getByLabelText("start"));
     await waitFor(() =>
       expect(
         screen.getByText(
@@ -380,7 +386,7 @@ describe("Harvest Deep review durable frontend operation", () => {
     expect(latestHook?.recoveryPending).toBe(true);
     expect(mockForget).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("reset"));
+    await fireEvent.press(screen.getByLabelText("reset"));
     expect(screen.getByText("operation-deep-1")).toBeTruthy();
   });
 
@@ -395,15 +401,15 @@ describe("Harvest Deep review durable frontend operation", () => {
           "Administrative reconciliation refunded the reserved credits without resending ambiguous provider work."
       }
     });
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await quoteAndAccept(screen);
 
-    fireEvent.press(screen.getByLabelText("start"));
+    await fireEvent.press(screen.getByLabelText("start"));
     await waitFor(() => expect(screen.getByText("operation-deep-1")).toBeTruthy());
     expect(latestHook?.terminalResetAllowed).toBe(true);
     expect(latestHook?.retryablePristineFailure).toBe(false);
 
-    fireEvent.press(screen.getByLabelText("reset"));
+    await fireEvent.press(screen.getByLabelText("reset"));
     await waitFor(() => expect(screen.getByText("no-operation")).toBeTruthy());
 
     expect(mockForget).toHaveBeenCalledTimes(1);
@@ -421,10 +427,10 @@ describe("Harvest Deep review durable frontend operation", () => {
           "This completed Harvest result was permanently deleted by its owner."
       }
     });
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await quoteAndAccept(screen);
 
-    fireEvent.press(screen.getByLabelText("start"));
+    await fireEvent.press(screen.getByLabelText("start"));
     await waitFor(() => expect(screen.getByText("no-operation")).toBeTruthy());
     expect(
       screen.getByText(
@@ -442,10 +448,10 @@ describe("Harvest Deep review durable frontend operation", () => {
       ...operation("succeeded"),
       result: { photoUsable: true }
     });
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await quoteAndAccept(screen);
 
-    fireEvent.press(screen.getByLabelText("start"));
+    await fireEvent.press(screen.getByLabelText("start"));
     await waitFor(() => expect(screen.getByText("operation-deep-1")).toBeTruthy());
     expect(mockOnResult).toHaveBeenCalledWith(
       { photoUsable: true },
@@ -454,7 +460,7 @@ describe("Harvest Deep review durable frontend operation", () => {
     expect(screen.getByText("no-recovery")).toBeTruthy();
     expect(mockForget).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("discard"));
+    await fireEvent.press(screen.getByLabelText("discard"));
     await waitFor(() => expect(screen.getByText("no-operation")).toBeTruthy());
 
     expect(mockDiscard).toHaveBeenCalledWith(
@@ -481,7 +487,7 @@ describe("Harvest Deep review durable frontend operation", () => {
       result: { photoUsable: true }
     });
 
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
 
     await waitFor(() => expect(screen.getByText("operation-deep-1")).toBeTruthy());
     expect(mockOnResult).toHaveBeenCalledWith(
@@ -501,10 +507,10 @@ describe("Harvest Deep review durable frontend operation", () => {
       },
       result: savedDeepResult
     });
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await waitFor(() => expect(screen.getByText("idle")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("recover saved"));
+    await fireEvent.press(screen.getByLabelText("recover saved"));
 
     await waitFor(() => expect(screen.getByText("operation-deep-saved-1")).toBeTruthy());
     expect(mockGet).toHaveBeenCalledWith(
@@ -554,27 +560,27 @@ describe("Harvest Deep review durable frontend operation", () => {
       ...operation("succeeded"),
       result: { photoUsable: true }
     });
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await quoteAndAccept(screen);
 
-    fireEvent.press(screen.getByLabelText("start"));
+    await fireEvent.press(screen.getByLabelText("start"));
     await waitFor(() => expect(screen.getByText("operation-deep-1")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("reset"));
+    await fireEvent.press(screen.getByLabelText("reset"));
     await waitFor(() => expect(screen.getByText("no-operation")).toBeTruthy());
     expect(mockForget).toHaveBeenCalledTimes(1);
 
-    screen.unmount();
-    const reloaded = render(<Probe />);
+    await screen.unmount();
+    const reloaded = await render(<Probe />);
     await waitFor(() => expect(reloaded.getByText("idle")).toBeTruthy());
     expect(reloaded.getByText("no-operation")).toBeTruthy();
     expect(mockGet).not.toHaveBeenCalled();
   });
 
   it("invalidates the quote immediately when its evidence or provider context scope changes", async () => {
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await quoteAndAccept(screen);
 
-    screen.rerender(<Probe scopeKey="scope-after-notes-change" />);
+    await screen.rerender(<Probe scopeKey="scope-after-notes-change" />);
     await waitFor(() => expect(screen.getByText("no-quote")).toBeTruthy());
     expect(screen.getByText("not-accepted")).toBeTruthy();
     expect(latestHook?.recoveryPending).toBe(false);
@@ -586,16 +592,18 @@ describe("Harvest Deep review durable frontend operation", () => {
       rejectQuote = reject;
     });
     mockQuote.mockReturnValueOnce(delayedQuote);
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await waitFor(() => expect(screen.getByText("idle")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("quote"));
+    await fireEvent.press(screen.getByLabelText("quote"));
     await waitFor(() => expect(screen.getByText("quoting")).toBeTruthy());
     const signal = mockQuote.mock.calls[0][1].signal;
-    screen.rerender(<Probe scopeKey="scope-after-abort" />);
+    await screen.rerender(<Probe scopeKey="scope-after-abort" />);
     await waitFor(() => expect(signal.aborted).toBe(true));
-    rejectQuote?.(Object.assign(new Error("request aborted"), { code: "ABORTED" }));
-    await delayedQuote.catch(() => undefined);
+    await act(async () => {
+      rejectQuote?.(Object.assign(new Error("request aborted"), { code: "ABORTED" }));
+      await delayedQuote.catch(() => undefined);
+    });
 
     await waitFor(() => expect(screen.getByText("idle")).toBeTruthy());
     expect(screen.getByText("no-error")).toBeTruthy();

@@ -71,31 +71,31 @@ describe.each([
     jest
       .mocked(listAuditLogs)
       .mockRejectedValueOnce(new Error("Synthetic network failure"));
-    const screen = render(<Route />);
+    const screen = await render(<Route />);
     await screen.findByText("Retry audit history");
     expect(screen.queryByText("No audit logs yet.")).toBeNull();
     expect(screen.queryByText("No matching audit logs.")).toBeNull();
     expect(screen.queryByText("Audit log not found.")).toBeNull();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Refresh facility audit history" })
     );
     await screen.findByText("Synthetic recorded task");
     expect(listAuditLogs).toHaveBeenCalledTimes(2);
   });
   it("retains labeled history on refresh failure and recovers", async () => {
-    const screen = render(<Route />);
+    const screen = await render(<Route />);
     await screen.findByText("Synthetic recorded task");
     jest
       .mocked(listAuditLogs)
       .mockRejectedValueOnce(new Error("Synthetic refresh failure"));
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Refresh facility audit history" })
     );
     await screen.findByText("Retry audit history");
     expect(screen.getByText(/Previously loaded audit history shown/)).toBeTruthy();
     expect(screen.getByText("Synthetic recorded task")).toBeTruthy();
     await act(async () => {
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByRole("button", { name: "Refresh facility audit history" })
       );
     });
@@ -105,14 +105,14 @@ describe.each([
     );
   });
   it("serializes repeated refreshes", async () => {
-    const screen = render(<Route />);
+    const screen = await render(<Route />);
     await screen.findByText("Synthetic recorded task");
     const deferred = pending();
     jest.mocked(listAuditLogs).mockReturnValueOnce(deferred.promise);
     const button = screen.getByRole("button", { name: "Refresh facility audit history" });
-    act(() => {
-      fireEvent.press(button);
-      fireEvent.press(button);
+    await act(async () => {
+      await fireEvent.press(button);
+      await fireEvent.press(button);
     });
     expect(listAuditLogs).toHaveBeenCalledTimes(2);
     await act(async () => deferred.resolve(response));
@@ -120,7 +120,7 @@ describe.each([
   it.each(["account", "session", "facility", "role", "route"])(
     "discards old results across %s changes",
     async (change) => {
-      const screen = render(<Route />);
+      const screen = await render(<Route />);
       await screen.findByText("Synthetic recorded task");
       const old = pending();
       const next = pending();
@@ -128,7 +128,7 @@ describe.each([
         .mocked(listAuditLogs)
         .mockReturnValueOnce(old.promise)
         .mockReturnValueOnce(next.promise);
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByRole("button", { name: "Refresh facility audit history" })
       );
       if (change === "account") mockAuth = { ...mockAuth, user: { id: "other" } };
@@ -139,7 +139,7 @@ describe.each([
         if (_name === "list") mockFacility = "facility-2";
         else mockParams = { id: "audit-2", entity: "room", entityId: "room-2" };
       }
-      screen.rerender(<Route />);
+      await screen.rerender(<Route />);
       expect(screen.queryByText("Synthetic recorded task")).toBeNull();
       await act(async () => old.resolve(response));
       expect(screen.queryByText("Synthetic recorded task")).toBeNull();
@@ -149,15 +149,15 @@ describe.each([
   );
   it("does not load without a Facility", async () => {
     mockFacility = "";
-    const screen = render(<Route />);
+    const screen = await render(<Route />);
     expect(screen.getByText("Select a facility first.")).toBeTruthy();
     expect(listAuditLogs).not.toHaveBeenCalled();
   });
   it("ignores a late result after unmount", async () => {
     const deferred = pending();
     jest.mocked(listAuditLogs).mockReturnValueOnce(deferred.promise);
-    const screen = render(<Route />);
-    screen.unmount();
+    const screen = await render(<Route />);
+    await screen.unmount();
     await act(async () => deferred.resolve(response));
     expect(listAuditLogs).toHaveBeenCalledTimes(1);
   });

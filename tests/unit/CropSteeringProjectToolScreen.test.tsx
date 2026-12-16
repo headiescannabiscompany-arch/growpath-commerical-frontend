@@ -110,17 +110,17 @@ describe("CropSteeringProjectToolRoute", () => {
   });
 
   it("creates crop steering tasks from calculator task output", async () => {
-    const screen = render(<CropSteeringProjectToolRoute />);
+    const screen = await render(<CropSteeringProjectToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Crop Steering Projects Goal"),
       "generative"
     );
-    fireEvent.changeText(screen.getByLabelText("Crop Steering Projects Dryback %"), "28");
+    await fireEvent.changeText(screen.getByLabelText("Crop Steering Projects Dryback %"), "28");
     await waitFor(() =>
       expect(screen.getByText("Selected project history")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Run Crop Steering Projects"));
+    await fireEvent.press(screen.getByLabelText("Run Crop Steering Projects"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -137,7 +137,7 @@ describe("CropSteeringProjectToolRoute", () => {
       expect(screen.getByText("Crop Steering Projects result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Steering Task Plan"));
+    await fireEvent.press(screen.getByText("Create Steering Task Plan"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -185,7 +185,7 @@ describe("CropSteeringProjectToolRoute", () => {
       title: "Recovery steering trial",
       inputs: { steeringIntent: "recovery", stage: "veg", medium: "coco" }
     });
-    const screen = render(<CropSteeringProjectToolRoute />);
+    const screen = await render(<CropSteeringProjectToolRoute />);
 
     await waitFor(() =>
       expect(
@@ -193,17 +193,17 @@ describe("CropSteeringProjectToolRoute", () => {
       ).toBeTruthy()
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Crop steering project name"),
       "Recovery steering trial"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Crop steering project intent"),
       "recovery"
     );
-    fireEvent.changeText(screen.getByLabelText("Crop steering project stage"), "veg");
-    fireEvent.changeText(screen.getByLabelText("Crop steering project medium"), "coco");
-    fireEvent.press(screen.getByLabelText("Create crop steering project"));
+    await fireEvent.changeText(screen.getByLabelText("Crop steering project stage"), "veg");
+    await fireEvent.changeText(screen.getByLabelText("Crop steering project medium"), "coco");
+    await fireEvent.press(screen.getByLabelText("Create crop steering project"));
 
     await waitFor(() =>
       expect(mockCreateGrowpathModuleRecord).toHaveBeenCalledWith(

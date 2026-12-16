@@ -53,8 +53,8 @@ describe("AutomationCenterScreen", () => {
     });
   });
 
-  it("shows policy details and can create, edit, delete, toggle, and trigger policies", () => {
-    const screen = render(<AutomationCenterScreen />);
+  it("shows policy details and can create, edit, delete, toggle, and trigger policies", async () => {
+    const screen = await render(<AutomationCenterScreen />);
 
     expect(screen.getByText("Dew Point High Risk Alert")).toBeTruthy();
     expect(
@@ -64,7 +64,7 @@ describe("AutomationCenterScreen", () => {
     expect(screen.getByText("Actions: create task, create notification")).toBeTruthy();
     expect(screen.getByText("Triggered: 3")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Add Dew Point Alert"));
+    await fireEvent.press(screen.getByText("Add Dew Point Alert"));
     expect(mockCreatePolicy).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "Dew Point High Risk Alert",
@@ -75,7 +75,7 @@ describe("AutomationCenterScreen", () => {
       })
     );
 
-    fireEvent.press(screen.getByText("Use Extreme Risk"));
+    await fireEvent.press(screen.getByText("Use Extreme Risk"));
     expect(mockUpdatePolicy).toHaveBeenCalledWith({
       policyId: "policy-1",
       patch: expect.objectContaining({
@@ -84,29 +84,29 @@ describe("AutomationCenterScreen", () => {
       })
     });
 
-    fireEvent.press(screen.getByText("Delete"));
+    await fireEvent.press(screen.getByText("Delete"));
     expect(mockDeletePolicy).toHaveBeenCalledWith("policy-1");
 
-    fireEvent.press(screen.getByText("Disable"));
+    await fireEvent.press(screen.getByText("Disable"));
     expect(mockTogglePolicy).toHaveBeenCalledWith({
       policyId: "policy-1",
       enabled: false
     });
 
-    fireEvent.press(screen.getByText("Run Now"));
+    await fireEvent.press(screen.getByText("Run Now"));
     expect(mockTriggerPolicy).toHaveBeenCalledWith({
       policyId: "policy-1",
       reason: "manual automation center run"
     });
   });
 
-  it("blocks edits when the user lacks facility settings permission", () => {
+  it("blocks edits when the user lacks facility settings permission", async () => {
     mockCan.mockReturnValue(false);
-    const screen = render(<AutomationCenterScreen />);
+    const screen = await render(<AutomationCenterScreen />);
 
-    fireEvent.press(screen.getByText("Disable"));
-    fireEvent.press(screen.getByText("Run Now"));
-    fireEvent.press(screen.getByText("Delete"));
+    await fireEvent.press(screen.getByText("Disable"));
+    await fireEvent.press(screen.getByText("Run Now"));
+    await fireEvent.press(screen.getByText("Delete"));
 
     expect(mockCreatePolicy).not.toHaveBeenCalled();
     expect(mockUpdatePolicy).not.toHaveBeenCalled();

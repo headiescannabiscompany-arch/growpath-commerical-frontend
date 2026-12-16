@@ -172,18 +172,29 @@ export default function LessonMediaSourceEditor({
   }
 
   function recordAvailability(availabilityStatus: LessonMediaAvailability) {
-    patch(reviewMode ? { availabilityStatus } : {
-      availabilityStatus,
-      lastCheckedAt: new Date().toISOString()
-    });
+    patch(
+      reviewMode
+        ? { availabilityStatus }
+        : {
+            availabilityStatus,
+            lastCheckedAt: new Date().toISOString()
+          }
+    );
   }
 
   const sourceUrl = media?.externalLinkFallback || "";
   const sourceSelected = Boolean(media || pendingUploadName);
 
   return (
-    <View style={styles.card} accessibilityLabel={reviewMode ? "Saved video review" : "Lesson video source editor"}>
-      <Text style={styles.title}>{reviewMode ? "Review saved video" : "Lesson video source"}</Text>
+    <View
+      style={styles.card}
+      accessibilityLabel={
+        reviewMode ? "Saved video review" : "Lesson video source editor"
+      }
+    >
+      <Text style={styles.title}>
+        {reviewMode ? "Review saved video" : "Lesson video source"}
+      </Text>
       <Text style={styles.help}>
         {reviewMode
           ? "Open the saved video, then record what learners can access and confirm your permission to use it."
@@ -200,60 +211,63 @@ export default function LessonMediaSourceEditor({
         />
       ) : null}
 
-      {!reviewMode && (value.sourceType === "growpath_upload" ? (
-        <View style={styles.fieldGroup}>
-          {onPickUpload ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Choose GrowPath lesson video upload"
-              disabled={disabled}
-              onPress={onPickUpload}
-              style={[styles.primaryButton, disabled && styles.disabled]}
-            >
-              <Text style={styles.primaryButtonText}>
-                {pendingUploadName || value.originalUrl
-                  ? "Replace GrowPath video"
-                  : "Choose video to upload"}
+      {!reviewMode &&
+        (value.sourceType === "growpath_upload" ? (
+          <View style={styles.fieldGroup}>
+            {onPickUpload ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Choose GrowPath lesson video upload"
+                disabled={disabled}
+                onPress={onPickUpload}
+                style={[styles.primaryButton, disabled && styles.disabled]}
+              >
+                <Text style={styles.primaryButtonText}>
+                  {pendingUploadName || value.originalUrl
+                    ? "Replace GrowPath video"
+                    : "Choose video to upload"}
+                </Text>
+              </Pressable>
+            ) : (
+              <Text style={styles.help}>
+                Choose an active video from the protected Video Library below. Upload new
+                videos in Video Studio first.
               </Text>
-            </Pressable>
-          ) : (
-            <Text style={styles.help}>
-              Choose an active video from the protected Video Library below. Upload new
-              videos in Video Studio first.
-            </Text>
-          )}
-          {pendingUploadName ? (
-            <Text style={styles.status}>Selected: {pendingUploadName}</Text>
-          ) : value.originalUrl ? (
-            <Text style={styles.status}>Saved GrowPath upload: {value.originalUrl}</Text>
-          ) : onPickUpload ? (
-            <Text style={styles.help}>
-              The selected file uploads when the lesson is saved.
-            </Text>
-          ) : null}
-        </View>
-      ) : (
-        <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>Video page URL</Text>
-          <TextInput
-            accessibilityLabel="Lesson video page URL"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!disabled}
-            onChangeText={updateUrl}
-            placeholder="Paste the video page URL, not embed code"
-            placeholderTextColor={palette.textMuted}
-            selectionColor={palette.accent}
-            style={styles.input}
-            value={value.originalUrl}
-          />
-          {normalized.errors.map((error) => (
-            <Text key={error} style={styles.error}>
-              {error}
-            </Text>
-          ))}
-        </View>
-      ))}
+            )}
+            {pendingUploadName ? (
+              <Text style={styles.status}>Selected: {pendingUploadName}</Text>
+            ) : value.originalUrl ? (
+              <Text style={styles.status}>
+                Saved GrowPath upload: {value.originalUrl}
+              </Text>
+            ) : onPickUpload ? (
+              <Text style={styles.help}>
+                The selected file uploads when the lesson is saved.
+              </Text>
+            ) : null}
+          </View>
+        ) : (
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Video page URL</Text>
+            <TextInput
+              accessibilityLabel="Lesson video page URL"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!disabled}
+              onChangeText={updateUrl}
+              placeholder="Paste the video page URL, not embed code"
+              placeholderTextColor={palette.textMuted}
+              selectionColor={palette.accent}
+              style={styles.input}
+              value={value.originalUrl}
+            />
+            {normalized.errors.map((error) => (
+              <Text key={error} style={styles.error}>
+                {error}
+              </Text>
+            ))}
+          </View>
+        ))}
 
       {media ? (
         <View style={styles.preview}>
@@ -277,12 +291,18 @@ export default function LessonMediaSourceEditor({
             {sourceUrl ? (
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel={reviewMode ? "Open saved lesson video" : "Open lesson video source to verify it"}
+                accessibilityLabel={
+                  reviewMode
+                    ? "Open saved lesson video"
+                    : "Open lesson video source to verify it"
+                }
                 disabled={Boolean(reviewMode && disabled)}
                 onPress={reviewMode?.onOpenSource || (() => Linking.openURL(sourceUrl))}
                 style={styles.secondaryButton}
               >
-                <Text style={styles.secondaryButtonText}>{reviewMode ? "Open saved video" : "Open source to verify"}</Text>
+                <Text style={styles.secondaryButtonText}>
+                  {reviewMode ? "Open saved video" : "Open source to verify"}
+                </Text>
               </Pressable>
             ) : null}
             {!reviewMode && onRemove ? (
@@ -414,30 +434,31 @@ export default function LessonMediaSourceEditor({
             value={value.textSummary}
           />
 
-          {!reviewMode && (!media ? (
-            <View style={styles.warningBox}>
-              <Text style={styles.warningTitle}>Upload validation happens on save</Text>
-              <Text style={styles.warningText}>
-                GrowPath will validate the uploaded video URL before this lesson can be
-                published.
-              </Text>
-            </View>
-          ) : publishIssues.length ? (
-            <View style={styles.warningBox}>
-              <Text style={styles.warningTitle}>Before this course can publish</Text>
-              {publishIssues.map((issue) => (
-                <Text key={issue} style={styles.warningText}>
-                  • {issue}
+          {!reviewMode &&
+            (!media ? (
+              <View style={styles.warningBox}>
+                <Text style={styles.warningTitle}>Upload validation happens on save</Text>
+                <Text style={styles.warningText}>
+                  GrowPath will validate the uploaded video URL before this lesson can be
+                  published.
                 </Text>
-              ))}
-            </View>
-          ) : (
-            <View style={styles.readyBox}>
-              <Text style={styles.readyText}>
-                Video source is ready for course publishing.
-              </Text>
-            </View>
-          ))}
+              </View>
+            ) : publishIssues.length ? (
+              <View style={styles.warningBox}>
+                <Text style={styles.warningTitle}>Before this course can publish</Text>
+                {publishIssues.map((issue) => (
+                  <Text key={issue} style={styles.warningText}>
+                    • {issue}
+                  </Text>
+                ))}
+              </View>
+            ) : (
+              <View style={styles.readyBox}>
+                <Text style={styles.readyText}>
+                  Video source is ready for course publishing.
+                </Text>
+              </View>
+            ))}
         </>
       ) : null}
     </View>

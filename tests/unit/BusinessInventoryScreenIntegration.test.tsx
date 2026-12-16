@@ -1,10 +1,20 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { buildTouchEvent } from "@testing-library/react-native/dist/events/builders/common";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import CommercialInventoryItemDetailRoute from "@/app/home/commercial/inventory/[id]";
 import CommercialInventoryRoute from "@/app/home/commercial/inventory";
 import FacilityInventoryTab from "@/app/home/facility/(tabs)/inventory";
 import FacilityInventoryItemDetailRoute from "@/app/home/facility/inventory/[id]";
+
+// Dispatch through RNTL's enabled target inside the caller's act scope.
+// The deferred request must stay pending until this test explicitly settles it.
+function dispatchPendingPress(target: ReturnType<Awaited<ReturnType<typeof render>>["getByLabelText"]>) {
+  const { handler } = findEventHandler(target, "press", { bubbles: true });
+  if (!handler) throw new Error("Expected an enabled handler for the pending action");
+  void handler(buildTouchEvent());
+}
 
 const mockApiRequest = jest.fn();
 const mockClearError = jest.fn();
@@ -36,9 +46,10 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter
 }));
 
-jest.mock("@react-navigation/native", () => {
+jest.mock("expo-router/react-navigation", () => {
   const React = require("react");
   return {
+    ...jest.requireActual("expo-router/react-navigation"),
     useFocusEffect: (callback: () => void) => {
       React.useEffect(
         () => (mockFocused ? callback() : undefined),
@@ -197,10 +208,10 @@ describe("B-02 inventory screen integration", () => {
         ? Promise.resolve(csv)
         : Promise.resolve({ items: [item] })
     );
-    const commercial = render(<CommercialInventoryRoute />);
+    const commercial = await render(<CommercialInventoryRoute />);
 
     await commercial.findByText("Kelp Meal");
-    fireEvent.press(
+    await fireEvent.press(
       commercial.getByLabelText("Export commercial inventory full audit CSV")
     );
     await waitFor(() => expect(mockExportCsvContent).toHaveBeenCalledTimes(1));
@@ -213,11 +224,11 @@ describe("B-02 inventory screen integration", () => {
       csv
     );
     expect(commercial.getByText("Full inventory audit CSV is ready.")).toBeTruthy();
-    commercial.unmount();
+    await commercial.unmount();
 
-    const facility = render(<FacilityInventoryTab />);
+    const facility = await render(<FacilityInventoryTab />);
     await facility.findByText("Kelp Meal");
-    fireEvent.press(facility.getByLabelText("Export facility inventory full audit CSV"));
+    await fireEvent.press(facility.getByLabelText("Export facility inventory full audit CSV"));
     await waitFor(() => expect(mockExportCsvContent).toHaveBeenCalledTimes(2));
     expect(mockApiRequest).toHaveBeenCalledWith(
       "/api/facility/facility-1/business-inventory/exports/audit.csv",
@@ -243,16 +254,18 @@ describe("B-02 inventory screen integration", () => {
       mockApiRequest.mockImplementation((path: string) =>
         path.endsWith("/exports/audit.csv") ? pending : Promise.resolve({ items: [item] })
       );
-      const screen = render(<Route />);
+      const screen = await render(<Route />);
       await screen.findByText("Kelp Meal");
-      fireEvent.press(screen.getByLabelText(`Export ${scope} inventory full audit CSV`));
+      await act(() => {
+        dispatchPendingPress(screen.getByLabelText(`Export ${scope} inventory full audit CSV`));
+      });
       await waitFor(() =>
         expect(mockApiRequest).toHaveBeenCalledWith(
           expect.stringContaining("/exports/audit.csv"),
           { method: "GET", responseType: "text" }
         )
       );
-      screen.unmount();
+      await screen.unmount();
       await act(async () => {
         finish("private prior-session audit");
       });
@@ -276,19 +289,21 @@ describe("B-02 inventory screen integration", () => {
           return Promise.resolve({ items: [item] });
         return ++exports === 1 ? pending : Promise.resolve("fresh selected audit");
       });
-      const screen = render(<Route />);
+      const screen = await render(<Route />);
       await screen.findByText("Kelp Meal");
-      fireEvent.press(screen.getByLabelText(`Export ${scope} inventory full audit CSV`));
+      await act(() => {
+        dispatchPendingPress(screen.getByLabelText(`Export ${scope} inventory full audit CSV`));
+      });
       mockFocused = false;
-      screen.rerender(<Route />);
+      await screen.rerender(<Route />);
       mockFocused = true;
-      screen.rerender(<Route />);
+      await screen.rerender(<Route />);
       await act(async () => {
         finish("stale background audit");
       });
       expect(mockExportCsvContent).not.toHaveBeenCalled();
       expect(screen.queryByText("Full inventory audit CSV is ready.")).toBeNull();
-      fireEvent.press(screen.getByLabelText(`Export ${scope} inventory full audit CSV`));
+      await fireEvent.press(screen.getByLabelText(`Export ${scope} inventory full audit CSV`));
       await waitFor(() =>
         expect(mockExportCsvContent).toHaveBeenCalledWith(
           "growpath-inventory-audit",
@@ -310,12 +325,12 @@ describe("B-02 inventory screen integration", () => {
       exports += 1;
       return exports === 1 ? pending : Promise.resolve("current audit");
     });
-    const screen = render(<CommercialInventoryRoute />);
+    const screen = await render(<CommercialInventoryRoute />);
     await screen.findByText("Kelp Meal");
     const button = screen.getByLabelText("Export commercial inventory full audit CSV");
-    act(() => {
-      fireEvent.press(button);
-      fireEvent.press(button);
+    await act(() => {
+      dispatchPendingPress(button);
+      dispatchPendingPress(button);
     });
     expect(exports).toBe(1);
     await act(async () => {
@@ -323,7 +338,7 @@ describe("B-02 inventory screen integration", () => {
     });
     await screen.findByText("Audit unavailable");
     expect(mockExportCsvContent).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Export commercial inventory full audit CSV"));
+    await fireEvent.press(screen.getByLabelText("Export commercial inventory full audit CSV"));
     await waitFor(() =>
       expect(mockExportCsvContent).toHaveBeenCalledWith(
         "growpath-inventory-audit",
@@ -341,10 +356,12 @@ describe("B-02 inventory screen integration", () => {
     mockApiRequest.mockImplementation((path: string) =>
       path.endsWith("/exports/audit.csv") ? pending : Promise.resolve({ items: [item] })
     );
-    const screen = render(<CommercialInventoryRoute />);
+    const screen = await render(<CommercialInventoryRoute />);
     await screen.findByText("Kelp Meal");
-    fireEvent.press(screen.getByLabelText("Export commercial inventory full audit CSV"));
-    screen.unmount();
+    await act(() => {
+      dispatchPendingPress(screen.getByLabelText("Export commercial inventory full audit CSV"));
+    });
+    await screen.unmount();
     await act(async () => {
       fail(new Error("Prior session failed"));
     });
@@ -354,7 +371,7 @@ describe("B-02 inventory screen integration", () => {
 
   it("wires Commercial list import refresh and item export to the canonical ledger", async () => {
     mockApiRequest.mockResolvedValue({ items: [item] });
-    const screen = render(<CommercialInventoryRoute />);
+    const screen = await render(<CommercialInventoryRoute />);
 
     await screen.findByText("Kelp Meal");
     expect(mockApiRequest).toHaveBeenCalledWith("/api/business-inventory", {
@@ -364,7 +381,7 @@ describe("B-02 inventory screen integration", () => {
       expect.objectContaining({ canWrite: true, workspace: {} })
     );
 
-    fireEvent.press(screen.getByLabelText("Export commercial inventory CSV"));
+    await fireEvent.press(screen.getByLabelText("Export commercial inventory CSV"));
     await waitFor(() => expect(mockExportToCsv).toHaveBeenCalledTimes(1));
     expect(mockExportToCsv).toHaveBeenCalledWith(
       "growpath-commercial-inventory",
@@ -377,7 +394,7 @@ describe("B-02 inventory screen integration", () => {
     );
 
     const callsBeforeRefresh = mockApiRequest.mock.calls.length;
-    fireEvent.press(screen.getByLabelText("Trigger inventory import refresh"));
+    await fireEvent.press(screen.getByLabelText("Trigger inventory import refresh"));
     await waitFor(() =>
       expect(mockApiRequest.mock.calls.length).toBe(callsBeforeRefresh + 1)
     );
@@ -388,7 +405,7 @@ describe("B-02 inventory screen integration", () => {
 
   it("keeps Facility list import, export, and refresh scoped to the selected Facility", async () => {
     mockApiRequest.mockResolvedValue({ items: [item] });
-    const screen = render(<FacilityInventoryTab />);
+    const screen = await render(<FacilityInventoryTab />);
 
     await screen.findByText("Kelp Meal");
     expect(mockApiRequest).toHaveBeenCalledWith(
@@ -401,7 +418,7 @@ describe("B-02 inventory screen integration", () => {
       })
     );
 
-    fireEvent.press(screen.getByLabelText("Export facility inventory CSV"));
+    await fireEvent.press(screen.getByLabelText("Export facility inventory CSV"));
     await waitFor(() => expect(mockExportToCsv).toHaveBeenCalledTimes(1));
     expect(mockExportToCsv).toHaveBeenCalledWith(
       "growpath-facility-inventory",
@@ -414,7 +431,7 @@ describe("B-02 inventory screen integration", () => {
     );
 
     const callsBeforeRefresh = mockApiRequest.mock.calls.length;
-    fireEvent.press(screen.getByLabelText("Trigger inventory import refresh"));
+    await fireEvent.press(screen.getByLabelText("Trigger inventory import refresh"));
     await waitFor(() =>
       expect(mockApiRequest.mock.calls.length).toBe(callsBeforeRefresh + 1)
     );
@@ -434,7 +451,7 @@ describe("B-02 inventory screen integration", () => {
       lots: [lot],
       movements: [movement]
     });
-    const screen = render(<CommercialInventoryItemDetailRoute />);
+    const screen = await render(<CommercialInventoryItemDetailRoute />);
 
     await screen.findByLabelText("Commercial detail item name");
     expect(mockApiRequest).toHaveBeenCalledWith("/api/business-inventory/item-1", {
@@ -452,7 +469,7 @@ describe("B-02 inventory screen integration", () => {
     );
 
     const callsBeforeRefresh = mockApiRequest.mock.calls.length;
-    fireEvent.press(screen.getByLabelText("Trigger inventory operations refresh"));
+    await fireEvent.press(screen.getByLabelText("Trigger inventory operations refresh"));
     await waitFor(() =>
       expect(mockApiRequest.mock.calls.length).toBe(callsBeforeRefresh + 1)
     );
@@ -463,7 +480,7 @@ describe("B-02 inventory screen integration", () => {
 
   it("hydrates Facility lot and movement operations inside the selected Facility", async () => {
     mockApiRequest.mockResolvedValue({ item, lots: [lot], movements: [movement] });
-    const screen = render(<FacilityInventoryItemDetailRoute />);
+    const screen = await render(<FacilityInventoryItemDetailRoute />);
 
     await screen.findByLabelText("Inventory detail item name");
     expect(mockApiRequest).toHaveBeenCalledWith(
@@ -481,7 +498,7 @@ describe("B-02 inventory screen integration", () => {
     );
 
     const callsBeforeRefresh = mockApiRequest.mock.calls.length;
-    fireEvent.press(screen.getByLabelText("Trigger inventory operations refresh"));
+    await fireEvent.press(screen.getByLabelText("Trigger inventory operations refresh"));
     await waitFor(() =>
       expect(mockApiRequest.mock.calls.length).toBe(callsBeforeRefresh + 1)
     );

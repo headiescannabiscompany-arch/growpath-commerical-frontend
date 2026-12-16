@@ -11,12 +11,12 @@ describe("Commercial page header policy", () => {
     (route) => {
       const layout = read("src/app/home/commercial/_layout.tsx");
       const screen = layout
-        .split("<Tabs.Screen")
-        .find((entry) => entry.includes(`name="${route}"`));
+        .match(/<Tabs\.Screen\s+name="[^"]+"[\s\S]*?\/>/g)
+        ?.find((entry) => entry.includes(`name="${route}"`));
 
       expect(screen).toBeDefined();
       expect(screen).toMatch(/options=\{\{[^}]*headerShown: false/);
-      expect(screen).toMatch(/options=\{\{[^}]*href: null/);
+      expect(screen).toMatch(/options=\{\{[^}]*\.\.\.detailTabOptions\b/);
     }
   );
 
@@ -56,7 +56,7 @@ describe("Commercial page header policy", () => {
       /name="discover"\s+options=\{\{[\s\S]*?title: "Discover",[\s\S]*?tabBarLabel: "Discover",[\s\S]*?headerShown: false/
     );
     expect(layout).toMatch(
-      /name="courses\/\[courseId\]"\s+options=\{\{[\s\S]*?title: "Course",[\s\S]*?headerShown: false,[\s\S]*?href: null/
+      /name="courses\/\[courseId\]"\s+options=\{\{(?=[^}]*title: "Course")(?=[^}]*headerShown: false)(?=[^}]*\.\.\.detailTabOptions\b)[^}]*\}\}/
     );
     expect(layout).toMatch(
       /name="orders"\s+options=\{\{[\s\S]*?title: "Orders",[\s\S]*?headerShown: false/

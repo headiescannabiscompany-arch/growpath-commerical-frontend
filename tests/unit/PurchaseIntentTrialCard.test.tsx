@@ -50,7 +50,7 @@ describe("PurchaseIntentTrialCard", () => {
   });
 
   it("records research intent without exposing owner totals or commerce actions", async () => {
-    const screen = render(<PurchaseIntentTrialCard trial={trial} />);
+    const screen = await render(<PurchaseIntentTrialCard trial={trial} />);
 
     expect(screen.getByText("Concept trial · Not for sale")).toBeTruthy();
     expect(screen.getByText("Would you buy this hat for $34.00?")).toBeTruthy();
@@ -58,7 +58,7 @@ describe("PurchaseIntentTrialCard", () => {
     expect(screen.queryByText(/recorded responses/i)).toBeNull();
     expect(screen.queryByText(/checkout/i)?.props.accessibilityRole).not.toBe("button");
 
-    fireEvent.press(screen.getByLabelText("yes — Would you buy this hat for $34.00?"));
+    await fireEvent.press(screen.getByLabelText("yes — Would you buy this hat for $34.00?"));
 
     await waitFor(() =>
       expect(mockSubmitResponse).toHaveBeenCalledWith("trial-1", "yes")
@@ -71,9 +71,9 @@ describe("PurchaseIntentTrialCard", () => {
     expect(screen.queryByText(/recorded responses/i)).toBeNull();
   });
 
-  it("requires sign-in before recording a response", () => {
+  it("requires sign-in before recording a response", async () => {
     mockUser = null;
-    const screen = render(<PurchaseIntentTrialCard trial={trial} />);
+    const screen = await render(<PurchaseIntentTrialCard trial={trial} />);
 
     const signIn = screen.getByText("Sign in to answer");
     expect(signIn).toBeTruthy();

@@ -118,7 +118,7 @@ describe("Data Integrations Growlink flow", () => {
   });
 
   it("keeps Commercial mapping in Commercial and gates the Personal telemetry path", async () => {
-    const screen = render(<DataIntegrationsScreen workspaceType="commercial" />);
+    const screen = await render(<DataIntegrationsScreen workspaceType="commercial" />);
 
     expect(await screen.findByRole("header", { name: "Data Integrations" })).toBeTruthy();
     await waitFor(() =>
@@ -134,7 +134,7 @@ describe("Data Integrations Growlink flow", () => {
   });
 
   it("verifies credentials, lists controllers, creates a read-only Growlink source, and pulls readings", async () => {
-    const screen = render(<DataIntegrationsScreen />);
+    const screen = await render(<DataIntegrationsScreen />);
 
     expect(await screen.findByRole("header", { name: "Data Integrations" })).toBeTruthy();
     expect(screen.queryByPlaceholderText("Grow ID")).toBeNull();
@@ -149,14 +149,14 @@ describe("Data Integrations Growlink flow", () => {
       })
     );
 
-    fireEvent.changeText(screen.getByPlaceholderText("Source name"), "Growlink Flower A");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByPlaceholderText("Source name"), "Growlink Flower A");
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Growlink email"),
       "grower@example.com"
     );
-    fireEvent.changeText(screen.getByPlaceholderText("Growlink password"), "secret");
+    await fireEvent.changeText(screen.getByPlaceholderText("Growlink password"), "secret");
 
-    fireEvent.press(screen.getByText("Verify + preview controllers"));
+    await fireEvent.press(screen.getByText("Verify + preview controllers"));
 
     await waitFor(() =>
       expect(mockVerifyGrowlinkCredentials).toHaveBeenCalledWith({
@@ -176,7 +176,7 @@ describe("Data Integrations Growlink flow", () => {
     expect(screen.getByText(/Permission: read-only \/ Detected rooms: 1/)).toBeTruthy();
     expect(screen.getByText(/air_temperature, relative_humidity/)).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Create read-only source"));
+    await fireEvent.press(screen.getByText("Create read-only source"));
 
     await waitFor(() =>
       expect(mockCreateTelemetrySource).toHaveBeenCalledWith({
@@ -271,30 +271,30 @@ describe("Data Integrations Growlink flow", () => {
       })
     );
 
-    fireEvent.press(screen.getAllByText("Pull now")[0]);
+    await fireEvent.press(screen.getAllByText("Pull now")[0]);
 
     await waitFor(() =>
       expect(mockPullGrowlinkCurrentReadings).toHaveBeenCalledWith("source-new")
     );
 
     const startLabel = "Growlink history start";
-    fireEvent.press(screen.getByLabelText(startLabel));
-    fireEvent(screen.getByLabelText(`${startLabel} year`), "valueChange", 2026);
-    fireEvent(screen.getByLabelText(`${startLabel} month`), "valueChange", 6);
-    fireEvent.press(screen.getByLabelText(`${startLabel} day 2026-06-22`));
-    fireEvent(screen.getByLabelText(`${startLabel} hour`), "valueChange", 0);
-    fireEvent(screen.getByLabelText(`${startLabel} minute`), "valueChange", 0);
-    fireEvent.press(screen.getByLabelText(`${startLabel} use selected date`));
+    await fireEvent.press(screen.getByLabelText(startLabel));
+    await fireEvent(screen.getByLabelText(`${startLabel} year`), "valueChange", 2026);
+    await fireEvent(screen.getByLabelText(`${startLabel} month`), "valueChange", 6);
+    await fireEvent.press(screen.getByLabelText(`${startLabel} day 2026-06-22`));
+    await fireEvent(screen.getByLabelText(`${startLabel} hour`), "valueChange", 0);
+    await fireEvent(screen.getByLabelText(`${startLabel} minute`), "valueChange", 0);
+    await fireEvent.press(screen.getByLabelText(`${startLabel} use selected date`));
 
     const endLabel = "Growlink history end";
-    fireEvent.press(screen.getByLabelText(endLabel));
-    fireEvent(screen.getByLabelText(`${endLabel} year`), "valueChange", 2026);
-    fireEvent(screen.getByLabelText(`${endLabel} month`), "valueChange", 6);
-    fireEvent.press(screen.getByLabelText(`${endLabel} day 2026-06-22`));
-    fireEvent(screen.getByLabelText(`${endLabel} hour`), "valueChange", 14);
-    fireEvent(screen.getByLabelText(`${endLabel} minute`), "valueChange", 0);
-    fireEvent.press(screen.getByLabelText(`${endLabel} use selected date`));
-    fireEvent.press(screen.getAllByText("Pull history")[0]);
+    await fireEvent.press(screen.getByLabelText(endLabel));
+    await fireEvent(screen.getByLabelText(`${endLabel} year`), "valueChange", 2026);
+    await fireEvent(screen.getByLabelText(`${endLabel} month`), "valueChange", 6);
+    await fireEvent.press(screen.getByLabelText(`${endLabel} day 2026-06-22`));
+    await fireEvent(screen.getByLabelText(`${endLabel} hour`), "valueChange", 14);
+    await fireEvent(screen.getByLabelText(`${endLabel} minute`), "valueChange", 0);
+    await fireEvent.press(screen.getByLabelText(`${endLabel} use selected date`));
+    await fireEvent.press(screen.getAllByText("Pull history")[0]);
 
     await waitFor(() =>
       expect(mockPullGrowlinkHistoricalWindow).toHaveBeenCalledWith(
@@ -309,18 +309,18 @@ describe("Data Integrations Growlink flow", () => {
     mockListTelemetrySources.mockResolvedValue([]);
     mockListGrowlinkControllers.mockResolvedValue([]);
 
-    const screen = render(<DataIntegrationsScreen />);
+    const screen = await render(<DataIntegrationsScreen />);
 
     await waitFor(() =>
       expect(screen.getByText("Growlink read-only telemetry")).toBeTruthy()
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Growlink email"),
       "grower@example.com"
     );
-    fireEvent.changeText(screen.getByPlaceholderText("Growlink password"), "secret");
-    fireEvent.press(screen.getByText("Verify + preview controllers"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Growlink password"), "secret");
+    await fireEvent.press(screen.getByText("Verify + preview controllers"));
 
     await waitFor(() =>
       expect(
@@ -345,18 +345,18 @@ describe("Data Integrations Growlink flow", () => {
       }
     ]);
 
-    const screen = render(<DataIntegrationsScreen />);
+    const screen = await render(<DataIntegrationsScreen />);
 
     await waitFor(() =>
       expect(screen.getByText("Growlink read-only telemetry")).toBeTruthy()
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Growlink email"),
       "grower@example.com"
     );
-    fireEvent.changeText(screen.getByPlaceholderText("Growlink password"), "secret");
-    fireEvent.press(screen.getByText("Verify + preview controllers"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Growlink password"), "secret");
+    await fireEvent.press(screen.getByText("Verify + preview controllers"));
 
     await waitFor(() =>
       expect(screen.getByText("Suggested room: Flower Room 2")).toBeTruthy()
@@ -369,7 +369,7 @@ describe("Data Integrations Growlink flow", () => {
   it("uses an owned-grow picker and never forwards an unknown URL grow ID", async () => {
     mockSearchParams = { growId: "not-owned" };
 
-    const screen = render(<DataIntegrationsScreen />);
+    const screen = await render(<DataIntegrationsScreen />);
 
     expect(
       await screen.findByText(
@@ -379,7 +379,7 @@ describe("Data Integrations Growlink flow", () => {
     expect(screen.queryByPlaceholderText("Grow ID")).toBeNull();
     expect(mockGrowIntegrationBuildPanel).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByText("Tomato Patio Grow · Tomato"));
+    await fireEvent.press(screen.getByText("Tomato Patio Grow · Tomato"));
 
     await waitFor(() =>
       expect(mockGrowIntegrationBuildPanel).toHaveBeenCalledWith({

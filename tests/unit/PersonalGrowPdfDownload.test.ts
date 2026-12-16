@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+import "../fixtures/scopedJestDom";
 import { Platform } from "react-native";
 import {
   downloadPersonalGrowTimelinePdf,

@@ -185,9 +185,9 @@ export default function CommercialProductLinesRoute() {
           Create Product Line
         </Text>
         <Text style={styles.body}>
-          Each new line starts as a draft. To add an item, go to Products and choose
-          Open Detail for that item. Under Update Product, select the line and choose
-          Save Product Details.
+          Each new line starts as a draft. To add an item, go to Products and choose Open
+          Detail for that item. Under Update Product, select the line and choose Save
+          Product Details.
         </Text>
         <TextInput
           value={name}

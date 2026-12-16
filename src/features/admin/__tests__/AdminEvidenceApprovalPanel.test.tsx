@@ -104,33 +104,33 @@ function legalRequest(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function fillApproval(screen: ReturnType<typeof render>) {
-  fireEvent(
+async function fillApproval(screen: Awaited<ReturnType<typeof render>>) {
+  await fireEvent(
     screen.getByLabelText("Archive scope to add"),
     "valueChange",
     "payments.activity"
   );
-  fireEvent.press(screen.getByLabelText("Add selected archive scope"));
-  fireEvent(
+  await fireEvent.press(screen.getByLabelText("Add selected archive scope"));
+  await fireEvent(
     screen.getByLabelText("Archive scope to add"),
     "valueChange",
     "account.identity"
   );
-  fireEvent.press(screen.getByLabelText("Add selected archive scope"));
-  fireEvent.changeText(
+  await fireEvent.press(screen.getByLabelText("Add selected archive scope"));
+  await fireEvent.changeText(
     screen.getByLabelText("Legal approval reason"),
     "Court order independently reviewed."
   );
-  fireEvent.changeText(screen.getByLabelText("Legal approver name"), "Erick Admin");
-  fireEvent.changeText(
+  await fireEvent.changeText(screen.getByLabelText("Legal approver name"), "Erick Admin");
+  await fireEvent.changeText(
     screen.getByLabelText("Legal approver email"),
     "ERICK@EXAMPLE.COM"
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Legal approver role"),
     "Independent legal approver"
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Legal approval reference"),
     "COUNSEL-2026-44"
   );
@@ -174,7 +174,7 @@ describe("AdminEvidenceApprovalPanel", () => {
       requesterEmail: "secret@example.gov",
       targetUserId: TARGET_ID
     };
-    const summary = render(<RestrictedEvidenceRequestSummary request={redacted} />);
+    const summary = await render(<RestrictedEvidenceRequestSummary request={redacted} />);
 
     expect(summary.getByText("subpoena · legal_review")).toBeTruthy();
     expect(summary.getByText(/target linked/)).toBeTruthy();
@@ -183,7 +183,7 @@ describe("AdminEvidenceApprovalPanel", () => {
     expect(summary.queryByText(new RegExp(TARGET_ID))).toBeNull();
     expect(summary.queryByRole("button")).toBeNull();
 
-    const panel = render(
+    const panel = await render(
       <AdminEvidenceApprovalPanel requests={[redacted]} onUpdated={jest.fn()} />
     );
     await waitFor(() => expect(mockCapabilities).toHaveBeenCalledTimes(1));
@@ -194,7 +194,7 @@ describe("AdminEvidenceApprovalPanel", () => {
 
   it("shows no workflow controls without the configured approval capability", async () => {
     mockCapabilities.mockResolvedValue(capabilityReceipt(false));
-    const screen = render(
+    const screen = await render(
       <AdminEvidenceApprovalPanel requests={[legalRequest()]} onUpdated={jest.fn()} />
     );
 
@@ -214,34 +214,34 @@ describe("AdminEvidenceApprovalPanel", () => {
       minimumNecessaryScope: "",
       userNoticeStatus: ""
     });
-    const screen = render(
+    const screen = await render(
       <AdminEvidenceApprovalPanel requests={[identityRequest]} onUpdated={jest.fn()} />
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText(`Review legal workflow for ${REQUEST_ID}`)
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Identity verification method"),
       "government ID"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Identity verification reference"),
       "ID-REVIEW-21"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Authority verification method"),
       "agency callback"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Authority verification reference"),
       "AUTH-REVIEW-22"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Identity review reason"),
       "Verified requester and authority independently."
     );
-    fireEvent.press(screen.getByLabelText("Record identity and authority reviews"));
+    await fireEvent.press(screen.getByLabelText("Record identity and authority reviews"));
 
     await waitFor(() =>
       expect(mockUpdate).toHaveBeenCalledWith(REQUEST_ID, {
@@ -267,32 +267,32 @@ describe("AdminEvidenceApprovalPanel", () => {
       minimumNecessaryScope: "",
       userNoticeStatus: ""
     });
-    const screen = render(
+    const screen = await render(
       <AdminEvidenceApprovalPanel requests={[request]} onUpdated={jest.fn()} />
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText(`Review legal workflow for ${REQUEST_ID}`)
     );
-    fireEvent.changeText(screen.getByLabelText("Reviewed jurisdiction"), "Maryland");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Reviewed jurisdiction"), "Maryland");
+    await fireEvent.changeText(
       screen.getByLabelText("Jurisdiction determination"),
       "Order is within the issuing court's jurisdiction."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Jurisdiction review reference"),
       "JUR-REVIEW-23"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Minimum necessary scope"),
       "Account identity records only."
     );
-    fireEvent(screen.getByLabelText("User notice decision"), "valueChange", "delayed");
-    fireEvent.changeText(
+    await fireEvent(screen.getByLabelText("User notice decision"), "valueChange", "delayed");
+    await fireEvent.changeText(
       screen.getByLabelText("Legal prerequisite review reason"),
       "Counsel completed the bounded prerequisite review."
     );
-    fireEvent.press(screen.getByLabelText("Record legal approval prerequisites"));
+    await fireEvent.press(screen.getByLabelText("Record legal approval prerequisites"));
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     const body = mockUpdate.mock.calls[0][1];
@@ -314,14 +314,14 @@ describe("AdminEvidenceApprovalPanel", () => {
 
   it("reviews and executes the exact same approval without displaying its token", async () => {
     const onUpdated = jest.fn();
-    const screen = render(
+    const screen = await render(
       <AdminEvidenceApprovalPanel requests={[legalRequest()]} onUpdated={onUpdated} />
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText(`Review legal workflow for ${REQUEST_ID}`)
     );
-    fillApproval(screen);
-    fireEvent.press(screen.getByLabelText("Review exact legal evidence approval"));
+    await fillApproval(screen);
+    await fireEvent.press(screen.getByLabelText("Review exact legal evidence approval"));
 
     const proposal = {
       targetUserId: TARGET_ID,
@@ -339,11 +339,11 @@ describe("AdminEvidenceApprovalPanel", () => {
     expect(await screen.findByText("Approval review ready")).toBeTruthy();
     expect(JSON.stringify(screen.toJSON())).not.toContain(REVIEW_TOKEN);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact legal approval confirmation"),
       CONFIRMATION
     );
-    fireEvent.press(screen.getByLabelText("Approve evidence request without disclosure"));
+    await fireEvent.press(screen.getByLabelText("Approve evidence request without disclosure"));
 
     await waitFor(() =>
       expect(mockApprove).toHaveBeenCalledWith(REQUEST_ID, {
@@ -358,17 +358,17 @@ describe("AdminEvidenceApprovalPanel", () => {
   });
 
   it("invalidates a reviewed approval when any proposal field changes", async () => {
-    const screen = render(
+    const screen = await render(
       <AdminEvidenceApprovalPanel requests={[legalRequest()]} onUpdated={jest.fn()} />
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText(`Review legal workflow for ${REQUEST_ID}`)
     );
-    fillApproval(screen);
-    fireEvent.press(screen.getByLabelText("Review exact legal evidence approval"));
+    await fillApproval(screen);
+    await fireEvent.press(screen.getByLabelText("Review exact legal evidence approval"));
     expect(await screen.findByText("Approval review ready")).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Legal approver role"), "Changed role");
+    await fireEvent.changeText(screen.getByLabelText("Legal approver role"), "Changed role");
 
     expect(screen.queryByText("Approval review ready")).toBeNull();
     expect(screen.queryByLabelText("Exact legal approval confirmation")).toBeNull();

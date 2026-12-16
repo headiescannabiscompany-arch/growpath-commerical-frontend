@@ -111,26 +111,26 @@ jest.mock("@/screens/AnalyticsScreen", () => {
 });
 
 describe("workspace tool back fallback routes", () => {
-  it("gives Personal analytics a shared Back to the Personal hub", () => {
-    const screen = render(<PersonalAnalytics />);
+  it("gives Personal analytics a shared Back to the Personal hub", async () => {
+    const screen = await render(<PersonalAnalytics />);
 
     expect(screen.getByText("Boundary /home/personal")).toBeTruthy();
     expect(screen.getByText("Analytics content")).toBeTruthy();
   });
 
-  it("keeps Ask AI inside the active Commercial or Facility workspace", () => {
-    const commercial = render(<CommercialAskAI />);
+  it("keeps Ask AI inside the active Commercial or Facility workspace", async () => {
+    const commercial = await render(<CommercialAskAI />);
     expect(commercial.getByText("Boundary /home/commercial/tools")).toBeTruthy();
     expect(commercial.getByText("AI commercial ")).toBeTruthy();
-    commercial.unmount();
+    await commercial.unmount();
 
-    const facility = render(<FacilityAskAI />);
+    const facility = await render(<FacilityAskAI />);
     expect(facility.getByText("Boundary /home/facility/ai-tools")).toBeTruthy();
     expect(facility.getByText("AI facility facility-1")).toBeTruthy();
   });
 
-  it("passes the Commercial tools hub to every shared Commercial tool", () => {
-    const screen = render(
+  it("passes the Commercial tools hub to every shared Commercial tool", async () => {
+    const screen = await render(
       <>
         <CommercialEnvironment />
         <CommercialNpk />
@@ -152,8 +152,8 @@ describe("workspace tool back fallback routes", () => {
     ).toBeTruthy();
   });
 
-  it("passes the Facility AI tools hub to every shared Facility tool", () => {
-    const screen = render(
+  it("passes the Facility AI tools hub to every shared Facility tool", async () => {
+    const screen = await render(
       <>
         <FacilityEnvironment />
         <FacilityNpk />

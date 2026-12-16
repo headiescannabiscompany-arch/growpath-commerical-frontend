@@ -1,8 +1,8 @@
 import { validGiftMarket, sameGiftMarket } from "@/utils/courseGiftMarket";
-import { validGiftSaleBody } from "@/api/courseGiftSaleContract";
+import { validGiftSaleBody, type GiftWireBody } from "@/api/courseGiftSaleContract";
 const request = { courseId: "a".repeat(24), checkoutAttemptId: "a0000000-0000-4000-8000-000000000001", recipientEmail: "synthetic@example.invalid" };
 describe("R09 launch country wire", () => {
-  test.each([
+  test.each<GiftWireBody>([
     { buyerCountry: "US" }, { buyerCountry: "DE", recipientCountry: "de" },
     { buyerCountry: "US", recipientCountry: "GB" },
     { buyerCountry: "US", recipientCountry: "TH", approved: true }

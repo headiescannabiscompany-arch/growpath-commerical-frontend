@@ -112,7 +112,7 @@ describe("GrowAutomationScreen", () => {
       .mockRejectedValueOnce(new Error("Simulated policy read failure"))
       .mockResolvedValueOnce([]);
 
-    const screen = render(<GrowAutomationScreen />);
+    const screen = await render(<GrowAutomationScreen />);
     const retry = await screen.findByRole("button", { name: /^Retry\b/i });
 
     expect(screen.getByText(/Couldn[’']t load automation policies/)).toBeTruthy();
@@ -120,10 +120,10 @@ describe("GrowAutomationScreen", () => {
     expect(screen.queryByText(/No automation policies are attached/)).toBeNull();
     expect(screen.queryByText(/No automation events have fired/)).toBeNull();
     expect(screen.getByRole("button", { name: "Add Dew Point Alert", disabled: true })).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Add Dew Point Alert" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Add Dew Point Alert" }));
     expect(mockCreatePolicy).not.toHaveBeenCalled();
 
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
 
     expect(await screen.findByText(/No automation policies are attached/)).toBeTruthy();
     expect(screen.getByText("Risk: high")).toBeTruthy();
@@ -141,7 +141,7 @@ describe("GrowAutomationScreen", () => {
     ]);
     mockListCommercialEvents.mockRejectedValueOnce(new Error("Simulated event read failure"));
 
-    const screen = render(<GrowAutomationScreen workspace="commercial" />);
+    const screen = await render(<GrowAutomationScreen workspace="commercial" />);
     const retry = await screen.findByRole("button", { name: /^Retry\b/i });
 
     expect(screen.getByText(/Couldn[’']t load recent automation events/)).toBeTruthy();
@@ -149,7 +149,7 @@ describe("GrowAutomationScreen", () => {
     expect(screen.getByRole("button", { name: "Add Dew Point Alert", disabled: false })).toBeTruthy();
     expect(screen.queryByText(/No automation events have fired/)).toBeNull();
 
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
 
     expect(await screen.findByText(/No automation events have fired/)).toBeTruthy();
     expect(screen.getByText("Commercial humidity alert")).toBeTruthy();
@@ -163,7 +163,7 @@ describe("GrowAutomationScreen", () => {
   });
 
   it("manages grow-scoped automation policies from the grow workspace", async () => {
-    const screen = render(<GrowAutomationScreen />);
+    const screen = await render(<GrowAutomationScreen />);
 
     await waitFor(() =>
       expect(mockListPolicies).toHaveBeenCalledWith({ growId: "grow-1", strict: true })
@@ -179,7 +179,7 @@ describe("GrowAutomationScreen", () => {
     expect(screen.getByText("Processed | matched 1 policy(s)")).toBeTruthy();
     expect(screen.getByText("Risk: high")).toBeTruthy();
 
-    fireEvent.press(await screen.findByRole("button", { name: "Add Dew Point Alert", disabled: false }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Add Dew Point Alert", disabled: false }));
     await waitFor(() =>
       expect(mockCreatePolicy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -193,13 +193,13 @@ describe("GrowAutomationScreen", () => {
       expect(screen.getByText("Dew Point automation added.")).toBeTruthy()
     );
 
-    fireEvent.press(await screen.findByRole("button", { name: "Disable", disabled: false }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Disable", disabled: false }));
     await waitFor(() =>
       expect(mockUpdatePolicy).toHaveBeenCalledWith("policy-1", { enabled: false })
     );
     await waitFor(() => expect(screen.getByText("Automation disabled.")).toBeTruthy());
 
-    fireEvent.press(await screen.findByRole("button", { name: "Test", disabled: false }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Test", disabled: false }));
     await waitFor(() =>
       expect(mockTestPolicy).toHaveBeenCalledWith("policy-1", {
         risk: "high",
@@ -208,7 +208,7 @@ describe("GrowAutomationScreen", () => {
     );
     await waitFor(() => expect(screen.getByText("Dry-run completed.")).toBeTruthy());
 
-    fireEvent.press(await screen.findByRole("button", { name: "Delete", disabled: false }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete", disabled: false }));
     await waitFor(() => expect(mockDeletePolicy).toHaveBeenCalledWith("policy-1"));
   });
 
@@ -224,7 +224,7 @@ describe("GrowAutomationScreen", () => {
       }
     ]);
 
-    const screen = render(<GrowAutomationScreen workspace="commercial" />);
+    const screen = await render(<GrowAutomationScreen workspace="commercial" />);
 
     await waitFor(() =>
       expect(mockListCommercialPolicies).toHaveBeenCalledWith({ growId: "grow-1", strict: true })
@@ -233,7 +233,7 @@ describe("GrowAutomationScreen", () => {
     expect(mockListPolicies).not.toHaveBeenCalled();
     expect(mockListEvents).not.toHaveBeenCalled();
 
-    fireEvent.press(await screen.findByRole("button", { name: "Add Dew Point Alert", disabled: false }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Add Dew Point Alert", disabled: false }));
     await waitFor(() =>
       expect(mockCreateCommercialPolicy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -248,7 +248,7 @@ describe("GrowAutomationScreen", () => {
     );
     expect(mockCreatePolicy).not.toHaveBeenCalled();
 
-    fireEvent.press(await screen.findByRole("button", { name: "Disable", disabled: false }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Disable", disabled: false }));
     await waitFor(() =>
       expect(mockUpdateCommercialPolicy).toHaveBeenCalledWith("commercial-policy-1", {
         enabled: false
@@ -257,7 +257,7 @@ describe("GrowAutomationScreen", () => {
     await waitFor(() => expect(screen.getByText("Automation disabled.")).toBeTruthy());
     expect(mockUpdatePolicy).not.toHaveBeenCalled();
 
-    fireEvent.press(await screen.findByRole("button", { name: "Test", disabled: false }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Test", disabled: false }));
     await waitFor(() =>
       expect(mockTestCommercialPolicy).toHaveBeenCalledWith("commercial-policy-1", {
         growId: "grow-1",
@@ -267,10 +267,15 @@ describe("GrowAutomationScreen", () => {
     await waitFor(() => expect(screen.getByText("Dry-run completed.")).toBeTruthy());
     expect(mockTestPolicy).not.toHaveBeenCalled();
 
-    fireEvent.press(await screen.findByRole("button", { name: "Delete", disabled: false }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete", disabled: false }));
     await waitFor(() =>
       expect(mockDeleteCommercialPolicy).toHaveBeenCalledWith("commercial-policy-1")
     );
     expect(mockDeletePolicy).not.toHaveBeenCalled();
   });
 });
+
+// SDK 58 routes consume the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);

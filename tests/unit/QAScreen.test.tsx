@@ -1,5 +1,5 @@
 import React from "react";
-import { ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { render } from "@testing-library/react-native";
 
 import QAScreen, { createQAStyles } from "@/screens/QAScreen";
@@ -57,17 +57,17 @@ describe("QAScreen", () => {
 
   it.each(["day", "night"] as const)(
     "renders diagnostics, cards, and capability states with the active %s palette",
-    (mode) => {
+    async (mode) => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
       const styles = createQAStyles(palette);
-      const screen = render(<QAScreen />);
+      const screen = await render(<QAScreen />);
 
-      expect(
-        StyleSheet.flatten(
-          screen.UNSAFE_getByType(ScrollView).props.contentContainerStyle
-        ).backgroundColor
-      ).toBe(palette.page);
+      const scroll = screen.root;
+      if (scroll?.type !== "RCTScrollView") throw new Error("Expected QA scroll view");
+      expect(StyleSheet.flatten(scroll.props.contentContainerStyle).backgroundColor).toBe(
+        palette.page
+      );
       expect(
         StyleSheet.flatten(screen.getByText("QA & Debug Tools").props.style).color
       ).toBe(palette.link);
@@ -92,9 +92,9 @@ describe("QAScreen", () => {
     }
   );
 
-  it("shows the explicit empty capability state without inventing enabled flags", () => {
+  it("shows the explicit empty capability state without inventing enabled flags", async () => {
     mockEntitlements = { ...mockEntitlements, capabilities: {} };
-    const screen = render(<QAScreen />);
+    const screen = await render(<QAScreen />);
 
     expect(
       screen.getByText("No capability flags are enabled for this session.")

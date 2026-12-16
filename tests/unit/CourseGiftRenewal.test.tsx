@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 import React from "react";
 import { Platform } from "react-native";
 import { act, fireEvent, render } from "@testing-library/react-native";
@@ -19,6 +18,27 @@ import Screen, {
 } from "@/components/courseGifts/CourseGiftWebScreen";
 import { CourseGiftRecipientPanel } from "@/components/courseGifts/CourseGiftPanels";
 import type { GiftRecipientState } from "@/components/courseGifts/courseGiftPresentation";
+
+// Install the real DOM after the React Native Jest preset initializes its globals.
+const { createRequire } = require("node:module");
+const requireFromEnvironment = createRequire(require.resolve("jest-environment-jsdom"));
+const { JSDOM } = require("node:module").prototype.require(requireFromEnvironment.resolve("jsdom"));
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
+  url: "http://localhost/"
+});
+Object.defineProperties(globalThis, {
+  window: { configurable: true, writable: true, value: dom.window },
+  document: { configurable: true, writable: true, value: dom.window.document }
+});
+afterAll(() => {
+  dom.window.close();
+  if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+  else Reflect.deleteProperty(globalThis, "window");
+  if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
+  else Reflect.deleteProperty(globalThis, "document");
+});
 jest.mock("@/api/apiRequest", () => ({
   apiRequest: jest.fn(),
   ApiError: class extends Error {}
@@ -238,7 +258,7 @@ test("panel keeps uncertain request explicit and never claims or promises inbox 
     .mockResolvedValue(result);
   const onClaim = jest.fn(),
     onRecheck = jest.fn();
-  const view = render(
+  const view = await render(
     <CourseGiftRecipientPanel
       scopeKey="synthetic"
       state={state()}
@@ -261,7 +281,7 @@ test("panel keeps uncertain request explicit and never claims or promises inbox 
   expect(view.queryByText("Claim course gift")).toBeNull();
   expect(onClaim).not.toHaveBeenCalled();
   expect(onRecheck).not.toHaveBeenCalled();
-  view.unmount();
+  await view.unmount();
 });
 test("actual screen/session wiring uses explicit review then renewal and scrubs original URL", async () => {
   Object.defineProperty(globalThis.crypto, "randomUUID", {
@@ -280,7 +300,7 @@ test("actual screen/session wiring uses explicit review then renewal and scrubs 
   (apiRequest as jest.Mock)
     .mockResolvedValueOnce({ success: true, data: state() })
     .mockResolvedValueOnce({ success: true, data: result });
-  const view = render(
+  const view = await render(
     <InternalCourseGiftWebContext.Provider value={{ session, snapshot }}>
       <Screen />
     </InternalCourseGiftWebContext.Provider>
@@ -294,5 +314,5 @@ test("actual screen/session wiring uses explicit review then renewal and scrubs 
   expect(apiRequest).toHaveBeenCalledTimes(2);
   expect(view.getByText(/Replacement invitation recorded/)).toBeTruthy();
   expect(storage.setItem).not.toHaveBeenCalled();
-  view.unmount();
+  await view.unmount();
 });

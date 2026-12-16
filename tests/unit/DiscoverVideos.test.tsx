@@ -188,16 +188,16 @@ describe("Discover video search", () => {
     "keeps Plant ID inside the active %s workspace",
     async (mode, expectedHref) => {
       mockWorkspaceMode = mode;
-      render(<DiscoverDirectory />);
+      await render(<DiscoverDirectory />);
 
       await waitFor(() => expect(screen.getByText("Identify a Plant")).toBeTruthy());
-      fireEvent.press(screen.getByLabelText("Open Identify a Plant"));
+      await fireEvent.press(screen.getByLabelText("Open Identify a Plant"));
       expect(mockPush).toHaveBeenCalledWith(expectedHref);
     }
   );
 
   it("shows accessible videos as a first-class Discover section", async () => {
-    render(<DiscoverDirectory />);
+    await render(<DiscoverDirectory />);
 
     await waitFor(() => {
       expect(screen.getByText("Tomato training")).toBeTruthy();
@@ -221,7 +221,7 @@ describe("Discover video search", () => {
       followingOnly: undefined
     });
 
-    fireEvent.press(screen.getByLabelText("Show videos from people you follow"));
+    await fireEvent.press(screen.getByLabelText("Show videos from people you follow"));
     await waitFor(() => {
       expect(mockSearchVideos).toHaveBeenCalledWith({
         q: undefined,
@@ -231,14 +231,14 @@ describe("Discover video search", () => {
       });
     });
 
-    fireEvent.press(screen.getByLabelText("Open Tomato training"));
+    await fireEvent.press(screen.getByLabelText("Open Tomato training"));
     expect(mockPush).toHaveBeenCalledWith("/videos/video-1");
 
-    fireEvent.press(screen.getByLabelText("Open Identify a Plant"));
+    await fireEvent.press(screen.getByLabelText("Open Identify a Plant"));
     expect(mockPush).toHaveBeenCalledWith("/home/personal/tools/species-crop-id");
-    fireEvent.press(screen.getByLabelText("Open Explore Mapped Plant Findings"));
+    await fireEvent.press(screen.getByLabelText("Open Explore Mapped Plant Findings"));
     expect(mockPush).toHaveBeenCalledWith("/field-observations");
-    fireEvent.press(screen.getByLabelText("Open Discovery Nature globe"));
+    await fireEvent.press(screen.getByLabelText("Open Discovery Nature globe"));
     expect(mockPush).toHaveBeenCalledWith("/field-observations");
   });
 
@@ -267,7 +267,7 @@ describe("Discover video search", () => {
       ]
     });
 
-    render(<DiscoverDirectory />);
+    await render(<DiscoverDirectory />);
 
     await waitFor(() => expect(screen.getByText("Night Script Cord")).toBeTruthy());
     expect(screen.getByText("GrowPathAI Circuit Leaf — Midnight")).toBeTruthy();
@@ -276,13 +276,13 @@ describe("Discover video search", () => {
       limit: 24
     });
 
-    fireEvent.press(screen.getByLabelText("Open Night Script Cord"));
+    await fireEvent.press(screen.getByLabelText("Open Night Script Cord"));
     expect(mockPush).toHaveBeenCalledWith(
       "/store/growpathai/products/507f191e810c19729de86001"
     );
-    fireEvent.press(screen.getByLabelText("Open GrowPathAI Circuit Leaf — Midnight"));
+    await fireEvent.press(screen.getByLabelText("Open GrowPathAI Circuit Leaf — Midnight"));
     expect(mockPush).toHaveBeenCalledWith("/store/growpathai#product-trials");
-    fireEvent.press(screen.getByLabelText("View all Products, Offers & Trials"));
+    await fireEvent.press(screen.getByLabelText("View all Products, Offers & Trials"));
     expect(mockPush).toHaveBeenCalledWith("/products");
   });
 
@@ -306,7 +306,7 @@ describe("Discover video search", () => {
       ]
     });
 
-    render(<DiscoverDirectory />);
+    await render(<DiscoverDirectory />);
 
     await waitFor(() =>
       expect(screen.getByText("GrowPathAI Circuit Leaf — Midnight")).toBeTruthy()
@@ -355,7 +355,7 @@ describe("Discover video search", () => {
       mockDiscoverPublicProductsAndTrials.mockResolvedValue({
         items: [{ ...product, ...overrides }]
       });
-      render(<DiscoverDirectory />);
+      await render(<DiscoverDirectory />);
       await screen.findByLabelText("Open Canonical Interest Hat");
       const signIn = screen.getByRole("link");
       expect(signIn.props.href).toBe(expectedLoginPath);
@@ -366,10 +366,10 @@ describe("Discover video search", () => {
       expect(mockPush).not.toHaveBeenCalled();
       expectNoAction();
 
-      fireEvent.press(screen.getByLabelText("Open Canonical Interest Hat"));
+      await fireEvent.press(screen.getByLabelText("Open Canonical Interest Hat"));
       expect(mockPush).toHaveBeenLastCalledWith(expectedProductPath);
       expectNoAction();
-      fireEvent.press(signIn);
+      await fireEvent.press(signIn);
       expect(mockPush).toHaveBeenLastCalledWith(expectedLoginPath);
       expect(mockPush).toHaveBeenCalledTimes(2);
       expectNoAction();
@@ -381,14 +381,14 @@ describe("Discover video search", () => {
         mockDiscoverPublicProductsAndTrials.mockResolvedValue({
           items: [{ ...product, purchaseIntentEnabled }]
         });
-        render(<DiscoverDirectory />);
+        await render(<DiscoverDirectory />);
         await screen.findByLabelText("Open Canonical Interest Hat");
         expectNoAction();
-        fireEvent.press(screen.getByLabelText("Open Canonical Interest Hat"));
+        await fireEvent.press(screen.getByLabelText("Open Canonical Interest Hat"));
         expect(mockPush).toHaveBeenCalledWith(productPath);
         if (purchaseIntentEnabled) {
           expect(screen.getByRole("link").props.href).toBe(loginPath);
-          fireEvent.press(screen.getByText("Sign in to opt in"));
+          await fireEvent.press(screen.getByText("Sign in to opt in"));
           expect(mockPush).toHaveBeenLastCalledWith(loginPath);
         } else {
           expect(screen.queryByText("Sign in to opt in")).toBeNull();
@@ -482,25 +482,25 @@ describe("Discover video search", () => {
       mockDiscoverPublicProductsAndTrials.mockResolvedValue({
         items: [{ ...product, id: undefined, title: savedId }]
       });
-      render(<DiscoverDirectory />);
+      await render(<DiscoverDirectory />);
       await screen.findByLabelText(`Open ${savedId}`);
       expect(screen.getByRole("link").props.href).toBe("/login");
-      fireEvent.press(screen.getByLabelText(`Open ${savedId}`));
+      await fireEvent.press(screen.getByLabelText(`Open ${savedId}`));
       expect(mockPush).toHaveBeenLastCalledWith("/products");
-      fireEvent.press(screen.getByText("Sign in to opt in"));
+      await fireEvent.press(screen.getByText("Sign in to opt in"));
       expect(mockPush).toHaveBeenLastCalledWith("/login");
       expectNoAction();
     });
 
     it("does not answer on auth change and preserves a fresh deliberate Yes with actual-contract id", async () => {
       mockDiscoverPublicProductsAndTrials.mockResolvedValue({ items: [product] });
-      const view = render(<DiscoverDirectory />);
+      const view = await render(<DiscoverDirectory />);
       await screen.findByText("Sign in to opt in");
       expect(screen.getByRole("link").props.href).toBe(loginPath);
       expectNoAction();
 
       mockUser = { id: "viewer-1" };
-      view.rerender(<DiscoverDirectory />);
+      await view.rerender(<DiscoverDirectory />);
       const yes = screen.getByLabelText(
         "yes — purchase interest for Canonical Interest Hat"
       );
@@ -509,7 +509,7 @@ describe("Discover video search", () => {
       expectNoAction();
       expect(mockPush).not.toHaveBeenCalled();
 
-      fireEvent.press(yes);
+      await fireEvent.press(yes);
       await waitFor(() =>
         expect(mockSubmitProductPurchaseIntent).toHaveBeenCalledWith(savedId, "yes")
       );
@@ -536,14 +536,14 @@ describe("Discover video search", () => {
           }
         ]
       });
-      render(<DiscoverDirectory />);
+      await render(<DiscoverDirectory />);
       await screen.findByLabelText("Open Public concept trial");
       expect(screen.queryByText("Sign in to opt in")).toBeNull();
       expect(screen.queryByText("25-customer production goal")).toBeNull();
       expect(mockLinkHrefs).toEqual([]);
-      fireEvent.press(screen.getByLabelText("Open Public concept trial"));
+      await fireEvent.press(screen.getByLabelText("Open Public concept trial"));
       expect(mockPush).toHaveBeenLastCalledWith("/store/growpathai#product-trials");
-      fireEvent.press(screen.getByLabelText("View all Products, Offers & Trials"));
+      await fireEvent.press(screen.getByLabelText("View all Products, Offers & Trials"));
       expect(mockPush).toHaveBeenLastCalledWith("/products");
       expectNoAction();
     });
@@ -572,7 +572,7 @@ describe("Discover video search", () => {
         .searchContent.mockResolvedValue([
           { id: "market-1", title: "Marketplace guide" }
         ]);
-      render(<DiscoverDirectory />);
+      await render(<DiscoverDirectory />);
       await screen.findByLabelText("Open Community update");
 
       // This Jest host rejects the course dynamic import without VM module support;
@@ -590,7 +590,7 @@ describe("Discover video search", () => {
         ["Open Explore Mapped Plant Findings", 0, "/field-observations"]
       ] as const;
       for (const [label, index, path] of cards) {
-        fireEvent.press(screen.getAllByLabelText(label)[index]);
+        await fireEvent.press(screen.getAllByLabelText(label)[index]);
         expect(mockPush).toHaveBeenLastCalledWith(path);
       }
       const collections = [
@@ -605,7 +605,7 @@ describe("Discover video search", () => {
         ["Live opportunities", "/lives"]
       ];
       for (const [label, path] of collections) {
-        fireEvent.press(screen.getByLabelText(`View all ${label}`));
+        await fireEvent.press(screen.getByLabelText(`View all ${label}`));
         expect(mockPush).toHaveBeenLastCalledWith(path);
       }
       expectNoAction();
@@ -618,7 +618,7 @@ describe("Discover video search", () => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
       const filterStyles = createDiscoverVideoFilterStyles(palette);
-      render(<DiscoverDirectory />);
+      await render(<DiscoverDirectory />);
 
       await waitFor(() => expect(screen.getByText("Tomato training")).toBeTruthy());
       expect(filterStyles.selectedButton).toEqual(
@@ -635,7 +635,7 @@ describe("Discover video search", () => {
         StyleSheet.flatten(screen.getByText("Following only").props.style).color
       ).toBe(palette.textMuted);
 
-      fireEvent.press(screen.getByLabelText("Show videos from people you follow"));
+      await fireEvent.press(screen.getByLabelText("Show videos from people you follow"));
       await waitFor(() =>
         expect(
           StyleSheet.flatten(screen.getByText("Following only").props.style).color

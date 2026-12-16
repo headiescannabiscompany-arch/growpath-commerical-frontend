@@ -36,57 +36,57 @@ beforeEach(() => {
 });
 afterEach(() => { if (descriptor) Object.defineProperty(globalThis, "crypto", descriptor); else Reflect.deleteProperty(globalThis, "crypto"); });
 const posts = () => mockTransport.mock.calls.filter(([, options]) => options?.method === "POST");
-async function press(view: ReturnType<typeof render>, label: string) { await act(async () => { fireEvent.press(view.getByText(label)); }); }
+async function press(view: Awaited<ReturnType<typeof render>>, label: string) { await act(async () => { await fireEvent.press(view.getByText(label)); }); }
 async function prepare() {
-  const view = render(<CourseWithdrawalReviewPanel noticeId={ID} />);
+  const view = await render(<CourseWithdrawalReviewPanel noticeId={ID} />);
   await press(view, "Read current withdrawal review");
-  fireEvent.changeText(view.getByLabelText(REASON), input().reason); fireEvent.changeText(view.getByLabelText(EVIDENCE), input().evidenceRef);
+  await fireEvent.changeText(view.getByLabelText(REASON), input().reason); await fireEvent.changeText(view.getByLabelText(EVIDENCE), input().evidenceRef);
   return view;
 }
 describe("R09 withdrawal rights UI", () => {
   test("requires explicit protected read and unchecked confirmation before any review write", async () => {
-    const view = render(<CourseWithdrawalReviewPanel noticeId={ID} />); expect(mockTransport).not.toHaveBeenCalled();
+    const view = await render(<CourseWithdrawalReviewPanel noticeId={ID} />); expect(mockTransport).not.toHaveBeenCalled();
     await press(view, "Read current withdrawal review"); expect(view.getByText("Contract reference: synthetic-private-contract")).toBeTruthy();
     expect(view.getByLabelText(CONFIRM).props.accessibilityState.checked).toBe(false);
     await press(view, "Save withdrawal rights review"); expect(posts()).toHaveLength(0);
     expect(mockTransport.mock.calls[0][1]).toMatchObject({ notifyTransport: false, notifyTokenBalance: false });
   });
   test("records a confirmed case review without claiming a refund or customer notice was sent", async () => {
-    const view = await prepare(); fireEvent.press(view.getByLabelText(CONFIRM));
+    const view = await prepare(); await fireEvent.press(view.getByLabelText(CONFIRM));
     await press(view, "Save withdrawal rights review"); expect(posts()).toHaveLength(1); expect(posts()[0][1].body).toEqual(input());
     expect(view.getByText("Review recorded. This did not issue a refund or send a customer notice.")).toBeTruthy();
   });
   test("edits invalidate confirmation and do not write automatically", async () => {
-    const view = await prepare(); fireEvent.press(view.getByLabelText(CONFIRM));
-    fireEvent.changeText(view.getByLabelText(REASON), "Changed evidence requires another explicit confirmation.");
+    const view = await prepare(); await fireEvent.press(view.getByLabelText(CONFIRM));
+    await fireEvent.changeText(view.getByLabelText(REASON), "Changed evidence requires another explicit confirmation.");
     expect(view.getByLabelText(CONFIRM).props.accessibilityState.checked).toBe(false); expect(posts()).toHaveLength(0);
   });
   test("lost response locks the payload and only explicit same-operation retry writes again", async () => {
-    const view = await prepare(); fireEvent.press(view.getByLabelText(CONFIRM)); mockTransport.mockRejectedValueOnce(new Error("Lost"));
+    const view = await prepare(); await fireEvent.press(view.getByLabelText(CONFIRM)); mockTransport.mockRejectedValueOnce(new Error("Lost"));
     await press(view, "Save withdrawal rights review"); expect(posts()).toHaveLength(1);
     await press(view, "Read current withdrawal review"); expect(posts()).toHaveLength(1);
     expect(view.getByLabelText(REASON).props.editable).toBe(false); expect(view.getByLabelText(CONFIRM).props.accessibilityState.checked).toBe(false);
-    fireEvent.press(view.getByLabelText(CONFIRM)); await press(view, "Retry same withdrawal review");
+    await fireEvent.press(view.getByLabelText(CONFIRM)); await press(view, "Retry same withdrawal review");
     expect(posts()).toHaveLength(2); expect(posts()[1][1].body).toEqual(posts()[0][1].body);
   });
   test("passkey expiry hides private case data and preserves pending operation without replay", async () => {
-    const view = await prepare(); fireEvent.press(view.getByLabelText(CONFIRM)); mockTransport.mockRejectedValueOnce(new Error("Lost"));
+    const view = await prepare(); await fireEvent.press(view.getByLabelText(CONFIRM)); mockTransport.mockRejectedValueOnce(new Error("Lost"));
     await press(view, "Save withdrawal rights review"); await press(view, "Read current withdrawal review");
     await act(async () => { mockEpoch += 1; mockListeners.forEach(fn => fn()); });
     expect(view.queryByText("Contract reference: synthetic-private-contract")).toBeNull(); expect(posts()).toHaveLength(1);
     await press(view, "Read current withdrawal review"); expect(posts()).toHaveLength(1);
-    fireEvent.press(view.getByLabelText(CONFIRM)); await press(view, "Retry same withdrawal review"); expect(posts()[1][1].body.operationId).toBe(OP);
+    await fireEvent.press(view.getByLabelText(CONFIRM)); await press(view, "Retry same withdrawal review"); expect(posts()[1][1].body.operationId).toBe(OP);
   });
   test("identity change clears continuation and discards a late private read", async () => {
     let finish!: (value: unknown) => void;
     mockTransport.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    const view = render(<CourseWithdrawalReviewPanel noticeId={ID} />);
-    fireEvent.press(view.getByText("Read current withdrawal review"));
+    const view = await render(<CourseWithdrawalReviewPanel noticeId={ID} />);
+    await fireEvent.press(view.getByText("Read current withdrawal review"));
     await act(async () => { mockIdentity += 1; mockEpoch += 1; mockListeners.forEach(fn => fn()); finish({ ok: true, review: clone(state) }); });
     expect(view.queryByText("Contract reference: synthetic-private-contract")).toBeNull(); expect(posts()).toHaveLength(0);
   });
   test("only a newer recorded version with operation absent can discard a superseded unsaved review", async () => {
-    const view = await prepare(); fireEvent.press(view.getByLabelText(CONFIRM)); mockTransport.mockRejectedValueOnce(new Error("Lost"));
+    const view = await prepare(); await fireEvent.press(view.getByLabelText(CONFIRM)); mockTransport.mockRejectedValueOnce(new Error("Lost"));
     await press(view, "Save withdrawal rights review"); await press(view, "Read current withdrawal review");
     expect(view.queryByText("Discard superseded unsaved review")).toBeNull();
     state = { ...state, version: 1, operationIds: [OTHER], current: { operationId: OTHER, version: 1, reason: input().reason,
@@ -96,7 +96,7 @@ describe("R09 withdrawal rights UI", () => {
   });
   test("wrong-case or incomplete server evidence never becomes a visible authorized review", async () => {
     mockTransport.mockResolvedValueOnce({ ok: true, review: { ...state, id: "b".repeat(24) } });
-    const view = render(<CourseWithdrawalReviewPanel noticeId={ID} />); await press(view, "Read current withdrawal review");
+    const view = await render(<CourseWithdrawalReviewPanel noticeId={ID} />); await press(view, "Read current withdrawal review");
     expect(view.queryByText("Contract reference: synthetic-private-contract")).toBeNull(); expect(posts()).toHaveLength(0);
   });
   test("wire refuses unknown fields, false confirmation and incomplete completed-refund declarations", () => {

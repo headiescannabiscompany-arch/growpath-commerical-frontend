@@ -1,6 +1,7 @@
 import React from "react";
 import { RefreshControl } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import FacilityComplianceTab from "@/app/home/facility/(tabs)/compliance";
 
@@ -72,6 +73,31 @@ jest.mock("@/api/audit", () => ({
   listAuditLogs: (...args: any[]) => mockListAuditLogs(...args)
 }));
 
+function getRefresh(screen: Awaited<ReturnType<typeof render>>) {
+  type RefreshProps = React.ComponentProps<typeof RefreshControl>;
+  const controls = screen.container
+    .queryAll((node) => node.type === "RCTScrollView")
+    .map((node) => node.props.refreshControl)
+    .filter((control): control is React.ReactElement<RefreshProps> =>
+      React.isValidElement<RefreshProps>(control) && control.type === RefreshControl
+    );
+  const callback = controls[0]?.props.onRefresh;
+  if (controls.length !== 1 || !callback) {
+    throw new Error("Expected one Facility scroll view with its actual refresh control.");
+  }
+  return callback;
+}
+
+async function startPendingPress(target: Awaited<ReturnType<typeof render>>["container"]) {
+  const { handler } = findEventHandler(target, "press", { bubbles: true });
+  if (!handler) throw new Error("Expected the existing Facility action to have a press handler.");
+  let pending: unknown;
+  await act(() => {
+    pending = handler();
+  });
+  return { pending };
+}
+
 describe("Facility Compliance facility label", () => {
   const deferred = () => {
     let resolve!: (value: any) => void;
@@ -107,7 +133,7 @@ describe("Facility Compliance facility label", () => {
   });
 
   it("shows the selected facility name without exposing its database ID", async () => {
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await act(async () => {
       await Promise.resolve();
     });
@@ -122,19 +148,25 @@ describe("Facility Compliance facility label", () => {
     mockGetDeviations
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(retry.promise);
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     expect(screen.getAllByText("—")).toHaveLength(4);
     expect(screen.queryByText("No open deviations.")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Deviation title"), "Unsent draft");
-    fireEvent.press(screen.getByLabelText("Create compliance deviation"));
+    await fireEvent.changeText(screen.getByLabelText("Deviation title"), "Unsent draft");
+    await fireEvent.press(screen.getByLabelText("Create compliance deviation"));
     expect(mockCreateDeviation).not.toHaveBeenCalled();
     await act(async () => first.reject(new Error("Read failed")));
     expect(screen.getByText("Retry")).toBeTruthy();
     expect(screen.queryByText("No SOP templates yet.")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Refresh facility compliance"));
-    fireEvent.press(screen.getByLabelText("Refresh facility compliance"));
-    expect(mockGetDeviations).toHaveBeenCalledTimes(2);
-    await act(async () => retry.resolve([]));
+    const started = await startPendingPress(screen.getByLabelText("Refresh facility compliance"));
+    try {
+      await fireEvent.press(screen.getByLabelText("Refresh facility compliance"));
+      expect(mockGetDeviations).toHaveBeenCalledTimes(2);
+    } finally {
+      await act(async () => {
+        retry.resolve([]);
+        await started.pending;
+      });
+    }
     expect(screen.getByDisplayValue("Unsent draft")).toBeTruthy();
     expect(
       screen.getByLabelText("Create compliance deviation").props.accessibilityState
@@ -151,13 +183,13 @@ describe("Facility Compliance facility label", () => {
       { id: "verify1", name: "Saved verification", status: "pending" }
     ]);
     mockGetSOPTemplates.mockResolvedValue([{ id: "sop1", title: "Saved SOP" }]);
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await waitFor(() => expect(screen.getByText("Saved deviation")).toBeTruthy());
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Verification reject reason"),
       "Unsent reason"
     );
-    fireEvent.press(screen.getByLabelText("Refresh facility compliance"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility compliance"));
     await waitFor(() => expect(screen.getByText("Retry")).toBeTruthy());
     expect(screen.getByText(/Previously loaded compliance records/)).toBeTruthy();
     expect(screen.getByText("Saved deviation")).toBeTruthy();
@@ -169,7 +201,7 @@ describe("Facility Compliance facility label", () => {
       "Start SOP run from Saved SOP"
     ]) {
       expect(screen.getByLabelText(name).props.accessibilityState.disabled).toBe(true);
-      fireEvent.press(screen.getByLabelText(name));
+      await fireEvent.press(screen.getByLabelText(name));
     }
     expect(mockResolveDeviation).not.toHaveBeenCalled();
     expect(mockApproveVerification).not.toHaveBeenCalled();
@@ -180,21 +212,26 @@ describe("Facility Compliance facility label", () => {
   it("serializes refresh with creation and preserves confirmed-write feedback when refresh fails", async () => {
     const write = deferred();
     mockCreateDeviation.mockReturnValueOnce(write.promise);
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await waitFor(() => expect(screen.getByText("No open deviations.")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Deviation title"), "Reviewed draft");
-    fireEvent.press(screen.getByLabelText("Create compliance deviation"));
-    fireEvent.press(screen.getByLabelText("Create compliance deviation"));
-    fireEvent.press(screen.getByLabelText("Refresh facility compliance"));
-    const refresh = screen.UNSAFE_getByType(RefreshControl);
-    await act(async () => {
-      await refresh.props.onRefresh();
-    });
-    expect(mockCreateDeviation).toHaveBeenCalledTimes(1);
-    expect(mockGetDeviations).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText("Deviation title").props.editable).toBe(false);
-    mockGetDeviations.mockRejectedValueOnce(new Error("After-write read failed"));
-    await act(async () => write.resolve({ id: "created" }));
+    await fireEvent.changeText(screen.getByLabelText("Deviation title"), "Reviewed draft");
+    const started = await startPendingPress(screen.getByLabelText("Create compliance deviation"));
+    try {
+      await fireEvent.press(screen.getByLabelText("Create compliance deviation"));
+      await fireEvent.press(screen.getByLabelText("Refresh facility compliance"));
+      await act(async () => {
+        await getRefresh(screen)();
+      });
+      expect(mockCreateDeviation).toHaveBeenCalledTimes(1);
+      expect(mockGetDeviations).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText("Deviation title").props.editable).toBe(false);
+      mockGetDeviations.mockRejectedValueOnce(new Error("After-write read failed"));
+    } finally {
+      await act(async () => {
+        write.resolve({ id: "created" });
+        await started.pending;
+      });
+    }
     await waitFor(() =>
       expect(
         screen.getByText(/Deviation created\. Records could not refresh/)
@@ -209,14 +246,14 @@ describe("Facility Compliance facility label", () => {
 
   it("retains a failed write draft for a deliberate retry", async () => {
     mockCreateDeviation.mockRejectedValueOnce(new Error("Save failed"));
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await waitFor(() => expect(screen.getByText("No open deviations.")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Deviation title"), "Keep title");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Deviation title"), "Keep title");
+    await fireEvent.changeText(
       screen.getByLabelText("Deviation description"),
       "Keep description"
     );
-    fireEvent.press(screen.getByLabelText("Create compliance deviation"));
+    await fireEvent.press(screen.getByLabelText("Create compliance deviation"));
     await waitFor(() => expect(screen.getByText("Save failed")).toBeTruthy());
     expect(screen.getByDisplayValue("Keep title")).toBeTruthy();
     expect(screen.getByDisplayValue("Keep description")).toBeTruthy();
@@ -244,15 +281,21 @@ describe("Facility Compliance facility label", () => {
             ? mockApproveVerification
             : mockRejectVerification;
       mutation.mockReturnValueOnce(write.promise);
-      const screen = render(<FacilityComplianceTab />);
+      const screen = await render(<FacilityComplianceTab />);
       await waitFor(() => expect(screen.getByText("Saved verification")).toBeTruthy());
-      fireEvent.press(screen.getByLabelText(label));
-      fireEvent.press(screen.getByLabelText(label));
-      fireEvent.press(screen.getByLabelText("Refresh facility compliance"));
-      expect(mutation).toHaveBeenCalledTimes(1);
-      expect(mockGetDeviations).toHaveBeenCalledTimes(1);
-      mockGetDeviations.mockRejectedValueOnce(new Error("Read unavailable"));
-      await act(async () => write.resolve({ id: "confirmed" }));
+      const started = await startPendingPress(screen.getByLabelText(label));
+      try {
+        await fireEvent.press(screen.getByLabelText(label));
+        await fireEvent.press(screen.getByLabelText("Refresh facility compliance"));
+        expect(mutation).toHaveBeenCalledTimes(1);
+        expect(mockGetDeviations).toHaveBeenCalledTimes(1);
+        mockGetDeviations.mockRejectedValueOnce(new Error("Read unavailable"));
+      } finally {
+        await act(async () => {
+          write.resolve({ id: "confirmed" });
+          await started.pending;
+        });
+      }
       await waitFor(() =>
         expect(
           screen.getByText(
@@ -266,7 +309,7 @@ describe("Facility Compliance facility label", () => {
 
   it("rejects malformed returned collections instead of claiming no records", async () => {
     mockGetDeviations.mockResolvedValueOnce({ unexpected: true });
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await waitFor(() => expect(screen.getByText("Retry")).toBeTruthy());
     expect(screen.queryByText("No open deviations.")).toBeNull();
     expect(screen.getAllByText("—")).toHaveLength(4);
@@ -277,8 +320,8 @@ describe("Facility Compliance facility label", () => {
     async (kind) => {
       const oldRead = deferred();
       mockGetDeviations.mockReturnValueOnce(oldRead.promise);
-      const screen = render(<FacilityComplianceTab />);
-      fireEvent.changeText(screen.getByLabelText("Deviation title"), "Old draft");
+      const screen = await render(<FacilityComplianceTab />);
+      await fireEvent.changeText(screen.getByLabelText("Deviation title"), "Old draft");
       if (kind === "account") mockAuth = { ...mockAuth, user: { id: "other" } };
       if (kind === "session") mockAuth = { ...mockAuth, token: "other-session" };
       if (kind === "Facility")
@@ -287,7 +330,7 @@ describe("Facility Compliance facility label", () => {
           selected: { name: "Other Facility" }
         };
       if (kind === "role") mockEntitlementState.facilityRole = "MANAGER";
-      screen.rerender(<FacilityComplianceTab />);
+      await screen.rerender(<FacilityComplianceTab />);
       await waitFor(() => expect(screen.getByText("No open deviations.")).toBeTruthy());
       await act(async () => oldRead.resolve([{ id: "old", title: "Old late record" }]));
       expect(screen.queryByText("Old late record")).toBeNull();
@@ -298,14 +341,20 @@ describe("Facility Compliance facility label", () => {
   it("does not add an audit or refresh after a late old-account write", async () => {
     const write = deferred();
     mockCreateDeviation.mockReturnValueOnce(write.promise);
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await waitFor(() => expect(screen.getByText("No open deviations.")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Deviation title"), "Old write");
-    fireEvent.press(screen.getByLabelText("Create compliance deviation"));
-    mockAuth = { ...mockAuth, user: { id: "other" } };
-    screen.rerender(<FacilityComplianceTab />);
-    await waitFor(() => expect(mockGetDeviations).toHaveBeenCalledTimes(2));
-    await act(async () => write.resolve({ id: "old-created" }));
+    await fireEvent.changeText(screen.getByLabelText("Deviation title"), "Old write");
+    const started = await startPendingPress(screen.getByLabelText("Create compliance deviation"));
+    try {
+      mockAuth = { ...mockAuth, user: { id: "other" } };
+      await screen.rerender(<FacilityComplianceTab />);
+      await waitFor(() => expect(mockGetDeviations).toHaveBeenCalledTimes(2));
+    } finally {
+      await act(async () => {
+        write.resolve({ id: "old-created" });
+        await started.pending;
+      });
+    }
     expect(mockCreateAuditLog).not.toHaveBeenCalled();
     expect(mockGetDeviations).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("Deviation created.")).toBeNull();
@@ -313,7 +362,7 @@ describe("Facility Compliance facility label", () => {
 
   it("does not report unavailable audit access as zero events", async () => {
     mockEntitlementState.can.mockImplementation((key) => key !== "AUDIT_READ");
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await waitFor(() => expect(screen.getByText("No open deviations.")).toBeTruthy());
     expect(screen.getAllByText("—")).toHaveLength(1);
     expect(mockListAuditLogs).not.toHaveBeenCalled();
@@ -322,7 +371,7 @@ describe("Facility Compliance facility label", () => {
   it("keeps Staff resolution excluded without changing its existing write role", async () => {
     mockEntitlementState.facilityRole = "STAFF";
     mockGetDeviations.mockResolvedValue([{ id: "dev1", title: "Review needed" }]);
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await waitFor(() => expect(screen.getByText("Review needed")).toBeTruthy());
     expect(screen.queryByLabelText("Resolve deviation Review needed")).toBeNull();
     expect(screen.getByLabelText("Create compliance deviation")).toBeTruthy();
@@ -330,7 +379,7 @@ describe("Facility Compliance facility label", () => {
 
   it("does not call compliance APIs without read access", async () => {
     mockEntitlementState.can.mockReturnValue(false);
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await waitFor(() => expect(screen.getByText("No Compliance Access")).toBeTruthy());
     expect(mockGetDeviations).not.toHaveBeenCalled();
     expect(mockGetSOPTemplates).not.toHaveBeenCalled();
@@ -346,7 +395,7 @@ describe("Facility Compliance facility label", () => {
       }
     };
 
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await act(async () => {
       await Promise.resolve();
     });
@@ -356,13 +405,13 @@ describe("Facility Compliance facility label", () => {
   });
 
   it("routes SOP authoring through the reviewed SOP Library", async () => {
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await act(async () => {
       await Promise.resolve();
     });
 
     expect(screen.queryByLabelText("Create SOP template")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Open SOP Library"));
+    await fireEvent.press(screen.getByLabelText("Open SOP Library"));
     expect(mockRouter.push).toHaveBeenCalledWith("/home/facility/sop-runs/presets");
   });
 
@@ -371,21 +420,22 @@ describe("Facility Compliance facility label", () => {
     mockGetDeviations.mockImplementationOnce(
       () => new Promise((resolve) => (finishLoad = resolve))
     );
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
 
     expect(screen.getByLabelText("Loading facility compliance").props).toMatchObject({
       accessibilityRole: "progressbar"
     });
-    const refreshControl = screen.UNSAFE_getByType(RefreshControl);
-    act(() => {
-      refreshControl.props.onRefresh();
-      refreshControl.props.onRefresh();
-    });
-    expect(mockGetDeviations).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      finishLoad?.([]);
-    });
+    const refresh = getRefresh(screen);
+    try {
+      await act(async () => {
+        await Promise.all([refresh(), refresh()]);
+      });
+      expect(mockGetDeviations).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => {
+        finishLoad?.([]);
+      });
+    }
     expect(screen.getByLabelText("Open compliance export reports").props).toMatchObject({
       accessibilityRole: "link"
     });
@@ -395,35 +445,39 @@ describe("Facility Compliance facility label", () => {
   });
 
   it("uses explicit severity choices and prevents duplicate deviation writes", async () => {
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await waitFor(() => expect(screen.getByText("No SOP templates yet.")).toBeTruthy());
 
     expect(screen.getByLabelText("Set deviation severity minor").props).toMatchObject({
       accessibilityRole: "radio",
       accessibilityState: { checked: true }
     });
-    fireEvent.press(screen.getByLabelText("Set deviation severity major"));
+    await fireEvent.press(screen.getByLabelText("Set deviation severity major"));
     expect(screen.getByLabelText("Set deviation severity major").props).toMatchObject({
       accessibilityState: { checked: true }
     });
-    fireEvent.changeText(screen.getByLabelText("Deviation title"), "Humidity drift");
+    await fireEvent.changeText(screen.getByLabelText("Deviation title"), "Humidity drift");
 
     let finishCreate: ((value: unknown) => void) | undefined;
     mockCreateDeviation.mockImplementationOnce(
       () => new Promise((resolve) => (finishCreate = resolve))
     );
     const createButton = screen.getByLabelText("Create compliance deviation");
-    fireEvent.press(createButton);
-    fireEvent.press(createButton);
+    const started = await startPendingPress(createButton);
+    try {
+      await fireEvent.press(createButton);
 
-    expect(mockCreateDeviation).toHaveBeenCalledTimes(1);
-    expect(mockCreateDeviation).toHaveBeenCalledWith(
-      "507f1f77bcf86cd799439011",
-      expect.objectContaining({ severity: "major", title: "Humidity drift" })
-    );
-    await act(async () => {
-      finishCreate?.({ id: "deviation-2" });
-    });
+      expect(mockCreateDeviation).toHaveBeenCalledTimes(1);
+      expect(mockCreateDeviation).toHaveBeenCalledWith(
+        "507f1f77bcf86cd799439011",
+        expect.objectContaining({ severity: "major", title: "Humidity drift" })
+      );
+    } finally {
+      await act(async () => {
+        finishCreate?.({ id: "deviation-2" });
+        await started.pending;
+      });
+    }
     await waitFor(() => expect(screen.getByText("Deviation created.")).toBeTruthy());
   });
 
@@ -435,7 +489,7 @@ describe("Facility Compliance facility label", () => {
       (capability?: string) => capability === "COMPLIANCE_READ"
     );
     mockEntitlementState.facilityRole = "VIEWER";
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await act(async () => {
       await Promise.resolve();
     });
@@ -462,12 +516,12 @@ describe("Facility Compliance facility label", () => {
     mockGetSOPTemplates.mockResolvedValue([
       { id: "sop-1", title: "Sanitation evidence check", version: 1 }
     ]);
-    const screen = render(<FacilityComplianceTab />);
+    const screen = await render(<FacilityComplianceTab />);
     await act(async () => {
       await Promise.resolve();
     });
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Start SOP run from Sanitation evidence check")
     );
     expect(mockRouter.push).toHaveBeenCalledWith({

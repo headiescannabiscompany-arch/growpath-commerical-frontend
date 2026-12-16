@@ -1,5 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 
 import LegacyAgeCompletion from "@/components/account/LegacyAgeCompletion";
 import CannabisContentControls from "@/components/account/CannabisContentControls";
@@ -32,9 +34,9 @@ jest.mock("@/components/forms/CalendarDateField", () => {
   };
 });
 
-function fill(screen: ReturnType<typeof render>) {
-  fireEvent.changeText(screen.getByLabelText("Profile date of birth"), "1990-02-14");
-  fireEvent.press(screen.getByLabelText("I confirm this is my date of birth"));
+async function fill(screen: Awaited<ReturnType<typeof render>>) {
+  await fireEvent.changeText(screen.getByLabelText("Profile date of birth"), "1990-02-14");
+  await fireEvent.press(screen.getByLabelText("I confirm this is my date of birth"));
 }
 
 describe("Legacy Profile age completion", () => {
@@ -62,31 +64,31 @@ describe("Legacy Profile age completion", () => {
 
   it.each(["13_17", "18_20", "21_plus"])(
     "does not offer a replacement DOB for a known %s age band",
-    (ageBand) => {
+    async (ageBand) => {
       mockUser.ageBand = ageBand;
-      const screen = render(<LegacyAgeCompletion />);
+      const screen = await render(<LegacyAgeCompletion />);
       expect(screen.queryByLabelText("Complete age eligibility")).toBeNull();
     }
   );
 
-  it.each([false, undefined])("requires the server eligibility flag (%s)", (flag) => {
+  it.each([false, undefined])("requires the server eligibility flag (%s)", async (flag) => {
     mockUser.ageConfirmationRequired = flag;
-    const screen = render(<LegacyAgeCompletion />);
+    const screen = await render(<LegacyAgeCompletion />);
     expect(screen.queryByLabelText("Complete age eligibility")).toBeNull();
   });
 
-  it("does not render for an eligible or signed-out account", () => {
+  it("does not render for an eligible or signed-out account", async () => {
     mockUser.cannabisEligible = true;
-    const screen = render(<LegacyAgeCompletion />);
+    const screen = await render(<LegacyAgeCompletion />);
     expect(screen.queryByLabelText("Complete age eligibility")).toBeNull();
     mockUser.cannabisEligible = false;
     mockToken = null;
-    screen.rerender(<LegacyAgeCompletion />);
+    await screen.rerender(<LegacyAgeCompletion />);
     expect(screen.queryByLabelText("Complete age eligibility")).toBeNull();
   });
 
-  it("starts blank, uses the shared year-selectable date field, and requires confirmation", () => {
-    const screen = render(<LegacyAgeCompletion />);
+  it("starts blank, uses the shared year-selectable date field, and requires confirmation", async () => {
+    const screen = await render(<LegacyAgeCompletion />);
     const today = new Date();
     expect(mockCalendarProps).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -98,20 +100,20 @@ describe("Legacy Profile age completion", () => {
       })
     );
     expect(screen.getByLabelText("Save date of birth")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Save date of birth"));
+    await fireEvent.press(screen.getByLabelText("Save date of birth"));
     expect(mockCompleteAgeAssurance).not.toHaveBeenCalled();
-    fireEvent.changeText(screen.getByLabelText("Profile date of birth"), "1990-02-14");
+    await fireEvent.changeText(screen.getByLabelText("Profile date of birth"), "1990-02-14");
     expect(screen.getByLabelText("Save date of birth")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("I confirm this is my date of birth"));
+    await fireEvent.press(screen.getByLabelText("I confirm this is my date of birth"));
     expect(screen.getByLabelText("Save date of birth")).toBeEnabled();
-    fireEvent.changeText(screen.getByLabelText("Profile date of birth"), "1991-03-15");
+    await fireEvent.changeText(screen.getByLabelText("Profile date of birth"), "1991-03-15");
     expect(screen.getByLabelText("Save date of birth")).toBeDisabled();
   });
 
   it("saves only the declaration, refreshes auth, and does not opt in or unlock", async () => {
-    const screen = render(<CannabisContentControls />);
-    fill(screen);
-    fireEvent.press(screen.getByLabelText("Save date of birth"));
+    const screen = await render(<CannabisContentControls />);
+    await fill(screen);
+    await fireEvent.press(screen.getByLabelText("Save date of birth"));
     await waitFor(() => expect(mockRetryMe).toHaveBeenCalledTimes(1));
     expect(mockCompleteAgeAssurance).toHaveBeenCalledWith(
       { dateOfBirth: "1990-02-14", confirmed: true },
@@ -128,7 +130,7 @@ describe("Legacy Profile age completion", () => {
       cannabisEligible: true,
       ageConfirmationRequired: false
     };
-    screen.rerender(<CannabisContentControls />);
+    await screen.rerender(<CannabisContentControls />);
     expect(screen.queryByLabelText("Complete age eligibility")).toBeNull();
     expect(screen.getByLabelText("Show cannabis content")).toBeEnabled();
     expect(screen.getByText("Cannabis content: Hidden")).toBeTruthy();
@@ -143,12 +145,16 @@ describe("Legacy Profile age completion", () => {
           finish = resolve;
         })
     );
-    const screen = render(<LegacyAgeCompletion />);
-    fill(screen);
+    const screen = await render(<LegacyAgeCompletion />);
+    await fill(screen);
     const button = screen.getByLabelText("Save date of birth");
-    act(() => {
-      fireEvent.press(button);
-      fireEvent.press(button);
+    await act(() => {
+      const press = isInstanceMounted(button)
+        ? findEventHandler(button, "press", { bubbles: true }).handler
+        : null;
+      if (!press) throw new Error("Expected the mounted save button to have a press handler.");
+      press();
+      press();
     });
     expect(mockCompleteAgeAssurance).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Save date of birth")).toBeDisabled();
@@ -170,9 +176,9 @@ describe("Legacy Profile age completion", () => {
     "retains the form on %s without exposing raw server messages",
     async (code, message) => {
       mockCompleteAgeAssurance.mockRejectedValue({ code, message: "raw-private-DOB" });
-      const screen = render(<LegacyAgeCompletion />);
-      fill(screen);
-      fireEvent.press(screen.getByLabelText("Save date of birth"));
+      const screen = await render(<LegacyAgeCompletion />);
+      await fill(screen);
+      await fireEvent.press(screen.getByLabelText("Save date of birth"));
       await waitFor(() => expect(screen.getByText(new RegExp(message))).toBeTruthy());
       expect(screen.getByLabelText("Profile date of birth").props.value).toBe(
         "1990-02-14"
@@ -185,9 +191,9 @@ describe("Legacy Profile age completion", () => {
 
   it("does not resubmit a saved declaration when auth refresh fails", async () => {
     mockRetryMe.mockRejectedValue(new Error("offline"));
-    const screen = render(<LegacyAgeCompletion />);
-    fill(screen);
-    fireEvent.press(screen.getByLabelText("Save date of birth"));
+    const screen = await render(<LegacyAgeCompletion />);
+    await fill(screen);
+    await fireEvent.press(screen.getByLabelText("Save date of birth"));
     await waitFor(() =>
       expect(screen.getByText(/Date of birth saved\. Refresh Profile/)).toBeTruthy()
     );
@@ -203,12 +209,12 @@ describe("Legacy Profile age completion", () => {
           finish = resolve;
         })
     );
-    const screen = render(<LegacyAgeCompletion />);
-    fill(screen);
-    fireEvent.press(screen.getByLabelText("Save date of birth"));
+    const screen = await render(<LegacyAgeCompletion />);
+    await fill(screen);
+    await fireEvent.press(screen.getByLabelText("Save date of birth"));
     mockUser = { ...mockUser, id: "legacy-2" };
     mockToken = "second-session";
-    screen.rerender(<LegacyAgeCompletion />);
+    await screen.rerender(<LegacyAgeCompletion />);
     expect(screen.getByLabelText("Profile date of birth").props.value).toBe("");
     expect(screen.getByLabelText("Save date of birth")).toBeDisabled();
     await act(async () => {
@@ -218,11 +224,11 @@ describe("Legacy Profile age completion", () => {
     expect(screen.queryByText(/Date of birth saved/)).toBeNull();
   });
 
-  it("discards an open draft when its session changes before submission", () => {
-    const screen = render(<LegacyAgeCompletion />);
-    fill(screen);
+  it("discards an open draft when its session changes before submission", async () => {
+    const screen = await render(<LegacyAgeCompletion />);
+    await fill(screen);
     mockToken = "replacement-session";
-    screen.rerender(<LegacyAgeCompletion />);
+    await screen.rerender(<LegacyAgeCompletion />);
     expect(screen.queryByLabelText("Profile date of birth")).toBeNull();
     expect(screen.queryByLabelText("Save date of birth")).toBeNull();
     expect(screen.getByText(/Your session changed/)).toBeTruthy();

@@ -104,9 +104,9 @@ describe("FacilityBillingHome", () => {
 
   it.each(["STAFF", "VIEWER", "FACILITY_ADMIN", "SUPER_ADMIN"])(
     "shows the selected Facility status without exposing billing mutation to %s",
-    (facilityRole) => {
+    async (facilityRole) => {
       mockEntitlements.facilityRole = facilityRole;
-      const screen = render(<FacilityBillingHome />);
+      const screen = await render(<FacilityBillingHome />);
 
       expect(screen.getByText("Triple Bag Genetics")).toBeTruthy();
       expect(screen.getByText("active")).toBeTruthy();
@@ -120,10 +120,10 @@ describe("FacilityBillingHome", () => {
     }
   );
 
-  it("exposes the exact Facility cancellation action to its owner", () => {
+  it("exposes the exact Facility cancellation action to its owner", async () => {
     mockEntitlements.facilityRole = "OWNER";
 
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
 
     expect(screen.getByLabelText("Cancel Facility renewal")).toBeTruthy();
     expect(screen.queryByText(/read-only here/)).toBeNull();
@@ -131,9 +131,9 @@ describe("FacilityBillingHome", () => {
 
   it("opens the compact Stripe portal action only when both role and backend permit it", async () => {
     mockEntitlements.facilityRole = "OWNER";
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
 
-    fireEvent.press(screen.getByLabelText("Manage Facility billing in Stripe"));
+    await fireEvent.press(screen.getByLabelText("Manage Facility billing in Stripe"));
 
     await waitFor(() => expect(mockOpenPortal).toHaveBeenCalledTimes(1));
     expect(openExternalUrl).toHaveBeenCalledWith(
@@ -149,9 +149,9 @@ describe("FacilityBillingHome", () => {
     mockOpenPortal.mockRejectedValueOnce(
       new Error("Facility billing ownership could not be verified.")
     );
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
 
-    fireEvent.press(screen.getByLabelText("Manage Facility billing in Stripe"));
+    await fireEvent.press(screen.getByLabelText("Manage Facility billing in Stripe"));
 
     await waitFor(() =>
       expect(
@@ -161,7 +161,7 @@ describe("FacilityBillingHome", () => {
     expect(openExternalUrl).not.toHaveBeenCalled();
   });
 
-  it("honors the account-covered management instruction without offering workspace billing", () => {
+  it("honors the account-covered management instruction without offering workspace billing", async () => {
     mockEntitlements.facilityRole = "OWNER";
     mockUseFacilityBilling.mockReturnValue({
       billing: {
@@ -183,7 +183,7 @@ describe("FacilityBillingHome", () => {
       isCanceling: false
     });
 
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
 
     expect(
       screen.getAllByText(
@@ -195,7 +195,7 @@ describe("FacilityBillingHome", () => {
     expect(screen.queryByText(/Your OWNER access is read-only here/)).toBeNull();
   });
 
-  it("shows the backend reason when additional workspace checkout is disabled", () => {
+  it("shows the backend reason when additional workspace checkout is disabled", async () => {
     mockEntitlements.facilityRole = "OWNER";
     mockUseFacilityBilling.mockReturnValue({
       billing: {
@@ -216,7 +216,7 @@ describe("FacilityBillingHome", () => {
       isCanceling: false
     });
 
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
 
     expect(
       screen.getAllByText(
@@ -231,13 +231,13 @@ describe("FacilityBillingHome", () => {
     mockRefetch.mockResolvedValueOnce({
       data: { status: "active", billingSource: "stripe", cancelAtPeriodEnd: true }
     });
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
 
-    fireEvent.press(screen.getByLabelText("Cancel Facility renewal"));
+    await fireEvent.press(screen.getByLabelText("Cancel Facility renewal"));
     expect(mockCancelPlan).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Confirm Facility cancellation")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Confirm cancel Facility renewal"));
+    await fireEvent.press(screen.getByLabelText("Confirm cancel Facility renewal"));
 
     await waitFor(() => {
       expect(mockCancelPlan).toHaveBeenCalledWith("CANCEL FACILITY RENEWAL");
@@ -265,16 +265,16 @@ describe("FacilityBillingHome", () => {
     mockRefetch.mockResolvedValueOnce({
       data: { ...pastDue, cancelAtPeriodEnd: true, canCancelSubscription: false }
     });
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
     expect(screen.queryByLabelText("Start Facility plan checkout")).toBeNull();
     expect(screen.getByLabelText("Manage Facility billing in Stripe")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Cancel Facility renewal"));
+    await fireEvent.press(screen.getByLabelText("Cancel Facility renewal"));
     expect(
       screen.getByText(/Canceling renewal does not restore paid Facility access/)
     ).toBeTruthy();
     expect(screen.queryByText(/access remains active/i)).toBeNull();
     expect(mockCancelPlan).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Confirm cancel Facility renewal"));
+    await fireEvent.press(screen.getByLabelText("Confirm cancel Facility renewal"));
     await screen.findByText(
       "Facility renewal was canceled. Paid Facility access is not active. Manage any outstanding invoice in Stripe."
     );
@@ -282,7 +282,7 @@ describe("FacilityBillingHome", () => {
     expect(screen.queryByText(/access remains active/i)).toBeNull();
   });
 
-  it("does not label a past-due cancellation's financial period as active access", () => {
+  it("does not label a past-due cancellation's financial period as active access", async () => {
     const current = mockUseFacilityBilling();
     mockUseFacilityBilling.mockReturnValue({
       ...current,
@@ -294,7 +294,7 @@ describe("FacilityBillingHome", () => {
         canStartCheckout: false
       }
     });
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
     expect(screen.queryByText("Access ends")).toBeNull();
     expect(screen.getByText("Current billing period through")).toBeTruthy();
     expect(screen.queryByText(/access remains active/i)).toBeNull();
@@ -305,10 +305,10 @@ describe("FacilityBillingHome", () => {
     mockCancelPlan.mockRejectedValueOnce(
       new Error("Facility cancellation could not be confirmed.")
     );
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
 
-    fireEvent.press(screen.getByLabelText("Cancel Facility renewal"));
-    fireEvent.press(screen.getByLabelText("Confirm cancel Facility renewal"));
+    await fireEvent.press(screen.getByLabelText("Cancel Facility renewal"));
+    await fireEvent.press(screen.getByLabelText("Confirm cancel Facility renewal"));
 
     await waitFor(() =>
       expect(
@@ -318,7 +318,7 @@ describe("FacilityBillingHome", () => {
     expect(mockRefetch).not.toHaveBeenCalled();
   });
 
-  it("requires explicit backend permission before exposing Facility checkout", () => {
+  it("requires explicit backend permission before exposing Facility checkout", async () => {
     mockEntitlements.facilityRole = "OWNER";
     mockUseFacilityBilling.mockReturnValue({
       billing: {
@@ -338,9 +338,9 @@ describe("FacilityBillingHome", () => {
       isCanceling: false
     });
 
-    const blocked = render(<FacilityBillingHome />);
+    const blocked = await render(<FacilityBillingHome />);
     expect(blocked.queryByLabelText("Start Facility plan checkout")).toBeNull();
-    blocked.unmount();
+    await blocked.unmount();
 
     mockUseFacilityBilling.mockReturnValue({
       billing: {
@@ -360,7 +360,7 @@ describe("FacilityBillingHome", () => {
       isCanceling: false
     });
 
-    const allowed = render(<FacilityBillingHome />);
+    const allowed = await render(<FacilityBillingHome />);
     expect(allowed.getByLabelText("Start Facility plan checkout")).toBeEnabled();
   });
 
@@ -383,12 +383,12 @@ describe("FacilityBillingHome", () => {
       isStartingCheckout: false,
       isCanceling: false
     });
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
 
     expect(screen.getByText("Monthly: $100")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Choose Facility yearly billing"));
+    await fireEvent.press(screen.getByLabelText("Choose Facility yearly billing"));
     expect(screen.getByText("Yearly: $1,000")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Start Facility plan checkout"));
+    await fireEvent.press(screen.getByLabelText("Start Facility plan checkout"));
 
     await waitFor(() => expect(mockStartCheckout).toHaveBeenCalledWith("yearly"));
     expect(openExternalUrl).toHaveBeenCalledWith(
@@ -396,7 +396,7 @@ describe("FacilityBillingHome", () => {
     );
   });
 
-  it("leaves Facility checkout disabled when its quote is unavailable", () => {
+  it("leaves Facility checkout disabled when its quote is unavailable", async () => {
     mockEntitlements.facilityRole = "OWNER";
     mockUseRecurringPriceQuotes.mockReturnValue({
       loading: false,
@@ -420,13 +420,13 @@ describe("FacilityBillingHome", () => {
       isStartingCheckout: false,
       isCanceling: false
     });
-    const screen = render(<FacilityBillingHome />);
+    const screen = await render(<FacilityBillingHome />);
 
     expect(
       screen.getByText("Stripe pricing is unavailable. Checkout is disabled.")
     ).toBeTruthy();
     expect(screen.getByLabelText("Start Facility plan checkout")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Start Facility plan checkout"));
+    await fireEvent.press(screen.getByLabelText("Start Facility plan checkout"));
     expect(mockStartCheckout).not.toHaveBeenCalled();
   });
 });

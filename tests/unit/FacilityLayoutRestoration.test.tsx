@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 import FacilityLayout, { resolveFacilitySelection } from "@/app/home/facility/_layout";
 
 const mockGetFacilities = jest.fn();
@@ -51,19 +52,19 @@ describe("Facility direct-route restoration", () => {
     "restores the exact server row for %s without using the public alias as an operational ID",
     async (role) => {
       mockEnt.facilityRole = role;
-      const screen = render(<FacilityLayout />);
+      const screen = await render(<FacilityLayout />);
       expect(screen.queryByText("Facility child routes")).toBeNull();
       await waitFor(() => expect(mockSelect).toHaveBeenCalledWith(row));
       expect(mockGetFacilities).toHaveBeenCalledTimes(1);
       mockSelectedId = row.id;
-      screen.rerender(<FacilityLayout />);
+      await screen.rerender(<FacilityLayout />);
       expect(screen.getByText("Facility child routes")).toBeTruthy();
       expect(mockGetFacilities).toHaveBeenCalledTimes(1);
     }
   );
   it("accepts an exact database identity and preserves its readable server metadata", async () => {
     mockEnt.facilityId = row.id;
-    render(<FacilityLayout />);
+    await render(<FacilityLayout />);
     await waitFor(() => expect(mockSelect).toHaveBeenCalledWith(row));
   });
   it.each(
@@ -79,26 +80,34 @@ describe("Facility direct-route restoration", () => {
   });
   it("offers one read-only Retry after failure instead of fabricating selection", async () => {
     mockGetFacilities.mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<FacilityLayout />);
+    const screen = await render(<FacilityLayout />);
     const retry = await screen.findByLabelText("Retry Facility selection");
     expect(mockSelect).not.toHaveBeenCalled();
     const next = deferred();
     mockGetFacilities.mockReturnValueOnce(next.promise);
-    await act(async () => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
-    });
-    expect(mockGetFacilities).toHaveBeenCalledTimes(2);
-    await act(async () => next.resolve([row]));
+    const { handler } = findEventHandler(retry, "press", { bubbles: true });
+    if (!handler) throw new Error("Expected the mounted Facility Retry handler.");
+    const attempts: unknown[] = [];
+    try {
+      await act(() => {
+        attempts.push(handler(), handler());
+      });
+      expect(mockGetFacilities).toHaveBeenCalledTimes(2);
+    } finally {
+      await act(async () => {
+        next.resolve([row]);
+        await Promise.all(attempts);
+      });
+    }
     expect(mockSelect).toHaveBeenCalledWith(row);
   });
   it("keeps selection reachable when no match is available", async () => {
     mockGetFacilities.mockResolvedValue([]);
-    const screen = render(<FacilityLayout />);
-    fireEvent.press(await screen.findByLabelText("Select Facility"));
+    const screen = await render(<FacilityLayout />);
+    await fireEvent.press(await screen.findByLabelText("Select Facility"));
     expect(mockReplace).toHaveBeenCalledWith("/home/facility/select");
     mockPath = "/home/facility/select";
-    screen.rerender(<FacilityLayout />);
+    await screen.rerender(<FacilityLayout />);
     expect(screen.getByText("Facility child routes")).toBeTruthy();
     expect(mockSelect).not.toHaveBeenCalled();
   });
@@ -107,7 +116,7 @@ describe("Facility direct-route restoration", () => {
     async (change) => {
       const old = deferred();
       mockGetFacilities.mockReturnValueOnce(old.promise);
-      const screen = render(<FacilityLayout />);
+      const screen = await render(<FacilityLayout />);
       if (change === "account") mockAuth = { ...mockAuth, user: { id: "owner-2" } };
       if (change === "session") mockAuth = { ...mockAuth, token: "session-2" };
       if (change === "facility")
@@ -115,7 +124,7 @@ describe("Facility direct-route restoration", () => {
       if (change === "role") mockEnt = { ...mockEnt, facilityRole: "VIEWER" };
       const next = { ...row, id: "db-2", canonicalFacilityId: mockEnt.facilityId };
       mockGetFacilities.mockResolvedValueOnce([next]);
-      screen.rerender(<FacilityLayout />);
+      await screen.rerender(<FacilityLayout />);
       await waitFor(() => expect(mockSelect).toHaveBeenCalledWith(next));
       await act(async () => old.resolve([row]));
       expect(mockSelect).toHaveBeenCalledTimes(1);
@@ -124,27 +133,27 @@ describe("Facility direct-route restoration", () => {
   it("does not select after unmount", async () => {
     const old = deferred();
     mockGetFacilities.mockReturnValueOnce(old.promise);
-    const screen = render(<FacilityLayout />);
-    screen.unmount();
+    const screen = await render(<FacilityLayout />);
+    await screen.unmount();
     await act(async () => old.resolve([row]));
     expect(mockSelect).not.toHaveBeenCalled();
   });
-  it("preserves an explicitly selected Facility and skips restoration on Select", () => {
+  it("preserves an explicitly selected Facility and skips restoration on Select", async () => {
     mockSelectedId = "explicit-db";
-    const screen = render(<FacilityLayout />);
+    const screen = await render(<FacilityLayout />);
     expect(screen.getByText("Facility child routes")).toBeTruthy();
     mockSelectedId = null;
     mockPath = "/home/facility/select/";
-    screen.rerender(<FacilityLayout />);
+    await screen.rerender(<FacilityLayout />);
     expect(screen.getByText("Facility child routes")).toBeTruthy();
     expect(mockGetFacilities).not.toHaveBeenCalled();
   });
-  it("waits for entitlements and preserves non-Facility redirects", () => {
+  it("waits for entitlements and preserves non-Facility redirects", async () => {
     mockEnt.ready = false;
-    const screen = render(<FacilityLayout />);
+    const screen = await render(<FacilityLayout />);
     expect(mockGetFacilities).not.toHaveBeenCalled();
     mockEnt = { ...mockEnt, ready: true, mode: "commercial" };
-    screen.rerender(<FacilityLayout />);
+    await screen.rerender(<FacilityLayout />);
     expect(screen.getByText("Redirect /home/commercial")).toBeTruthy();
     expect(mockGetFacilities).not.toHaveBeenCalled();
   });

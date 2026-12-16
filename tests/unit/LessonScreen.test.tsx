@@ -30,7 +30,7 @@ describe("LessonScreen documents", () => {
     const firstDocument = "https://example.com/lesson-one.pdf";
     const secondDocument = "https://example.com/lesson-two.pdf";
     const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-    const screen = render(
+    const screen = await render(
       <LessonScreen
         route={{
           params: {
@@ -46,8 +46,8 @@ describe("LessonScreen documents", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Open Lesson Document 1 of 2"));
-    fireEvent.press(screen.getByLabelText("Open Lesson Document 2 of 2"));
+    await fireEvent.press(screen.getByLabelText("Open Lesson Document 1 of 2"));
+    await fireEvent.press(screen.getByLabelText("Open Lesson Document 2 of 2"));
 
     await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(2));
     expect(openUrl).toHaveBeenNthCalledWith(1, firstDocument);
@@ -55,9 +55,9 @@ describe("LessonScreen documents", () => {
     expect(screen.queryByText("Open PDF Lesson")).toBeNull();
   });
 
-  it("renders Facility lesson images through the authorized image component", () => {
+  it("renders Facility lesson images through the authorized image component", async () => {
     const protectedImage = "/api/course-media/64f000000000000000000993/file";
-    const screen = render(
+    const screen = await render(
       <LessonScreen
         route={{
           params: {

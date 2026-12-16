@@ -1,7 +1,6 @@
 import React from "react";
 import {
   fireEvent,
-  fireEventAsync,
   render,
   waitFor
 } from "@testing-library/react-native";
@@ -342,7 +341,7 @@ describe("NotificationCenterRoute", () => {
 
   it("opens profile settings in the active workspace", async () => {
     mockWorkspaceParam = "facility";
-    const screen = render(<NotificationCenterRoute />);
+    const screen = await render(<NotificationCenterRoute />);
 
     await waitFor(() => expect(screen.getByText("Notification Center")).toBeTruthy());
     expect(
@@ -365,7 +364,7 @@ describe("NotificationCenterRoute", () => {
 
   it("opens Commercial profile settings when Commercial is the active workspace", async () => {
     mockWorkspaceMode = "commercial";
-    const screen = render(<NotificationCenterRoute />);
+    const screen = await render(<NotificationCenterRoute />);
 
     await waitFor(() => expect(screen.getByText("Notification Center")).toBeTruthy());
     expect(
@@ -376,11 +375,11 @@ describe("NotificationCenterRoute", () => {
 
   it("lets facility users change and save notification types", async () => {
     mockWorkspaceParam = "facility";
-    const screen = render(<NotificationCenterRoute />);
+    const screen = await render(<NotificationCenterRoute />);
 
     await waitFor(() => expect(screen.getByText("Notification Center")).toBeTruthy());
-    fireEvent(screen.getByLabelText("Toggle Facility alerts"), "valueChange", false);
-    fireEvent.press(screen.getByLabelText("Save notification settings"));
+    await fireEvent(screen.getByLabelText("Toggle Facility alerts"), "valueChange", false);
+    await fireEvent.press(screen.getByLabelText("Save notification settings"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -394,7 +393,7 @@ describe("NotificationCenterRoute", () => {
   });
 
   it("rehydrates saved preferences when the authenticated user finishes loading", async () => {
-    const screen = render(<NotificationCenterRoute />);
+    const screen = await render(<NotificationCenterRoute />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Toggle Facility alerts").props.value).toBe(true)
@@ -403,7 +402,7 @@ describe("NotificationCenterRoute", () => {
       ...mockNotificationPreferences,
       facilityAlerts: false
     };
-    screen.rerender(<NotificationCenterRoute />);
+    await screen.rerender(<NotificationCenterRoute />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Toggle Facility alerts").props.value).toBe(false)
@@ -411,12 +410,12 @@ describe("NotificationCenterRoute", () => {
   });
 
   it("lets users control forum replies and forum mentions independently", async () => {
-    const screen = render(<NotificationCenterRoute />);
+    const screen = await render(<NotificationCenterRoute />);
 
     await waitFor(() => expect(screen.getByText("Notification Center")).toBeTruthy());
-    fireEvent(screen.getByLabelText("Toggle Forum replies"), "valueChange", false);
-    fireEvent(screen.getByLabelText("Toggle Forum mentions"), "valueChange", false);
-    fireEvent.press(screen.getByLabelText("Save notification settings"));
+    await fireEvent(screen.getByLabelText("Toggle Forum replies"), "valueChange", false);
+    await fireEvent(screen.getByLabelText("Toggle Forum mentions"), "valueChange", false);
+    await fireEvent.press(screen.getByLabelText("Save notification settings"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -433,7 +432,7 @@ describe("NotificationCenterRoute", () => {
   });
 
   it("loads notifications, filters by source, and marks one read", async () => {
-    const screen = render(<NotificationCenterRoute />);
+    const screen = await render(<NotificationCenterRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Live starts in 15 minutes")).toBeTruthy()
@@ -448,14 +447,14 @@ describe("NotificationCenterRoute", () => {
     expect(screen.getByText(/Source live/)).toBeTruthy();
     expect(screen.queryByText("Task overdue")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Notification filter taskReminders"));
+    await fireEvent.press(screen.getByLabelText("Notification filter taskReminders"));
     expect(screen.getByText("Task overdue")).toBeTruthy();
     expect(screen.getByText("Task assigned from Facility")).toBeTruthy();
     expect(
       screen.getAllByText(/Category Task reminders \| Delivery push eligible/).length
     ).toBeGreaterThan(0);
 
-    fireEvent.press(screen.getByLabelText("Notification filter all"));
+    await fireEvent.press(screen.getByLabelText("Notification filter all"));
     expect(
       screen.getByLabelText("Notification link /home/commercial/lives?liveId=live-1")
     ).toBeTruthy();
@@ -532,7 +531,7 @@ describe("NotificationCenterRoute", () => {
       screen.getByLabelText("Notification link /store/living-soil-labs")
     ).toBeTruthy();
 
-    fireEvent.press(screen.getAllByLabelText("Create task from notification")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Create task from notification")[0]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/tasks",
@@ -562,7 +561,7 @@ describe("NotificationCenterRoute", () => {
     const createButtons = screen.getAllByLabelText("Create task from notification");
     expect(createButtons).toHaveLength(20);
     await waitFor(() => expect(createButtons[6].props.disabled).toBeFalsy());
-    fireEvent.press(createButtons[6]);
+    await fireEvent.press(createButtons[6]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -579,7 +578,7 @@ describe("NotificationCenterRoute", () => {
       )
     );
     await waitFor(() => expect(createButtons[14].props.disabled).toBeFalsy());
-    fireEvent.press(createButtons[14]);
+    await fireEvent.press(createButtons[14]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -605,7 +604,7 @@ describe("NotificationCenterRoute", () => {
         screen.getAllByLabelText("Create task from notification")[15].props.disabled
       ).toBeFalsy()
     );
-    fireEvent.press(screen.getAllByLabelText("Create task from notification")[15]);
+    await fireEvent.press(screen.getAllByLabelText("Create task from notification")[15]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -635,7 +634,7 @@ describe("NotificationCenterRoute", () => {
         screen.getAllByLabelText("Create task from notification")[16].props.disabled
       ).toBeFalsy()
     );
-    fireEvent.press(screen.getAllByLabelText("Create task from notification")[16]);
+    await fireEvent.press(screen.getAllByLabelText("Create task from notification")[16]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -662,7 +661,7 @@ describe("NotificationCenterRoute", () => {
         screen.getAllByLabelText("Create task from notification")[17].props.disabled
       ).toBeFalsy()
     );
-    fireEvent.press(screen.getAllByLabelText("Create task from notification")[17]);
+    await fireEvent.press(screen.getAllByLabelText("Create task from notification")[17]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -693,7 +692,7 @@ describe("NotificationCenterRoute", () => {
         screen.getAllByLabelText("Create task from notification")[18].props.disabled
       ).toBeFalsy()
     );
-    fireEvent.press(screen.getAllByLabelText("Create task from notification")[18]);
+    await fireEvent.press(screen.getAllByLabelText("Create task from notification")[18]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -725,7 +724,7 @@ describe("NotificationCenterRoute", () => {
         screen.getAllByLabelText("Create task from notification")[19].props.disabled
       ).toBeFalsy()
     );
-    fireEvent.press(screen.getAllByLabelText("Create task from notification")[19]);
+    await fireEvent.press(screen.getAllByLabelText("Create task from notification")[19]);
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(
         "/api/tasks",
@@ -751,8 +750,8 @@ describe("NotificationCenterRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("Notification filter unread"));
-    fireEvent.press(screen.getByLabelText("Mark notification read"));
+    await fireEvent.press(screen.getByLabelText("Notification filter unread"));
+    await fireEvent.press(screen.getByLabelText("Mark notification read"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -779,7 +778,7 @@ describe("NotificationCenterRoute", () => {
       event,
       { ...event, sessionId: "session-2", title: "Not attending", rsvped: false }
     ];
-    const screen = render(<NotificationCenterRoute />);
+    const screen = await render(<NotificationCenterRoute />);
     await waitFor(() =>
       expect(screen.getByText(`Upcoming live: ${event.title}`)).toBeTruthy()
     );
@@ -790,18 +789,18 @@ describe("NotificationCenterRoute", () => {
     expect(screen.queryByLabelText("Open live stream from reminder")).toBeNull();
     expect(screen.queryByLabelText("Create task from notification")).toBeNull();
     expect(screen.getByText(/Delivery in-app only/)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Mark notification read"));
+    await fireEvent.press(screen.getByLabelText("Mark notification read"));
     expect(screen.queryByText(`Upcoming live: ${event.title}`)).toBeNull();
     expect(
       mockApiRequest.mock.calls.some(([path]) => String(path).endsWith("/read"))
     ).toBe(false);
-    fireEvent.press(screen.getByLabelText("Notification filter all"));
+    await fireEvent.press(screen.getByLabelText("Notification filter all"));
     expect(screen.getByText(`Upcoming live: ${event.title}`)).toBeTruthy();
     mockFacilityEvents = {
       ...mockFacilityEvents,
       liveEvents: [{ ...event, rsvped: false }]
     };
-    screen.rerender(<NotificationCenterRoute />);
+    await screen.rerender(<NotificationCenterRoute />);
     expect(screen.queryByText(`Upcoming live: ${event.title}`)).toBeNull();
   });
 
@@ -817,11 +816,11 @@ describe("NotificationCenterRoute", () => {
         rsvped: true
       }
     ];
-    const screen = render(<NotificationCenterRoute />);
+    const screen = await render(<NotificationCenterRoute />);
     await waitFor(() =>
       expect(screen.getByText("Upcoming live: Facility RSVP")).toBeTruthy()
     );
-    await fireEventAsync.press(screen.getByLabelText("Mark all notifications read"));
+    await fireEvent.press(screen.getByLabelText("Mark all notifications read"));
     await waitFor(() =>
       expect(screen.queryByText("Upcoming live: Facility RSVP")).toBeNull()
     );
@@ -833,22 +832,22 @@ describe("NotificationCenterRoute", () => {
   it("offers retry for Facility reminders while keeping existing notifications", async () => {
     mockFacilityEvents.error =
       "Facility course events could not be verified. Refresh to retry.";
-    const screen = render(<NotificationCenterRoute />);
+    const screen = await render(<NotificationCenterRoute />);
     await waitFor(() =>
       expect(screen.getByText("Live starts in 15 minutes")).toBeTruthy()
     );
     expect(screen.getByText(mockFacilityEvents.error)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Retry Facility course reminders"));
+    await fireEvent.press(screen.getByLabelText("Retry Facility course reminders"));
     expect(mockRefreshFacilityEvents).toHaveBeenCalledTimes(1);
   });
 
   it("marks all unread notifications read", async () => {
-    const screen = render(<NotificationCenterRoute />);
+    const screen = await render(<NotificationCenterRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Live starts in 15 minutes")).toBeTruthy()
     );
-    await fireEventAsync.press(screen.getByLabelText("Mark all notifications read"));
+    await fireEvent.press(screen.getByLabelText("Mark all notifications read"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/notifications/read-all", {

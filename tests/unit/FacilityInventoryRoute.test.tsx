@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import FacilityInventoryTab from "@/app/home/facility/(tabs)/inventory";
 
@@ -29,6 +29,11 @@ jest.mock("@react-navigation/native", () => ({
     React.useEffect(() => cb(), [cb]);
   }
 }));
+
+// These SDK 58 routes use the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
 
 jest.mock("@/api/apiRequest", () => ({
   apiRequest: (...args: any[]) => mockApiRequest(...args)
@@ -75,7 +80,7 @@ describe("FacilityInventoryTab", () => {
   it("returns to the source grow while keeping inventory Facility-wide", async () => {
     mockParams = { growId: ["grow-1", "ignored"] };
     mockApiRequest.mockResolvedValue({ items: [] });
-    const screen = render(<FacilityInventoryTab />);
+    const screen = await render(<FacilityInventoryTab />);
     expect(mockBoundaryProps).toMatchObject({
       preferBackFallback: true,
       backFallbackHref: "/home/facility/grows/grow-1"
@@ -90,21 +95,30 @@ describe("FacilityInventoryTab", () => {
 
   it("preserves unscoped inventory history behavior", async () => {
     mockApiRequest.mockResolvedValue({ items: [] });
-    const screen = render(<FacilityInventoryTab />);
+    const screen = await render(<FacilityInventoryTab />);
     await screen.findByText("No inventory items yet.");
     expect(mockBoundaryProps.preferBackFallback).toBeFalsy();
     expect(mockBoundaryProps.backFallbackHref).toBe("/account/workspace");
   });
 
   it("does not show AI stock-risk review before inventory exists", async () => {
-    mockApiRequest.mockResolvedValue({ items: [] });
+    const emptyInventory = { items: [] };
+    let finishRead!: (value: typeof emptyInventory) => void;
+    mockApiRequest.mockResolvedValue(emptyInventory).mockReturnValueOnce(
+      new Promise<typeof emptyInventory>((resolve) => {
+        finishRead = resolve;
+      })
+    );
 
-    const screen = render(<FacilityInventoryTab />);
+    const screen = await render(<FacilityInventoryTab />);
 
     expect(
       screen.getByLabelText("Loading facility inventory").props.accessibilityRole
     ).toBe("progressbar");
 
+    await act(async () => {
+      finishRead(emptyInventory);
+    });
     await waitFor(() => {
       expect(
         screen.getByRole("header", { name: "Facility Inventory" }).props["aria-level"]
@@ -158,7 +172,7 @@ describe("FacilityInventoryTab", () => {
       ]
     });
 
-    const screen = render(<FacilityInventoryTab />);
+    const screen = await render(<FacilityInventoryTab />);
 
     await waitFor(() => {
       expect(screen.getByText("Kelp Meal")).toBeTruthy();
@@ -173,10 +187,10 @@ describe("FacilityInventoryTab", () => {
       expect(screen.getByText("Source evidence age: 21 days")).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByLabelText("Create inventory item"));
+    await fireEvent.press(screen.getByLabelText("Create inventory item"));
     expect(mockPush).toHaveBeenCalledWith("/home/facility/inventory/new");
 
-    fireEvent.press(screen.getByLabelText("Open inventory item Kelp Meal"));
+    await fireEvent.press(screen.getByLabelText("Open inventory item Kelp Meal"));
     expect(
       screen.getByLabelText("Open inventory item Kelp Meal").props.accessibilityRole
     ).toBe("link");
@@ -193,7 +207,7 @@ describe("FacilityInventoryTab", () => {
       items: [{ id: "item-1", name: "Kelp Meal", quantity: 2, unit: "lb" }]
     });
 
-    const screen = render(<FacilityInventoryTab />);
+    const screen = await render(<FacilityInventoryTab />);
     await screen.findByText("Kelp Meal");
 
     expect(
@@ -229,7 +243,7 @@ describe("FacilityInventoryTab", () => {
         }
       ]
     });
-    const screen = render(<FacilityInventoryTab />);
+    const screen = await render(<FacilityInventoryTab />);
 
     await screen.findByText("Kelp Meal");
     expect(screen.getByText("Coir Brick")).toBeTruthy();
@@ -241,14 +255,14 @@ describe("FacilityInventoryTab", () => {
       "cOaStAl InPuTs",
       "sHeLf A"
     ]) {
-      fireEvent.changeText(screen.getByLabelText("Search facility inventory"), query);
+      await fireEvent.changeText(screen.getByLabelText("Search facility inventory"), query);
       await waitFor(() => {
         expect(screen.getByText("Kelp Meal")).toBeTruthy();
         expect(screen.queryByText("Coir Brick")).toBeNull();
       });
     }
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Search facility inventory"),
       "not stocked"
     );

@@ -1,11 +1,9 @@
 import React from "react";
-import { Alert, type AlertButton } from "react-native";
+import { Alert } from "react-native";
 import {
   act,
   fireEvent,
-  fireEventAsync,
   render,
-  renderAsync,
   waitFor
 } from "@testing-library/react-native";
 
@@ -36,9 +34,9 @@ describe("Harvest Readiness Night theme", () => {
     expect(styles.qualityChecks.backgroundColor).toBe(palette.surface);
   });
 
-  it("requires explicit confirmation before discarding only an unsaved Deep result", () => {
+  it("requires explicit confirmation before discarding only an unsaved Deep result", async () => {
     const onDiscard = jest.fn();
-    const screen = render(
+    const screen = await render(
       <UnsavedHarvestDeepResultDiscard
         operation={
           {
@@ -58,14 +56,14 @@ describe("Harvest Readiness Night theme", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Discard unsaved Deep result"));
+    await fireEvent.press(screen.getByLabelText("Discard unsaved Deep result"));
     expect(screen.getByText(/source video and retained frames are kept/i)).toBeTruthy();
     expect(screen.getByText(/credits already charged.*not refunded/i)).toBeTruthy();
     expect(
       screen.getByLabelText("Permanently discard unsaved Deep result")
     ).toBeDisabled();
 
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText(
         "I understand unsaved Deep result discard is permanent and not refunded"
       ),
@@ -75,7 +73,7 @@ describe("Harvest Readiness Night theme", () => {
     expect(
       screen.getByLabelText("Permanently discard unsaved Deep result")
     ).not.toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Permanently discard unsaved Deep result"));
+    await fireEvent.press(screen.getByLabelText("Permanently discard unsaved Deep result"));
     expect(onDiscard).toHaveBeenCalledTimes(1);
   });
 
@@ -575,7 +573,7 @@ jest.mock("@/api/personalAssistant", () => ({
 async function renderHarvestReadinessTool(
   props: React.ComponentProps<typeof HarvestReadinessToolRoute> = {}
 ) {
-  return renderAsync(<HarvestReadinessToolRoute {...props} />);
+  return render(<HarvestReadinessToolRoute {...props} />);
 }
 
 const feedDraftDigest = (character: string) => character.repeat(64);
@@ -786,16 +784,16 @@ async function renderCompletedDeepFeedReview() {
   );
   const screen = await renderHarvestReadinessTool();
 
-  fireEvent.press(screen.getByLabelText("Add duplicate-heavy harvest photo set"));
+  await fireEvent.press(screen.getByLabelText("Add duplicate-heavy harvest photo set"));
   await waitFor(() =>
     expect(
       screen.getByLabelText("Get exact harvest review quote").props.accessibilityState
         .disabled
     ).toBe(false)
   );
-  fireEvent.press(screen.getByLabelText("Get exact harvest review quote"));
+  await fireEvent.press(screen.getByLabelText("Get exact harvest review quote"));
   await screen.findByText(/Deep review: 2 signed batches · 2 AI credits/i);
-  fireEvent(
+  await fireEvent(
     screen.getByLabelText(
       "Accept 2-credit Deep review and private OpenAI image dispatch"
     ),
@@ -808,7 +806,7 @@ async function renderCompletedDeepFeedReview() {
         .disabled
     ).toBe(false)
   );
-  fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
+  await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
   await screen.findByText("GrowPath Feed review draft");
   return screen;
 }
@@ -981,30 +979,30 @@ describe("HarvestReadinessToolRoute", () => {
   it("saves a structured owner correction without rerunning or spending an AI credit", async () => {
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
     await waitFor(() => expect(mockAnalyzeTrichomePhotos).toHaveBeenCalledTimes(1));
 
-    fireEvent.press(screen.getByLabelText("Amber looks higher"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Amber looks higher"));
+    await fireEvent.changeText(
       screen.getByLabelText("Your visible-area amber estimate percent"),
       "30"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Why the Harvest estimate needs correction"),
       "Resolved amber heads remain brown while the reflection changes."
     );
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText("Allow correction to improve model calibration"),
       "valueChange",
       true
     );
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText("Confirm rights for Harvest calibration photos"),
       "valueChange",
       true
     );
-    await fireEventAsync.press(screen.getByLabelText("Save Harvest estimate correction"));
+    await fireEvent.press(screen.getByLabelText("Save Harvest estimate correction"));
 
     await waitFor(() =>
       expect(mockSubmitHarvestTrichomeFeedback).toHaveBeenCalledWith(
@@ -1034,16 +1032,16 @@ describe("HarvestReadinessToolRoute", () => {
   it("requires image rights confirmation before calibration use", async () => {
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
     await waitFor(() => expect(mockAnalyzeTrichomePhotos).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByLabelText("Estimate looks close"));
-    fireEvent(
+    await fireEvent.press(screen.getByLabelText("Estimate looks close"));
+    await fireEvent(
       screen.getByLabelText("Allow correction to improve model calibration"),
       "valueChange",
       true
     );
-    await fireEventAsync.press(screen.getByLabelText("Save Harvest estimate correction"));
+    await fireEvent.press(screen.getByLabelText("Save Harvest estimate correction"));
 
     expect(mockSubmitHarvestTrichomeFeedback).not.toHaveBeenCalled();
     expect(
@@ -1061,7 +1059,7 @@ describe("HarvestReadinessToolRoute", () => {
         "Harvest Readiness Estimate Your approximate harvest date (optional)"
       )
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
 
     expect(
       await screen.findByText(
@@ -1089,7 +1087,7 @@ describe("HarvestReadinessToolRoute", () => {
     });
     const screen = await renderHarvestReadinessTool();
 
-    await fireEventAsync.press(screen.getByText("Fill readiness review from grow"));
+    await fireEvent.press(screen.getByText("Fill readiness review from grow"));
 
     await waitFor(() =>
       expect(
@@ -1106,7 +1104,7 @@ describe("HarvestReadinessToolRoute", () => {
       ""
     );
 
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "harvest-readiness",
@@ -1129,7 +1127,7 @@ describe("HarvestReadinessToolRoute", () => {
     const screen = await renderHarvestReadinessTool();
 
     await waitFor(() => expect(screen.getByText("Flower Tent")).toBeTruthy());
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Use Harvest Readiness Estimate without a grow")
     );
     await waitFor(() =>
@@ -1139,7 +1137,7 @@ describe("HarvestReadinessToolRoute", () => {
     );
     expect(screen.queryByText("Select a grow before analyzing a photo.")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Select grow Flower Tent"));
+    await fireEvent.press(screen.getByLabelText("Select grow Flower Tent"));
     await waitFor(() =>
       expect(
         screen.queryByText(/Standalone review: upload the required photos now/i)
@@ -1221,8 +1219,8 @@ describe("HarvestReadinessToolRoute", () => {
     await waitFor(() =>
       expect(commercial.queryByText("Restoring saved harvest evidence...")).toBeNull()
     );
-    fireEvent.press(commercial.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(
+    await fireEvent.press(commercial.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(
       commercial.getByLabelText("Analyze harvest trichome photo")
     );
     await waitFor(() =>
@@ -1248,14 +1246,14 @@ describe("HarvestReadinessToolRoute", () => {
         videoWorkspaceId: undefined
       })
     );
-    fireEvent.press(commercial.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(commercial.getByLabelText("Run Harvest Readiness Estimate"));
     await waitFor(() =>
       expect(commercial.getByText("Harvest Readiness Estimate result")).toBeTruthy()
     );
     expect(commercial.queryByText("Create Harvest Follow-up Tasks")).toBeNull();
     expect(commercial.queryByText("Save Harvest Review")).toBeNull();
     expect(mockGetHarvestBatch).not.toHaveBeenCalled();
-    await commercial.unmountAsync();
+    await commercial.unmount();
 
     mockAnalyzeTrichomePhotos.mockClear();
     mockRouteParams = {};
@@ -1277,7 +1275,7 @@ describe("HarvestReadinessToolRoute", () => {
     await waitFor(() =>
       expect(facility.getByLabelText("Select grow Flower Room A")).toBeTruthy()
     );
-    fireEvent.press(facility.getByLabelText("Select grow Flower Room A"));
+    await fireEvent.press(facility.getByLabelText("Select grow Flower Room A"));
     expect(facility.queryByLabelText("Saved grow photo evidence")).toBeNull();
     await waitFor(() =>
       expect(mockListEvidenceAssets).toHaveBeenCalledWith({
@@ -1290,8 +1288,8 @@ describe("HarvestReadinessToolRoute", () => {
     await waitFor(() =>
       expect(facility.queryByText("Restoring saved harvest evidence...")).toBeNull()
     );
-    fireEvent.press(facility.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(facility.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(facility.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(facility.getByLabelText("Analyze harvest trichome photo"));
     await waitFor(() =>
       expect(mockAnalyzeTrichomePhotos).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1317,7 +1315,7 @@ describe("HarvestReadinessToolRoute", () => {
         videoWorkspaceId: "facility-1"
       })
     );
-    await facility.unmountAsync();
+    await facility.unmount();
   });
 
   it("keeps a sole Facility grow optional and allows a standalone Facility review", async () => {
@@ -1345,15 +1343,15 @@ describe("HarvestReadinessToolRoute", () => {
     ).toBeTruthy();
     expect(screen.queryByText("Grow context: facility-grow-only")).toBeNull();
 
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText(
         "Confirm this standalone evidence is cannabis or hemp flower"
       ),
       "valueChange",
       true
     );
-    fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
     await waitFor(() =>
       expect(mockAnalyzeTrichomePhotos).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1365,7 +1363,7 @@ describe("HarvestReadinessToolRoute", () => {
         })
       )
     );
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "harvest-readiness",
@@ -1408,7 +1406,7 @@ describe("HarvestReadinessToolRoute", () => {
     );
     expect(mockListEvidenceAssets).toHaveBeenCalledWith({ growId: "grow-1" });
 
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
 
     await waitFor(() =>
       expect(mockAnalyzeTrichomePhotos).toHaveBeenCalledWith(
@@ -1507,12 +1505,12 @@ describe("HarvestReadinessToolRoute", () => {
     );
     expect(mockGetToolRun).toHaveBeenCalledWith("harvest-run-1");
     expect(screen.getByText("Help correct this estimate")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Amber looks higher"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Amber looks higher"));
+    await fireEvent.changeText(
       screen.getByLabelText("Your visible-area amber estimate percent"),
       "30"
     );
-    await fireEventAsync.press(screen.getByLabelText("Save Harvest estimate correction"));
+    await fireEvent.press(screen.getByLabelText("Save Harvest estimate correction"));
     await waitFor(() =>
       expect(mockSubmitHarvestTrichomeFeedback).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1635,7 +1633,7 @@ describe("HarvestReadinessToolRoute", () => {
       /Restored 13 exact harvest photos for this standalone workspace review/i
     );
     expect(screen.queryByText("Help correct this estimate")).toBeNull();
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText(
         "Confirm this standalone evidence is cannabis or hemp flower"
       ),
@@ -1753,7 +1751,7 @@ describe("HarvestReadinessToolRoute", () => {
         screen.getByText("AI estimate: 52% cloudy, 1% amber, 17% clear.")
       ).toBeTruthy()
     );
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
 
     await waitFor(() =>
       expect(
@@ -1769,11 +1767,11 @@ describe("HarvestReadinessToolRoute", () => {
   it("blocks an incomplete photo set without spending a credit", async () => {
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add one harvest evidence photo"));
+    await fireEvent.press(screen.getByLabelText("Add one harvest evidence photo"));
 
     expect(screen.getByText(/Add 3 more photos/i)).toBeTruthy();
     expect(screen.getByText(/no AI credit will be used yet/i)).toBeTruthy();
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
     expect(mockAnalyzeTrichomePhotos).not.toHaveBeenCalled();
   });
 
@@ -1830,21 +1828,21 @@ describe("HarvestReadinessToolRoute", () => {
     });
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add duplicate-heavy harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Add duplicate-heavy harvest photo set"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Get exact harvest review quote").props.accessibilityState
           .disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Get exact harvest review quote"));
+    await fireEvent.press(screen.getByLabelText("Get exact harvest review quote"));
     expect(
       await screen.findByText(/Standard review: 1 signed batch · 1 AI credit/i)
     ).toBeTruthy();
     expect(screen.queryByText(/Quote expires/i)).toBeNull();
     expect(screen.queryByText(/1970/i)).toBeNull();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest photo notes"),
       "Changed private provider context"
     );
@@ -1855,12 +1853,12 @@ describe("HarvestReadinessToolRoute", () => {
       ).toBe(false)
     );
     expect(screen.getByText(/Exact Quote Required/i)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Get exact harvest review quote"));
+    await fireEvent.press(screen.getByLabelText("Get exact harvest review quote"));
     expect(
       await screen.findByText(/Standard review: 1 signed batch · 1 AI credit/i)
     ).toBeTruthy();
 
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
     await waitFor(() =>
       expect(mockAnalyzeTrichomePhotos).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1912,14 +1910,14 @@ describe("HarvestReadinessToolRoute", () => {
     }));
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add duplicate-heavy harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Add duplicate-heavy harvest photo set"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Get exact harvest review quote").props.accessibilityState
           .disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Get exact harvest review quote"));
+    await fireEvent.press(screen.getByLabelText("Get exact harvest review quote"));
     expect(
       await screen.findByText(/Deep review: 2 signed batches · 2 AI credits/i)
     ).toBeTruthy();
@@ -1933,7 +1931,7 @@ describe("HarvestReadinessToolRoute", () => {
     ).toBeTruthy();
     expect(mockStartDeepTrichomeReview).not.toHaveBeenCalled();
 
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText(
         "Accept 2-credit Deep review and private OpenAI image dispatch"
       ),
@@ -1946,7 +1944,7 @@ describe("HarvestReadinessToolRoute", () => {
           .disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
 
     await waitFor(() => expect(mockStartDeepTrichomeReview).toHaveBeenCalledTimes(1));
     expect(mockAnalyzeTrichomePhotos).not.toHaveBeenCalled();
@@ -2083,16 +2081,16 @@ describe("HarvestReadinessToolRoute", () => {
     mockCreateHarvestFeedReviewDraft.mockReturnValueOnce(delayedDraft);
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add duplicate-heavy harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Add duplicate-heavy harvest photo set"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Get exact harvest review quote").props.accessibilityState
           .disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Get exact harvest review quote"));
+    await fireEvent.press(screen.getByLabelText("Get exact harvest review quote"));
     await screen.findByText(/Deep review: 2 signed batches · 2 AI credits/i);
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText(
         "Accept 2-credit Deep review and private OpenAI image dispatch"
       ),
@@ -2105,21 +2103,21 @@ describe("HarvestReadinessToolRoute", () => {
           .disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
     await screen.findByText("GrowPath Feed review draft");
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Add macro coverage row 1 column 1 from source photo 13 to the private Feed review draft"
       )
     );
-    fireEvent.press(screen.getByLabelText("Create private GrowPath Feed review draft"));
+    await fireEvent.press(screen.getByLabelText("Create private GrowPath Feed review draft"));
     await waitFor(() =>
       expect(mockCreateHarvestFeedReviewDraft).toHaveBeenCalledTimes(1)
     );
     expect(screen.getByLabelText("Prepare a new harvest review quote")).toBeDisabled();
     const signal = mockCreateHarvestFeedReviewDraft.mock.calls[0][3].signal;
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest photo notes"),
       "Changed after the private draft request began"
     );
@@ -2178,7 +2176,7 @@ describe("HarvestReadinessToolRoute", () => {
     const alertSpy = jest
       .spyOn(Alert, "alert")
       .mockImplementation(
-        (_title: string, _message?: string, buttons?: AlertButton[]) => {
+        (_title, _message, buttons) => {
           buttons
             ?.find(
               (button) =>
@@ -2191,7 +2189,7 @@ describe("HarvestReadinessToolRoute", () => {
     try {
       const screen = await renderRestoredPrivateFeedDraft();
 
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByLabelText("Publish owner-reviewed Harvest result to Feed")
       );
 
@@ -2223,7 +2221,7 @@ describe("HarvestReadinessToolRoute", () => {
         screen.queryByLabelText("Delete private GrowPath Feed review draft")
       ).toBeNull();
 
-      fireEvent.press(screen.getByLabelText("Remove published Harvest review from Feed"));
+      await fireEvent.press(screen.getByLabelText("Remove published Harvest review from Feed"));
 
       await waitFor(() => expect(mockRevokeHarvestFeedReview).toHaveBeenCalledTimes(1));
       expect(alertSpy).toHaveBeenCalledWith(
@@ -2262,7 +2260,7 @@ describe("HarvestReadinessToolRoute", () => {
     const alertSpy = jest
       .spyOn(Alert, "alert")
       .mockImplementation(
-        (_title: string, _message?: string, buttons?: AlertButton[]) => {
+        (_title, _message, buttons) => {
           buttons?.find((button) => button.text === "Delete Draft")?.onPress?.();
         }
       );
@@ -2272,7 +2270,7 @@ describe("HarvestReadinessToolRoute", () => {
       expect(screen.getByText("Private Harvest Readiness review")).toBeTruthy();
       expect(screen.getByLabelText("Prepare a new harvest review quote")).toBeDisabled();
 
-      fireEvent.press(screen.getByLabelText("Delete private GrowPath Feed review draft"));
+      await fireEvent.press(screen.getByLabelText("Delete private GrowPath Feed review draft"));
 
       await waitFor(() =>
         expect(mockDeleteHarvestFeedReviewDraft).toHaveBeenCalledTimes(1)
@@ -2321,14 +2319,14 @@ describe("HarvestReadinessToolRoute", () => {
     const alertSpy = jest
       .spyOn(Alert, "alert")
       .mockImplementation(
-        (_title: string, _message?: string, buttons?: AlertButton[]) => {
+        (_title, _message, buttons) => {
           buttons?.find((button) => button.text === "Delete Draft")?.onPress?.();
         }
       );
 
     try {
       const screen = await renderRestoredPrivateFeedDraft();
-      fireEvent.press(screen.getByLabelText("Delete private GrowPath Feed review draft"));
+      await fireEvent.press(screen.getByLabelText("Delete private GrowPath Feed review draft"));
 
       expect(
         await screen.findByText(/confirmed deletion for a different private Feed draft/i)
@@ -2349,21 +2347,21 @@ describe("HarvestReadinessToolRoute", () => {
     const alertSpy = jest
       .spyOn(Alert, "alert")
       .mockImplementation(
-        (_title: string, _message?: string, buttons?: AlertButton[]) => {
+        (_title, _message, buttons) => {
           buttons?.find((button) => button.text === "Delete Draft")?.onPress?.();
         }
       );
 
     try {
       const screen = await renderRestoredPrivateFeedDraft();
-      fireEvent.press(screen.getByLabelText("Delete private GrowPath Feed review draft"));
+      await fireEvent.press(screen.getByLabelText("Delete private GrowPath Feed review draft"));
       await waitFor(() =>
         expect(mockDeleteHarvestFeedReviewDraft).toHaveBeenCalledTimes(1)
       );
       expect(screen.getByLabelText("Prepare a new harvest review quote")).toBeDisabled();
       const signal = mockDeleteHarvestFeedReviewDraft.mock.calls[0][2].signal;
 
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Harvest photo notes"),
         "Changed after the private draft deletion began"
       );
@@ -2390,8 +2388,8 @@ describe("HarvestReadinessToolRoute", () => {
   it("analyzes a complete evidence set before filling trichome percentages", async () => {
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
 
     await waitFor(() =>
       expect(mockAnalyzeTrichomePhotos).toHaveBeenCalledWith(
@@ -2423,7 +2421,7 @@ describe("HarvestReadinessToolRoute", () => {
     expect(screen.getByLabelText("Share signed Harvest review summary")).toBeTruthy();
     expect(screen.queryByText(/usage-harvest-1/i)).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "harvest-readiness",
@@ -2477,8 +2475,8 @@ describe("HarvestReadinessToolRoute", () => {
       creditStatus: "charged"
     });
     const screen = await renderHarvestReadinessTool();
-    fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
     await waitFor(() =>
       expect(screen.getByText(/evidence receipt does not match/i)).toBeTruthy()
     );
@@ -2613,8 +2611,8 @@ describe("HarvestReadinessToolRoute", () => {
     });
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add harvest video and extracted frames"));
-    await fireEventAsync.press(screen.getByLabelText("Select Best Video Frames"));
+    await fireEvent.press(screen.getByLabelText("Add harvest video and extracted frames"));
+    await fireEvent.press(screen.getByLabelText("Select Best Video Frames"));
     await waitFor(() =>
       expect(screen.getByText(/4 server-selected frames are retained/i)).toBeTruthy()
     );
@@ -2638,7 +2636,7 @@ describe("HarvestReadinessToolRoute", () => {
     ).toBe(false);
     expect(screen.queryByText("Select All Retained")).toBeNull();
     expect(screen.getByText(/Choose up to 12 frames per package/i)).toBeTruthy();
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
 
     await waitFor(() =>
       expect(mockAnalyzeTrichomePhotos).toHaveBeenCalledWith({
@@ -2652,7 +2650,7 @@ describe("HarvestReadinessToolRoute", () => {
         notes: undefined
       })
     );
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "harvest-readiness",
@@ -2678,18 +2676,18 @@ describe("HarvestReadinessToolRoute", () => {
   it("keeps manual observations while clearing only unreviewed photo drafts when evidence is removed", async () => {
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest Readiness Estimate Flower day"),
       "57"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText(
         "Harvest Readiness Estimate Hair / pistil status (fresh, dying, dark, receded)"
       ),
       "mostly dark and receded"
     );
-    fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
 
     await waitFor(() =>
       expect(
@@ -2714,11 +2712,11 @@ describe("HarvestReadinessToolRoute", () => {
       screen.getByLabelText("Clear % was filled by AI and needs review")
     ).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest Readiness Estimate Cloudy %"),
       "70"
     );
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "harvest-readiness",
@@ -2744,7 +2742,7 @@ describe("HarvestReadinessToolRoute", () => {
         })
       )
     );
-    fireEvent.press(screen.getByLabelText("Remove harvest evidence"));
+    await fireEvent.press(screen.getByLabelText("Remove harvest evidence"));
 
     await waitFor(() =>
       expect(
@@ -2862,8 +2860,8 @@ describe("HarvestReadinessToolRoute", () => {
     });
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
 
     await waitFor(() =>
       expect(screen.getByText("Visible-area estimate — review before using")).toBeTruthy()
@@ -2921,7 +2919,7 @@ describe("HarvestReadinessToolRoute", () => {
       ""
     );
 
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
     await waitFor(() =>
       expect(
         screen.getByText(
@@ -3000,10 +2998,10 @@ describe("HarvestReadinessToolRoute", () => {
     });
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
     await waitFor(() => expect(mockAnalyzeTrichomePhotos).toHaveBeenCalled());
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
 
     await waitFor(() => expect(screen.getByText("Evidence review")).toBeTruthy());
     expect(
@@ -3023,8 +3021,8 @@ describe("HarvestReadinessToolRoute", () => {
     );
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
-    await fireEventAsync.press(screen.getByLabelText("Analyze harvest trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Add complete harvest photo set"));
+    await fireEvent.press(screen.getByLabelText("Analyze harvest trichome photo"));
 
     await waitFor(() =>
       expect(screen.getByText(/Photo analysis did not run/i)).toBeTruthy()
@@ -3048,15 +3046,15 @@ describe("HarvestReadinessToolRoute", () => {
   it("creates harvest decision tasks from the saved readiness ToolRun", async () => {
     const screen = await renderHarvestReadinessTool();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest Readiness Estimate Flower day"),
       "56"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest Readiness Estimate Trichome sample location"),
       "top and lower buds"
     );
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -3075,7 +3073,7 @@ describe("HarvestReadinessToolRoute", () => {
       expect(screen.getByText("Harvest Readiness Estimate result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Harvest Follow-up Tasks"));
+    await fireEvent.press(screen.getByText("Create Harvest Follow-up Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -3138,33 +3136,33 @@ describe("HarvestReadinessToolRoute", () => {
     await waitFor(() =>
       expect(mockListHarvestBatches).toHaveBeenCalledWith({ growId: "grow-1" })
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Harvest Readiness Estimate Harvest batch write-back (optional): Harvest A (HB-001)"
       )
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest Readiness Estimate Flower day"),
       "56"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest Readiness Estimate Trichome sample location"),
       "top and lower buds"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest Readiness Estimate Cloudy %"),
       "65"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest Readiness Estimate Amber %"),
       "8"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Harvest Readiness Estimate Clear %"),
       "10"
     );
-    fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
+    await fireEvent.press(screen.getByLabelText("Run Harvest Readiness Estimate"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -3180,7 +3178,7 @@ describe("HarvestReadinessToolRoute", () => {
       expect(screen.getByText("Harvest Readiness Estimate result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Save Harvest Review"));
+    await fireEvent.press(screen.getByText("Save Harvest Review"));
 
     await waitFor(() => expect(mockGetHarvestBatch).toHaveBeenCalledWith("harvest-1"));
     expect(mockUpdateHarvestBatch).toHaveBeenCalledWith(
@@ -3238,7 +3236,7 @@ describe("HarvestReadinessToolRoute", () => {
     const screen = await renderHarvestReadinessTool();
 
     await waitFor(() => expect(screen.getByText("Flower Tent")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Select grow Flower Tent"));
+    await fireEvent.press(screen.getByLabelText("Select grow Flower Tent"));
     await waitFor(() =>
       expect(
         screen.getByLabelText(
@@ -3246,13 +3244,13 @@ describe("HarvestReadinessToolRoute", () => {
         )
       ).toBeTruthy()
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Harvest Readiness Estimate Harvest batch write-back (optional): Harvest A (HB-001)"
       )
     );
 
-    fireEvent.press(screen.getByLabelText("Select grow Second Run"));
+    await fireEvent.press(screen.getByLabelText("Select grow Second Run"));
     await waitFor(() =>
       expect(mockListHarvestBatches).toHaveBeenCalledWith({ growId: "grow-2" })
     );

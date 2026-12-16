@@ -59,11 +59,11 @@ describe("EvidenceReviewPanel", () => {
 
   it.each(["day", "night"] as const)(
     "renders the evidence warning and action with the active %s palette",
-    (mode) => {
+    async (mode) => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
       const onAddEvidence = jest.fn();
-      const screen = render(
+      const screen = await render(
         <EvidenceReviewPanel review={incompleteReview} onAddEvidence={onAddEvidence} />
       );
 
@@ -112,7 +112,7 @@ describe("EvidenceReviewPanel", () => {
           .color
       ).toBe(palette.link);
 
-      fireEvent.press(action);
+      await fireEvent.press(action);
       expect(onAddEvidence).toHaveBeenCalledTimes(1);
       expect(
         screen.getByText(
@@ -127,8 +127,8 @@ describe("EvidenceReviewPanel", () => {
     }
   );
 
-  it("hides the warning and add action after evidence was performed with no next checks", () => {
-    const screen = render(
+  it("hides the warning and add action after evidence was performed with no next checks", async () => {
+    const screen = await render(
       <EvidenceReviewPanel
         review={{
           ...incompleteReview,
@@ -147,16 +147,16 @@ describe("EvidenceReviewPanel", () => {
     expect(screen.queryByLabelText("How to add requested evidence")).toBeNull();
   });
 
-  it("clears guidance when the requested evidence changes after rerender", () => {
+  it("clears guidance when the requested evidence changes after rerender", async () => {
     const onAddEvidence = jest.fn();
-    const screen = render(
+    const screen = await render(
       <EvidenceReviewPanel review={incompleteReview} onAddEvidence={onAddEvidence} />
     );
 
-    fireEvent.press(screen.getByLabelText("How to add requested evidence"));
+    await fireEvent.press(screen.getByLabelText("How to add requested evidence"));
     expect(screen.getByText(/Requested next evidence: Leaf underside/)).toBeTruthy();
 
-    screen.rerender(
+    await screen.rerender(
       <EvidenceReviewPanel
         review={{
           ...incompleteReview,
@@ -191,7 +191,7 @@ describe("EvidenceReviewPanel", () => {
       ...inspectionView,
       dataUrl: "data:image/jpeg;base64,ZmFrZQ=="
     });
-    const screen = render(
+    const screen = await render(
       <EvidenceReviewPanel
         review={{
           ...incompleteReview,
@@ -203,7 +203,7 @@ describe("EvidenceReviewPanel", () => {
 
     expect(screen.getByRole("header", { name: "AI inspection views" })).toBeTruthy();
     expect(screen.getByText(/not extra photos or independent evidence/i)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("View center from source photo 1"));
+    await fireEvent.press(screen.getByLabelText("View center from source photo 1"));
     expect(mockLoadAiInspectionView).toHaveBeenCalledWith(
       inspectionView,
       expect.objectContaining({ workspaceType: "personal", workspaceId: "user-1" }),
@@ -213,17 +213,17 @@ describe("EvidenceReviewPanel", () => {
       await screen.findByLabelText("Full-size center from source photo 1")
     ).toBeTruthy();
     expect(screen.getByTestId("ai-inspection-full-size-viewer")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Save full-size center from source photo 1"));
+    await fireEvent.press(screen.getByLabelText("Save full-size center from source photo 1"));
     await screen.findByText(
       "Inspection image saved or opened in the device share sheet."
     );
     expect(mockSaveAiInspectionImage).toHaveBeenCalledWith(
       expect.objectContaining({ dataUrl: expect.stringContaining("base64") })
     );
-    fireEvent.press(screen.getByLabelText("Close full-size inspection view"));
+    await fireEvent.press(screen.getByLabelText("Close full-size inspection view"));
     expect(screen.queryByTestId("ai-inspection-full-size-viewer")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Export all AI inspection views"));
+    await fireEvent.press(screen.getByLabelText("Export all AI inspection views"));
     await screen.findByText("Inspection evidence package exported.");
     expect(mockExportAiInspectionEvidence).toHaveBeenCalledWith(
       "GrowPathAI inspection evidence",
@@ -234,11 +234,11 @@ describe("EvidenceReviewPanel", () => {
       })
     );
 
-    fireEvent.press(screen.getByLabelText("View center from source photo 1"));
+    await fireEvent.press(screen.getByLabelText("View center from source photo 1"));
     expect(
       await screen.findByLabelText("Full-size center from source photo 1")
     ).toBeTruthy();
-    screen.rerender(
+    await screen.rerender(
       <EvidenceReviewPanel
         review={{
           ...incompleteReview,
@@ -251,7 +251,7 @@ describe("EvidenceReviewPanel", () => {
     expect(screen.queryByTestId("ai-inspection-full-size-viewer")).toBeNull();
   });
 
-  it("lets the owner select exact inspected zooms for a private Feed draft", () => {
+  it("lets the owner select exact inspected zooms for a private Feed draft", async () => {
     const inspectionView = {
       sourceEvidenceAssetId: "evidence-1",
       sourceImageIndex: 1,
@@ -265,7 +265,7 @@ describe("EvidenceReviewPanel", () => {
       sha256: "a".repeat(64)
     };
     const onChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <EvidenceReviewPanel
         review={{
           ...incompleteReview,
@@ -280,7 +280,7 @@ describe("EvidenceReviewPanel", () => {
       />
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Add center from source photo 1 to the private Feed review draft"
       )
@@ -288,7 +288,7 @@ describe("EvidenceReviewPanel", () => {
     expect(onChange).toHaveBeenCalledWith([aiInspectionViewIdentityKey(inspectionView)]);
   });
 
-  it("keeps same-byte crops distinct by their full signed descriptor", () => {
+  it("keeps same-byte crops distinct by their full signed descriptor", async () => {
     const base = {
       sourceEvidenceAssetId: "evidence-uniform",
       sourceImageIndex: 4,
@@ -320,7 +320,7 @@ describe("EvidenceReviewPanel", () => {
       }
     };
     const onChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <EvidenceReviewPanel
         review={{
           ...incompleteReview,
@@ -334,7 +334,7 @@ describe("EvidenceReviewPanel", () => {
     expect(aiInspectionViewIdentityKey(first)).not.toBe(
       aiInspectionViewIdentityKey(second)
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Add macro coverage row 1 column 2 from source photo 4 to the private Feed review draft"
       )
@@ -368,7 +368,7 @@ describe("EvidenceReviewPanel", () => {
       ...inspectionView,
       dataUrl: "data:image/jpeg;base64,ZmFrZQ=="
     });
-    const screen = render(
+    const screen = await render(
       <EvidenceReviewPanel
         review={{
           ...incompleteReview,
@@ -383,7 +383,7 @@ describe("EvidenceReviewPanel", () => {
       />
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("View macro coverage row 1 column 1 from source photo 1")
     );
     expect(mockLoadAiInspectionView).toHaveBeenCalledWith(
@@ -427,7 +427,7 @@ describe("EvidenceReviewPanel", () => {
       sha256: "e".repeat(64)
     };
     mockLoadAiInspectionView.mockReturnValueOnce(firstResponse);
-    const screen = render(
+    const screen = await render(
       <EvidenceReviewPanel
         review={{
           ...incompleteReview,
@@ -439,9 +439,9 @@ describe("EvidenceReviewPanel", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("View review A crop from source photo 13"));
+    await fireEvent.press(screen.getByLabelText("View review A crop from source photo 13"));
     const firstSignal = mockLoadAiInspectionView.mock.calls[0][2].signal;
-    screen.rerender(
+    await screen.rerender(
       <EvidenceReviewPanel
         review={{
           ...incompleteReview,
@@ -494,7 +494,7 @@ describe("EvidenceReviewPanel", () => {
       ...second,
       dataUrl: "data:image/jpeg;base64,c2Vjb25k"
     });
-    const screen = render(
+    const screen = await render(
       <EvidenceReviewPanel
         review={{
           ...incompleteReview,
@@ -506,9 +506,9 @@ describe("EvidenceReviewPanel", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("View first crop from source photo 1"));
+    await fireEvent.press(screen.getByLabelText("View first crop from source photo 1"));
     const firstSignal = mockLoadAiInspectionView.mock.calls[0][2].signal;
-    fireEvent.press(screen.getByLabelText("View second crop from source photo 2"));
+    await fireEvent.press(screen.getByLabelText("View second crop from source photo 2"));
 
     await waitFor(() => expect(firstSignal.aborted).toBe(true));
     expect(

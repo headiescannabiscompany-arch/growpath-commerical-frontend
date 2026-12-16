@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 import React from "react";
 import { Platform, Text } from "react-native";
 import { act, fireEvent, render } from "@testing-library/react-native";
@@ -17,6 +16,27 @@ import Boundary, {
 } from "@/components/courseGifts/CourseGiftWebBoundary";
 import { applyPublicRouteMetadata, metadataForPathname } from "@/seo/publicRouteMetadata";
 import { filterMarketingEvent } from "@/analytics/marketingPolicy";
+
+// Install the real DOM after the React Native Jest preset initializes its globals.
+const { createRequire } = require("node:module");
+const requireFromEnvironment = createRequire(require.resolve("jest-environment-jsdom"));
+const { JSDOM } = require("node:module").prototype.require(requireFromEnvironment.resolve("jsdom"));
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
+  url: "http://localhost/"
+});
+Object.defineProperties(globalThis, {
+  window: { configurable: true, writable: true, value: dom.window },
+  document: { configurable: true, writable: true, value: dom.window.document }
+});
+afterAll(() => {
+  dom.window.close();
+  if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+  else Reflect.deleteProperty(globalThis, "window");
+  if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
+  else Reflect.deleteProperty(globalThis, "document");
+});
 
 const mockNavigate = jest.fn();
 const mockInvoke = jest.fn();
@@ -216,22 +236,22 @@ describe("course gift private web flow", () => {
         "",
         `/login?next=${encodeURIComponent(destination)}`
       );
-      const view = render(<LoginScreen />);
-      fireEvent.changeText(
+      const view = await render(<LoginScreen />);
+      await fireEvent.changeText(
         view.getByLabelText("Email address"),
         "synthetic@example.invalid"
       );
-      fireEvent.changeText(
+      await fireEvent.changeText(
         view.getByLabelText("Password"),
         "synthetic-password-not-a-credential"
       );
       await act(async () => {
-        fireEvent.press(view.getByLabelText("Sign in"));
+        await fireEvent.press(view.getByLabelText("Sign in"));
       });
       expect(mockAuth.login).toHaveBeenCalledTimes(1);
       expect(mockNavigate).toHaveBeenCalledWith(destination);
       expect(mockInvoke).not.toHaveBeenCalled();
-      view.unmount();
+      await view.unmount();
     }
   );
   it.each([
@@ -321,9 +341,9 @@ describe("course gift private web flow", () => {
 
   it.each([GiftScreen, GiftCheckoutScreen])(
     "keeps the public route and boundary disabled without reading credentials",
-    (Screen) => {
+    async (Screen) => {
       window.history.replaceState(null, "", `${path}#token=${token}`);
-      const view = render(
+      const view = await render(
         <Boundary>
           <Screen />
         </Boundary>
@@ -343,7 +363,7 @@ describe("course gift private web flow", () => {
       isAuthed: true,
       meStatus: "ready"
     };
-    const view = render(
+    const view = await render(
       <InternalCourseGiftWebBoundary>
         <GiftScreen />
       </InternalCourseGiftWebBoundary>
@@ -351,7 +371,7 @@ describe("course gift private web flow", () => {
     expect(mockInvoke).not.toHaveBeenCalled();
     mockInvoke.mockResolvedValueOnce(preview);
     await act(async () => {
-      fireEvent.press(view.getByText("Review course gift"));
+      await fireEvent.press(view.getByText("Review course gift"));
     });
     expect(view.getByText(preview.courseTitle)).toBeTruthy();
     expect(mockInvoke).toHaveBeenCalledTimes(1);
@@ -362,12 +382,12 @@ describe("course gift private web flow", () => {
       enrollmentId: "5".repeat(24)
     });
     await act(async () => {
-      fireEvent.press(view.getByText("Claim course gift"));
+      await fireEvent.press(view.getByText("Claim course gift"));
     });
     expect(view.getByText(/Course gift claimed/)).toBeTruthy();
-    fireEvent.press(view.getByText("Open course"));
+    await fireEvent.press(view.getByText("Open course"));
     expect(mockNavigate).toHaveBeenCalledWith(`/courses?courseId=${preview.courseId}`);
-    view.unmount();
+    await view.unmount();
   });
   it("hides prior UI as authentication becomes pending, without re-requesting", async () => {
     window.history.replaceState(null, "", `${path}#token=${token}`);
@@ -383,18 +403,18 @@ describe("course gift private web flow", () => {
         <GiftScreen />
       </InternalCourseGiftWebBoundary>
     );
-    const view = render(tree());
+    const view = await render(tree());
     mockInvoke.mockResolvedValueOnce(preview);
     await act(async () => {
-      fireEvent.press(view.getByText("Review course gift"));
+      await fireEvent.press(view.getByText("Review course gift"));
     });
     mockAuth = { ...mockAuth, meStatus: "loading" };
-    view.rerender(tree());
+    await view.rerender(tree());
     expect(view.queryByText(preview.courseTitle)).toBeNull();
     expect(view.queryByText("Claim course gift")).toBeNull();
     expect(view.getByText(/Waiting for your sign-in/)).toBeTruthy();
     expect(mockInvoke).toHaveBeenCalledTimes(1);
-    view.unmount();
+    await view.unmount();
   });
   it("shows payment status separately from delivery or access and never opens checkout", async () => {
     window.history.replaceState(null, "", checkout);
@@ -405,23 +425,23 @@ describe("course gift private web flow", () => {
       isAuthed: true,
       meStatus: "ready"
     };
-    const view = render(
+    const view = await render(
       <InternalCourseGiftWebBoundary>
         <GiftCheckoutScreen />
       </InternalCourseGiftWebBoundary>
     );
     mockInvoke.mockResolvedValueOnce(payment);
     await act(async () => {
-      fireEvent.press(view.getByText("Check this payment attempt"));
+      await fireEvent.press(view.getByText("Check this payment attempt"));
     });
     expect(view.getByText(/A payment record exists/)).toBeTruthy();
     expect(view.queryByText("Open course")).toBeNull();
     expect(mockNavigate).not.toHaveBeenCalled();
-    view.unmount();
+    await view.unmount();
   });
-  it("keeps native and unrelated children outside the internal flow", () => {
+  it("keeps native and unrelated children outside the internal flow", async () => {
     Object.defineProperty(Platform, "OS", { configurable: true, value: "android" });
-    const view = render(
+    const view = await render(
       <InternalCourseGiftWebBoundary>
         <GiftScreen />
         <Text>Unchanged child</Text>
@@ -430,7 +450,7 @@ describe("course gift private web flow", () => {
     expect(view.getByText(/Course gifting is not available yet/)).toBeTruthy();
     expect(view.getByText("Unchanged child")).toBeTruthy();
     expect(mockInvoke).not.toHaveBeenCalled();
-    view.unmount();
+    await view.unmount();
   });
   it.each([path, checkout])(
     "removes public schema/share identity and excludes telemetry for %s",

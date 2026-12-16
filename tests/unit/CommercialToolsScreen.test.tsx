@@ -3,10 +3,15 @@ import { fireEvent, render } from "@testing-library/react-native";
 
 import CommercialToolsScreen from "@/screens/commercial/CommercialToolsScreen";
 
+// SDK 58 ScreenContainer consumes the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 describe("CommercialToolsScreen", () => {
-  it("routes marketing work to Marketing Planner instead of fake advertising", () => {
+  it("routes marketing work to Marketing Planner instead of fake advertising", async () => {
     const navigate = jest.fn();
-    const screen = render(<CommercialToolsScreen navigation={{ navigate }} />);
+    const screen = await render(<CommercialToolsScreen navigation={{ navigate }} />);
 
     expect(screen.getByText("Marketing Planner")).toBeTruthy();
     expect(screen.getByText("Storefront")).toBeTruthy();
@@ -15,9 +20,9 @@ describe("CommercialToolsScreen", () => {
     expect(screen.queryByText("Marketplace")).toBeNull();
     expect(screen.queryByText("Marketplace Integrations")).toBeNull();
 
-    fireEvent.press(screen.getByText("Storefront"));
-    fireEvent.press(screen.getByText("Marketing Planner"));
-    fireEvent.press(screen.getByText("Feed / Campaigns"));
+    await fireEvent.press(screen.getByText("Storefront"));
+    await fireEvent.press(screen.getByText("Marketing Planner"));
+    await fireEvent.press(screen.getByText("Feed / Campaigns"));
 
     expect(navigate).toHaveBeenCalledWith("Storefront");
     expect(navigate).toHaveBeenCalledWith("MarketingPlanner");

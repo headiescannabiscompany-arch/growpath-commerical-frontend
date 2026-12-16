@@ -88,15 +88,12 @@ export function InternalCourseGiftScopedEntryBoundary(props: Options) {
     entitlements.facilityRole,
     facility.selectedId
   ]);
-  const generation = useRef({ scope, token: auth.token, revision: 1 });
-  if (scope !== generation.current.scope || auth.token !== generation.current.token) {
-    generation.current = {
-      scope,
-      token: auth.token,
-      revision: generation.current.revision + 1
-    };
+  const [generation, setGeneration] = useState({ scope, token: auth.token, revision: 1 });
+  let revision = generation.revision;
+  if (scope !== generation.scope || auth.token !== generation.token) {
+    revision += 1;
+    setGeneration({ scope, token: auth.token, revision });
   }
-  const revision = generation.current.revision;
   const value = useMemo<EntryContext | null>(
     () =>
       ready

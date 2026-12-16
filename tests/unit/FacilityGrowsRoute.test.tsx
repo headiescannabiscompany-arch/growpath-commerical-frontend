@@ -57,6 +57,21 @@ jest.mock("@/hooks/useApiErrorHandler", () => ({
   useApiErrorHandler: () => mockApiErrorHandler
 }));
 
+function getRefresh(screen: Awaited<ReturnType<typeof render>>) {
+  type RefreshProps = React.ComponentProps<typeof RefreshControl>;
+  const controls = screen.container
+    .queryAll((node) => node.type === "RCTScrollView")
+    .map((node) => node.props.refreshControl)
+    .filter((control): control is React.ReactElement<RefreshProps> =>
+      React.isValidElement<RefreshProps>(control) && control.type === RefreshControl
+    );
+  const callback = controls[0]?.props.onRefresh;
+  if (controls.length !== 1 || !callback) {
+    throw new Error("Expected one Facility scroll view with its actual refresh control.");
+  }
+  return callback;
+}
+
 describe("FacilityGrowsTab", () => {
   beforeEach(() => {
     jest.resetAllMocks();
@@ -75,7 +90,7 @@ describe("FacilityGrowsTab", () => {
         { id: "grow-1", name: "Summer crop", roomId: "room-1", startDate: "2026-07-20" }
       ]
     });
-    const screen = render(<FacilityGrowsTab />);
+    const screen = await render(<FacilityGrowsTab />);
     await waitFor(() =>
       expect(screen.getByText("Room: Flower Room · Started: Jul 20, 2026")).toBeTruthy()
     );
@@ -89,14 +104,14 @@ describe("FacilityGrowsTab", () => {
     mockApiRequest.mockResolvedValue({
       grows: [{ id: "grow-1", name: "Summer crop", roomId: "room-1" }]
     });
-    const screen = render(<FacilityGrowsTab />);
+    const screen = await render(<FacilityGrowsTab />);
     await waitFor(() =>
       expect(screen.getByText("Room names unavailable. Refresh to retry.")).toBeTruthy()
     );
     expect(screen.getByText("Summer crop")).toBeTruthy();
     expect(screen.getByText("Room: Linked room · Started: Not set")).toBeTruthy();
     mockFetchRooms.mockResolvedValue([{ id: "room-1", name: "Flower Room" }]);
-    fireEvent.press(screen.getByLabelText("Refresh facility grows"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility grows"));
     await waitFor(() =>
       expect(screen.getByText("Room: Flower Room · Started: Not set")).toBeTruthy()
     );
@@ -104,12 +119,20 @@ describe("FacilityGrowsTab", () => {
   });
 
   it("opens supported grow setup for the exact room from the empty state", async () => {
-    const screen = render(<FacilityGrowsTab />);
+    let finishRead: (value: { grows: [] }) => void = () => {};
+    mockApiRequest.mockImplementationOnce(() => new Promise((resolve) => {
+      finishRead = resolve;
+    }));
+    const screen = await render(<FacilityGrowsTab />);
 
-    expect(screen.getByLabelText("Loading facility grows").props).toMatchObject({
-      accessibilityLiveRegion: "polite",
-      accessibilityRole: "progressbar"
-    });
+    try {
+      expect(screen.getByLabelText("Loading facility grows").props).toMatchObject({
+        accessibilityLiveRegion: "polite",
+        accessibilityRole: "progressbar"
+      });
+    } finally {
+      await act(async () => finishRead({ grows: [] }));
+    }
 
     await waitFor(() =>
       expect(screen.getByText("No grows in this room yet")).toBeTruthy()
@@ -120,7 +143,7 @@ describe("FacilityGrowsTab", () => {
       )
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Start grow in Flower Room"));
+    await fireEvent.press(screen.getByLabelText("Start grow in Flower Room"));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/onboarding/start-grow",
@@ -140,13 +163,13 @@ describe("FacilityGrowsTab", () => {
     mockApiRequest.mockResolvedValueOnce({
       grows: [{ id: "grow-old", name: "Old grow", roomId: "room-1" }]
     });
-    const screen = render(<FacilityGrowsTab />);
+    const screen = await render(<FacilityGrowsTab />);
     mockParams = { roomId: "room-2", roomName: "Current room" };
     mockApiRequest.mockResolvedValue({
       grows: [{ id: "grow-new", name: "Current grow", roomId: "room-2" }]
     });
     mockFetchRooms.mockResolvedValue([{ id: "room-2", name: "Current room" }]);
-    screen.rerender(<FacilityGrowsTab />);
+    await screen.rerender(<FacilityGrowsTab />);
     await screen.findByText("Room: Current room · Started: Not set");
     await act(async () => finishRooms([{ id: "room-1", name: "Old room" }]));
     expect(screen.getByText("Current grow")).toBeTruthy();
@@ -158,7 +181,7 @@ describe("FacilityGrowsTab", () => {
     mockParams = {};
     mockFacilityRole = "VIEWER";
     mockCanWriteGrows = false;
-    const screen = render(<FacilityGrowsTab />);
+    const screen = await render(<FacilityGrowsTab />);
 
     await waitFor(() => expect(screen.getByText("No facility grows yet")).toBeTruthy());
     expect(
@@ -178,12 +201,12 @@ describe("FacilityGrowsTab", () => {
     mockApiRequest.mockResolvedValue({
       grows: [{ id: "grow-1", name: "Summer crop", stage: "Flower" }]
     });
-    const screen = render(<FacilityGrowsTab />);
+    const screen = await render(<FacilityGrowsTab />);
 
     const growLink = await screen.findByRole("link", {
       name: "Open facility grow Summer crop"
     });
-    fireEvent.press(growLink);
+    await fireEvent.press(growLink);
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/home/facility/grows/[id]",
@@ -193,19 +216,29 @@ describe("FacilityGrowsTab", () => {
 
   it("does not issue duplicate refresh requests while a grow load is pending", async () => {
     mockParams = {};
-    const screen = render(<FacilityGrowsTab />);
+    const screen = await render(<FacilityGrowsTab />);
     await waitFor(() => expect(screen.getByText("No facility grows yet")).toBeTruthy());
     const callsBeforeRefresh = mockApiRequest.mock.calls.length;
-    mockApiRequest.mockImplementation(() => new Promise(() => {}));
-    const refreshControl = screen.UNSAFE_getByType(RefreshControl);
+    let finishRead: (value: { grows: [] }) => void = () => {};
+    mockApiRequest.mockImplementation(() => new Promise((resolve) => {
+      finishRead = resolve;
+    }));
+    const refresh = getRefresh(screen);
+    let pending: unknown[] = [];
 
-    act(() => {
-      refreshControl.props.onRefresh();
-      refreshControl.props.onRefresh();
-    });
+    try {
+      await act(() => {
+        pending = [refresh(), refresh()];
+      });
 
-    expect(mockApiRequest).toHaveBeenCalledTimes(callsBeforeRefresh + 1);
-    expect(mockFetchRooms).toHaveBeenCalledTimes(callsBeforeRefresh + 1);
-    screen.unmount();
+      expect(mockApiRequest).toHaveBeenCalledTimes(callsBeforeRefresh + 1);
+      expect(mockFetchRooms).toHaveBeenCalledTimes(callsBeforeRefresh + 1);
+    } finally {
+      await screen.unmount();
+      await act(async () => {
+        finishRead({ grows: [] });
+        await Promise.all(pending);
+      });
+    }
   });
 });

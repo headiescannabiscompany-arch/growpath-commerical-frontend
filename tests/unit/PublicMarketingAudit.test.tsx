@@ -6,8 +6,7 @@ import marketing from "@/components/marketing/publicMarketing.json";
 import { PLAN_LIMITS } from "@/config/planLimits";
 import { FREE_POLICY } from "@/config/freePolicy";
 import { getPublicTestimonials } from "@/api/testimonials";
-import PublicTestimonials from "@/components/marketing/PublicTestimonials";
-import { Link } from "expo-router";
+
 jest.mock("@/components/marketing/PublicCommunityActivity", () => () => null);
 
 jest.mock("@/api/testimonials", () => ({
@@ -17,8 +16,8 @@ jest.mock("@/api/testimonials", () => ({
 describe("HeyCatch audit corrections", () => {
   it.each(["home", "about"] as const)(
     "renders the confirmed founder and product attribution on %s",
-    (page) => {
-      const screen = render(<PublicLandingPage page={page} />);
+    async (page) => {
+      const screen = await render(<PublicLandingPage page={page} />);
       const rendered = JSON.stringify(screen.toJSON());
       expect(rendered).toContain("John Collins, who goes by Jay, founded GrowPathAI.");
       expect(rendered).toContain("GrowPathAI is a product of Triple Bag Genetics, LLC.");
@@ -29,15 +28,15 @@ describe("HeyCatch audit corrections", () => {
       expect(rendered).not.toContain("Exploring the Growing Universe");
       expect(
         screen
-          .UNSAFE_getAllByType(Link)
+          .getAllByRole("link")
           .some((link) => link.props.href === "https://youtube.com/@etgujay")
       ).toBe(false);
     }
   );
   it.each(["home", "pricing"] as const)(
     "keeps factual reassurance with the primary signup action on %s",
-    (page) => {
-      const screen = render(<PublicLandingPage page={page} />);
+    async (page) => {
+      const screen = await render(<PublicLandingPage page={page} />);
       expect(screen.getByText(marketing.ctaReassurance)).toBeTruthy();
       expect(marketing.ctaReassurance).toContain("Eligible paid checkout");
       expect(marketing.ctaReassurance).toContain("does not store full card numbers");
@@ -46,8 +45,8 @@ describe("HeyCatch audit corrections", () => {
       );
     }
   );
-  it("names storefront sales and protected downloads without promising payment approval", () => {
-    const screen = render(<PublicLandingPage page="grow-stores" />);
+  it("names storefront sales and protected downloads without promising payment approval", async () => {
+    const screen = await render(<PublicLandingPage page="grow-stores" />);
     expect(
       screen.getByRole("header", { name: "Product sales and order follow-up" })
     ).toBeTruthy();
@@ -73,8 +72,8 @@ describe("HeyCatch audit corrections", () => {
       /Interactive Framework Builders|Dart Bank|bank-approved|instant cashout/
     );
   });
-  it("keeps Personal creators separate from Commercial seller features", () => {
-    const screen = render(<PublicLandingPage page="creators-educators" />);
+  it("keeps Personal creators separate from Commercial seller features", async () => {
+    const screen = await render(<PublicLandingPage page="creators-educators" />);
     expect(
       screen.getByText(/You do not need Commercial or a separate creator signup/)
     ).toBeTruthy();
@@ -85,9 +84,9 @@ describe("HeyCatch audit corrections", () => {
       "My Storefront Offers"
     );
   });
-  it("links public plant findings and Forum groups from the relevant Features cards", () => {
-    const screen = render(<PublicLandingPage page="features" />);
-    const links = screen.UNSAFE_getAllByType(Link);
+  it("links public plant findings and Forum groups from the relevant Features cards", async () => {
+    const screen = await render(<PublicLandingPage page="features" />);
+    const links = screen.getAllByRole("link");
     for (const [href, label] of [
       ["/field-observations", "Explore publicly shared plant findings"],
       ["/communities", "Browse Forum groups by crop and workflow"]
@@ -100,10 +99,10 @@ describe("HeyCatch audit corrections", () => {
   });
   it.each(["home", "about"] as const)(
     "shows the supplied founder profile without tracking parameters on %s",
-    (page) => {
-      const screen = render(<PublicLandingPage page={page} />);
+    async (page) => {
+      const screen = await render(<PublicLandingPage page={page} />);
       const links = screen
-        .UNSAFE_getAllByType(Link)
+        .getAllByRole("link")
         .filter((link) => link.props.href === marketing.founder.socialUrl);
       expect(links).toHaveLength(1);
       expect(links[0].props.children).toBe("Jay on LinkedIn");
@@ -116,10 +115,10 @@ describe("HeyCatch audit corrections", () => {
       "repeat what worked — the way serious growers do"
     );
   });
-  it("links reviewed output from Pro pricing and the payments FAQ without a refund promise", () => {
-    const screen = render(<PublicLandingPage page="pricing" />);
+  it("links reviewed output from Pro pricing and the payments FAQ without a refund promise", async () => {
+    const screen = await render(<PublicLandingPage page="pricing" />);
     const previewLinks = screen
-      .UNSAFE_getAllByType(Link)
+      .getAllByRole("link")
       .filter((link) => link.props.href === "/demo?story=pro");
     expect(previewLinks).toHaveLength(2);
     expect(previewLinks[0].props.children).toBe(
@@ -132,8 +131,8 @@ describe("HeyCatch audit corrections", () => {
       "we do not promise an unconditional money-back guarantee"
     );
   });
-  it("introduces Facility from the homepage through crop-neutral daily work", () => {
-    const screen = render(<PublicLandingPage page="home" />);
+  it("introduces Facility from the homepage through crop-neutral daily work", async () => {
+    const screen = await render(<PublicLandingPage page="home" />);
     const facility = marketing.pages.home.sections.find(
       (section) => section.title === "Facilities"
     )!;
@@ -143,8 +142,8 @@ describe("HeyCatch audit corrections", () => {
     expect(facility.body).not.toMatch(/METRC|cannabis/i);
     expect(facility.href).toBe("/facility-management");
   });
-  it("leads the Facility page with horticulture team operations rather than METRC", () => {
-    const screen = render(<PublicLandingPage page="facility-management" />);
+  it("leads the Facility page with horticulture team operations rather than METRC", async () => {
+    const screen = await render(<PublicLandingPage page="facility-management" />);
     const facility = marketing.pages["facility-management"];
     expect(screen.getByText("For horticulture teams")).toBeTruthy();
     expect(screen.getByText(facility.intro)).toBeTruthy();
@@ -154,8 +153,8 @@ describe("HeyCatch audit corrections", () => {
       /METRC|cannabis/i
     );
   });
-  it("explains the separate METRC connection and its current limits after daily operations", () => {
-    const screen = render(<PublicLandingPage page="facility-management" />);
+  it("explains the separate METRC connection and its current limits after daily operations", async () => {
+    const screen = await render(<PublicLandingPage page="facility-management" />);
     const sections = marketing.pages["facility-management"].sections;
     const metrcIndex = sections.findIndex(
       (section) => section.title === "Where METRC fits"
@@ -180,15 +179,15 @@ describe("HeyCatch audit corrections", () => {
   });
   it.each(["home", "personal-grower", "pricing", "about"] as const)(
     "reuses one dynamic, empty-by-default feedback surface on %s",
-    (page) => {
-      const screen = render(<PublicLandingPage page={page} />);
-      expect(screen.UNSAFE_getAllByType(PublicTestimonials)).toHaveLength(1);
+    async (page) => {
+      const screen = await render(<PublicLandingPage page={page} />);
+      expect(getPublicTestimonials).toHaveBeenCalledTimes(1);
       expect(screen.queryByText("Feedback from growers")).toBeNull();
       expect(screen.queryByText("Most popular")).toBeNull();
     }
   );
-  it("anchors Pro against a user's own tool spend without an invented saving", () => {
-    const screen = render(<PublicLandingPage page="pricing" />);
+  it("anchors Pro against a user's own tool spend without an invented saving", async () => {
+    const screen = await render(<PublicLandingPage page="pricing" />);
     expect(screen.getByText(marketing.pricingAlternativeAnchor)).toBeTruthy();
     expect(marketing.pricingAlternativeAnchor).toContain("Your savings depend");
   });
@@ -199,8 +198,8 @@ describe("HeyCatch audit corrections", () => {
       .mockImplementation(() => ({ remove: jest.fn() }));
   });
 
-  it("preserves the founder's book-first origin with crop-neutral wording", () => {
-    const screen = render(<PublicLandingPage page="about" />);
+  it("preserves the founder's book-first origin with crop-neutral wording", async () => {
+    const screen = await render(<PublicLandingPage page="about" />);
     expect(screen.getByText(marketing.founder.historyNote)).toBeTruthy();
     for (const section of marketing.founder.historySections) {
       expect(screen.getByText(section.title)).toBeTruthy();
@@ -214,8 +213,8 @@ describe("HeyCatch audit corrections", () => {
   });
   it.each(["about", "creators-educators"] as const)(
     "crop-neutral public copy omits cannabis references on %s",
-    (page) => {
-      const screen = render(<PublicLandingPage page={page} />);
+    async (page) => {
+      const screen = await render(<PublicLandingPage page={page} />);
       expect(JSON.stringify(screen.toJSON())).not.toMatch(
         /\b(?:cannabis|marijuana|hemp|thc|cbd)\b|bud shots|Jorge Cervantes|LAWNS framework|Exploring the Growing Universe/i
       );
@@ -224,8 +223,8 @@ describe("HeyCatch audit corrections", () => {
     }
   );
 
-  it("uses a personal-grower hero and scope limits without outcome promises", () => {
-    const screen = render(<PublicLandingPage page="home" />);
+  it("uses a personal-grower hero and scope limits without outcome promises", async () => {
+    const screen = await render(<PublicLandingPage page="home" />);
     expect(screen.getByText("The grow journal that remembers every run.")).toBeTruthy();
     expect(
       screen.getByText(
@@ -246,20 +245,20 @@ describe("HeyCatch audit corrections", () => {
     }
     expect(marketing.plans[0].credits).toBe(FREE_POLICY.aiCreditsPerWeek);
   });
-  it("shows pricing FAQs and a recommendation, never invented popularity", () => {
-    const screen = render(<PublicLandingPage page="pricing" />);
+  it("shows pricing FAQs and a recommendation, never invented popularity", async () => {
+    const screen = await render(<PublicLandingPage page="pricing" />);
     for (const f of marketing.pricingFaq) expect(screen.getByText(f.title)).toBeTruthy();
     expect(screen.getByText("Recommended for growing beyond Free")).toBeTruthy();
     expect(screen.queryByText("Most popular")).toBeNull();
     expect(JSON.stringify(screen.toJSON())).not.toContain("unlimited AI");
   });
-  it("keeps the founder identity without the cited show promotion or invented proof", () => {
-    const screen = render(<PublicLandingPage page="about" />);
+  it("keeps the founder identity without the cited show promotion or invented proof", async () => {
+    const screen = await render(<PublicLandingPage page="about" />);
     expect(JSON.stringify(screen.toJSON())).not.toContain(
       "Watch Exploring the Growing Universe on YouTube"
     );
     expect(marketing.founder.showUrl).toBe("");
-    const links = screen.UNSAFE_getAllByType(Link);
+    const links = screen.getAllByRole("link");
     expect(links.some((link) => link.props.href === "https://youtube.com/@etgujay")).toBe(false);
     expect(links.some((link) => link.props.href === "/contact")).toBe(true);
     expect(links.every((link) => typeof link.props.href !== "string" || link.props.href.length > 0)).toBe(true);
@@ -275,12 +274,21 @@ describe("HeyCatch audit corrections", () => {
   });
   it.each(["vs/plntrk", "vs/grow-with-jane"] as const)(
     "offers source-linked comparisons at %s",
-    (page) => {
-      const screen = render(<PublicLandingPage page={page} />);
+    async (page) => {
+      const screen = await render(<PublicLandingPage page={page} />);
       expect(screen.getByText(marketing.pages[page].title)).toBeTruthy();
       expect(
         marketing.pages[page].sections.some((s) => s.href.startsWith("https://"))
       ).toBe(true);
     }
   );
+});
+
+// Restore the installed native Link renderer for these public-page checks.
+beforeEach(() => {
+  const router = jest.requireMock<typeof import("expo-router")>("expo-router");
+  const { Link: ActualLink } = jest.requireActual<Pick<typeof router, "Link">>(
+    "expo-router/build/link/Link"
+  );
+  jest.spyOn(router, "Link").mockImplementation((props) => React.createElement(ActualLink, props));
 });

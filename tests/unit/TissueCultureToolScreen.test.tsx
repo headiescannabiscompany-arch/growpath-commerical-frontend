@@ -79,38 +79,38 @@ jest.mock("@/features/personal/tools/saveToolRunAndOpenJournal", () => ({
 
 const title = "Tissue Culture Batch Review";
 
-function fillRequired(screen: ReturnType<typeof render>) {
-  fireEvent.changeText(screen.getByLabelText(`${title} Project name`), "MAC1 TC");
-  fireEvent.changeText(screen.getByLabelText(`${title} Batch number`), "TC-042");
-  fireEvent.press(screen.getByLabelText(`${title} Workflow lane: Production line`));
-  fireEvent.press(screen.getByLabelText(`${title} Stage: Initiation (Stage 1)`));
-  fireEvent.press(
+async function fillRequired(screen: Awaited<ReturnType<typeof render>>) {
+  await fireEvent.changeText(screen.getByLabelText(`${title} Project name`), "MAC1 TC");
+  await fireEvent.changeText(screen.getByLabelText(`${title} Batch number`), "TC-042");
+  await fireEvent.press(screen.getByLabelText(`${title} Workflow lane: Production line`));
+  await fireEvent.press(screen.getByLabelText(`${title} Stage: Initiation (Stage 1)`));
+  await fireEvent.press(
     screen.getByLabelText(`${title} Direct inspection status: Mixed visible condition`)
   );
   const observationLabel = `${title} Observation date/time`;
-  fireEvent.press(screen.getByLabelText(observationLabel));
-  fireEvent(screen.getByLabelText(`${observationLabel} year`), "valueChange", 2026);
-  fireEvent(screen.getByLabelText(`${observationLabel} month`), "valueChange", 7);
-  fireEvent.press(screen.getByLabelText(`${observationLabel} day 2026-07-21`));
-  fireEvent(screen.getByLabelText(`${observationLabel} hour`), "valueChange", 14);
-  fireEvent(screen.getByLabelText(`${observationLabel} minute`), "valueChange", 30);
-  fireEvent.press(screen.getByLabelText(`${observationLabel} use selected date`));
-  fireEvent.changeText(
+  await fireEvent.press(screen.getByLabelText(observationLabel));
+  await fireEvent(screen.getByLabelText(`${observationLabel} year`), "valueChange", 2026);
+  await fireEvent(screen.getByLabelText(`${observationLabel} month`), "valueChange", 7);
+  await fireEvent.press(screen.getByLabelText(`${observationLabel} day 2026-07-21`));
+  await fireEvent(screen.getByLabelText(`${observationLabel} hour`), "valueChange", 14);
+  await fireEvent(screen.getByLabelText(`${observationLabel} minute`), "valueChange", 30);
+  await fireEvent.press(screen.getByLabelText(`${observationLabel} use selected date`));
+  await fireEvent.changeText(
     screen.getByLabelText(`${title} Observation source`),
     "Ailda direct count at rack TC-2"
   );
-  fireEvent.changeText(screen.getByLabelText(`${title} Total vessels`), "12");
-  fireEvent.changeText(screen.getByLabelText(`${title} Contaminated vessels`), "3");
-  fireEvent.changeText(
+  await fireEvent.changeText(screen.getByLabelText(`${title} Total vessels`), "12");
+  await fireEvent.changeText(screen.getByLabelText(`${title} Contaminated vessels`), "3");
+  await fireEvent.changeText(
     screen.getByLabelText(`${title} Fungal-like appearance vessels`),
     "1"
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText(`${title} Browning / oxidized vessels`),
     "2"
   );
-  fireEvent.changeText(screen.getByLabelText(`${title} Stalled vessels`), "2");
-  fireEvent.changeText(screen.getByLabelText(`${title} Rooted vessels`), "4");
+  await fireEvent.changeText(screen.getByLabelText(`${title} Stalled vessels`), "2");
+  await fireEvent.changeText(screen.getByLabelText(`${title} Rooted vessels`), "4");
 }
 
 describe("TissueCultureToolRoute", () => {
@@ -198,49 +198,49 @@ describe("TissueCultureToolRoute", () => {
     });
   });
 
-  it("starts blank and refuses to create a fake batch", () => {
-    const screen = render(<TissueCultureToolRoute />);
+  it("starts blank and refuses to create a fake batch", async () => {
+    const screen = await render(<TissueCultureToolRoute />);
 
     expect(screen.getByLabelText(`${title} Project name`).props.value).toBe("");
     expect(screen.getByLabelText(`${title} Total vessels`).props.value).toBe("");
-    fireEvent.press(screen.getByLabelText(`Run ${title}`));
+    await fireEvent.press(screen.getByLabelText(`Run ${title}`));
 
     expect(screen.getByText(/Complete the required fields: Project name/i)).toBeTruthy();
     expect(mockRunCalculator).not.toHaveBeenCalled();
   });
 
   it("submits measured evidence and creates traceable workflow tasks", async () => {
-    const screen = render(<TissueCultureToolRoute />);
+    const screen = await render(<TissueCultureToolRoute />);
     const ownedChoice = await screen.findByLabelText(
       `${title} Owned genetics record: Synthetic owned entry`
     );
     expect(ownedChoice).toHaveStyle({ flexBasis: "100%", maxWidth: "100%" });
-    fireEvent.press(ownedChoice);
+    await fireEvent.press(ownedChoice);
     expect(ownedChoice.props.accessibilityState.checked).toBe(true);
     expect(screen.queryByText("Synthetic proposal")).toBeNull();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText(`${title} Genetics / source-line ID`),
       "Legacy source-line reference"
     );
-    fillRequired(screen);
-    fireEvent.changeText(screen.getByLabelText(`${title} Transfer cycle`), "5");
-    fireEvent.changeText(
+    await fillRequired(screen);
+    await fireEvent.changeText(screen.getByLabelText(`${title} Transfer cycle`), "5");
+    await fireEvent.changeText(
       screen.getByLabelText(`${title} Owner-recorded maximum production transfers`),
       "8"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText(`${title} Next transfer review due in days`),
       "10"
     );
-    fireEvent.changeText(screen.getByLabelText(`${title} Technician / owner`), "Ailda");
-    fireEvent.changeText(screen.getByLabelText(`${title} Media cost`), "40");
-    fireEvent.changeText(screen.getByLabelText(`${title} Vessel / supply cost`), "30");
-    fireEvent.changeText(screen.getByLabelText(`${title} Labor cost`), "50");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText(`${title} Technician / owner`), "Ailda");
+    await fireEvent.changeText(screen.getByLabelText(`${title} Media cost`), "40");
+    await fireEvent.changeText(screen.getByLabelText(`${title} Vessel / supply cost`), "30");
+    await fireEvent.changeText(screen.getByLabelText(`${title} Labor cost`), "50");
+    await fireEvent.changeText(
       screen.getByLabelText(`${title} Sterilization method / protocol`),
       "Validated surface protocol"
     );
-    fireEvent.press(screen.getByLabelText(`Run ${title}`));
+    await fireEvent.press(screen.getByLabelText(`Run ${title}`));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -271,7 +271,7 @@ describe("TissueCultureToolRoute", () => {
       )
     );
     await waitFor(() => expect(screen.getByText(`${title} result`)).toBeTruthy());
-    fireEvent.press(screen.getByText("Create TC Evidence Tasks"));
+    await fireEvent.press(screen.getByText("Create TC Evidence Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -308,12 +308,12 @@ describe("TissueCultureToolRoute", () => {
   });
 
   it("creates a default follow-up from the recorded schedule", async () => {
-    const screen = render(<TissueCultureToolRoute />);
-    fillRequired(screen);
-    fireEvent.press(screen.getByLabelText(`Run ${title}`));
+    const screen = await render(<TissueCultureToolRoute />);
+    await fillRequired(screen);
+    await fireEvent.press(screen.getByLabelText(`Run ${title}`));
 
     await waitFor(() => expect(screen.getByText(`${title} result`)).toBeTruthy());
-    fireEvent.press(screen.getByText("Create Follow-up Task"));
+    await fireEvent.press(screen.getByText("Create Follow-up Task"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(

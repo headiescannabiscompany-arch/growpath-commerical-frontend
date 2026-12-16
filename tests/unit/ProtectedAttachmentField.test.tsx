@@ -83,13 +83,13 @@ function selectedReceipt() {
   };
 }
 
-function renderExpenseField(
+async function renderExpenseField(
   overrides: Partial<React.ComponentProps<typeof ProtectedAttachmentField>> = {}
 ) {
   const onChange = jest.fn();
   const onUserEdit = jest.fn();
   const onBlockingChange = jest.fn();
-  const screen = render(
+  const screen = await render(
     <ProtectedAttachmentField
       workspace={workspace}
       purpose="expense_receipt"
@@ -139,21 +139,21 @@ describe("ProtectedAttachmentField", () => {
     openUrl.mockRestore();
   });
 
-  it("blocks a new picker when upload types are unavailable", () => {
-    const { screen, onChange } = renderExpenseField({ allowedMimeTypes: [] });
+  it("blocks a new picker when upload types are unavailable", async () => {
+    const { screen, onChange } = await renderExpenseField({ allowedMimeTypes: [] });
     expect(screen.getByLabelText("Add expense receipt attachment")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
+    await fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
     expect(mockPick).not.toHaveBeenCalled();
     expect(mockReserve).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it("keeps saved READY receipts downloadable while new uploads are unavailable", async () => {
-    const { screen } = renderExpenseField({
+    const { screen } = await renderExpenseField({
       allowedMimeTypes: [],
       attachmentIds: [expenseId]
     });
-    fireEvent.press(await screen.findByLabelText("Download receipt.jpg"));
+    await fireEvent.press(await screen.findByLabelText("Download receipt.jpg"));
     await waitFor(() => expect(mockDownload).toHaveBeenCalled());
     expect(mockPick).not.toHaveBeenCalled();
     expect(mockReserve).not.toHaveBeenCalled();
@@ -166,12 +166,12 @@ describe("ProtectedAttachmentField", () => {
         releasePicker = resolve;
       })
     );
-    const { screen, onChange } = renderExpenseField({ allowedMimeTypes: ["image/jpeg"] });
-    fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
+    const { screen, onChange } = await renderExpenseField({ allowedMimeTypes: ["image/jpeg"] });
+    await fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
     expect(mockPick).toHaveBeenCalledWith(
       expect.objectContaining({ type: ["image/jpeg"] })
     );
-    screen.rerender(
+    await screen.rerender(
       <ProtectedAttachmentField
         workspace={workspace}
         purpose="expense_receipt"
@@ -201,9 +201,9 @@ describe("ProtectedAttachmentField", () => {
       options.onProgress(1);
       return { status: 200, etag: '"etag"' };
     });
-    const { screen, onChange, onBlockingChange } = renderExpenseField();
+    const { screen, onChange, onBlockingChange } = await renderExpenseField();
 
-    fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
+    await fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
     expect(await screen.findByText(/Uploading to protected storage: 42%/i)).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
     expect(onBlockingChange).toHaveBeenCalledWith(true);
@@ -232,11 +232,11 @@ describe("ProtectedAttachmentField", () => {
     mockComplete
       .mockRejectedValueOnce(new Error("Check response interrupted"))
       .mockResolvedValueOnce(packet("quarantined"));
-    const { screen, onChange } = renderExpenseField();
-    fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
+    const { screen, onChange } = await renderExpenseField();
+    await fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
     expect(await screen.findByText("Check response interrupted")).toBeTruthy();
     const firstKey = mockComplete.mock.calls[0][2].idempotencyKey;
-    fireEvent.press(screen.getByLabelText("Retry secure check receipt.jpg"));
+    await fireEvent.press(screen.getByLabelText("Retry secure check receipt.jpg"));
 
     expect(await screen.findByText(/Uploaded and quarantined/i)).toBeTruthy();
     expect(mockComplete.mock.calls[1][2].idempotencyKey).toBe(firstKey);
@@ -245,13 +245,13 @@ describe("ProtectedAttachmentField", () => {
 
   it("shows a rejected file and requires an explicit draft removal", async () => {
     mockComplete.mockResolvedValue(packet("rejected"));
-    const { screen, onChange, onBlockingChange } = renderExpenseField();
-    fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
+    const { screen, onChange, onBlockingChange } = await renderExpenseField();
+    await fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
 
     expect(await screen.findByText(/Security checks rejected this file/i)).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
     expect(onBlockingChange).toHaveBeenCalledWith(true);
-    fireEvent.press(screen.getByLabelText("Remove receipt.jpg from current draft"));
+    await fireEvent.press(screen.getByLabelText("Remove receipt.jpg from current draft"));
     await waitFor(() => expect(onBlockingChange).toHaveBeenLastCalledWith(false));
   });
 
@@ -268,10 +268,10 @@ describe("ProtectedAttachmentField", () => {
         cleanupPending: true
       })
     );
-    const { screen, onChange } = renderExpenseField();
-    fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
+    const { screen, onChange } = await renderExpenseField();
+    await fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
     await screen.findByText(/Uploading to protected storage: 20%/i);
-    fireEvent.press(screen.getByLabelText("Cancel receipt.jpg"));
+    await fireEvent.press(screen.getByLabelText("Cancel receipt.jpg"));
 
     expect(
       await screen.findByText(/Protected-storage cleanup is still pending/i)
@@ -300,7 +300,7 @@ describe("ProtectedAttachmentField", () => {
       attachment: attachment("ready", { id, purpose }),
       quota: quota(1200, 1200)
     }));
-    const screen = render(
+    const screen = await render(
       <ProtectedAttachmentField
         workspace={workspace}
         purpose={purpose}
@@ -324,7 +324,7 @@ describe("ProtectedAttachmentField", () => {
   it("preserves an existing saved ID when status loading fails, then allows retry", async () => {
     mockGet.mockRejectedValueOnce(new Error("Status unavailable"));
     const onChange = jest.fn();
-    const { screen, onBlockingChange } = renderExpenseField({
+    const { screen, onBlockingChange } = await renderExpenseField({
       attachmentIds: [expenseId],
       onChange
     });
@@ -335,16 +335,16 @@ describe("ProtectedAttachmentField", () => {
     expect(onBlockingChange).toHaveBeenLastCalledWith(true);
 
     mockGet.mockResolvedValueOnce(packet("ready"));
-    fireEvent.press(screen.getByLabelText("Refresh status Saved attachment"));
+    await fireEvent.press(screen.getByLabelText("Refresh status Saved attachment"));
     expect(await screen.findByText(/Security checks passed/i)).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
     expect(onBlockingChange).toHaveBeenLastCalledWith(false);
   });
 
   it("opens only the prepared five-minute download for a READY attachment", async () => {
-    const { screen } = renderExpenseField({ attachmentIds: [expenseId] });
+    const { screen } = await renderExpenseField({ attachmentIds: [expenseId] });
     await screen.findByText(/Security checks passed/i);
-    fireEvent.press(screen.getByLabelText("Download receipt.jpg"));
+    await fireEvent.press(screen.getByLabelText("Download receipt.jpg"));
 
     await waitFor(() =>
       expect(openUrl).toHaveBeenCalledWith("https://downloads.example.test/signed")
@@ -366,8 +366,8 @@ describe("ProtectedAttachmentField", () => {
         }
       ]
     });
-    const { screen } = renderExpenseField();
-    fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
+    const { screen } = await renderExpenseField();
+    await fireEvent.press(screen.getByLabelText("Add expense receipt attachment"));
 
     expect(await screen.findByText(/known file type/i)).toBeTruthy();
     expect(mockReserve).not.toHaveBeenCalled();

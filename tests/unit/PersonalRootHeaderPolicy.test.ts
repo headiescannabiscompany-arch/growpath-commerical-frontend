@@ -5,6 +5,21 @@ function read(relativePath: string) {
   return fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
 }
 
+function expectCommercialDetailHeader(
+  layout: string,
+  route: string,
+  title: string,
+  headerShown: boolean
+) {
+  const screen = layout
+    .match(/<Tabs\.Screen\s+name="[^"]+"[\s\S]*?\/>/g)
+    ?.find((entry) => entry.includes(`name="${route}"`));
+  expect(screen).toBeDefined();
+  expect(screen).toContain(`title: "${title}"`);
+  expect(screen).toContain(`headerShown: ${headerShown}`);
+  expect(screen).toMatch(/options=\{\{[^}]*\.\.\.detailTabOptions\b/);
+}
+
 describe("Personal root header policy", () => {
   test("keeps the outer tab navigator from duplicating page and stack titles", () => {
     const tabsLayout = read("src/app/home/personal/(tabs)/_layout.tsx");
@@ -65,25 +80,30 @@ describe("Personal root header policy", () => {
     expect(toolsLayout).toContain(
       'options={{ title: "Environment Review", headerShown: false }}'
     );
-    expect(commercialLayout).toContain(
-      'options={{ title: "Environment Review", headerShown: false, href: null }}'
+    expectCommercialDetailHeader(
+      commercialLayout,
+      "tools/environment",
+      "Environment Review",
+      false
     );
   });
 
   test("gives Commercial shared AI tools exactly one heading owner", () => {
     const commercialLayout = read("src/app/home/commercial/_layout.tsx");
 
-    expect(commercialLayout).toContain(
-      'options={{ title: "Diagnose", headerShown: false, href: null }}'
+    expectCommercialDetailHeader(commercialLayout, "tools/diagnose", "Diagnose", false);
+    expectCommercialDetailHeader(commercialLayout, "tools/ipm-scout", "IPM Scout", true);
+    expectCommercialDetailHeader(
+      commercialLayout,
+      "tools/species-crop-id",
+      "Plant & Crop Identification",
+      true
     );
-    expect(commercialLayout).toContain(
-      'options={{ title: "IPM Scout", href: null, headerShown: true }}'
-    );
-    expect(commercialLayout).toMatch(
-      /title: "Plant & Crop Identification",[\s\S]*?headerShown: true/
-    );
-    expect(commercialLayout).toContain(
-      'options={{ title: "Auto Grow Calendar", href: null, headerShown: true }}'
+    expectCommercialDetailHeader(
+      commercialLayout,
+      "tools/auto-grow-calendar",
+      "Auto Grow Calendar",
+      true
     );
   });
 

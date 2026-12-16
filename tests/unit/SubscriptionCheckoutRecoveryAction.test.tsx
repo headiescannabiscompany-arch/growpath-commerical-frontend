@@ -59,24 +59,24 @@ describe("saved self-subscription checkout recovery", () => {
   });
 
   async function ready() {
-    const screen = render(<SubscriptionCheckoutRecoveryAction pending />);
+    const screen = await render(<SubscriptionCheckoutRecoveryAction pending />);
     await waitFor(() => expect(screen.getByLabelText(buttonLabel)).toBeTruthy());
     return screen;
   }
 
-  it("does not fetch or show a control without a pending checkout", () => {
-    const screen = render(<SubscriptionCheckoutRecoveryAction />);
+  it("does not fetch or show a control without a pending checkout", async () => {
+    const screen = await render(<SubscriptionCheckoutRecoveryAction />);
     expect(screen.toJSON()).toBeNull();
     expect(getSubscription).not.toHaveBeenCalled();
   });
 
   it.each(["anonymous", "unverified user", "hydrating"])(
     "does not fetch for %s authentication",
-    (scenario) => {
+    async (scenario) => {
       if (scenario === "anonymous") mockToken = null;
       if (scenario === "unverified user") mockUser = null;
       if (scenario === "hydrating") mockHydrating = true;
-      const screen = render(<SubscriptionCheckoutRecoveryAction pending />);
+      const screen = await render(<SubscriptionCheckoutRecoveryAction pending />);
       expect(screen.toJSON()).toBeNull();
       expect(getSubscription).not.toHaveBeenCalled();
     }
@@ -85,7 +85,7 @@ describe("saved self-subscription checkout recovery", () => {
   it("revalidates the exact attempt and preserves the entire provider URL", async () => {
     const screen = await ready();
     expect(screen.getByText(/saved monthly Pro checkout/)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText(buttonLabel));
+    await fireEvent.press(screen.getByLabelText(buttonLabel));
     await waitFor(() => expect(openExternalUrl).toHaveBeenCalledWith(result.url));
     expect(getSubscription).toHaveBeenCalledTimes(2);
     expect(createCheckoutSession).toHaveBeenCalledTimes(1);
@@ -112,7 +112,7 @@ describe("saved self-subscription checkout recovery", () => {
       const url = `https://checkout.stripe.com/${variant}/pay/${result.sessionId}?locale=en#required_provider_fragment`;
       (createCheckoutSession as jest.Mock).mockResolvedValue({ ...result, url });
       const screen = await ready();
-      fireEvent.press(screen.getByLabelText(buttonLabel));
+      await fireEvent.press(screen.getByLabelText(buttonLabel));
       await waitFor(() => expect(openExternalUrl).toHaveBeenCalledWith(url));
       expect(createCheckoutSession).toHaveBeenCalledTimes(1);
     }
@@ -123,8 +123,8 @@ describe("saved self-subscription checkout recovery", () => {
     const pending = deferred<typeof billing>();
     (getSubscription as jest.Mock).mockReturnValueOnce(pending.promise);
     const button = screen.getByLabelText(buttonLabel);
-    fireEvent.press(button);
-    fireEvent.press(button);
+    await fireEvent.press(button);
+    await fireEvent.press(button);
     expect(getSubscription).toHaveBeenCalledTimes(2);
     await act(async () => pending.resolve(billing));
     await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1));
@@ -149,7 +149,7 @@ describe("saved self-subscription checkout recovery", () => {
   ])("does not request recovery after %s", async (_label, changed) => {
     const screen = await ready();
     (getSubscription as jest.Mock).mockResolvedValueOnce(changed);
-    fireEvent.press(screen.getByLabelText(buttonLabel));
+    await fireEvent.press(screen.getByLabelText(buttonLabel));
     await waitFor(() => expect(screen.getByText(/Checkout state changed/)).toBeTruthy());
     expect(createCheckoutSession).not.toHaveBeenCalled();
     expect(openExternalUrl).not.toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe("saved self-subscription checkout recovery", () => {
   ])("does not open a recovery response with %s", async (_label, changed) => {
     const screen = await ready();
     (createCheckoutSession as jest.Mock).mockResolvedValueOnce(changed);
-    fireEvent.press(screen.getByLabelText(buttonLabel));
+    await fireEvent.press(screen.getByLabelText(buttonLabel));
     await waitFor(() =>
       expect(screen.getByText(/link could not be verified/)).toBeTruthy()
     );
@@ -195,7 +195,7 @@ describe("saved self-subscription checkout recovery", () => {
       (getSubscription as jest.Mock)
         .mockReturnValueOnce(pending.promise)
         .mockResolvedValue({ ...billing, checkoutRecovery: null });
-      const screen = render(<SubscriptionCheckoutRecoveryAction pending />);
+      const screen = await render(<SubscriptionCheckoutRecoveryAction pending />);
       if (scenario === "account switch") {
         mockToken = "other-token";
         mockUser = { id: "other" };
@@ -204,9 +204,9 @@ describe("saved self-subscription checkout recovery", () => {
         mockToken = null;
         mockUser = null;
       }
-      if (scenario === "unmounted") screen.unmount();
+      if (scenario === "unmounted") await screen.unmount();
       else
-        screen.rerender(
+        await screen.rerender(
           <SubscriptionCheckoutRecoveryAction pending={scenario !== "hidden"} />
         );
       await act(async () => pending.resolve(billing));
@@ -223,7 +223,7 @@ describe("saved self-subscription checkout recovery", () => {
       const screen = await ready();
       const pending = deferred<typeof result>();
       (createCheckoutSession as jest.Mock).mockReturnValueOnce(pending.promise);
-      fireEvent.press(screen.getByLabelText(buttonLabel));
+      await fireEvent.press(screen.getByLabelText(buttonLabel));
       await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1));
       (getSubscription as jest.Mock).mockResolvedValue({
         ...billing,
@@ -237,9 +237,9 @@ describe("saved self-subscription checkout recovery", () => {
         mockToken = null;
         mockUser = null;
       }
-      if (scenario === "unmounted") screen.unmount();
+      if (scenario === "unmounted") await screen.unmount();
       else
-        screen.rerender(
+        await screen.rerender(
           <SubscriptionCheckoutRecoveryAction pending={scenario !== "hidden"} />
         );
       await act(async () => pending.resolve(result));
@@ -253,10 +253,10 @@ describe("saved self-subscription checkout recovery", () => {
     (getSubscription as jest.Mock)
       .mockReturnValueOnce(pending.promise)
       .mockResolvedValue({ ...billing, checkoutRecovery: null });
-    fireEvent.press(screen.getByLabelText(buttonLabel));
+    await fireEvent.press(screen.getByLabelText(buttonLabel));
     mockToken = "other-token";
     mockUser = { id: "other" };
-    screen.rerender(<SubscriptionCheckoutRecoveryAction pending />);
+    await screen.rerender(<SubscriptionCheckoutRecoveryAction pending />);
     await act(async () => pending.resolve(billing));
     expect(createCheckoutSession).not.toHaveBeenCalled();
     expect(openExternalUrl).not.toHaveBeenCalled();
@@ -267,11 +267,11 @@ describe("saved self-subscription checkout recovery", () => {
     (createCheckoutSession as jest.Mock).mockRejectedValueOnce(
       new Error("Checkout verification unavailable")
     );
-    fireEvent.press(screen.getByLabelText(buttonLabel));
+    await fireEvent.press(screen.getByLabelText(buttonLabel));
     await waitFor(() =>
       expect(screen.getByText("Checkout verification unavailable")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText(buttonLabel));
+    await fireEvent.press(screen.getByLabelText(buttonLabel));
     await waitFor(() => expect(openExternalUrl).toHaveBeenCalledTimes(1));
     expect(createCheckoutSession).toHaveBeenNthCalledWith(2, {
       ...recovery,
@@ -281,7 +281,7 @@ describe("saved self-subscription checkout recovery", () => {
 
   it("fails closed when the initial status request fails", async () => {
     (getSubscription as jest.Mock).mockRejectedValueOnce(new Error("Unavailable"));
-    const screen = render(<SubscriptionCheckoutRecoveryAction pending />);
+    const screen = await render(<SubscriptionCheckoutRecoveryAction pending />);
     await waitFor(() =>
       expect(screen.getByText(/Checkout status could not be verified/)).toBeTruthy()
     );

@@ -39,7 +39,7 @@ describe("FirstSetupRooms", () => {
   });
 
   it("starts facility onboarding with flower, veg, mother, greenhouse, and dry/cure spaces", async () => {
-    const screen = render(<FirstSetupRooms />);
+    const screen = await render(<FirstSetupRooms />);
 
     expect(screen.getByDisplayValue("Flower Room")).toBeTruthy();
     expect(screen.getByDisplayValue("Veg Room")).toBeTruthy();
@@ -47,7 +47,7 @@ describe("FirstSetupRooms", () => {
     expect(screen.getByDisplayValue("Greenhouse")).toBeTruthy();
     expect(screen.getByDisplayValue("Dry/Cure Room")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Create rooms"));
+    await fireEvent.press(screen.getByLabelText("Create rooms"));
 
     await waitFor(() =>
       expect(mockMutateAsync).toHaveBeenCalledWith([
@@ -63,10 +63,10 @@ describe("FirstSetupRooms", () => {
     );
   });
 
-  it("keeps Viewers out of the direct room-creation route", () => {
+  it("keeps Viewers out of the direct room-creation route", async () => {
     mockEntitlements = { ready: true, facilityRole: "VIEWER" };
 
-    const screen = render(<FirstSetupRooms />);
+    const screen = await render(<FirstSetupRooms />);
 
     expect(screen.getByRole("header", { name: "Room setup is read-only" })).toBeTruthy();
     expect(screen.queryByDisplayValue("Flower Room")).toBeNull();

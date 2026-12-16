@@ -57,14 +57,29 @@ describe("reviewed audience story evidence", () => {
 
   it.each(Object.values(stories))(
     "reads every $id scene without live record access",
-    (story) => {
-      const screen = render(<DemoWalkthrough story={story as DemoWalkthroughStory} />);
-      for (const [index, scene] of story.scenes.entries()) {
-        fireEvent.press(screen.getByLabelText(`Show step ${index + 1}: ${scene.title}`));
-        expect(screen.getByLabelText(scene.alt)).toBeTruthy();
-        expect(screen.getByText(scene.caption)).toBeTruthy();
+    async (story) => {
+      const router = jest.requireMock<typeof import("expo-router")>("expo-router");
+      const { Link: ActualLink } = jest.requireActual<Pick<typeof router, "Link">>(
+        "expo-router/build/link/Link"
+      );
+      const link = jest.spyOn(router, "Link").mockImplementation((props) =>
+        React.createElement(ActualLink, props)
+      );
+      const fetchGuard = jest.spyOn(global, "fetch").mockImplementation(() => {
+        throw new Error("Network forbidden in public demo scene checks");
+      });
+      try {
+        const screen = await render(<DemoWalkthrough story={story as DemoWalkthroughStory} />);
+        for (const [index, scene] of story.scenes.entries()) {
+          await fireEvent.press(screen.getByLabelText(`Show step ${index + 1}: ${scene.title}`));
+          expect(screen.getByLabelText(scene.alt)).toBeTruthy();
+          expect(screen.getByText(scene.caption)).toBeTruthy();
+        }
+        expect(fetchGuard).not.toHaveBeenCalled();
+      } finally {
+        fetchGuard.mockRestore();
+        link.mockRestore();
       }
-      expect(global.fetch).not.toHaveBeenCalled();
     }
   );
 

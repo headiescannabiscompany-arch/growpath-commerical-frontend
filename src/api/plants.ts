@@ -212,29 +212,32 @@ export async function listPersonalPlants(options?: {
   }
 }
 
-export async function createPersonalPlant(data: {
-  growId: string;
-  name: string;
-  cultivar?: string;
-  strain?: string;
-  cropCommonName?: string;
-  scientificName?: string;
-  cropProfileId?: string;
-  confirmationStatus?:
-    | "user_confirmed"
-    | "ai_suggested"
-    | "needs_confirmation"
-    | "unknown";
-  sizeMetrics?: Record<string, unknown>;
-  timingAdjustments?: Record<string, unknown>;
-  waterUseProfile?: Record<string, unknown>;
-  phenoLabel?: string;
-  stressSensitivities?: string[];
-  pestDiseaseSensitivities?: string[];
-  stage?: string;
-  medium?: string;
-  notes?: string;
-}, options: { throwOnError?: boolean } = {}): Promise<PersonalPlant | null> {
+export async function createPersonalPlant(
+  data: {
+    growId: string;
+    name: string;
+    cultivar?: string;
+    strain?: string;
+    cropCommonName?: string;
+    scientificName?: string;
+    cropProfileId?: string;
+    confirmationStatus?:
+      | "user_confirmed"
+      | "ai_suggested"
+      | "needs_confirmation"
+      | "unknown";
+    sizeMetrics?: Record<string, unknown>;
+    timingAdjustments?: Record<string, unknown>;
+    waterUseProfile?: Record<string, unknown>;
+    phenoLabel?: string;
+    stressSensitivities?: string[];
+    pestDiseaseSensitivities?: string[];
+    stage?: string;
+    medium?: string;
+    notes?: string;
+  },
+  options: { throwOnError?: boolean } = {}
+): Promise<PersonalPlant | null> {
   try {
     const response: any = await apiRequest("/api/personal/plants", {
       method: "POST",

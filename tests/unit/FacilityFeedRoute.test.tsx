@@ -5,6 +5,16 @@ import FacilityFeedCampaignsRoute from "@/app/home/facility/feed";
 
 const mockApiRequest = jest.fn();
 
+// Match the existing ready Facility OWNER entitlement fixture.
+jest.mock("@/auth/AuthContext", () => ({
+  useAuth: () => ({
+    user: { id: "facility-owner-1" },
+    isAuthed: true,
+    isHydrating: false,
+    meStatus: "ready"
+  })
+}));
+
 jest.mock("expo-router", () => ({
   Redirect: () => null,
   useLocalSearchParams: () => ({ campaignId: "facility-campaign-1" }),
@@ -65,7 +75,7 @@ describe("FacilityFeedCampaignsRoute", () => {
   });
 
   it("renders facility outreach campaigns at the facility source-link route", async () => {
-    const screen = render(<FacilityFeedCampaignsRoute />);
+    const screen = await render(<FacilityFeedCampaignsRoute />);
 
     await waitFor(() => expect(screen.getByText("Facility Outreach")).toBeTruthy());
     expect(screen.getByText("Facility IPM training")).toBeTruthy();

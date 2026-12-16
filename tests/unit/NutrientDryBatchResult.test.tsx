@@ -28,8 +28,8 @@ const result = {
     }
   ]
 };
-test("three-column recipe shows target, positive spoon gap, analysis differences and safety", () => {
-  const screen = render(<NutrientDryBatchResult result={result} />);
+test("three-column recipe shows target, positive spoon gap, analysis differences and safety", async () => {
+  const screen = await render(<NutrientDryBatchResult result={result} />);
   for (const label of [
     "Ingredient",
     "Weigh (g)",
@@ -41,8 +41,8 @@ test("three-column recipe shows target, positive spoon gap, analysis differences
   expect(screen.getByText(/N: 3 \/ \+1/)).toBeTruthy();
   expect(screen.getByText(/NIOSH-approved N95/)).toBeTruthy();
 });
-test("missing density preserves the weight cell and marks spoon total incomplete", () => {
-  const screen = render(
+test("missing density preserves the weight cell and marks spoon total incomplete", async () => {
+  const screen = await render(
     <NutrientDryBatchResult
       result={{
         ...result,

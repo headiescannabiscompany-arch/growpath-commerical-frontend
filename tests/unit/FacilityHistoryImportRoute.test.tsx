@@ -70,22 +70,22 @@ describe("Facility history import route", () => {
     expect(canImportFacilityHistory("VIEWER")).toBe(false);
   });
 
-  it("does not load grows or expose the importer to a Viewer", () => {
+  it("does not load grows or expose the importer to a Viewer", async () => {
     mockFacilityRole = "VIEWER";
     mockParams = { growId: "grow-1", growName: "Flower Cycle 12" };
-    const screen = render(<FacilityHistoryImportRoute />);
+    const screen = await render(<FacilityHistoryImportRoute />);
 
     expect(screen.getByText("Grow history import is read-only")).toBeTruthy();
     expect(screen.queryByText("History importer ready")).toBeNull();
     expect(mockApiRequest).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Return to Facility integrations"));
+    await fireEvent.press(screen.getByLabelText("Return to Facility integrations"));
     expect(mockPush).toHaveBeenCalledWith("/home/facility/integrations");
   });
 
   it("requires a destination grow before opening the importer", async () => {
-    const screen = render(<FacilityHistoryImportRoute />);
+    const screen = await render(<FacilityHistoryImportRoute />);
     await waitFor(() => expect(screen.getByText("Flower Cycle 12")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Import history into Flower Cycle 12"));
+    await fireEvent.press(screen.getByLabelText("Import history into Flower Cycle 12"));
 
     expect(mockApiRequest).toHaveBeenCalledWith("/api/facilities/facility-1/grows");
     expect(mockPush).toHaveBeenCalledWith({
@@ -107,7 +107,7 @@ describe("Facility history import route", () => {
     mockApiRequest.mockImplementationOnce(
       () => new Promise((resolve) => (finishLoad = resolve))
     );
-    const screen = render(<FacilityHistoryImportRoute />);
+    const screen = await render(<FacilityHistoryImportRoute />);
 
     expect(
       screen.getByLabelText("Loading facility grows for history import").props
@@ -128,7 +128,7 @@ describe("Facility history import route", () => {
 
   it("redirects to facility selection when no facility is active", async () => {
     mockFacilityId = null;
-    const screen = render(<FacilityHistoryImportRoute />);
+    const screen = await render(<FacilityHistoryImportRoute />);
 
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith("/home/facility/select")
@@ -142,24 +142,24 @@ describe("Facility history import route", () => {
     mockApiRequest
       .mockRejectedValueOnce(new Error("Network unavailable"))
       .mockResolvedValueOnce({ grows: [{ id: "grow-2", name: "Veg Cycle" }] });
-    const screen = render(<FacilityHistoryImportRoute />);
+    const screen = await render(<FacilityHistoryImportRoute />);
 
     await waitFor(() => expect(screen.getByText("Network unavailable")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Retry loading facility grows"));
+    await fireEvent.press(screen.getByLabelText("Retry loading facility grows"));
 
     await waitFor(() => expect(screen.getByText("Veg Cycle")).toBeTruthy());
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("Network unavailable")).toBeNull();
   });
 
-  it("opens the shared importer in history mode for the selected grow", () => {
+  it("opens the shared importer in history mode for the selected grow", async () => {
     mockParams = {
       growId: "grow-1",
       growName: "Flower Cycle 12",
       roomId: "room-1",
       roomName: "Flower A"
     };
-    const screen = render(<FacilityHistoryImportRoute />);
+    const screen = await render(<FacilityHistoryImportRoute />);
     expect(screen.getByText("History importer ready")).toBeTruthy();
     expect(mockApiRequest).not.toHaveBeenCalled();
     expect(mockImporter).toHaveBeenLastCalledWith(

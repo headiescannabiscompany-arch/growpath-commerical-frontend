@@ -18,6 +18,10 @@ jest.mock("expo-router", () => ({
   })
 }));
 
+jest.mock("@/auth/AuthContext", () => ({
+  useAuth: () => ({ isHydrating: false, meStatus: "idle", user: null })
+}));
+
 jest.mock("@/entitlements", () => ({
   useEntitlements: () => ({
     plan: "pro",
@@ -84,17 +88,17 @@ describe("GeneticsInventoryToolRoute", () => {
   });
 
   it("creates genetics provenance and preservation follow-up tasks", async () => {
-    const screen = render(
+    const screen = await render(
       <GeneticsInventoryAccess.Provider value={{ canOpen: true, lockedNotice: null }}>
         <GeneticsInventoryToolRoute />
       </GeneticsInventoryAccess.Provider>
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Genetics Inventory Cultivar"),
       "Blueberry Keeper"
     );
-    fireEvent.press(screen.getByLabelText("Run Genetics Inventory"));
+    await fireEvent.press(screen.getByLabelText("Run Genetics Inventory"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -109,7 +113,7 @@ describe("GeneticsInventoryToolRoute", () => {
       expect(screen.getByText("Genetics Inventory result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Genetics Follow-up Tasks"));
+    await fireEvent.press(screen.getByText("Create Genetics Follow-up Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(

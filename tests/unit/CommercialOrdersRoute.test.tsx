@@ -1,9 +1,19 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { buildTouchEvent } from "@testing-library/react-native/dist/events/builders/common";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import CommercialOrdersRoute, {
   summarizeCommercialOrderSales
 } from "@/screens/commercial/OrdersScreen";
+
+// Dispatch through RNTL's enabled target inside the caller's act scope.
+// The deferred request must stay pending until this test explicitly settles it.
+function dispatchPendingPress(target: ReturnType<Awaited<ReturnType<typeof render>>["getByLabelText"]>) {
+  const { handler } = findEventHandler(target, "press", { bubbles: true });
+  if (!handler) throw new Error("Expected an enabled handler for the pending action");
+  void handler(buildTouchEvent());
+}
 
 const mockApiRequest = jest.fn();
 const mockToInlineError = jest.fn((error: unknown) => ({
@@ -128,7 +138,7 @@ describe("Commercial Orders route", () => {
   });
 
   it("renders a single page heading and completes the fulfillment action", async () => {
-    const screen = render(<CommercialOrdersRoute />);
+    const screen = await render(<CommercialOrdersRoute />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Tote")).toBeTruthy());
 
@@ -145,7 +155,7 @@ describe("Commercial Orders route", () => {
     expect(screen.getByText("Qty 2")).toBeTruthy();
     expect(screen.getByText("paid")).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Mark order Living Soil Tote fulfilled"
       })
@@ -161,11 +171,11 @@ describe("Commercial Orders route", () => {
   });
 
   it("preserves cancel and reopen fulfillment transitions", async () => {
-    const screen = render(<CommercialOrdersRoute />);
+    const screen = await render(<CommercialOrdersRoute />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Tote")).toBeTruthy());
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Cancel order Living Soil Tote"
       })
@@ -179,7 +189,7 @@ describe("Commercial Orders route", () => {
       )
     ).toHaveLength(0);
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Confirm cancel order Living Soil Tote"
       })
@@ -193,7 +203,7 @@ describe("Commercial Orders route", () => {
     );
     expect(await screen.findByText("Living Soil Tote marked canceled.")).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Reopen order Living Soil Tote"
       })
@@ -249,7 +259,7 @@ describe("Commercial Orders route", () => {
         }
       ]
     });
-    const screen = render(<CommercialOrdersRoute />);
+    const screen = await render(<CommercialOrdersRoute />);
 
     expect(await screen.findByText(/USD\s+9\.00/)).toBeTruthy();
     expect(screen.getByText(/EUR\s+20\.00/)).toBeTruthy();
@@ -282,7 +292,7 @@ describe("Commercial Orders route", () => {
         }
       ]
     });
-    const screen = render(<CommercialOrdersRoute />);
+    const screen = await render(<CommercialOrdersRoute />);
     expect(await screen.findByText("Not available")).toBeTruthy();
     expect(screen.getByText(/1 order\(s\) need payment data review/)).toBeTruthy();
     expect(screen.queryByText(/USD\s+0\.00/)).toBeNull();
@@ -300,13 +310,13 @@ describe("Commercial Orders route", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialOrdersRoute />);
+    const screen = await render(<CommercialOrdersRoute />);
 
     expect(await screen.findByText("Error: orders unavailable")).toBeTruthy();
     expect(screen.queryByText("No Orders Yet")).toBeNull();
     expect(screen.queryByText("Order Summary")).toBeNull();
 
-    fireEvent.press(screen.getByRole("button", { name: "Retry commercial orders" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry commercial orders" }));
 
     expect(await screen.findByText("No Orders Yet")).toBeTruthy();
     expect(loadAttempts).toBe(2);
@@ -324,13 +334,15 @@ describe("Commercial Orders route", () => {
       return baseline?.(path, options);
     });
 
-    const screen = render(<CommercialOrdersRoute />);
+    const screen = await render(<CommercialOrdersRoute />);
     const action = await screen.findByRole("button", {
       name: "Mark order Living Soil Tote fulfilled"
     });
 
-    fireEvent.press(action);
-    fireEvent.press(action);
+    await act(() => {
+      dispatchPendingPress(action);
+      dispatchPendingPress(action);
+    });
 
     expect(screen.getByLabelText("Updating commercial order in progress")).toBeTruthy();
     expect(
@@ -362,10 +374,10 @@ describe("Commercial Orders route", () => {
       return baseline?.(path, options);
     });
 
-    const screen = render(<CommercialOrdersRoute />);
+    const screen = await render(<CommercialOrdersRoute />);
     await waitFor(() => expect(screen.getByText("Living Soil Tote")).toBeTruthy());
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Mark order Living Soil Tote fulfilled"
       })

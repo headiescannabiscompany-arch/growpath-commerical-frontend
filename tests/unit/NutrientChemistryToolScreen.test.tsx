@@ -160,9 +160,9 @@ describe("NutrientChemistryToolScreen", () => {
   });
 
   it("creates nutrient review tasks with shared Schedule metadata", async () => {
-    const screen = render(<NutrientChemistryToolScreen />);
+    const screen = await render(<NutrientChemistryToolScreen />);
 
-    fireEvent.press(screen.getByText("Create Review Task"));
+    await fireEvent.press(screen.getByText("Create Review Task"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(

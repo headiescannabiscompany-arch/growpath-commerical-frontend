@@ -97,9 +97,9 @@ describe("shared Profile billing summary", () => {
     delete mockUser.billing;
   });
 
-  it("mounts backend billing truth inside the existing Plan status card", () => {
+  it("mounts backend billing truth inside the existing Plan status card", async () => {
     mockUser.billing = stripeBilling();
-    const screen = render(<Profile />);
+    const screen = await render(<Profile />);
 
     expect(screen.getByText("Plan status")).toBeTruthy();
     expect(screen.getByLabelText("Account billing summary")).toBeTruthy();
@@ -107,8 +107,8 @@ describe("shared Profile billing summary", () => {
     expect(screen.getByText("Payment: Paid")).toBeTruthy();
   });
 
-  it("does not invent a billing summary when /api/me did not provide one", () => {
-    const screen = render(<Profile />);
+  it("does not invent a billing summary when /api/me did not provide one", async () => {
+    const screen = await render(<Profile />);
 
     expect(screen.getByText("Plan status")).toBeTruthy();
     expect(screen.queryByLabelText("Account billing summary")).toBeNull();

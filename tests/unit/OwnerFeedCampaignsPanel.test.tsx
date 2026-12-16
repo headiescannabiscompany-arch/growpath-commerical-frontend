@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import OwnerFeedCampaignsPanel from "@/components/feed/OwnerFeedCampaignsPanel";
 import type { CommercialFeedCampaign } from "@/api/commercialFeed";
@@ -44,16 +45,21 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-async function open(screen: ReturnType<typeof render>) {
-  fireEvent.press(screen.getByLabelText("Open your campaigns"));
-  await screen.findByLabelText("Unpublish Soil workshop");
+function pressHandler(screen: Awaited<ReturnType<typeof render>>, label: string) {
+  const button = screen.getByRole("button", { name: label, disabled: false });
+  // RNTL 14 resolves Pressable's callback through the current fiber, outside the host props.
+  const { handler } = findEventHandler(button, "press", { bubbles: true });
+  if (!handler) throw new Error(`Missing press handler for ${label}`);
+
+  // Capture the callback now so callers can exercise the same one after its UI is gone.
+  return () => {
+    handler();
+  };
 }
 
-function pressHandler(screen: ReturnType<typeof render>, label: string) {
-  let node = screen.getByLabelText(label);
-  while (node && typeof node.props.onPress !== "function") node = node.parent!;
-  if (!node) throw new Error(`Missing press handler for ${label}`);
-  return node.props.onPress;
+async function openReadyCampaigns(screen: Awaited<ReturnType<typeof render>>) {
+  await fireEvent.press(screen.getByLabelText("Open your campaigns"));
+  await screen.findByLabelText("Unpublish Soil workshop");
 }
 
 describe("OwnerFeedCampaignsPanel", () => {
@@ -78,10 +84,10 @@ describe("OwnerFeedCampaignsPanel", () => {
 
   it("requires an explicit owner-list read and never emits public engagement or shares", async () => {
     const onUnpublished = jest.fn();
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
     expect(mockList).not.toHaveBeenCalled();
     expect(screen.queryByText("Soil workshop")).toBeNull();
-    await open(screen);
+    await openReadyCampaigns(screen);
     expect(mockList).toHaveBeenCalledWith({ limit: 20 });
     expect(
       screen.getByText(/Previously cached or copied content cannot be recalled/)
@@ -94,12 +100,12 @@ describe("OwnerFeedCampaignsPanel", () => {
 
   it.each(["signed out", "hydrating", "no user", "entitlements pending"])(
     "does not expose owner controls when %s",
-    (state) => {
+    async (state) => {
       if (state === "signed out") mockAuth.isAuthed = false;
       if (state === "hydrating") mockAuth.isHydrating = true;
       if (state === "no user") mockAuth.user = null;
       if (state === "entitlements pending") mockEnt.ready = false;
-      const screen = render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
+      const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
       expect(screen.queryByText("Your campaigns")).toBeNull();
       expect(mockList).not.toHaveBeenCalled();
     }
@@ -109,11 +115,11 @@ describe("OwnerFeedCampaignsPanel", () => {
     mockEnt.mode = "personal";
     mockEnt.plan = "free";
     const onUnpublished = jest.fn();
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
-    await open(screen);
-    fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+    await openReadyCampaigns(screen);
+    await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
     expect(screen.getByText(/Its record and analytics will remain/)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
+    await fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
     await screen.findByText("Unpublished");
     expect(mockUnpublish).toHaveBeenCalledWith("campaign-1");
     expect(onUnpublished).toHaveBeenCalledWith("campaign-1");
@@ -125,10 +131,10 @@ describe("OwnerFeedCampaignsPanel", () => {
   });
 
   it("cancels a named confirmation without a write", async () => {
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
-    await open(screen);
-    fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
-    fireEvent.press(screen.getByLabelText("Cancel unpublish"));
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
+    await openReadyCampaigns(screen);
+    await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+    await fireEvent.press(screen.getByLabelText("Cancel unpublish"));
     expect(screen.queryByLabelText("Confirm unpublish Soil workshop")).toBeNull();
     expect(mockUnpublish).not.toHaveBeenCalled();
     expect(
@@ -139,24 +145,24 @@ describe("OwnerFeedCampaignsPanel", () => {
   it.each(["Cancel", "Refresh", "uncertain write"])(
     "rejects a saved confirmation callback after %s invalidates it",
     async (change) => {
-      const screen = render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
-      await open(screen);
-      fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+      const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
+      await openReadyCampaigns(screen);
+      await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
       const oldConfirm = pressHandler(screen, "Confirm unpublish Soil workshop");
-      if (change === "Cancel") fireEvent.press(screen.getByLabelText("Cancel unpublish"));
+      if (change === "Cancel") await fireEvent.press(screen.getByLabelText("Cancel unpublish"));
       if (change === "Refresh") {
-        fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
+        await fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
         await waitFor(() =>
           expect(screen.queryByText("Loading your campaigns…")).toBeNull()
         );
       }
       if (change === "uncertain write") {
         mockUnpublish.mockRejectedValueOnce(new Error("timeout"));
-        fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
+        await fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
         await screen.findByText(/Unpublish could not be confirmed/);
       }
       const writes = mockUnpublish.mock.calls.length;
-      act(() => oldConfirm());
+      await act(() => oldConfirm());
       expect(mockUnpublish).toHaveBeenCalledTimes(writes);
       expect(screen.queryByLabelText("Confirm unpublish Soil workshop")).toBeNull();
     }
@@ -168,23 +174,23 @@ describe("OwnerFeedCampaignsPanel", () => {
     mockList.mockReturnValue(initial.promise);
     mockUnpublish.mockReturnValue(write.promise);
     const onBusyChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <OwnerFeedCampaignsPanel onUnpublished={jest.fn()} onBusyChange={onBusyChange} />
     );
-    fireEvent.press(screen.getByLabelText("Open your campaigns"));
-    fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Open your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
     expect(mockList).toHaveBeenCalledTimes(1);
     expect(onBusyChange).toHaveBeenLastCalledWith(true);
     await act(async () => initial.resolve({ items: [campaign()], nextCursor: "page-2" }));
-    fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+    await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
     const confirm = pressHandler(screen, "Confirm unpublish Soil workshop");
-    act(() => {
+    await act(() => {
       confirm();
       confirm();
     });
-    fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
-    fireEvent.press(screen.getByLabelText("Load more of your campaigns"));
-    fireEvent.press(screen.getByLabelText("Cancel unpublish"));
+    await fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Load more of your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Cancel unpublish"));
     expect(mockUnpublish).toHaveBeenCalledTimes(1);
     expect(mockList).toHaveBeenCalledTimes(1);
     expect(
@@ -197,11 +203,11 @@ describe("OwnerFeedCampaignsPanel", () => {
 
   it("keeps a failed initial read unknown rather than displaying a verified empty list", async () => {
     mockList.mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
-    fireEvent.press(screen.getByLabelText("Open your campaigns"));
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
+    await fireEvent.press(screen.getByLabelText("Open your campaigns"));
     await screen.findByText(/Your campaigns could not be loaded/);
     expect(screen.queryByText("No owned campaigns available.")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
     await screen.findByLabelText("Unpublish Soil workshop");
     expect(mockUnpublish).not.toHaveBeenCalled();
   });
@@ -218,20 +224,20 @@ describe("OwnerFeedCampaignsPanel", () => {
       })
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ items: [], nextCursor: null });
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
-    await open(screen);
-    fireEvent.press(screen.getByLabelText("Load more of your campaigns"));
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
+    await openReadyCampaigns(screen);
+    await fireEvent.press(screen.getByLabelText("Load more of your campaigns"));
     await screen.findByText("Next workshop");
     expect(mockList).toHaveBeenNthCalledWith(2, { limit: 20, cursor: "cursor-1" });
     expect(screen.getAllByText("Soil workshop")).toHaveLength(1);
     expect(screen.getByText("Scheduled")).toBeTruthy();
     expect(screen.queryByLabelText("Load more of your campaigns")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
     await screen.findByText(/Your campaigns could not be loaded/);
     expect(screen.getByText(/Previously loaded campaigns/)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+    await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
     expect(screen.queryByLabelText("Confirm unpublish Soil workshop")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
     await screen.findByText("No owned campaigns available.");
     expect(screen.queryByText("Soil workshop")).toBeNull();
     expect(mockUnpublish).not.toHaveBeenCalled();
@@ -249,26 +255,26 @@ describe("OwnerFeedCampaignsPanel", () => {
       if (failure === "wrong status")
         mockUnpublish.mockResolvedValueOnce(campaign({ status: "active" }));
       const onUnpublished = jest.fn();
-      const screen = render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
-      await open(screen);
-      fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
-      fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
+      const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+      await openReadyCampaigns(screen);
+      await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+      await fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
       await screen.findByText(/Unpublish could not be confirmed/);
-      fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+      await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
       expect(screen.queryByLabelText("Confirm unpublish Soil workshop")).toBeNull();
       expect(onUnpublished).not.toHaveBeenCalled();
-      fireEvent.press(screen.getByLabelText("Close your campaigns"));
-      fireEvent.press(screen.getByLabelText("Open your campaigns"));
+      await fireEvent.press(screen.getByLabelText("Close your campaigns"));
+      await fireEvent.press(screen.getByLabelText("Open your campaigns"));
       expect(
         screen.getByLabelText("Unpublish Soil workshop").props.accessibilityState.disabled
       ).toBe(true);
       mockList.mockRejectedValueOnce(new Error("still offline"));
-      fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
+      await fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
       await screen.findByText(/Your campaigns could not be loaded/);
       expect(
         screen.getByLabelText("Unpublish Soil workshop").props.accessibilityState.disabled
       ).toBe(true);
-      fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
+      await fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
       await waitFor(() =>
         expect(
           screen.getByLabelText("Unpublish Soil workshop").props.accessibilityState
@@ -276,8 +282,8 @@ describe("OwnerFeedCampaignsPanel", () => {
         ).toBe(false)
       );
       expect(mockUnpublish).toHaveBeenCalledTimes(1);
-      fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
-      fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
+      await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+      await fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
       await screen.findByText("Unpublished");
       expect(mockUnpublish).toHaveBeenCalledTimes(2);
     }
@@ -286,16 +292,16 @@ describe("OwnerFeedCampaignsPanel", () => {
   it("recovers a committed but unacknowledged withdrawal with a read only", async () => {
     mockUnpublish.mockRejectedValueOnce(new Error("timeout after commit"));
     const onUnpublished = jest.fn();
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
-    await open(screen);
-    fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
-    fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+    await openReadyCampaigns(screen);
+    await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+    await fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
     await screen.findByText(/Unpublish could not be confirmed/);
     mockList.mockResolvedValueOnce({
       items: [campaign({ status: "cancelled" })],
       nextCursor: null
     });
-    fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
     await screen.findByText("Unpublished");
     expect(onUnpublished).toHaveBeenCalledWith("campaign-1");
     expect(mockUnpublish).toHaveBeenCalledTimes(1);
@@ -325,15 +331,15 @@ describe("OwnerFeedCampaignsPanel", () => {
     "clears private rows and confirmation immediately on %s changes",
     async (kind) => {
       const onUnpublished = jest.fn();
-      const screen = render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
-      await open(screen);
-      fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+      const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+      await openReadyCampaigns(screen);
+      await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
       const oldConfirm = pressHandler(screen, "Confirm unpublish Soil workshop");
       changeScope(kind);
-      screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+      await screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
       expect(screen.queryByText("Soil workshop")).toBeNull();
       expect(screen.queryByLabelText("Confirm unpublish Soil workshop")).toBeNull();
-      act(() => oldConfirm());
+      await act(() => oldConfirm());
       expect(mockUnpublish).not.toHaveBeenCalled();
       expect(mockList).toHaveBeenCalledTimes(1);
     }
@@ -345,13 +351,13 @@ describe("OwnerFeedCampaignsPanel", () => {
     const onUnpublished = jest.fn();
     const savedAuth = { ...mockAuth, user: { ...mockAuth.user } };
     const savedEnt = { ...mockEnt };
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
-    fireEvent.press(screen.getByLabelText("Open your campaigns"));
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+    await fireEvent.press(screen.getByLabelText("Open your campaigns"));
     changeScope(kind);
-    screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+    await screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
     mockAuth = savedAuth;
     mockEnt = savedEnt;
-    screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+    await screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
     await act(async () =>
       first.resolve({ items: [campaign({ status: "cancelled" })], nextCursor: null })
     );
@@ -366,16 +372,16 @@ describe("OwnerFeedCampaignsPanel", () => {
       const write = deferred<CommercialFeedCampaign>();
       mockUnpublish.mockReturnValue(write.promise);
       const onUnpublished = jest.fn();
-      const screen = render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
-      await open(screen);
-      fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
-      fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
-      if (change === "unmount") screen.unmount();
+      const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+      await openReadyCampaigns(screen);
+      await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+      await fireEvent.press(screen.getByLabelText("Confirm unpublish Soil workshop"));
+      if (change === "unmount") await screen.unmount();
       else {
         mockAuth.token = "session-b";
-        screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+        await screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
         mockAuth.token = "session-a";
-        screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+        await screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
       }
       await act(async () => write.resolve(campaign({ status: "cancelled" })));
       expect(onUnpublished).not.toHaveBeenCalled();
@@ -394,8 +400,8 @@ describe("OwnerFeedCampaignsPanel", () => {
       ],
       nextCursor: null
     });
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
-    fireEvent.press(screen.getByLabelText("Open your campaigns"));
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
+    await fireEvent.press(screen.getByLabelText("Open your campaigns"));
     await screen.findByText("Unpublished");
     expect(screen.queryByText("Harvest readiness")).toBeNull();
     expect(screen.queryByLabelText(/Unpublish|Share|Delete/)).toBeNull();
@@ -407,8 +413,8 @@ describe("OwnerFeedCampaignsPanel", () => {
       items: [campaign({ startsAt: "2999-01-01T00:00:00Z" })],
       nextCursor: null
     });
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
-    await open(screen);
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
+    await openReadyCampaigns(screen);
     expect(screen.getByText("Scheduled")).toBeTruthy();
     expect(screen.queryByText("Published")).toBeNull();
   });
@@ -424,8 +430,8 @@ describe("OwnerFeedCampaignsPanel", () => {
       ],
       nextCursor: null
     });
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
-    await open(screen);
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
+    await openReadyCampaigns(screen);
     expect(screen.getByText("Unavailable")).toBeTruthy();
     expect(screen.queryByText("Published")).toBeNull();
     expect(screen.queryByText(/Internal moderation reason|private-admin-id/)).toBeNull();
@@ -437,26 +443,26 @@ describe("OwnerFeedCampaignsPanel", () => {
       items: [campaign({ status: "scheduled", startsAt: "2000-01-01T00:00:00Z" })],
       nextCursor: null
     });
-    const screen = render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
-    await open(screen);
+    const screen = await render(<OwnerFeedCampaignsPanel onUnpublished={jest.fn()} />);
+    await openReadyCampaigns(screen);
     expect(screen.getByText("Published")).toBeTruthy();
     expect(screen.queryByText("Scheduled")).toBeNull();
   });
 
   it("blocks management actions while the surrounding create operation is pending", async () => {
     const onUnpublished = jest.fn();
-    const screen = render(
+    const screen = await render(
       <OwnerFeedCampaignsPanel onUnpublished={onUnpublished} disabled />
     );
-    fireEvent.press(screen.getByLabelText("Open your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Open your campaigns"));
     expect(mockList).not.toHaveBeenCalled();
-    screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
-    await open(screen);
-    fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
+    await screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} />);
+    await openReadyCampaigns(screen);
+    await fireEvent.press(screen.getByLabelText("Unpublish Soil workshop"));
     const oldConfirm = pressHandler(screen, "Confirm unpublish Soil workshop");
-    screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} disabled />);
-    act(() => oldConfirm());
-    fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
+    await screen.rerender(<OwnerFeedCampaignsPanel onUnpublished={onUnpublished} disabled />);
+    await act(() => oldConfirm());
+    await fireEvent.press(screen.getByLabelText("Refresh your campaigns"));
     expect(mockUnpublish).not.toHaveBeenCalled();
     expect(mockList).toHaveBeenCalledTimes(1);
   });

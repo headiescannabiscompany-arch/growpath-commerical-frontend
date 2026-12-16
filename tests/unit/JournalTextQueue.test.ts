@@ -288,7 +288,7 @@ it("waits while the browser is offline and processes the same queue on its onlin
   });
   AppState.currentState = "active";
   try {
-    const hook = renderHook(() =>
+    const hook = await renderHook(() =>
       useJournalTextQueue(scope, "grow-a", "synthetic-owner-bearer")
     );
     try {
@@ -307,7 +307,7 @@ it("waits while the browser is offline and processes the same queue on its onlin
         })
       );
     } finally {
-      hook.unmount();
+      await hook.unmount();
     }
   } finally {
     read.mockRestore();

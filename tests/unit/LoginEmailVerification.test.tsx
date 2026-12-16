@@ -42,8 +42,8 @@ describe("LoginScreen email verification", () => {
     mockRequestEmailVerification.mockResolvedValue({ ok: true, emailSent: true });
   });
 
-  it("uses the stronger gardener-platform tagline", () => {
-    const screen = render(<LoginScreen />);
+  it("uses the stronger gardener-platform tagline", async () => {
+    const screen = await render(<LoginScreen />);
 
     expect(
       screen.getByText(
@@ -52,10 +52,10 @@ describe("LoginScreen email verification", () => {
     ).toBeTruthy();
   });
 
-  it("shows the reset-success handoff and prefills the account email", () => {
+  it("shows the reset-success handoff and prefills the account email", async () => {
     mockParams = { email: "grower@example.com", reset: "success" };
 
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
     expect(screen.getByDisplayValue("grower@example.com")).toBeTruthy();
     expect(
@@ -73,11 +73,11 @@ describe("LoginScreen email verification", () => {
       })
     );
 
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "Grower@Example.com");
-    fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "Grower@Example.com");
+    await fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
+    await fireEvent.press(screen.getByLabelText("Sign in"));
 
     await waitFor(() => {
       expect(
@@ -88,7 +88,7 @@ describe("LoginScreen email verification", () => {
       ).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByLabelText("Resend verification email"));
+    await fireEvent.press(screen.getByLabelText("Resend verification email"));
 
     await waitFor(() => {
       expect(mockRequestEmailVerification).toHaveBeenCalledWith("grower@example.com");
@@ -111,17 +111,17 @@ describe("LoginScreen email verification", () => {
     );
     mockRequestEmailVerification.mockResolvedValueOnce({ ok: true, emailSent: false });
 
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "grower@example.com");
-    fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "grower@example.com");
+    await fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
+    await fireEvent.press(screen.getByLabelText("Sign in"));
 
     await waitFor(() => {
       expect(screen.getByLabelText("Resend verification email")).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByLabelText("Resend verification email"));
+    await fireEvent.press(screen.getByLabelText("Resend verification email"));
 
     await waitFor(() => {
       expect(
@@ -135,11 +135,11 @@ describe("LoginScreen email verification", () => {
   it("normalizes email and routes to workspace choice after a successful login", async () => {
     mockLogin.mockResolvedValueOnce({ ok: true });
 
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), " Grower@Example.com ");
-    fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), " Grower@Example.com ");
+    await fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
+    await fireEvent.press(screen.getByLabelText("Sign in"));
 
     await waitFor(() => {
       expect(mockLogin).toHaveBeenCalledWith("grower@example.com", "password123");
@@ -151,24 +151,24 @@ describe("LoginScreen email verification", () => {
     const next = "/store/growpathai/products/6a90f76bf113936857750634";
     mockParams = { next };
     mockLogin.mockResolvedValueOnce({ ok: true });
-    const screen = render(<LoginScreen />);
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "shopper@example.com");
-    fireEvent.changeText(
+    const screen = await render(<LoginScreen />);
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "shopper@example.com");
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Password"),
       "synthetic-test-password"
     );
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.press(screen.getByLabelText("Sign in"));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(next));
   });
 
   it("returns a successful gift-recipient login only to a validated claim path", async () => {
     mockParams = { next: "/claim-gift?token=gift-token-1" };
     mockLogin.mockResolvedValueOnce({ ok: true });
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "friend@example.com");
-    fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "friend@example.com");
+    await fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
+    await fireEvent.press(screen.getByLabelText("Sign in"));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/claim-gift"));
     expect(JSON.stringify(mockReplace.mock.calls)).not.toContain("gift-token-1");
@@ -179,16 +179,16 @@ describe("LoginScreen email verification", () => {
     async (next) => {
       mockParams = { next };
       mockLogin.mockResolvedValueOnce({ ok: true });
-      const screen = render(<LoginScreen />);
+      const screen = await render(<LoginScreen />);
       expect(mockLogin).not.toHaveBeenCalled();
       expect(mockReplace).not.toHaveBeenCalled();
 
-      fireEvent.changeText(screen.getByPlaceholderText("Email"), "learner@example.com");
-      fireEvent.changeText(
+      await fireEvent.changeText(screen.getByPlaceholderText("Email"), "learner@example.com");
+      await fireEvent.changeText(
         screen.getByPlaceholderText("Password"),
         "synthetic-test-password"
       );
-      fireEvent.press(screen.getByLabelText("Sign in"));
+      await fireEvent.press(screen.getByLabelText("Sign in"));
 
       await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(next));
       expect(mockReplace).toHaveBeenCalledTimes(1);
@@ -203,10 +203,10 @@ describe("LoginScreen email verification", () => {
       mockLogin.mockRejectedValueOnce(
         new ApiError("BAD_LOGIN", 401, { message: "Invalid email or password." })
       );
-      const screen = render(<LoginScreen />);
-      fireEvent.changeText(screen.getByPlaceholderText("Email"), "learner@example.com");
-      fireEvent.changeText(screen.getByPlaceholderText("Password"), "wrong-password");
-      fireEvent.press(screen.getByLabelText("Sign in"));
+      const screen = await render(<LoginScreen />);
+      await fireEvent.changeText(screen.getByPlaceholderText("Email"), "learner@example.com");
+      await fireEvent.changeText(screen.getByPlaceholderText("Password"), "wrong-password");
+      await fireEvent.press(screen.getByLabelText("Sign in"));
 
       await waitFor(() =>
         expect(screen.getByText("Invalid email or password.")).toBeTruthy()
@@ -218,10 +218,10 @@ describe("LoginScreen email verification", () => {
 
   it.each(COURSE_RETURN_PATHS)(
     "preserves a validated course return through forgot-password: %s",
-    (next) => {
+    async (next) => {
       mockParams = { next };
-      const screen = render(<LoginScreen />);
-      fireEvent.press(screen.getByLabelText("Forgot password"));
+      const screen = await render(<LoginScreen />);
+      await fireEvent.press(screen.getByLabelText("Forgot password"));
       expect(mockPush).toHaveBeenCalledWith({
         pathname: "/forgot-password",
         params: { next }
@@ -231,10 +231,10 @@ describe("LoginScreen email verification", () => {
 
   it.each(COURSE_RETURN_PATHS)(
     "preserves the exact course destination into registration: %s",
-    (next) => {
+    async (next) => {
       mockParams = { next };
-      const screen = render(<LoginScreen />);
-      fireEvent.press(screen.getByLabelText("Create account"));
+      const screen = await render(<LoginScreen />);
+      await fireEvent.press(screen.getByLabelText("Create account"));
       expect(mockPush).toHaveBeenCalledWith({ pathname: "/register", params: { next } });
       expect(mockLogin).not.toHaveBeenCalled();
       expect(mockReplace).not.toHaveBeenCalled();
@@ -245,14 +245,14 @@ describe("LoginScreen email verification", () => {
     const next = "/videos/6abec74c4b377597a8599928";
     mockParams = { next };
     mockLogin.mockResolvedValueOnce({ ok: true });
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
     expect(mockReplace).not.toHaveBeenCalled();
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "viewer@example.com");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "viewer@example.com");
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Password"),
       "synthetic-test-password"
     );
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.press(screen.getByLabelText("Sign in"));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(next));
     expect(mockReplace).toHaveBeenCalledTimes(1);
     expect(mockPush).not.toHaveBeenCalled();
@@ -263,10 +263,10 @@ describe("LoginScreen email verification", () => {
     mockLogin.mockRejectedValueOnce(
       new ApiError("BAD_LOGIN", 401, { message: "Invalid email or password." })
     );
-    const screen = render(<LoginScreen />);
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "viewer@example.com");
-    fireEvent.changeText(screen.getByPlaceholderText("Password"), "wrong-password");
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    const screen = await render(<LoginScreen />);
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "viewer@example.com");
+    await fireEvent.changeText(screen.getByPlaceholderText("Password"), "wrong-password");
+    await fireEvent.press(screen.getByLabelText("Sign in"));
     await waitFor(() =>
       expect(screen.getByText("Invalid email or password.")).toBeTruthy()
     );
@@ -274,17 +274,17 @@ describe("LoginScreen email verification", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("preserves video login recovery without expanding signup continuation", () => {
+  it("preserves video login recovery without expanding signup continuation", async () => {
     const next = "/videos/6abec74c4b377597a8599928";
     mockParams = { next };
-    const screen = render(<LoginScreen />);
-    fireEvent.press(screen.getByLabelText("Forgot password"));
+    const screen = await render(<LoginScreen />);
+    await fireEvent.press(screen.getByLabelText("Forgot password"));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/forgot-password",
       params: { next }
     });
     mockPush.mockClear();
-    fireEvent.press(screen.getByLabelText("Create account"));
+    await fireEvent.press(screen.getByLabelText("Create account"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/register", params: undefined });
     expect(mockLogin).not.toHaveBeenCalled();
   });
@@ -294,11 +294,11 @@ describe("LoginScreen email verification", () => {
       "/account/gift-checkout/cancel?checkout_attempt_id=123e4567-e89b-42d3-a456-426614174000";
     mockParams = { next };
     mockLogin.mockResolvedValueOnce({ ok: true });
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "buyer@example.com");
-    fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "buyer@example.com");
+    await fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
+    await fireEvent.press(screen.getByLabelText("Sign in"));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(next));
   });
@@ -307,33 +307,33 @@ describe("LoginScreen email verification", () => {
     const next = "/offers?gift=1";
     mockParams = { next };
     mockLogin.mockResolvedValueOnce({ ok: true });
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "buyer@example.com");
-    fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "buyer@example.com");
+    await fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
+    await fireEvent.press(screen.getByLabelText("Sign in"));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(next));
   });
 
-  it("never passes a purchaser checkout continuation into registration", () => {
+  it("never passes a purchaser checkout continuation into registration", async () => {
     mockParams = {
       next: "/account/gift-checkout/success?session_id=cs_test_valid_session"
     };
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.press(screen.getByLabelText("Create account"));
+    await fireEvent.press(screen.getByLabelText("Create account"));
 
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/register", params: undefined });
   });
 
-  it("preserves a validated purchaser return through forgot-password", () => {
+  it("preserves a validated purchaser return through forgot-password", async () => {
     const next =
       "/account/gift-checkout/cancel?checkout_attempt_id=123e4567-e89b-42d3-a456-426614174000";
     mockParams = { next };
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.press(screen.getByLabelText("Forgot password"));
+    await fireEvent.press(screen.getByLabelText("Forgot password"));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/forgot-password",
@@ -341,11 +341,11 @@ describe("LoginScreen email verification", () => {
     });
   });
 
-  it("drops an untrusted next route from account creation", () => {
+  it("drops an untrusted next route from account creation", async () => {
     mockParams = { next: "https://evil.example/steal" };
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.press(screen.getByLabelText("Create account"));
+    await fireEvent.press(screen.getByLabelText("Create account"));
 
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/register", params: undefined });
   });
@@ -357,11 +357,11 @@ describe("LoginScreen email verification", () => {
       })
     );
 
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "grower@example.com");
-    fireEvent.changeText(screen.getByPlaceholderText("Password"), "wrong-password");
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "grower@example.com");
+    await fireEvent.changeText(screen.getByPlaceholderText("Password"), "wrong-password");
+    await fireEvent.press(screen.getByLabelText("Sign in"));
 
     await waitFor(() => {
       expect(screen.getByText("Invalid email or password.")).toBeTruthy();
@@ -376,11 +376,11 @@ describe("LoginScreen email verification", () => {
     networkError.message = "Unable to reach the server.";
     mockLogin.mockRejectedValueOnce(networkError);
 
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "grower@example.com");
-    fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "grower@example.com");
+    await fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
+    await fireEvent.press(screen.getByLabelText("Sign in"));
 
     await waitFor(() => {
       expect(

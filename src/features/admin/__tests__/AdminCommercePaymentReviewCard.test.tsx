@@ -118,11 +118,11 @@ describe("AdminCommercePaymentReviewCard", () => {
   });
 
   test("is collapsed by default and loads only when deliberately opened", async () => {
-    const screen = render(<AdminCommercePaymentReviewCard />);
+    const screen = await render(<AdminCommercePaymentReviewCard />);
     expect(listCommercePaymentReviewCases).not.toHaveBeenCalled();
     expect(screen.queryByText(/Record 507f/)).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
+    await fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
     await waitFor(() => expect(listCommercePaymentReviewCases).toHaveBeenCalled());
     expect(screen.getByText(/Record 507f191e810c19729de86001/)).toBeTruthy();
     expect(screen.getByText(/provider dispute: none/i)).toBeTruthy();
@@ -135,10 +135,10 @@ describe("AdminCommercePaymentReviewCard", () => {
         accepted: true,
         reconciliationStatus: "webhook_pending"
       });
-    const screen = render(<AdminCommercePaymentReviewCard />);
-    fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
+    const screen = await render(<AdminCommercePaymentReviewCard />);
+    await fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
     await screen.findByText(/Record 507f191e810c19729de86001/);
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Prepare refund for storefront record 507f191e810c19729de86001"
       )
@@ -148,15 +148,15 @@ describe("AdminCommercePaymentReviewCard", () => {
     );
     expect(execute).toBeDisabled();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact Commerce refund confirmation"),
       reviewCase.fullRefundConfirmation
     );
-    fireEvent.press(execute);
+    await fireEvent.press(execute);
     await waitFor(() => expect(executeDestinationRefund).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText(/not yet confirmed/i)).toBeTruthy());
 
-    fireEvent.press(execute);
+    await fireEvent.press(execute);
     await waitFor(() => expect(executeDestinationRefund).toHaveBeenCalledTimes(2));
     const first = (executeDestinationRefund as jest.Mock).mock.calls[0][0];
     const retry = (executeDestinationRefund as jest.Mock).mock.calls[1][0];
@@ -182,25 +182,25 @@ describe("AdminCommercePaymentReviewCard", () => {
       accepted: true,
       reconciliationStatus: "webhook_pending"
     });
-    const screen = render(<AdminCommercePaymentReviewCard />);
-    fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
+    const screen = await render(<AdminCommercePaymentReviewCard />);
+    await fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
     await screen.findByText(/provider unconfirmed/i);
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         `Open exact refund recovery for storefront record ${retryCase.recordId}`
       )
     );
 
     expect(screen.queryByLabelText("Refund amount in cents")).toBeNull();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commerce refund reason"),
       "Admin retried the exact provider operation after review."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact Commerce refund confirmation"),
       `REFUND storefront:${retryCase.recordId} 1200 usd AFTER 200`
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         `Resume exact refund operation for storefront record ${retryCase.recordId}`
       )
@@ -228,24 +228,24 @@ describe("AdminCommercePaymentReviewCard", () => {
       accepted: true,
       reconciliationStatus: "verified"
     });
-    const screen = render(<AdminCommercePaymentReviewCard />);
-    fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
+    const screen = await render(<AdminCommercePaymentReviewCard />);
+    await fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
     await screen.findByText(/manual review/i);
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         `Reverify Stripe recovery for storefront record ${reverifyCase.recordId}`
       )
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Connect recovery reverify reason"),
       "Admin verified the exact Stripe evidence after review."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact Connect recovery reverify confirmation"),
       reverifyCase.connectRecoveryReverifyConfirmation
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         `Confirm Stripe recovery reverify for storefront record ${reverifyCase.recordId}`
       )
@@ -272,23 +272,23 @@ describe("AdminCommercePaymentReviewCard", () => {
       accepted: true,
       reconciliationStatus: "verified"
     });
-    const screen = render(<AdminCommercePaymentReviewCard />);
-    fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
+    const screen = await render(<AdminCommercePaymentReviewCard />);
+    await fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
     await screen.findByText(/reconciliation pending/i);
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         `Reverify Stripe recovery for storefront record ${externalReverifyCase.recordId}`
       )
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Connect recovery reverify reason"),
       "Admin verified the exact external Stripe refund evidence."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact Connect recovery reverify confirmation"),
       externalReverifyCase.connectRecoveryReverifyConfirmation
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         `Confirm Stripe recovery reverify for storefront record ${externalReverifyCase.recordId}`
       )
@@ -317,12 +317,12 @@ describe("AdminCommercePaymentReviewCard", () => {
         created: false,
         message: "The buyer payment issue was marked resolved."
       });
-    const screen = render(<AdminCommercePaymentReviewCard />);
-    fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
+    const screen = await render(<AdminCommercePaymentReviewCard />);
+    await fireEvent.press(screen.getByLabelText("Open Commerce payment review"));
     await screen.findByText(/payment issue reported/i);
     expect(screen.getByText(/provider dispute: none/i)).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Resolve payment issue for storefront record 507f191e810c19729de86001"
       )
@@ -331,19 +331,19 @@ describe("AdminCommercePaymentReviewCard", () => {
       "Confirm resolution for storefront record 507f191e810c19729de86001"
     );
     expect(confirm).toBeDisabled();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Payment issue resolution reason"),
       "Support verified the payment and answered the buyer."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact payment issue resolution confirmation"),
       paymentIssueCase.paymentIssueResolutionConfirmations.resolve
     );
-    fireEvent.press(confirm);
+    await fireEvent.press(confirm);
     await waitFor(() => expect(resolveCommercePaymentIssue).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText(/not yet confirmed/i)).toBeTruthy());
 
-    fireEvent.press(confirm);
+    await fireEvent.press(confirm);
     await waitFor(() => expect(resolveCommercePaymentIssue).toHaveBeenCalledTimes(2));
     const first = (resolveCommercePaymentIssue as jest.Mock).mock.calls[0][0];
     const retry = (resolveCommercePaymentIssue as jest.Mock).mock.calls[1][0];

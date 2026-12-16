@@ -77,11 +77,11 @@ describe("FacilityIntegrationsRoute", () => {
     { grows: [{ id: "grow-1" }, { id: "grow-1" }] }
   ])("rejects malformed or unavailable grow choices: %p", async (response) => {
     mockApiRequest.mockResolvedValueOnce(response);
-    const screen = render(<FacilityIntegrationsRoute />);
+    const screen = await render(<FacilityIntegrationsRoute />);
     await screen.findByText("Retry grow choices");
     expect(screen.queryByText(/No Facility grows are available/)).toBeNull();
     expect(screen.getByLabelText("Import Facility grow history")).toBeDisabled();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Refresh Facility grow choices for integrations")
     );
     await screen.findByText("Flower Cycle 12");
@@ -96,7 +96,7 @@ describe("FacilityIntegrationsRoute", () => {
         resolve = r;
       })
     );
-    const screen = render(<FacilityIntegrationsRoute />);
+    const screen = await render(<FacilityIntegrationsRoute />);
     expect(screen.queryByText(/No Facility grows are available/)).toBeNull();
     expect(screen.getByLabelText("Import Facility grow history")).toBeDisabled();
     await act(async () => resolve({ grows: [] }));
@@ -105,13 +105,13 @@ describe("FacilityIntegrationsRoute", () => {
   });
 
   it("preserves the selected destination through a failed refresh but locks its actions", async () => {
-    const screen = render(<FacilityIntegrationsRoute />);
+    const screen = await render(<FacilityIntegrationsRoute />);
     await screen.findByText("Flower Cycle 12");
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Use Flower Cycle 12 for Facility integrations")
     );
     mockApiRequest.mockRejectedValueOnce(new Error("Synthetic failed read"));
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Refresh Facility grow choices for integrations")
     );
     await screen.findByText("Retry grow choices");
@@ -130,7 +130,7 @@ describe("FacilityIntegrationsRoute", () => {
         resolveRetry = resolve;
       })
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Refresh Facility grow choices for integrations")
     );
     await act(async () =>
@@ -149,20 +149,20 @@ describe("FacilityIntegrationsRoute", () => {
   });
 
   it("serializes Refresh and waits for in-progress integration work", async () => {
-    const screen = render(<FacilityIntegrationsRoute />);
+    const screen = await render(<FacilityIntegrationsRoute />);
     await screen.findByText("Flower Cycle 12");
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Use Flower Cycle 12 for Facility integrations")
     );
     const props = mockBuildPanel.mock.calls.at(-1)[0];
-    act(() => props.onBusyChange(true));
+    await act(() => props.onBusyChange(true));
     expect(
       screen.getByLabelText("Refresh Facility grow choices for integrations")
     ).toBeDisabled();
     expect(
       screen.getByLabelText("Use Mother Room for Facility integrations")
     ).toBeDisabled();
-    act(() => props.onBusyChange(false));
+    await act(() => props.onBusyChange(false));
     let resolve!: (value: any) => void;
     mockApiRequest.mockReturnValueOnce(
       new Promise((r) => {
@@ -172,8 +172,8 @@ describe("FacilityIntegrationsRoute", () => {
     const refresh = screen.getByLabelText(
       "Refresh Facility grow choices for integrations"
     );
-    fireEvent.press(refresh);
-    fireEvent.press(refresh);
+    await fireEvent.press(refresh);
+    await fireEvent.press(refresh);
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
     expect(refresh).toBeDisabled();
     await act(async () => resolve({ grows: [] }));
@@ -184,9 +184,9 @@ describe("FacilityIntegrationsRoute", () => {
   it.each(["account", "session", "facility", "role"])(
     "isolates %s changes and ignores late reads",
     async (change) => {
-      const screen = render(<FacilityIntegrationsRoute />);
+      const screen = await render(<FacilityIntegrationsRoute />);
       await screen.findByText("Flower Cycle 12");
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByLabelText("Use Flower Cycle 12 for Facility integrations")
       );
       let resolve!: (value: any) => void;
@@ -195,7 +195,7 @@ describe("FacilityIntegrationsRoute", () => {
           resolve = r;
         })
       );
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByLabelText("Refresh Facility grow choices for integrations")
       );
       if (change === "account") mockAuth = { ...mockAuth, user: { id: "other" } };
@@ -205,7 +205,7 @@ describe("FacilityIntegrationsRoute", () => {
       mockApiRequest.mockResolvedValueOnce({
         grows: [{ id: "new-grow", name: "Current grow" }]
       });
-      screen.rerender(<FacilityIntegrationsRoute />);
+      await screen.rerender(<FacilityIntegrationsRoute />);
       await screen.findByText("Current grow");
       await act(async () =>
         resolve({ grows: [{ id: "old-grow", name: "Late old grow" }] })
@@ -230,22 +230,22 @@ describe("FacilityIntegrationsRoute", () => {
 
   it("does not let a Viewer open either integration write flow", async () => {
     mockFacilityRole = "VIEWER";
-    const screen = render(<FacilityIntegrationsRoute />);
+    const screen = await render(<FacilityIntegrationsRoute />);
 
     const pulseAction = screen.getByLabelText("Connect Facility Pulse");
     const historyAction = screen.getByLabelText("Import Facility grow history");
     expect(pulseAction).toBeDisabled();
     expect(historyAction).toBeDisabled();
-    fireEvent.press(historyAction);
+    await fireEvent.press(historyAction);
     expect(mockPush).not.toHaveBeenCalled();
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
   });
 
   it("states provider readiness without claiming unfinished adapters are live", async () => {
-    const screen = render(<FacilityIntegrationsRoute />);
+    const screen = await render(<FacilityIntegrationsRoute />);
 
     expect(screen.getByText("Read-only setup available")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Select trolmaster integration"));
+    await fireEvent.press(screen.getByLabelText("Select trolmaster integration"));
     expect(screen.getByText("Key storage only · API access required")).toBeTruthy();
     expect(screen.getByText(/after its read-only adapter is implemented/)).toBeTruthy();
     expect(screen.getByText("Available · review required")).toBeTruthy();
@@ -255,14 +255,14 @@ describe("FacilityIntegrationsRoute", () => {
   });
 
   it("never uses a Facility id as the grow target and requires an explicit grow", async () => {
-    const screen = render(<FacilityIntegrationsRoute />);
+    const screen = await render(<FacilityIntegrationsRoute />);
 
     expect(screen.queryByTestId("facility-grow-integration-panel")).toBeNull();
     expect(screen.getByText(/No grow selected/)).toBeTruthy();
     expect(mockBuildPanel).not.toHaveBeenCalled();
 
     await waitFor(() => expect(screen.getByText("Flower Cycle 12")).toBeTruthy());
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Use Flower Cycle 12 for Facility integrations")
     );
 
@@ -281,7 +281,7 @@ describe("FacilityIntegrationsRoute", () => {
     );
     expect(screen.getByText("Destination: Flower Cycle 12")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Import Facility grow history"));
+    await fireEvent.press(screen.getByLabelText("Import Facility grow history"));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/home/facility/tools/history-import",
       params: {

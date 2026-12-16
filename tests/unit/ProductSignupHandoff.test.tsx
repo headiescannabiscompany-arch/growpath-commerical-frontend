@@ -64,18 +64,26 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fillSignup(screen: ReturnType<typeof render>) {
-  fireEvent.changeText(screen.getByLabelText("Register name"), "Shopper User");
-  fireEvent.changeText(screen.getByLabelText("Register email"), " Shopper@Example.com ");
-  fireEvent.changeText(screen.getByLabelText("Register password"), "test-password");
-  fireEvent.changeText(screen.getByLabelText("Register date of birth"), "1990-01-01");
+async function fillSignup(screen: Awaited<ReturnType<typeof render>>) {
+  await fireEvent.changeText(screen.getByLabelText("Register name"), "Shopper User");
+  await fireEvent.changeText(screen.getByLabelText("Register email"), " Shopper@Example.com ");
+  await fireEvent.changeText(screen.getByLabelText("Register password"), "test-password");
+  await fireEvent.changeText(screen.getByLabelText("Register date of birth"), "1990-01-01");
 }
 
-function pressHandler(screen: ReturnType<typeof render>, label: string) {
-  return screen.UNSAFE_root.findAll(
-    (node: { props: { accessibilityLabel?: string; onPress?: unknown } }) =>
-      node.props.accessibilityLabel === label && typeof node.props.onPress === "function"
-  )[0].props.onPress;
+function pressHandler(screen: Awaited<ReturnType<typeof render>>, label: string) {
+  // Follow the labeled host to its Pressable so the test can leave its request pending.
+  for (
+    let fiber = screen.getByLabelText(label).unstable_fiber;
+    fiber;
+    fiber = fiber.return
+  ) {
+    const props = fiber.memoizedProps;
+    if (props?.accessibilityLabel === label && typeof props.onPress === "function") {
+      return props.onPress;
+    }
+  }
+  throw new Error("Missing press handler for " + label);
 }
 
 describe("registration from a Free plan link", () => {
@@ -86,12 +94,19 @@ describe("registration from a Free plan link", () => {
     mockSignup.mockResolvedValue({ token: "new-session" });
   });
 
+  async function fillPublicSignup(screen: Awaited<ReturnType<typeof render>>) {
+    await fireEvent.changeText(screen.getByLabelText("Register name"), "Shopper User");
+    await fireEvent.changeText(screen.getByLabelText("Register email"), " Shopper@Example.com ");
+    await fireEvent.changeText(screen.getByLabelText("Register password"), "test-password");
+    await fireEvent.changeText(screen.getByLabelText("Register date of birth"), "1990-01-01");
+  }
+
   it("shows the Free limits and submits directly to personal onboarding", async () => {
-    const screen = render(<RegisterScreen />);
+    const screen = await render(<RegisterScreen />);
     expect(screen.getByText(/Track 1 grow and 1 plant/)).toBeTruthy();
     expect(screen.queryByLabelText("Select Pro account")).toBeNull();
-    fillSignup(screen);
-    fireEvent.press(screen.getByLabelText("Create Free account"));
+    await fillPublicSignup(screen);
+    await fireEvent.press(screen.getByLabelText("Create Free account"));
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith({
         pathname: "/onboarding/guilds",
@@ -102,16 +117,14 @@ describe("registration from a Free plan link", () => {
   });
 
   it("lets a grower change plans without discarding the form", async () => {
-    const screen = render(<RegisterScreen />);
-    fillSignup(screen);
-    fireEvent.press(screen.getByRole("button", { name: "Change plan" }));
-    expect(screen.getByLabelText("Select Free account")).toHaveAccessibilityState({
-      selected: true
-    });
-    fireEvent.press(screen.getByLabelText("Select Commercial account"));
+    const screen = await render(<RegisterScreen />);
+    await fillPublicSignup(screen);
+    await fireEvent.press(screen.getByRole("button", { name: "Change plan" }));
+    expect(screen.getByLabelText("Select Free account")).toBeSelected();
+    await fireEvent.press(screen.getByLabelText("Select Commercial account"));
     expect(screen.queryByText(/Track 1 grow and 1 plant/)).toBeNull();
     expect(screen.getByLabelText("Register name")).toHaveProp("value", "Shopper User");
-    fireEvent.press(screen.getByLabelText("Create Commercial account"));
+    await fireEvent.press(screen.getByLabelText("Create Commercial account"));
     await waitFor(() =>
       expect(mockSignup).toHaveBeenCalledWith(
         expect.objectContaining({ plan: "commercial", mode: "commercial" })
@@ -121,17 +134,15 @@ describe("registration from a Free plan link", () => {
 
   it.each([{}, { plan: "pro" }, { plan: "free", next: PRODUCT_PATH }])(
     "retains the full plan chooser for other entry paths: %p",
-    (params) => {
+    async (params) => {
       mockParams = params as Record<string, string>;
-      const screen = render(<RegisterScreen />);
+      const screen = await render(<RegisterScreen />);
       expect(screen.queryByRole("button", { name: "Change plan" })).toBeNull();
       for (const label of ["Free", "Pro", "Commercial", "Facility"]) {
         expect(screen.getByLabelText(`Select ${label} account`)).toBeTruthy();
       }
       if (params.plan === "pro") {
-        expect(screen.getByLabelText("Select Pro account")).toHaveAccessibilityState({
-          selected: true
-        });
+        expect(screen.getByLabelText("Select Pro account")).toBeSelected();
       }
     }
   );
@@ -175,9 +186,9 @@ describe.each([
     "remembers only a successful Free verification-required signup when emailSent is %s",
     async (emailSent: boolean) => {
       mockSignup.mockResolvedValue({ emailVerificationRequired: true, emailSent });
-      const screen = render(<RegisterScreen />);
-      fillSignup(screen);
-      fireEvent.press(screen.getByLabelText("Create Free account"));
+      const screen = await render(<RegisterScreen />);
+      await fillSignup(screen);
+      await fireEvent.press(screen.getByLabelText("Create Free account"));
 
       await waitFor(() => expect(mockRemember).toHaveBeenCalledTimes(1));
       expect(mockRemember).toHaveBeenCalledWith("shopper@example.com", destination);
@@ -195,7 +206,7 @@ describe.each([
       expect(screen.getByLabelText("Register password")).toHaveProp("value", "");
       expect(screen.getByText(/Account created\./)).toBeTruthy();
       expect(mockReplace).not.toHaveBeenCalled();
-      fireEvent.press(screen.getByLabelText("Back to login"));
+      await fireEvent.press(screen.getByLabelText("Back to login"));
       expect(mockReplace).toHaveBeenCalledWith(
         `/login?email=shopper%40example.com&next=${encodeURIComponent(destination)}`
       );
@@ -204,9 +215,9 @@ describe.each([
 
   it("keeps the successful verification message when browser storage is unavailable", async () => {
     mockRemember.mockReturnValue(false);
-    const screen = render(<RegisterScreen />);
-    fillSignup(screen);
-    fireEvent.press(screen.getByLabelText("Create Free account"));
+    const screen = await render(<RegisterScreen />);
+    await fillSignup(screen);
+    await fireEvent.press(screen.getByLabelText("Create Free account"));
     expect(await screen.findByText(/Account created\. Check your email/)).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
   });
@@ -219,30 +230,30 @@ describe.each([
         emailSent: true,
         shopperContinuationStored: true
       });
-      const screen = render(<RegisterScreen />);
-      fillSignup(screen);
-      fireEvent.press(screen.getByLabelText(`Select ${label} account`));
-      fireEvent.press(screen.getByLabelText(`Create ${label} account`));
+      const screen = await render(<RegisterScreen />);
+      await fillSignup(screen);
+      await fireEvent.press(screen.getByLabelText(`Select ${label} account`));
+      await fireEvent.press(screen.getByLabelText(`Create ${label} account`));
       await screen.findByText(/Account created\./);
       expect(mockSignup).toHaveBeenCalledWith(
         expect.objectContaining({ shopperReturnPath: destination })
       );
       expect(mockRemember).not.toHaveBeenCalled();
       expect(mockReplace).not.toHaveBeenCalled();
-      fireEvent.press(screen.getByLabelText("Back to login"));
+      await fireEvent.press(screen.getByLabelText("Back to login"));
       expect(mockReplace).toHaveBeenCalledWith("/login?email=shopper%40example.com");
     }
   );
 
   it("does not remember failed signup and retains the destination on Back to login", async () => {
     mockSignup.mockRejectedValue(new Error("Signup unavailable"));
-    const screen = render(<RegisterScreen />);
-    fillSignup(screen);
-    fireEvent.press(screen.getByLabelText("Create Free account"));
+    const screen = await render(<RegisterScreen />);
+    await fillSignup(screen);
+    await fireEvent.press(screen.getByLabelText("Create Free account"));
     await screen.findByText("Signup unavailable");
     expect(mockRemember).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Back to login"));
+    await fireEvent.press(screen.getByLabelText("Back to login"));
     expect(mockReplace).toHaveBeenCalledWith(
       `/login?email=shopper%40example.com&next=${encodeURIComponent(destination)}`
     );
@@ -253,9 +264,9 @@ describe.each([
       token: "new-session",
       emailVerificationRequired: true
     });
-    const screen = render(<RegisterScreen />);
-    fillSignup(screen);
-    fireEvent.press(screen.getByLabelText("Create Free account"));
+    const screen = await render(<RegisterScreen />);
+    await fillSignup(screen);
+    await fireEvent.press(screen.getByLabelText("Create Free account"));
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith({
         pathname: "/onboarding/guilds",
@@ -269,15 +280,17 @@ describe.each([
     const pending = deferred();
     mockSignup.mockReturnValue(pending.promise);
     mockAuthState = { ...mockAuthState, token: null, user: null };
-    const screen = render(<RegisterScreen />);
-    fillSignup(screen);
-    fireEvent.press(screen.getByLabelText("Create Free account"));
+    const screen = await render(<RegisterScreen />);
+    await fillSignup(screen);
+    await act(() => {
+      void pressHandler(screen, "Create Free account")();
+    });
     mockAuthState = {
       ...mockAuthState,
       token: "new-session",
       user: { id: "new-shopper" }
     };
-    screen.rerender(<RegisterScreen />);
+    await screen.rerender(<RegisterScreen />);
     await act(async () => pending.resolve({ token: "new-session" }));
     expect(mockReplace).toHaveBeenCalledWith({
       pathname: "/onboarding/guilds",
@@ -291,9 +304,9 @@ describe.each([
     async (params) => {
       mockParams = params.next ? { next: params.next } : {};
       mockSignup.mockResolvedValue({ token: "new-session" });
-      const screen = render(<RegisterScreen />);
-      fillSignup(screen);
-      fireEvent.press(screen.getByLabelText("Create Free account"));
+      const screen = await render(<RegisterScreen />);
+      await fillSignup(screen);
+      await fireEvent.press(screen.getByLabelText("Create Free account"));
       await waitFor(() =>
         expect(mockReplace).toHaveBeenCalledWith({
           pathname: "/onboarding/guilds",
@@ -311,18 +324,18 @@ describe.each([
   ])(
     "preserves %s signup and walkthrough routing without a shopper record",
     async (label, plan, mode) => {
-      const screen = render(<RegisterScreen />);
-      fillSignup(screen);
-      fireEvent.press(screen.getByLabelText(`Select ${label} account`));
-      fireEvent.press(screen.getByLabelText(`Create ${label} account`));
+      const screen = await render(<RegisterScreen />);
+      await fillSignup(screen);
+      await fireEvent.press(screen.getByLabelText(`Select ${label} account`));
+      await fireEvent.press(screen.getByLabelText(`Create ${label} account`));
       await screen.findByText(/Account created\./);
       expect(mockSignup).toHaveBeenCalledWith(expect.objectContaining({ plan, mode }));
       expect(mockRemember).not.toHaveBeenCalled();
       expect(mockReplace).not.toHaveBeenCalled();
 
       mockSignup.mockResolvedValue({ token: "paid-plan-session" });
-      fireEvent.changeText(screen.getByLabelText("Register password"), "test-password");
-      fireEvent.press(screen.getByLabelText(`Create ${label} account`));
+      await fireEvent.changeText(screen.getByLabelText("Register password"), "test-password");
+      await fireEvent.press(screen.getByLabelText(`Create ${label} account`));
       await waitFor(() =>
         expect(mockReplace).toHaveBeenCalledWith({
           pathname: "/onboarding/guilds",
@@ -347,12 +360,12 @@ describe.each([
     { next: "/subscribe/success?session_id=cs_123" }
   ])("does not persist or forward an unsupported signup return %p", async ({ next }) => {
     mockParams = { next };
-    const screen = render(<RegisterScreen />);
-    fillSignup(screen);
-    fireEvent.press(screen.getByLabelText("Create Free account"));
+    const screen = await render(<RegisterScreen />);
+    await fillSignup(screen);
+    await fireEvent.press(screen.getByLabelText("Create Free account"));
     await screen.findByText(/Account created\./);
     expect(mockRemember).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Back to login"));
+    await fireEvent.press(screen.getByLabelText("Back to login"));
     expect(mockReplace).toHaveBeenCalledWith("/login?email=shopper%40example.com");
   });
 
@@ -361,20 +374,20 @@ describe.each([
     async (next: string) => {
       mockParams = { next };
       const expected = next.split("?")[0];
-      const screen = render(<RegisterScreen />);
-      fillSignup(screen);
+      const screen = await render(<RegisterScreen />);
+      await fillSignup(screen);
       expect(screen.queryByLabelText("Select Commercial account")).toBeNull();
-      fireEvent.press(screen.getByLabelText("Create Free account"));
+      await fireEvent.press(screen.getByLabelText("Create Free account"));
       await screen.findByText(/Account created\./);
       expect(mockRemember).not.toHaveBeenCalled();
-      fireEvent.press(screen.getByLabelText("Back to login"));
+      await fireEvent.press(screen.getByLabelText("Back to login"));
       expect(mockReplace).toHaveBeenCalledWith(
         `/login?email=shopper%40example.com&next=${encodeURIComponent(expected)}`
       );
       mockReplace.mockClear();
       mockSignup.mockResolvedValue({ token: "claim-session" });
-      fireEvent.changeText(screen.getByLabelText("Register password"), "test-password");
-      fireEvent.press(screen.getByLabelText("Create Free account"));
+      await fireEvent.changeText(screen.getByLabelText("Register password"), "test-password");
+      await fireEvent.press(screen.getByLabelText("Create Free account"));
       await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(expected));
       expect(mockRemember).not.toHaveBeenCalled();
     }
@@ -383,10 +396,10 @@ describe.each([
   it("guards duplicate submissions in the handler before the continuation write", async () => {
     const pending = deferred();
     mockSignup.mockReturnValue(pending.promise);
-    const screen = render(<RegisterScreen />);
-    fillSignup(screen);
+    const screen = await render(<RegisterScreen />);
+    await fillSignup(screen);
     const submit = pressHandler(screen, "Create Free account");
-    act(() => {
+    await act(() => {
       void submit();
       void submit();
     });
@@ -403,10 +416,12 @@ describe.each([
     async (change: string) => {
       const pending = deferred();
       mockSignup.mockReturnValue(pending.promise);
-      const screen = render(<RegisterScreen />);
-      fillSignup(screen);
-      fireEvent.press(screen.getByLabelText("Create Free account"));
-      if (change === "unmount") screen.unmount();
+      const screen = await render(<RegisterScreen />);
+      await fillSignup(screen);
+      await act(() => {
+        void pressHandler(screen, "Create Free account")();
+      });
+      if (change === "unmount") await screen.unmount();
       else {
         mockParams = {
           next:
@@ -416,7 +431,7 @@ describe.each([
                 ? OTHER_PRODUCT
                 : otherDestination
         };
-        screen.rerender(<RegisterScreen />);
+        await screen.rerender(<RegisterScreen />);
       }
       await act(async () =>
         pending.resolve({ emailVerificationRequired: true, emailSent: true })
@@ -430,13 +445,15 @@ describe.each([
     it("returns to the destination only after all existing saves succeed", async () => {
       const pendingJoin = deferred();
       mockJoinGuild.mockReturnValue(pendingJoin.promise);
-      const screen = render(<GuildOnboardingScreen />);
+      const screen = await render(<GuildOnboardingScreen />);
       expect(mockUpdateInterests).not.toHaveBeenCalled();
       expect(mockRetryMe).not.toHaveBeenCalled();
       expect(mockJoinGuild).not.toHaveBeenCalled();
       expect(mockReplace).not.toHaveBeenCalled();
-      fireEvent.press(await screen.findByLabelText("Join Herbs group"));
-      fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
+      await fireEvent.press(await screen.findByLabelText("Join Herbs group"));
+      await act(() => {
+        void pressHandler(screen, "Continue after selecting forum groups")();
+      });
       await waitFor(() => expect(mockJoinGuild).toHaveBeenCalledWith("herb-group"));
       expect(mockUpdateInterests).toHaveBeenCalledWith({ crops: ["Herbs"] });
       expect(mockRetryMe).toHaveBeenCalledTimes(1);
@@ -456,12 +473,12 @@ describe.each([
               ? mockRetryMe
               : mockJoinGuild;
         operation.mockRejectedValueOnce(new Error("Onboarding save failed"));
-        const screen = render(<GuildOnboardingScreen />);
-        fireEvent.press(await screen.findByLabelText("Join Herbs group"));
-        fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
+        const screen = await render(<GuildOnboardingScreen />);
+        await fireEvent.press(await screen.findByLabelText("Join Herbs group"));
+        await fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
         await screen.findByText("Onboarding save failed");
         expect(mockReplace).not.toHaveBeenCalled();
-        fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
+        await fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
         await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(destination));
       }
     );
@@ -472,9 +489,9 @@ describe.each([
       { next: "/courses?courseId=6aa2f5c5d339157652995f10&buy=true" }
     ])("rejects non-scalar or unsupported shopper return %p", async ({ next }) => {
       mockParams = { next };
-      const screen = render(<GuildOnboardingScreen />);
+      const screen = await render(<GuildOnboardingScreen />);
       await screen.findByLabelText("Join Herbs group");
-      fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
+      await fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
       await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/"));
     });
 
@@ -482,9 +499,9 @@ describe.each([
       "preserves existing onboarding destination %s",
       async (next: string) => {
         mockParams = { next };
-        const screen = render(<GuildOnboardingScreen />);
+        const screen = await render(<GuildOnboardingScreen />);
         await screen.findByLabelText("Join Herbs group");
-        fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
+        await fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
         await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(next.split("?")[0]));
       }
     );
@@ -495,9 +512,9 @@ describe.each([
         plan: "facility",
         mode: "facility"
       };
-      const screen = render(<GuildOnboardingScreen />);
+      const screen = await render(<GuildOnboardingScreen />);
       await screen.findByLabelText("Join Herbs group");
-      fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
+      await fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
       await waitFor(() =>
         expect(mockReplace).toHaveBeenCalledWith({
           pathname: "/onboarding/walkthroughs",
@@ -513,9 +530,9 @@ describe.each([
         mode: "personal",
         shopperNext: destination
       };
-      const screen = render(<GuildOnboardingScreen />);
+      const screen = await render(<GuildOnboardingScreen />);
       await screen.findByLabelText("Join Herbs group");
-      fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
+      await fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
       await waitFor(() =>
         expect(mockReplace).toHaveBeenCalledWith({
           pathname: "/onboarding/walkthroughs",
@@ -527,10 +544,10 @@ describe.each([
     it("prevents duplicate guild saves through the underlying handler", async () => {
       const pending = deferred();
       mockUpdateInterests.mockReturnValue(pending.promise);
-      const screen = render(<GuildOnboardingScreen />);
+      const screen = await render(<GuildOnboardingScreen />);
       await screen.findByLabelText("Join Herbs group");
       const save = pressHandler(screen, "Continue after selecting forum groups");
-      act(() => {
+      await act(() => {
         void save();
         void save();
       });
@@ -544,10 +561,12 @@ describe.each([
       async (change: string) => {
         const pending = deferred();
         mockUpdateInterests.mockReturnValue(pending.promise);
-        const screen = render(<GuildOnboardingScreen />);
+        const screen = await render(<GuildOnboardingScreen />);
         await screen.findByLabelText("Join Herbs group");
-        fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
-        if (change === "unmount") screen.unmount();
+        await act(() => {
+          void pressHandler(screen, "Continue after selecting forum groups")();
+        });
+        if (change === "unmount") await screen.unmount();
         else {
           if (change === "session")
             mockAuthState = { ...mockAuthState, token: "different-session" };
@@ -560,7 +579,7 @@ describe.each([
                     ? OTHER_PRODUCT
                     : otherDestination
             };
-          screen.rerender(<GuildOnboardingScreen />);
+          await screen.rerender(<GuildOnboardingScreen />);
         }
         await act(async () => pending.resolve({}));
         expect(mockRetryMe).not.toHaveBeenCalled();

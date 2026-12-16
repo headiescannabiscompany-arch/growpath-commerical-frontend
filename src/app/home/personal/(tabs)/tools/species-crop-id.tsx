@@ -701,13 +701,16 @@ function assessPlantIdVisionReply({
   const withholdIdentity = !performed || quality !== "usable" || confidence !== "high";
   const downgradeCandidates =
     !performed || quality !== "usable" || confidence === "low" || sameEvidenceConflict;
-  const reviewRejectionReason = performed && parsed.retakeRequired === true
-    ? String(parsed.identificationNotes || "").trim() : "";
+  const reviewRejectionReason =
+    performed && parsed.retakeRequired === true
+      ? String(parsed.identificationNotes || "").trim()
+      : "";
   const limitations = [
     ...responseLimitations,
     ...(reportedQuality !== "usable"
       ? [
-          reviewRejectionReason || "The image review did not establish a reliable identity. Review the requested diagnostic evidence; a quality label alone does not establish a lighting defect."
+          reviewRejectionReason ||
+            "The image review did not establish a reliable identity. Review the requested diagnostic evidence; a quality label alone does not establish a lighting defect."
         ]
       : []),
     ...(performed && quality === "usable" && confidence !== "high"
@@ -758,7 +761,9 @@ function buildIdentificationDraft(
         return {
           scientificName,
           commonNames: stringList(candidate?.commonNames),
-          ...(suppliedRank === "horticultural_type" ? { horticulturalName: String(candidate.horticulturalName || "").trim() } : {}),
+          ...(suppliedRank === "horticultural_type"
+            ? { horticulturalName: String(candidate.horticulturalName || "").trim() }
+            : {}),
           rank:
             suppliedRank === "species" && !scientificName
               ? "working_candidate"
@@ -800,8 +805,12 @@ function buildIdentificationDraft(
     likelyFamily: String(parsed.likelyFamily || "").trim(),
     possibleGenera: stringList(parsed.possibleGenera),
     candidates,
-    ...(parsed.candidateSelection ? { candidateSelection: parsed.candidateSelection } : {}),
-    ...(parsed.candidateAssessment ? { candidateAssessment: parsed.candidateAssessment } : {}),
+    ...(parsed.candidateSelection
+      ? { candidateSelection: parsed.candidateSelection }
+      : {}),
+    ...(parsed.candidateAssessment
+      ? { candidateAssessment: parsed.candidateAssessment }
+      : {}),
     evidence: stringList(parsed.evidence),
     counterEvidence: [
       ...stringList(parsed.counterEvidence),
@@ -810,8 +819,9 @@ function buildIdentificationDraft(
     missingEvidence: stringList(parsed.missingEvidence),
     requiredNextPhotos: [
       ...stringList(parsed.requiredNextPhotos),
-      ...(assessment && (assessment.quality !== "usable" || assessment.sameEvidenceConflict) &&
-          !(parsed.retakeRequired === true && stringList(parsed.requiredNextPhotos).length)
+      ...(assessment &&
+      (assessment.quality !== "usable" || assessment.sameEvidenceConflict) &&
+      !(parsed.retakeRequired === true && stringList(parsed.requiredNextPhotos).length)
         ? [
             "Retake the whole plant and diagnostic leaf, stem, flower, or fruit views in even daylight or diffuse light without direct-flash glare or deep shadow."
           ]
@@ -876,7 +886,9 @@ function plantIdImmediateResult(rawOutputs: Record<string, any>): {
   const reassessmentNote =
     imageAnalysis.reassessedUnderUpdatedPolicy === true ||
     limitations.some((item) =>
-      /reassessed under an updated (?:nighttime-lighting|identification) policy/i.test(item)
+      /reassessed under an updated (?:nighttime-lighting|identification) policy/i.test(
+        item
+      )
     )
       ? "This same evidence was reevaluated under the updated identification policy. Compare it with the prior result; a new candidate is not confirmation."
       : "";
@@ -899,7 +911,8 @@ function plantIdImmediateResult(rawOutputs: Record<string, any>): {
     return {
       tone: "warning",
       title: "Analysis finished — retake required",
-      description: String(outputs.identificationNotes || "").trim() ||
+      description:
+        String(outputs.identificationNotes || "").trim() ||
         "The image pixels were inspected, but the review did not establish a reliable identity. No plant name was accepted from this evidence.",
       details: (nextPhotos.length || reassessmentNote
         ? [reassessmentNote, ...nextPhotos].filter(Boolean)
@@ -915,7 +928,9 @@ function plantIdImmediateResult(rawOutputs: Record<string, any>): {
       tone: quality === "usable" ? "success" : "warning",
       title:
         quality === "usable"
-          ? outputs.candidateSelection?.status === "close_alternatives" ? "Close alternatives — no clear winner yet" : `Candidate found: ${headline.name}`
+          ? outputs.candidateSelection?.status === "close_alternatives"
+            ? "Close alternatives — no clear winner yet"
+            : `Candidate found: ${headline.name}`
           : `Candidate found: ${candidate} — more evidence needed`,
       description:
         quality === "usable"

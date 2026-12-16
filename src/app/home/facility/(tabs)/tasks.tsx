@@ -1008,7 +1008,7 @@ function FacilityTasksRouteContent() {
                     : "Tasks will appear here when an authorized team member creates one or a linked workflow generates one."}
                 </Text>
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => {
             const id = pickId(item);

@@ -2,6 +2,7 @@ const base = require("./jest.config.cjs");
 const normalRoot = (name, origin) => ({
   ...base,
   displayName: name,
+  globals: { ...base.globals, courseGiftProjectOrigin: origin },
   rootDir: __dirname,
   roots: ["<rootDir>/tests/unit"],
   testMatch: ["<rootDir>/tests/unit/CourseGiftNormalStagingRoot.test.tsx"],

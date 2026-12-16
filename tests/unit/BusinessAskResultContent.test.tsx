@@ -63,8 +63,8 @@ function result(overrides: Partial<BusinessAskResult> = {}): BusinessAskResult {
 }
 
 describe("Business Ask verified result content", () => {
-  it("labels populated KPI counts as scoped and links their exact citations", () => {
-    const screen = render(
+  it("labels populated KPI counts as scoped and links their exact citations", async () => {
+    const screen = await render(
       <BusinessAskResultContent
         result={result()}
         basePath="/home/commercial/business-desk"
@@ -82,7 +82,7 @@ describe("Business Ask verified result content", () => {
     expect(screen.getByText(/through 2026-08-22 UTC/i)).toBeTruthy();
   });
 
-  it("does not turn a truncated KPI zero into a real zero", () => {
+  it("does not turn a truncated KPI zero into a real zero", async () => {
     const partial = result({
       truncated: true,
       kpiSnapshot: {
@@ -101,7 +101,7 @@ describe("Business Ask verified result content", () => {
         ]
       }
     });
-    const screen = render(
+    const screen = await render(
       <BusinessAskResultContent
         result={partial}
         basePath="/home/commercial/business-desk"
@@ -114,7 +114,7 @@ describe("Business Ask verified result content", () => {
     expect(screen.queryByText("0 in selected sources")).toBeNull();
   });
 
-  it("labels an empty KPI selection as not a zero", () => {
+  it("labels an empty KPI selection as not a zero", async () => {
     const empty = result({
       kpiSnapshot: {
         scope: "in_selected_sources",
@@ -125,7 +125,7 @@ describe("Business Ask verified result content", () => {
         metrics: []
       }
     });
-    const screen = render(
+    const screen = await render(
       <BusinessAskResultContent
         result={empty}
         basePath="/home/commercial/business-desk"

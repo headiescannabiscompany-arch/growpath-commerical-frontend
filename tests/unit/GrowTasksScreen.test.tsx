@@ -43,7 +43,7 @@ jest.mock("expo-router", () => {
   };
 });
 
-jest.mock("@react-navigation/native", () => {
+jest.mock("expo-router/react-navigation", () => {
   const React = require("react");
   return {
     useFocusEffect: (callback: any) => {
@@ -150,7 +150,7 @@ describe("GrowTasksScreen", () => {
   });
 
   it("renders source labels and patches complete, reopen, and snooze actions", async () => {
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
 
     await waitFor(() =>
       expect(mockListPersonalTasks).toHaveBeenCalledWith({
@@ -196,21 +196,21 @@ describe("GrowTasksScreen", () => {
     ).toBeTruthy();
     expect(screen.getAllByLabelText("View grow task linked object")).toHaveLength(1);
 
-    fireEvent.press(screen.getAllByLabelText("Complete task")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Complete task")[0]);
     await waitFor(() =>
       expect(mockUpdatePersonalTask).toHaveBeenCalledWith("task-open-1", {
         completed: true
       })
     );
 
-    fireEvent.press(screen.getByLabelText("Reopen task"));
+    await fireEvent.press(screen.getByLabelText("Reopen task"));
     await waitFor(() =>
       expect(mockUpdatePersonalTask).toHaveBeenCalledWith("task-done-1", {
         completed: false
       })
     );
 
-    fireEvent.press(screen.getAllByLabelText("Snooze task one day")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Snooze task one day")[0]);
     await waitFor(() =>
       expect(mockUpdatePersonalTask).toHaveBeenCalledWith(
         "task-open-1",
@@ -220,15 +220,15 @@ describe("GrowTasksScreen", () => {
   });
 
   it("creates grow tasks linked to sensor alerts with sensor alert ids", async () => {
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
 
     await waitFor(() => expect(screen.getByText("Tasks")).toBeTruthy());
     expect(screen.getByText("Task planning tools")).toBeTruthy();
     expect(screen.getByLabelText("Topdress Planner from grow_tasks")).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Task title"), "Inspect sensor alert");
-    fireEvent.press(screen.getByLabelText("Set task source sensor_alert"));
-    fireEvent.changeText(screen.getByLabelText("Task source object"), "sensor-alert-2");
-    fireEvent.press(screen.getByLabelText("Add task"));
+    await fireEvent.changeText(screen.getByLabelText("Task title"), "Inspect sensor alert");
+    await fireEvent.press(screen.getByLabelText("Set task source sensor_alert"));
+    await fireEvent.changeText(screen.getByLabelText("Task source object"), "sensor-alert-2");
+    await fireEvent.press(screen.getByLabelText("Add task"));
 
     await waitFor(() =>
       expect(mockCreatePersonalTask).toHaveBeenCalledWith(
@@ -248,13 +248,13 @@ describe("GrowTasksScreen", () => {
   });
 
   it("creates grow tasks linked to course assignments", async () => {
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
 
     await waitFor(() => expect(screen.getByText("Tasks")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Task title"), "Upload assignment");
-    fireEvent.press(screen.getByLabelText("Set task source course_assignment"));
-    fireEvent.changeText(screen.getByLabelText("Task source object"), "assignment-2");
-    fireEvent.press(screen.getByLabelText("Add task"));
+    await fireEvent.changeText(screen.getByLabelText("Task title"), "Upload assignment");
+    await fireEvent.press(screen.getByLabelText("Set task source course_assignment"));
+    await fireEvent.changeText(screen.getByLabelText("Task source object"), "assignment-2");
+    await fireEvent.press(screen.getByLabelText("Add task"));
 
     await waitFor(() =>
       expect(mockCreatePersonalTask).toHaveBeenCalledWith(
@@ -274,7 +274,7 @@ describe("GrowTasksScreen", () => {
   });
 
   it("creates manual grow tasks with due date and priority", async () => {
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
 
     await waitFor(() => expect(screen.getByText("Tasks")).toBeTruthy());
     expect(screen.queryByLabelText("Set task source product_trial")).toBeNull();
@@ -284,22 +284,22 @@ describe("GrowTasksScreen", () => {
     expect(screen.queryByLabelText("Set task source room")).toBeNull();
     expect(screen.queryByLabelText("Set task source facility_run")).toBeNull();
     expect(screen.queryByLabelText("Set task source sop")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Task title"), "Check soil moisture");
-    fireEvent.changeText(screen.getByLabelText("Task description"), "Before watering.");
-    fireEvent.press(screen.getByLabelText("Task due date"));
-    fireEvent(screen.getByLabelText("Task due date year"), "valueChange", 2026);
-    fireEvent(screen.getByLabelText("Task due date month"), "valueChange", 7);
-    fireEvent.press(screen.getByLabelText("Task due date day 2026-07-03"));
-    fireEvent.press(screen.getByLabelText("Task due date use selected date"));
-    fireEvent.press(screen.getByLabelText("Set task priority high"));
-    fireEvent.press(screen.getByLabelText("Set task source product_batch"));
-    fireEvent.changeText(screen.getByLabelText("Task source object"), "batch-1");
-    fireEvent.changeText(screen.getByLabelText("Task ToolRun"), "toolrun-1");
-    fireEvent.changeText(screen.getByLabelText("Task diagnosis"), "diag-2");
-    fireEvent.changeText(screen.getByLabelText("Task linked log"), "log-3");
-    fireEvent.changeText(screen.getByLabelText("Task reminder note"), "24 hours before");
-    fireEvent.changeText(screen.getByLabelText("Task recurrence rule"), "every 7 days");
-    fireEvent.press(screen.getByLabelText("Add task"));
+    await fireEvent.changeText(screen.getByLabelText("Task title"), "Check soil moisture");
+    await fireEvent.changeText(screen.getByLabelText("Task description"), "Before watering.");
+    await fireEvent.press(screen.getByLabelText("Task due date"));
+    await fireEvent(screen.getByLabelText("Task due date year"), "valueChange", 2026);
+    await fireEvent(screen.getByLabelText("Task due date month"), "valueChange", 7);
+    await fireEvent.press(screen.getByLabelText("Task due date day 2026-07-03"));
+    await fireEvent.press(screen.getByLabelText("Task due date use selected date"));
+    await fireEvent.press(screen.getByLabelText("Set task priority high"));
+    await fireEvent.press(screen.getByLabelText("Set task source product_batch"));
+    await fireEvent.changeText(screen.getByLabelText("Task source object"), "batch-1");
+    await fireEvent.changeText(screen.getByLabelText("Task ToolRun"), "toolrun-1");
+    await fireEvent.changeText(screen.getByLabelText("Task diagnosis"), "diag-2");
+    await fireEvent.changeText(screen.getByLabelText("Task linked log"), "log-3");
+    await fireEvent.changeText(screen.getByLabelText("Task reminder note"), "24 hours before");
+    await fireEvent.changeText(screen.getByLabelText("Task recurrence rule"), "every 7 days");
+    await fireEvent.press(screen.getByLabelText("Add task"));
 
     await waitFor(() =>
       expect(mockCreatePersonalTask).toHaveBeenCalledWith({
@@ -328,7 +328,7 @@ describe("GrowTasksScreen", () => {
   it("shows an upgrade prompt instead of write controls without task entitlement", async () => {
     mockCanUseTaskReminders = false;
 
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
 
     await waitFor(() =>
       expect(mockListPersonalTasks).toHaveBeenCalledWith({
@@ -344,7 +344,7 @@ describe("GrowTasksScreen", () => {
   it("focuses the exact task opened from a source link", async () => {
     mockTaskId = "task-done-1";
 
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
 
     await waitFor(() => expect(screen.getByText("Opened from Journal")).toBeTruthy());
     expect(
@@ -356,13 +356,13 @@ describe("GrowTasksScreen", () => {
   it("does not call a failed read empty or a linked task removed, and retries without writes", async () => {
     mockTaskId = "task-missing";
     mockListPersonalTasks.mockRejectedValueOnce(new Error("private transport details"));
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
     await screen.findByText("Couldn't load grow tasks.");
     expect(screen.queryByText("No tasks yet.")).toBeNull();
     expect(screen.queryByText("Linked task unavailable")).toBeNull();
     expect(screen.queryByText("private transport details")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Task title"), "Keep my draft");
-    fireEvent.press(screen.getByLabelText("Retry grow tasks"));
+    await fireEvent.changeText(screen.getByLabelText("Task title"), "Keep my draft");
+    await fireEvent.press(screen.getByLabelText("Retry grow tasks"));
     await screen.findByText("Inspect leaf spots");
     expect(screen.getByLabelText("Task title").props.value).toBe("Keep my draft");
     expect(screen.queryByText("Couldn't load grow tasks.")).toBeNull();
@@ -378,7 +378,7 @@ describe("GrowTasksScreen", () => {
         finish = resolve;
       })
     );
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
     expect(screen.queryByText("No tasks yet.")).toBeNull();
     await act(async () => finish([]));
     expect(screen.getByText("No tasks yet.")).toBeTruthy();
@@ -387,7 +387,7 @@ describe("GrowTasksScreen", () => {
 
   it("keeps retry single-flight even if its handler is called twice", async () => {
     mockListPersonalTasks.mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
     const retry = await screen.findByLabelText("Retry grow tasks");
     let finish!: (rows: any[]) => void;
     mockListPersonalTasks.mockReturnValueOnce(
@@ -395,9 +395,9 @@ describe("GrowTasksScreen", () => {
         finish = resolve;
       })
     );
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
+    await act(async () => {
+      await fireEvent.press(retry);
+      await fireEvent.press(retry);
     });
     expect(mockListPersonalTasks).toHaveBeenCalledTimes(2);
     await act(async () => finish([]));
@@ -405,17 +405,17 @@ describe("GrowTasksScreen", () => {
   });
 
   it("retains labeled records and successful write feedback when the post-write read fails", async () => {
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
     await screen.findByText("Inspect leaf spots");
     mockListPersonalTasks.mockRejectedValueOnce(new Error("offline"));
-    fireEvent.press(screen.getAllByLabelText("Complete task")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Complete task")[0]);
     await screen.findByText("Couldn't load grow tasks.");
     expect(screen.getByText("Task completed.")).toBeTruthy();
     expect(screen.getByText("Inspect leaf spots")).toBeTruthy();
     expect(
       screen.getByText("Showing previously loaded tasks. Retry to check for changes.")
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Retry grow tasks"));
+    await fireEvent.press(screen.getByLabelText("Retry grow tasks"));
     await waitFor(() =>
       expect(screen.queryByText("Couldn't load grow tasks.")).toBeNull()
     );
@@ -429,10 +429,10 @@ describe("GrowTasksScreen", () => {
         finish = resolve;
       })
     );
-    const screen = render(<GrowTasksScreen />);
+    const screen = await render(<GrowTasksScreen />);
     mockGrowId = "grow-task-2";
     mockListPersonalTasks.mockResolvedValueOnce([]);
-    screen.rerender(<GrowTasksScreen />);
+    await screen.rerender(<GrowTasksScreen />);
     await screen.findByText("No tasks yet.");
     await act(async () => finish([{ id: "old-task", title: "Wrong grow task" }]));
     expect(screen.queryByText("Wrong grow task")).toBeNull();
@@ -445,8 +445,8 @@ describe("GrowTasksScreen", () => {
   it("lets Free users retry without revealing paid task actions", async () => {
     mockCanUseTaskReminders = false;
     mockListPersonalTasks.mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<GrowTasksScreen />);
-    fireEvent.press(await screen.findByLabelText("Retry grow tasks"));
+    const screen = await render(<GrowTasksScreen />);
+    await fireEvent.press(await screen.findByLabelText("Retry grow tasks"));
     await screen.findByText("Inspect leaf spots");
     expect(screen.queryByLabelText("Complete task")).toBeNull();
     expect(screen.queryByLabelText("View grow task source")).toBeNull();

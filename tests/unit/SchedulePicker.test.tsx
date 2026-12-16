@@ -10,12 +10,12 @@ describe("SchedulePicker", () => {
 
   it.each([0, 23])(
     "uses the local calendar for opt-in timed quick dates at hour %s",
-    (hour) => {
+    async (hour) => {
       jest.useFakeTimers();
       const now = new Date(2026, 9, 9, hour, 30);
       jest.setSystemTime(now);
       const onDueDateChange = jest.fn();
-      const screen = render(
+      const screen = await render(
         <SchedulePicker
           dueDate=""
           reminder=""
@@ -44,7 +44,7 @@ describe("SchedulePicker", () => {
         ["Next week", "2026-10-12T00:00"]
       ];
       for (const [label, expected] of choices) {
-        fireEvent.press(screen.getByLabelText(`Campaign quick date ${label}`));
+        await fireEvent.press(screen.getByLabelText(`Campaign quick date ${label}`));
         expect(onDueDateChange).toHaveBeenLastCalledWith(expected);
       }
       // Local constructors keep these assertions independent of the runner's zone.
@@ -58,11 +58,11 @@ describe("SchedulePicker", () => {
     }
   );
 
-  it("keeps the chosen lights time on its next local day for opted-in timed dates", () => {
+  it("keeps the chosen lights time on its next local day for opted-in timed dates", async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 9, 9, 7, 30));
     const onDueDateChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <SchedulePicker
         dueDate=""
         reminder=""
@@ -78,9 +78,9 @@ describe("SchedulePicker", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Campaign quick date Next lights on"));
+    await fireEvent.press(screen.getByLabelText("Campaign quick date Next lights on"));
     expect(onDueDateChange).toHaveBeenLastCalledWith("2026-10-10T06:15");
-    fireEvent.press(screen.getByLabelText("Campaign quick date Next lights off"));
+    await fireEvent.press(screen.getByLabelText("Campaign quick date Next lights off"));
     expect(onDueDateChange).toHaveBeenLastCalledWith("2026-10-09T18:45");
   });
 
@@ -89,12 +89,12 @@ describe("SchedulePicker", () => {
     { dateTime: true, localDateTimeQuickDates: false },
     { dateTime: false, localDateTimeQuickDates: true },
     { dateTime: true, allDay: true, localDateTimeQuickDates: true }
-  ])("preserves existing quick dates when the opt-in is inactive: %j", (options) => {
+  ])("preserves existing quick dates when the opt-in is inactive: %j", async (options) => {
     jest.useFakeTimers();
     const now = new Date(2026, 9, 9, 23, 30);
     jest.setSystemTime(now);
     const onDueDateChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <SchedulePicker
         dueDate=""
         reminder=""
@@ -109,19 +109,19 @@ describe("SchedulePicker", () => {
     const nextDay = new Date(now);
     nextDay.setDate(nextDay.getDate() + 1);
 
-    fireEvent.press(screen.getByLabelText("Existing workflow quick date Today"));
+    await fireEvent.press(screen.getByLabelText("Existing workflow quick date Today"));
     expect(onDueDateChange).toHaveBeenLastCalledWith(now.toISOString().slice(0, 10));
-    fireEvent.press(screen.getByLabelText("Existing workflow quick date Tomorrow"));
+    await fireEvent.press(screen.getByLabelText("Existing workflow quick date Tomorrow"));
     expect(onDueDateChange).toHaveBeenLastCalledWith(nextDay.toISOString().slice(0, 10));
-    fireEvent.press(screen.getByLabelText("Existing workflow quick date This evening"));
+    await fireEvent.press(screen.getByLabelText("Existing workflow quick date This evening"));
     expect(onDueDateChange).toHaveBeenLastCalledWith(
       `${now.toISOString().slice(0, 10)}T18:00`
     );
   });
 
-  it("supports the shared quick schedule chips from task workflows", () => {
+  it("supports the shared quick schedule chips from task workflows", async () => {
     const onDueDateChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <SchedulePicker
         dueDate=""
         reminder=""
@@ -133,22 +133,22 @@ describe("SchedulePicker", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Task workflow quick date This evening"));
-    fireEvent.press(screen.getByLabelText("Task workflow quick date In 3 days"));
-    fireEvent.press(screen.getByLabelText("Task workflow quick date In 21 days"));
-    fireEvent.press(screen.getByLabelText("Task workflow quick date Next week"));
+    await fireEvent.press(screen.getByLabelText("Task workflow quick date This evening"));
+    await fireEvent.press(screen.getByLabelText("Task workflow quick date In 3 days"));
+    await fireEvent.press(screen.getByLabelText("Task workflow quick date In 21 days"));
+    await fireEvent.press(screen.getByLabelText("Task workflow quick date Next week"));
 
     expect(onDueDateChange).toHaveBeenCalledWith(expect.stringMatching(/T18:00$/));
     expect(onDueDateChange.mock.calls[2][0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(onDueDateChange).toHaveBeenCalledTimes(4);
   });
 
-  it("supports shared clear, reminder, recurrence, all-day, and lights-cycle controls", () => {
+  it("supports shared clear, reminder, recurrence, all-day, and lights-cycle controls", async () => {
     const onDueDateChange = jest.fn();
     const onReminderChange = jest.fn();
     const onRecurrenceChange = jest.fn();
     const onAllDayChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <SchedulePicker
         dueDate="2026-07-07"
         reminder="24 hours before"
@@ -186,12 +186,12 @@ describe("SchedulePicker", () => {
       screen.getByLabelText("Grow task quick date Next lights on").props.style
     ).toEqual(expect.arrayContaining([expect.objectContaining({ minHeight: 44 })]));
 
-    fireEvent.press(screen.getByLabelText("Grow task quick date Next lights on"));
-    fireEvent.press(screen.getByLabelText("Grow task reminder preset no reminder"));
-    fireEvent.press(screen.getByLabelText("Grow task recurrence preset monthly"));
-    fireEvent.press(screen.getByLabelText("Grow task recurrence preset every 21 days"));
-    fireEvent.press(screen.getByLabelText("Grow task all day toggle"));
-    fireEvent.press(screen.getByLabelText("Grow task clear schedule"));
+    await fireEvent.press(screen.getByLabelText("Grow task quick date Next lights on"));
+    await fireEvent.press(screen.getByLabelText("Grow task reminder preset no reminder"));
+    await fireEvent.press(screen.getByLabelText("Grow task recurrence preset monthly"));
+    await fireEvent.press(screen.getByLabelText("Grow task recurrence preset every 21 days"));
+    await fireEvent.press(screen.getByLabelText("Grow task all day toggle"));
+    await fireEvent.press(screen.getByLabelText("Grow task clear schedule"));
 
     expect(onDueDateChange).toHaveBeenCalledWith(expect.stringMatching(/T06:00$/));
     expect(onReminderChange).toHaveBeenCalledWith("");
@@ -203,9 +203,9 @@ describe("SchedulePicker", () => {
     expect(onAllDayChange).toHaveBeenLastCalledWith(false);
   });
 
-  it("opens a shared calendar modal and selects an exact date", () => {
+  it("opens a shared calendar modal and selects an exact date", async () => {
     const onDueDateChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <SchedulePicker
         dueDate="2026-07-19"
         reminder=""
@@ -217,12 +217,12 @@ describe("SchedulePicker", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Recipe timeline due date"));
+    await fireEvent.press(screen.getByLabelText("Recipe timeline due date"));
     expect(screen.getByLabelText("Recipe timeline due date calendar")).toBeTruthy();
     expect(screen.getByText("July 2026")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Recipe timeline due date day 2026-07-23"));
-    fireEvent.press(screen.getByLabelText("Recipe timeline due date use selected date"));
+    await fireEvent.press(screen.getByLabelText("Recipe timeline due date day 2026-07-23"));
+    await fireEvent.press(screen.getByLabelText("Recipe timeline due date use selected date"));
     expect(onDueDateChange).toHaveBeenCalledWith("2026-07-23");
     expect(screen.queryByLabelText("Recipe timeline due date calendar")).toBeNull();
   });

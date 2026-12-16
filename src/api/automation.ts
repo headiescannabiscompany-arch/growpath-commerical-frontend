@@ -63,10 +63,12 @@ function normalizeAutomationList<T extends { id: string }>(
     if (res?.success === false || res?.data?.success === false || !Array.isArray(list)) {
       throw new Error("Invalid automation list response.");
     }
-    if (list.some((row) => {
-      const id = row?.id || row?._id;
-      return typeof id !== "string" || !id.trim();
-    })) {
+    if (
+      list.some((row) => {
+        const id = row?.id || row?._id;
+        return typeof id !== "string" || !id.trim();
+      })
+    ) {
       throw new Error("Invalid automation record identity.");
     }
   }

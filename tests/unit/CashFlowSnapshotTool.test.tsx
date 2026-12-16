@@ -3,9 +3,9 @@ import { fireEvent, render as baseRender, waitFor } from "@testing-library/react
 
 import CashFlowSnapshotTool from "@/features/businessDesk/CashFlowSnapshotTool";
 
-function render(...args: Parameters<typeof baseRender>) {
-  const screen = baseRender(...args);
-  fireEvent.changeText(screen.getByLabelText("Cash-flow currency"), "USD");
+async function render(...args: Parameters<typeof baseRender>) {
+  const screen = await baseRender(...args);
+  await fireEvent.changeText(screen.getByLabelText("Cash-flow currency"), "USD");
   return screen;
 }
 
@@ -188,7 +188,7 @@ describe("CashFlowSnapshotTool", () => {
       payload: input.payload,
       sourceLinks: input.sourceLinks
     }));
-    const screen = render(
+    const screen = await render(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "facility", facilityId: "facility-2" }}
         canViewCurrentCash
@@ -204,34 +204,34 @@ describe("CashFlowSnapshotTool", () => {
       )
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Cash-flow record title"),
       "Fall snapshot"
     );
-    fireEvent.press(screen.getByLabelText("Cash-flow snapshot as of date and time"));
+    await fireEvent.press(screen.getByLabelText("Cash-flow snapshot as of date and time"));
     expect(
       screen.getByText(/Authoritative setting: America\/Denver · version 3/i)
     ).toBeTruthy();
     expect(screen.queryByLabelText("Cash-flow planning time zone")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Cash-flow freshness days"), "10");
-    fireEvent.press(screen.getByLabelText("Add cash-flow entry"));
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Cash-flow freshness days"), "10");
+    await fireEvent.press(screen.getByLabelText("Add cash-flow entry"));
+    await fireEvent.changeText(
       screen.getByLabelText("Cash-flow entry 1 label"),
       "Reviewed quote"
     );
-    fireEvent.changeText(screen.getByLabelText("Cash-flow entry 1 amount"), "125.00");
-    fireEvent.press(screen.getByLabelText("Cash-flow entry 1 due date and time"));
-    fireEvent.press(
+    await fireEvent.changeText(screen.getByLabelText("Cash-flow entry 1 amount"), "125.00");
+    await fireEvent.press(screen.getByLabelText("Cash-flow entry 1 due date and time"));
+    await fireEvent.press(
       screen.getByLabelText("Cash-flow entry 1 source type Reviewed quote expectation")
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText("Use cash-flow source Reviewed quote revision 3")
     );
     expect(
       screen.queryByLabelText("Use cash-flow source Draft quote revision 1")
     ).toBeNull();
     expect(screen.queryByLabelText("Cash-flow entry 1 source record id")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
+    await fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
 
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     expect(mockCalculate).toHaveBeenCalledWith(
@@ -272,7 +272,7 @@ describe("CashFlowSnapshotTool", () => {
         screen.getByLabelText("Save cash-flow draft").props.accessibilityState.disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Save cash-flow draft"));
+    await fireEvent.press(screen.getByLabelText("Save cash-flow draft"));
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate).toHaveBeenCalledWith(
       { workspaceType: "facility", facilityId: "facility-2" },
@@ -328,7 +328,7 @@ describe("CashFlowSnapshotTool", () => {
       payload: input.payload,
       sourceLinks: input.sourceLinks
     }));
-    const screen = render(
+    const screen = await render(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "facility", facilityId: "facility-2" }}
         canViewCurrentCash
@@ -338,7 +338,7 @@ describe("CashFlowSnapshotTool", () => {
     );
     await screen.findByText(/Authoritative setting: America\/Chicago · version 7/i);
     expect(screen.queryByLabelText("Cash-flow planning time zone")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
+    await fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     expect(mockCalculate.mock.calls[0][1]).toEqual(
       expect.objectContaining({
@@ -349,8 +349,8 @@ describe("CashFlowSnapshotTool", () => {
     );
     expect(screen.getByText("Planning time zone: America/Chicago")).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Cash-flow record title"), "Zone plan");
-    fireEvent.press(screen.getByLabelText("Save cash-flow draft"));
+    await fireEvent.changeText(screen.getByLabelText("Cash-flow record title"), "Zone plan");
+    await fireEvent.press(screen.getByLabelText("Save cash-flow draft"));
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate.mock.calls[0][1].payload.cashFlowSnapshot).toEqual(
       expect.objectContaining({
@@ -365,7 +365,7 @@ describe("CashFlowSnapshotTool", () => {
       ...cashResult(input),
       workspaceTimeZoneVersion: 4
     }));
-    const screen = render(
+    const screen = await render(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "facility", facilityId: "facility-2" }}
         canViewCurrentCash
@@ -374,7 +374,7 @@ describe("CashFlowSnapshotTool", () => {
       />
     );
     await screen.findByText(/Authoritative setting: America\/Denver · version 3/i);
-    fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
+    await fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
 
     await screen.findByText(/workspace time-zone version changed during calculation/i);
     expect(mockGetWorkspaceTimeZone).toHaveBeenCalledTimes(2);
@@ -393,7 +393,7 @@ describe("CashFlowSnapshotTool", () => {
       selectedAt: "2026-08-22T12:00:00.000Z"
     });
     mockSnapshotDateTime = "2026-03-08T02:30";
-    const gapScreen = render(
+    const gapScreen = await render(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "facility", facilityId: "facility-2" }}
         canViewCurrentCash
@@ -402,18 +402,18 @@ describe("CashFlowSnapshotTool", () => {
       />
     );
     await gapScreen.findByText(/Authoritative setting: America\/New_York · version 4/i);
-    fireEvent.press(gapScreen.getByLabelText("Cash-flow snapshot as of date and time"));
+    await fireEvent.press(gapScreen.getByLabelText("Cash-flow snapshot as of date and time"));
     await waitFor(() =>
       expect(
         gapScreen.getByLabelText("Cash-flow snapshot as of date and time").props.testValue
       ).toBe("2026-03-08T02:30")
     );
-    fireEvent.press(gapScreen.getByLabelText("Calculate cash-flow snapshot"));
+    await fireEvent.press(gapScreen.getByLabelText("Calculate cash-flow snapshot"));
     await gapScreen.findByText(/does not exist in America\/New_York/i);
-    gapScreen.unmount();
+    await gapScreen.unmount();
 
     mockSnapshotDateTime = "2026-11-01T01:30";
-    const overlapScreen = render(
+    const overlapScreen = await render(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "facility", facilityId: "facility-2" }}
         canViewCurrentCash
@@ -424,7 +424,7 @@ describe("CashFlowSnapshotTool", () => {
     await overlapScreen.findByText(
       /Authoritative setting: America\/New_York · version 4/i
     );
-    fireEvent.press(
+    await fireEvent.press(
       overlapScreen.getByLabelText("Cash-flow snapshot as of date and time")
     );
     await waitFor(() =>
@@ -433,7 +433,7 @@ describe("CashFlowSnapshotTool", () => {
           .testValue
       ).toBe("2026-11-01T01:30")
     );
-    fireEvent.press(overlapScreen.getByLabelText("Calculate cash-flow snapshot"));
+    await fireEvent.press(overlapScreen.getByLabelText("Calculate cash-flow snapshot"));
     await overlapScreen.findByText(/occurs twice in America\/New_York/i);
     expect(mockCalculate).not.toHaveBeenCalled();
   });
@@ -450,7 +450,7 @@ describe("CashFlowSnapshotTool", () => {
       selectedByRole: "OWNER",
       selectedAt: "2026-08-22T12:00:00.000Z"
     }));
-    const screen = render(
+    const screen = await render(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "facility", facilityId: "facility-a" }}
         canViewCurrentCash
@@ -459,11 +459,11 @@ describe("CashFlowSnapshotTool", () => {
       />
     );
     await screen.findByText(/Authoritative setting: America\/Denver · version 3/i);
-    fireEvent.changeText(screen.getByLabelText("Cash-flow record title"), "Do not leak");
-    fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
+    await fireEvent.changeText(screen.getByLabelText("Cash-flow record title"), "Do not leak");
+    await fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
     await screen.findByText("Planning time zone: America/Denver");
 
-    screen.rerender(
+    await screen.rerender(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "facility", facilityId: "facility-b" }}
         canViewCurrentCash
@@ -503,7 +503,7 @@ describe("CashFlowSnapshotTool", () => {
       status: input.status,
       version: 2
     }));
-    const screen = render(
+    const screen = await render(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "commercial" }}
         canViewCurrentCash
@@ -512,25 +512,25 @@ describe("CashFlowSnapshotTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Cash-flow record title"),
       "Operating cash"
     );
-    fireEvent.press(screen.getByLabelText("Cash-flow snapshot as of date and time"));
-    fireEvent.press(screen.getByLabelText("Add cash-flow entry"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Cash-flow snapshot as of date and time"));
+    await fireEvent.press(screen.getByLabelText("Add cash-flow entry"));
+    await fireEvent.changeText(
       screen.getByLabelText("Cash-flow entry 1 label"),
       "Owner-entered subscription"
     );
-    fireEvent.changeText(screen.getByLabelText("Cash-flow entry 1 amount"), "50");
-    fireEvent.press(screen.getByLabelText("Cash-flow entry 1 due date and time"));
-    fireEvent.press(
+    await fireEvent.changeText(screen.getByLabelText("Cash-flow entry 1 amount"), "50");
+    await fireEvent.press(screen.getByLabelText("Cash-flow entry 1 due date and time"));
+    await fireEvent.press(
       screen.getByLabelText("Cash-flow entry 1 source recorded date and time")
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Cash-flow entry 1 source freshness date and time")
     );
-    fireEvent.press(screen.getByLabelText("Cash-flow entry 1 direction Outgoing"));
+    await fireEvent.press(screen.getByLabelText("Cash-flow entry 1 direction Outgoing"));
     expect(screen.queryByText(/Payment provider evidence/i)).toBeNull();
     expect(screen.queryByText(/Bank import/i)).toBeNull();
     expect(screen.queryByLabelText("Cash-flow entry 1 source record id")).toBeNull();
@@ -538,7 +538,7 @@ describe("CashFlowSnapshotTool", () => {
       screen.getByLabelText("Review saved cash-flow draft").props.accessibilityState
         .disabled
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Save cash-flow draft"));
+    await fireEvent.press(screen.getByLabelText("Save cash-flow draft"));
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate.mock.calls[0][1].status).toBe("draft");
     expect(mockCreate.mock.calls[0][1].sourceLinks).toEqual([]);
@@ -555,7 +555,7 @@ describe("CashFlowSnapshotTool", () => {
           .disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Review saved cash-flow draft"));
+    await fireEvent.press(screen.getByLabelText("Review saved cash-flow draft"));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     expect(mockUpdate.mock.calls[0][2]).toEqual({
       expectedVersion: 1,
@@ -606,7 +606,7 @@ describe("CashFlowSnapshotTool", () => {
         }))
       };
     });
-    const screen = render(
+    const screen = await render(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "facility", facilityId: "facility-2" }}
         canViewCurrentCash={false}
@@ -615,14 +615,14 @@ describe("CashFlowSnapshotTool", () => {
       />
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText("Open cash-flow snapshot Owner cash snapshot")
     );
     expect(screen.queryByLabelText("Owner-entered current cash")).toBeNull();
     expect(screen.getByText("Opening cash is owner-only")).toBeTruthy();
     expect(screen.queryByText(/9,876\.54/)).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
+    await fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     expect(mockCalculate.mock.calls[0][1]).toEqual(
       expect.objectContaining({ currentCashMinor: null })
@@ -644,7 +644,7 @@ describe("CashFlowSnapshotTool", () => {
       timeZone: null,
       version: 0
     });
-    const screen = render(
+    const screen = await render(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "facility", facilityId: "facility-2" }}
         canViewCurrentCash={false}
@@ -720,7 +720,7 @@ describe("CashFlowSnapshotTool", () => {
       filters?.kind === "cash_flow_snapshot" ? [record] : []
     );
     mockArchive.mockResolvedValue({ ...record, archivedAt: "2026-08-22T17:00:00.000Z" });
-    const screen = render(
+    const screen = await render(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "facility", facilityId: "facility-2" }}
         canViewCurrentCash
@@ -729,7 +729,7 @@ describe("CashFlowSnapshotTool", () => {
       />
     );
     await screen.findByText("Saved cash plan");
-    fireEvent.press(screen.getByLabelText("Open cash-flow snapshot Saved cash plan"));
+    await fireEvent.press(screen.getByLabelText("Open cash-flow snapshot Saved cash plan"));
     expect(screen.getByLabelText("Owner-entered current cash").props.value).toBe(
       "-25.00"
     );
@@ -751,7 +751,7 @@ describe("CashFlowSnapshotTool", () => {
     expect(
       screen.getByLabelText("Cash-flow entry 1 source recorded date and time")
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
+    await fireEvent.press(screen.getByLabelText("Calculate cash-flow snapshot"));
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     expect(mockCalculate.mock.calls[0][1]).toEqual(
       expect.objectContaining({
@@ -768,11 +768,11 @@ describe("CashFlowSnapshotTool", () => {
         ]
       })
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Business Desk archive reason"),
       "Snapshot superseded"
     );
-    fireEvent.press(screen.getByLabelText("Archive Business Desk record"));
+    await fireEvent.press(screen.getByLabelText("Archive Business Desk record"));
     await waitFor(() =>
       expect(mockArchive).toHaveBeenCalledWith(
         { workspaceType: "facility", facilityId: "facility-2" },
@@ -811,7 +811,7 @@ describe("CashFlowSnapshotTool", () => {
         }
       ];
     });
-    const screen = baseRender(
+    const screen = await baseRender(
       <CashFlowSnapshotTool
         workspace={{ workspaceType: "commercial" }}
         canViewCurrentCash
@@ -830,7 +830,7 @@ describe("CashFlowSnapshotTool", () => {
     ).toBe(true);
 
     expect(await screen.findByText("Legacy cash snapshot")).toBeTruthy();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Open cash-flow snapshot Legacy cash snapshot")
     );
     expect(screen.getByLabelText("Cash-flow currency").props.value).toBe("");
@@ -839,14 +839,14 @@ describe("CashFlowSnapshotTool", () => {
         .disabled
     ).toBe(true);
 
-    fireEvent.changeText(screen.getByLabelText("Cash-flow currency"), "CAD");
+    await fireEvent.changeText(screen.getByLabelText("Cash-flow currency"), "CAD");
     await waitFor(() =>
       expect(
         screen.getByLabelText("Calculate cash-flow snapshot").props.accessibilityState
           .disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Start new cash-flow snapshot record"));
+    await fireEvent.press(screen.getByLabelText("Start new cash-flow snapshot record"));
     expect(screen.getByLabelText("Cash-flow currency").props.value).toBe("");
   });
 });

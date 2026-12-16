@@ -6,8 +6,8 @@ import { render } from "@testing-library/react-native";
 import MarketplaceIntegrationScreen from "@/screens/commercial/MarketplaceIntegrationScreen";
 
 describe("commercial external channel copy", () => {
-  it("keeps external integrations separate from marketplace language", () => {
-    const screen = render(<MarketplaceIntegrationScreen />);
+  it("keeps external integrations separate from marketplace language", async () => {
+    const screen = await render(<MarketplaceIntegrationScreen />);
 
     expect(screen.getByText("External Channel Integrations")).toBeTruthy();
     expect(screen.getByText(/GrowPath storefront, products, courses/i)).toBeTruthy();

@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+import "../fixtures/scopedJestDom";
 
 import React, { act } from "react";
 import { Platform, Pressable } from "react-native";

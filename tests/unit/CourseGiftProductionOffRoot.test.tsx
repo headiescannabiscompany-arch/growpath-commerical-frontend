@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+import { setScopedJestDomUrl } from "../fixtures/scopedJestDom";
 // Import the ordinary app root, not a fixture replacement for its gift boundary.
 // Existing auth/provider engines remain independently accepted; this small seam
 // fixture supplies their snapshots and blocks all external I/O.
@@ -7,6 +7,8 @@ import http from "node:http";
 import https from "node:https";
 import { Platform, Text } from "react-native";
 import { act, cleanup, fireEvent, render } from "@testing-library/react-native";
+
+setScopedJestDomUrl("https://growpathai.com/courses");
 
 const WEB = "https://growpathai.com";
 const API = "https://api.growpathai.com";
@@ -87,12 +89,14 @@ jest.mock("@/api/apiRequest", () => ({
   ApiError: class extends Error {}
 }));
 
-import RootLayout from "@/app/_layout";
-import Entry from "@/components/courseGifts/CourseGiftCourseEntry";
-import GiftScreen, {
-  InternalCourseGiftWebContext
-} from "@/components/courseGifts/CourseGiftWebScreen";
-import { suppressCourseGiftDiagnostic } from "@/utils/courseGiftDiagnosticPrivacy";
+const { default: RootLayout } = require("@/app/_layout") as typeof import("@/app/_layout");
+const { default: Entry } = require("@/components/courseGifts/CourseGiftCourseEntry") as typeof import("@/components/courseGifts/CourseGiftCourseEntry");
+const { default: GiftScreen, InternalCourseGiftWebContext } = require(
+  "@/components/courseGifts/CourseGiftWebScreen"
+) as typeof import("@/components/courseGifts/CourseGiftWebScreen");
+const { suppressCourseGiftDiagnostic } = require(
+  "@/utils/courseGiftDiagnosticPrivacy"
+) as typeof import("@/utils/courseGiftDiagnosticPrivacy");
 
 let owner: React.ContextType<typeof InternalCourseGiftWebContext>;
 function MockRootProbe() {
@@ -168,8 +172,8 @@ beforeEach(() => {
   if (typeof global.fetch === "function")
     jest.spyOn(global, "fetch").mockImplementation(blocked);
 });
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await cleanup();
   window.history.replaceState(null, "", "/courses");
   expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
   expect(mockAuth.user).toMatchObject({ plan: "pro", tokenBalance: 37 });
@@ -177,10 +181,10 @@ afterEach(() => {
 
 
 describe("production OFF normal web root", () => {
-  test.each(["web", "android", "ios"] as const)("preserves ordinary %s content without private transport or enabling gift controls", (platform) => {
+  test.each(["web", "android", "ios"] as const)("preserves ordinary %s content without private transport or enabling gift controls", async (platform) => {
     jest.replaceProperty(Platform, "OS", platform);
     const before = JSON.stringify([mockAuth, mockEntitlements, mockFacility]);
-    const screen = render(<RootLayout />);
+    const screen = await render(<RootLayout />);
     expect(owner).toBeNull();
     expect(screen.getByText("Ordinary course content")).toBeTruthy();
     expect(screen.queryByText("Review course gift settings")).toBeNull();
@@ -192,7 +196,7 @@ describe("production OFF normal web root", () => {
   test.each(["/claim-course-gift", "/course-gifts/checkout"])("private %s explains OFF state and scrubs sensitive location without a request", async (path) => {
     mockScene = "claim"; mockPath = path;
     window.history.replaceState(null, "", path + "?attempt=synthetic#token=" + INVITATION);
-    const screen = render(<RootLayout />);
+    const screen = await render(<RootLayout />);
     await flush();
     expect(screen.getByText("Course gifting is not available yet. No payment or claim has been started.")).toBeTruthy();
     expect(window.location.search).toBe("");
@@ -201,9 +205,9 @@ describe("production OFF normal web root", () => {
     expect(owner).toBeNull();
     expect(window.sessionStorage.length).toBe(0);
   });
-  test("a staging API value cannot select staging transport from the production root", () => {
+  test("a staging API value cannot select staging transport from the production root", async () => {
     mockApiUrl = "https://growpath-api-staging.onrender.com";
-    const screen = render(<RootLayout />);
+    const screen = await render(<RootLayout />);
     expect(owner).toBeNull();
     expect(screen.queryByText("Review course gift settings")).toBeNull();
     expect(mockApi).not.toHaveBeenCalled();

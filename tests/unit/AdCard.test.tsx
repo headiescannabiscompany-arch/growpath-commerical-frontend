@@ -32,7 +32,7 @@ describe("AdCard", () => {
       }
     });
 
-    const screen = render(
+    const screen = await render(
       <AdCard
         title="Selected Campaign"
         body="Compact promoted copy."
@@ -60,8 +60,8 @@ describe("AdCard", () => {
     );
   });
 
-  it("labels first-party shortcuts honestly and does not record campaign analytics", () => {
-    const screen = render(
+  it("labels first-party shortcuts honestly and does not record campaign analytics", async () => {
+    const screen = await render(
       <AdCard
         title="Explore grower storefronts"
         body="Browse published GrowPath brands."
@@ -71,7 +71,7 @@ describe("AdCard", () => {
       />
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Browse storefronts for Explore grower storefronts")
     );
 

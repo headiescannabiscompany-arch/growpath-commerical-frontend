@@ -7,8 +7,13 @@ import {
   subscribeAdminSecurity
 } from "./adminPasskeys";
 import { giftObjectId, giftUuid } from "./courseGiftSaleContract";
-import { FINANCIAL_PATHS, financialCandidate, financialPrivateResult,
-  type FinancialAction, type FinancialResult } from "./courseGiftFinancialContract";
+import {
+  FINANCIAL_PATHS,
+  financialCandidate,
+  financialPrivateResult,
+  type FinancialAction,
+  type FinancialResult
+} from "./courseGiftFinancialContract";
 
 export const COURSE_CHECKOUT_SUPPORT_REQUEST_MS = 20_000;
 const PATHS = Object.freeze({
@@ -39,7 +44,12 @@ export type CourseGiftDeliveryReview = Readonly<{
   schedulingChanged: false;
   activationAllowed: false;
 }>;
-type Mode = "recovery" | "history" | "reference" | "delivery" | `financial_${FinancialAction}`;
+type Mode =
+  | "recovery"
+  | "history"
+  | "reference"
+  | "delivery"
+  | `financial_${FinancialAction}`;
 export type CourseCheckoutSupportHistory = Readonly<{
   status: "unknown" | "request_recorded" | "binding_recorded";
   historicalOnly: true;
@@ -103,11 +113,20 @@ function fields(value: unknown, keys: string[]): Record<string, unknown> | null 
 function candidate(operation: Operation, input: unknown, mode: Mode): Body {
   if (!Object.hasOwn(PATHS, operation)) return fail("INPUT_INVALID");
   if (mode.startsWith("financial_")) {
-    const body = operation === "courseGift" ? financialCandidate(mode.slice(10) as FinancialAction, input) : null;
+    const body =
+      operation === "courseGift"
+        ? financialCandidate(mode.slice(10) as FinancialAction, input)
+        : null;
     if (!body) return fail("INPUT_INVALID");
     try {
-      if (encodeURIComponent(JSON.stringify(body)).replace(/%[A-F\d]{2}/gi, "x").length > 8192) return fail("INPUT_INVALID");
-    } catch { return fail("INPUT_INVALID"); }
+      if (
+        encodeURIComponent(JSON.stringify(body)).replace(/%[A-F\d]{2}/gi, "x").length >
+        8192
+      )
+        return fail("INPUT_INVALID");
+    } catch {
+      return fail("INPUT_INVALID");
+    }
     return body;
   }
   if (mode === "reference" || mode === "delivery") {
@@ -170,7 +189,7 @@ function candidate(operation: Operation, input: unknown, mode: Mode): Body {
       body.reason.length < 16 ||
       body.reason.length > 1000 ||
       body.reason.trim() !== body.reason ||
-      /[\u0000-\u001f\u007f]/.test(body.reason) ||
+      /[^\u0020-\u007e\u0080-\uffff]/.test(body.reason) ||
       body.reason.split(/\s+/).length < 3 ||
       body.confirmation !==
         `RECOVER ${gift ? "COURSE GIFT" : "COURSE CHECKOUT"} ${body[item]} ${body.checkoutAttemptId} ${body.sessionId}`)
@@ -311,8 +330,12 @@ export function createInternalCourseGiftDeliveryReviewClient({
 
 /** Existing private request engine, with separate assessment and financial intent.
  * No construction probe, automatic submit/retry, new operation or provider access. */
-export function createInternalCourseGiftFinancialReviewClient({ platform, action }: {
-  platform: "web" | "native"; action: FinancialAction;
+export function createInternalCourseGiftFinancialReviewClient({
+  platform,
+  action
+}: {
+  platform: "web" | "native";
+  action: FinancialAction;
 }) {
   if (!Object.hasOwn(FINANCIAL_PATHS, action)) return fail("INPUT_INVALID");
   return createController(platform, `financial_${action}`);
@@ -322,7 +345,9 @@ function createController(platform: "web" | "native", mode: Mode) {
   const history = mode === "history";
   const delivery = mode === "delivery";
   const reference = mode === "reference";
-  const financialAction = mode.startsWith("financial_") ? mode.slice(10) as FinancialAction : null;
+  const financialAction = mode.startsWith("financial_")
+    ? (mode.slice(10) as FinancialAction)
+    : null;
   const readOnly = history || delivery || financialAction === "assess";
   if (platform !== "web") return fail("NOT_RELEASED");
   const identity = getAdminSecurityIdentityEpoch();
@@ -410,7 +435,8 @@ function createController(platform: "web" | "native", mode: Mode) {
     if (confirmed !== true) return fail("CONFIRMATION_REQUIRED");
     if (!prepared) return fail("INPUT_INVALID");
     if (!hasProof()) return fail("STEP_UP_REQUIRED");
-    if (financialAction && !readOnly && status === "uncertain") return fail("REQUEST_FROZEN");
+    if (financialAction && !readOnly && status === "uncertain")
+      return fail("REQUEST_FROZEN");
     if (status === "financial_result" && !readOnly) return snapshot();
     if (status === "bound_for_review" || status === "reference_issued") return snapshot();
     const request = prepared;
@@ -435,11 +461,13 @@ function createController(platform: "web" | "native", mode: Mode) {
       if (controller.signal.aborted || getAdminSecurityEpoch() !== epoch || !hasProof())
         return fail("UNKNOWN");
       const result = await adminVaultRequest(
-        financialAction ? FINANCIAL_PATHS[financialAction] : reference
-          ? "/api/course-gifts/support/gift/reference"
-          : delivery
-            ? "/api/course-gifts/support/gift/delivery-review"
-            : (history ? HISTORY_PATHS : PATHS)[request.operation],
+        financialAction
+          ? FINANCIAL_PATHS[financialAction]
+          : reference
+            ? "/api/course-gifts/support/gift/reference"
+            : delivery
+              ? "/api/course-gifts/support/gift/delivery-review"
+              : (history ? HISTORY_PATHS : PATHS)[request.operation],
         {
           method: "POST",
           body: request.body,
@@ -489,13 +517,15 @@ function createController(platform: "web" | "native", mode: Mode) {
       referenceResult = "reference" in result ? result.reference! : null;
       deliveryResult = "delivery" in result ? result.delivery! : null;
       financialResult = "financial" in result ? result.financial! : null;
-      status = financialAction ? "financial_result" : history
-        ? "history_read"
-        : reference
-          ? "reference_issued"
-          : delivery
-            ? "technical_review_only"
-            : "bound_for_review";
+      status = financialAction
+        ? "financial_result"
+        : history
+          ? "history_read"
+          : reference
+            ? "reference_issued"
+            : delivery
+              ? "technical_review_only"
+              : "bound_for_review";
     } catch (error) {
       if ((status as Status) === "disposed") return fail("SESSION_CHANGED");
       // Every attempted failure retains the same request. Even a denial can follow

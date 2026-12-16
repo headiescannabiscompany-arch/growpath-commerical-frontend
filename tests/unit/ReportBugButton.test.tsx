@@ -32,10 +32,10 @@ jest.mock("@/entitlements", () => ({
 describe("ReportBugButton", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("uses the current pathname instead of sending an undefined bug location", () => {
-    const screen = render(<ReportBugButton workspace="facility" />);
+  it("uses the current pathname instead of sending an undefined bug location", async () => {
+    const screen = await render(<ReportBugButton workspace="facility" />);
 
-    fireEvent.press(screen.getByLabelText("Report bug"));
+    await fireEvent.press(screen.getByLabelText("Report bug"));
 
     expect(mockPush).toHaveBeenCalledWith(
       expect.objectContaining({

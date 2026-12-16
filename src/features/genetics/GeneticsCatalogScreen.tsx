@@ -325,8 +325,8 @@ export default function GeneticsCatalogScreen({
   const [linkError, setLinkError] = useState("");
   const [linkRetry, setLinkRetry] = useState(0);
   const alive = useRef(true);
-  const scrollRef = useRef<ScrollView>(null);
-  const detailRef = useRef<View>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const detailRef = useRef<React.ComponentRef<typeof View>>(null);
   const detailTop = useRef(0);
   const revealSelected = useCallback(() => {
     // Web may scroll the page as well as the inner ScrollView.

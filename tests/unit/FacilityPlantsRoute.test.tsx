@@ -1,5 +1,6 @@
 import React from "react";
-import { fireEvent, render, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import FacilityPlantsRoute from "@/app/home/facility/(tabs)/plants";
 
@@ -64,9 +65,19 @@ jest.mock("@/components/ScreenBoundary", () => {
 });
 jest.mock("@/components/InlineError", () => ({ InlineError: () => null }));
 
+async function startPendingPress(target: Awaited<ReturnType<typeof render>>["container"]) {
+  const { handler } = findEventHandler(target, "press", { bubbles: true });
+  if (!handler) throw new Error("Expected the existing Facility action to have a press handler.");
+  let pending: unknown;
+  await act(() => {
+    pending = handler();
+  });
+  return { pending };
+}
+
 describe("FacilityPlantsRoute", () => {
   it("prefers the source grow over unrelated tab history", async () => {
-    render(<FacilityPlantsRoute />);
+    await render(<FacilityPlantsRoute />);
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
     expect(mockScreenBoundaryProps).toMatchObject({
       preferBackFallback: true,
@@ -89,7 +100,7 @@ describe("FacilityPlantsRoute", () => {
 
   it("keeps a Back control on the top-level Facility plant list", async () => {
     mockPlantParams = {};
-    render(<FacilityPlantsRoute />);
+    await render(<FacilityPlantsRoute />);
 
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
     expect(mockScreenBoundaryProps).toMatchObject({
@@ -100,12 +111,21 @@ describe("FacilityPlantsRoute", () => {
   });
 
   it("loads and creates plants inside the selected room and grow context", async () => {
-    const screen = render(<FacilityPlantsRoute />);
+    let finishRead: (value: { plants: Array<{ id: string; name: string }> }) => void =
+      () => {};
+    mockApiRequest.mockImplementationOnce(() => new Promise((resolve) => {
+      finishRead = resolve;
+    }));
+    const screen = await render(<FacilityPlantsRoute />);
 
-    expect(screen.getByLabelText("Loading facility plants").props).toMatchObject({
-      accessibilityLiveRegion: "polite",
-      accessibilityRole: "progressbar"
-    });
+    try {
+      expect(screen.getByLabelText("Loading facility plants").props).toMatchObject({
+        accessibilityLiveRegion: "polite",
+        accessibilityRole: "progressbar"
+      });
+    } finally {
+      await act(async () => finishRead({ plants: [{ id: "plant-1", name: "Plant A" }] }));
+    }
 
     await waitFor(() => expect(screen.getByText("Plant A")).toBeTruthy());
     expect(
@@ -126,9 +146,9 @@ describe("FacilityPlantsRoute", () => {
       accessibilityState: { checked: true }
     });
 
-    fireEvent.changeText(screen.getByLabelText("Plant name"), "Plant B");
-    fireEvent.press(screen.getByLabelText("Set plant stage to Flower"));
-    fireEvent.press(screen.getByLabelText("Create facility plant"));
+    await fireEvent.changeText(screen.getByLabelText("Plant name"), "Plant B");
+    await fireEvent.press(screen.getByLabelText("Set plant stage to Flower"));
+    await fireEvent.press(screen.getByLabelText("Create facility plant"));
 
     await waitFor(() =>
       expect(mockCreatePlant).toHaveBeenCalledWith("facility-1", {
@@ -149,7 +169,7 @@ describe("FacilityPlantsRoute", () => {
       mockCanWritePlants = true;
       mockApiRequest.mockResolvedValue({ plants: [] });
 
-      const screen = render(<FacilityPlantsRoute />);
+      const screen = await render(<FacilityPlantsRoute />);
 
       await waitFor(() => expect(screen.getByText("No plants yet")).toBeTruthy());
       expect(
@@ -170,7 +190,7 @@ describe("FacilityPlantsRoute", () => {
   it("keeps a manager read-only when the plants-write capability is unavailable", async () => {
     mockCanWritePlants = false;
 
-    const screen = render(<FacilityPlantsRoute />);
+    const screen = await render(<FacilityPlantsRoute />);
 
     await waitFor(() => expect(screen.getByText("Plant A")).toBeTruthy());
     expect(screen.queryByLabelText("Plant name")).toBeNull();
@@ -185,19 +205,25 @@ describe("FacilityPlantsRoute", () => {
           finishCreate = resolve;
         })
     );
-    const screen = render(<FacilityPlantsRoute />);
+    const screen = await render(<FacilityPlantsRoute />);
     await waitFor(() => expect(screen.getByText("Plant A")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Plant name"), "Plant B");
+    await fireEvent.changeText(screen.getByLabelText("Plant name"), "Plant B");
     const create = screen.getByLabelText("Create facility plant");
 
-    fireEvent.press(create);
-    fireEvent.press(create);
+    const started = await startPendingPress(create);
+    try {
+      await fireEvent.press(create);
 
-    expect(mockCreatePlant).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByLabelText("Create facility plant").props.accessibilityState
-    ).toMatchObject({ busy: true, disabled: true });
-    finishCreate?.();
+      expect(mockCreatePlant).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByLabelText("Create facility plant").props.accessibilityState
+      ).toMatchObject({ busy: true, disabled: true });
+    } finally {
+      await act(async () => {
+        finishCreate?.();
+        await started.pending;
+      });
+    }
     await waitFor(() => expect(screen.getByText("Plant created.")).toBeTruthy());
     expect(screen.getByText("Plant created.").props.accessibilityLiveRegion).toBe(
       "polite"
@@ -235,13 +261,13 @@ describe("FacilityPlantsRoute", () => {
 
   it("exposes plant records as named links", async () => {
     mockPlantParams = {};
-    const screen = render(<FacilityPlantsRoute />);
+    const screen = await render(<FacilityPlantsRoute />);
 
     const plantLink = await screen.findByRole("link", { name: "Open plant Plant A" });
     expect(screen.getByLabelText("Facility plants").props.contentContainerStyle).toEqual(
       expect.objectContaining({ paddingBottom: 104 })
     );
-    fireEvent.press(plantLink);
+    await fireEvent.press(plantLink);
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/home/facility/plants/[id]",

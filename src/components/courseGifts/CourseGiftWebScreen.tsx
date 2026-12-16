@@ -10,7 +10,12 @@ import AppCard from "@/components/layout/AppCard";
 import PrimaryButton from "@/components/PrimaryButton";
 import { useAppTheme } from "@/theme/appTheme";
 import { CourseGiftClientError } from "@/api/courseGiftClient";
+import {
+  COURSE_GIFT_CHECKOUT_PATH,
+  COURSE_GIFT_CLAIM_PATH
+} from "@/utils/courseGiftPaths";
 import { CourseGiftRecipientPanel } from "./CourseGiftPanels";
+import { runWhenCourseGiftNavigationReady } from "./courseGiftNavigationReady";
 import {
   buyerGiftMessage,
   type GiftRecipientState,
@@ -39,28 +44,39 @@ export default function CourseGiftWebScreen() {
   const { palette } = useAppTheme();
   useEffect(() => {
     if (context || Platform.OS !== "web" || typeof window === "undefined") return;
-    if (!["/claim-course-gift", "/course-gifts/checkout"].includes(routePath)) return;
-    const scrub = () => {
+    if (routePath !== COURSE_GIFT_CLAIM_PATH && routePath !== COURSE_GIFT_CHECKOUT_PATH)
+      return;
+
+    const { location, history } = window;
+    if (location.pathname === routePath && (location.search || location.hash)) {
       try {
-        if (window.location.pathname === routePath)
-          window.history.replaceState(null, "", routePath);
-        if (navigation.isReady()) {
-          const keys = Object.keys(routeParams).filter(
-            (key) =>
-              routeParams[key] !== undefined && !(key === "#" && routeParams[key] === "")
-          );
-          if (keys.length)
-            router.setParams(
-              Object.fromEntries(keys.map((key) => [key, key === "#" ? "" : undefined]))
-            );
-        }
+        history.replaceState(history.state ?? null, "", routePath);
       } catch {
-        /* No secret is retained. */
+        // Leave the tracked entry to the router if the browser write is unavailable.
+      }
+    }
+
+    const hasPrivateParams = Object.keys(routeParams).some(
+      (key) => routeParams[key] !== undefined && !(key === "#" && routeParams[key] === "")
+    );
+    if (!hasPrivateParams) return;
+
+    // Replace the current route so Expo discards the cached incoming path and
+    // updates its existing browser-history entry from the clean destination.
+    const replaceRoute = () => {
+      try {
+        router.replace(routePath);
+      } catch {
+        // The OFF notice still renders if the router cannot accept navigation.
       }
     };
-    const unsubscribe = navigation.addListener("ready", scrub);
-    scrub();
-    return unsubscribe;
+    if (navigation.isReady()) {
+      replaceRoute();
+      return;
+    }
+    return runWhenCourseGiftNavigationReady(navigation, () => {
+      if (window.location.pathname === routePath) replaceRoute();
+    });
   }, [context, routePath, routeParams, navigation, router]);
   if (!context || Platform.OS !== "web")
     return (

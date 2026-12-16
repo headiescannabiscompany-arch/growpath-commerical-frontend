@@ -46,7 +46,7 @@ describe("TokenBalanceWidget", () => {
   it.each(["personal", "commercial", "facility"] as const)(
     "does not invent a %s fallback balance when the API is unavailable",
     async (workspaceType) => {
-      const screen = render(
+      const screen = await render(
         <TokenBalanceWidget workspaceType={workspaceType} facilityId="facility-123" />
       );
 
@@ -60,7 +60,7 @@ describe("TokenBalanceWidget", () => {
       expect(screen.getByText("Balance unavailable")).toBeTruthy();
       expect(screen.queryByText("0 / -")).toBeNull();
       expect(screen.queryByTestId("token-balance-meter")).toBeNull();
-      fireEvent.press(screen.getByText("See how AI credits work"));
+      await fireEvent.press(screen.getByText("See how AI credits work"));
       expect(mockPush).toHaveBeenCalledWith(
         workspaceType === "facility"
           ? "/ai/how-it-works?workspaceType=facility&facilityId=facility-123"
@@ -77,7 +77,7 @@ describe("TokenBalanceWidget", () => {
     mockGetTokenBalance.mockImplementation(() => new Promise((resolve) => {
       resolveBalance = resolve;
     }));
-    const screen = render(<TokenBalanceWidget />);
+    const screen = await render(<TokenBalanceWidget />);
 
     expect(screen.getByText("Checking balance...")).toBeTruthy();
     expect(screen.queryByText("0 / -")).toBeNull();
@@ -92,7 +92,7 @@ describe("TokenBalanceWidget", () => {
 
   it.each([0, "0"])("preserves a confirmed zero balance (%p)", async (aiTokens) => {
     mockGetTokenBalance.mockResolvedValue({ aiTokens, maxTokens: 100 });
-    const screen = render(<TokenBalanceWidget />);
+    const screen = await render(<TokenBalanceWidget />);
 
     await waitFor(() => expect(screen.getByText("0 / 100")).toBeTruthy());
     expect(screen.getByTestId("token-balance-meter")).toBeTruthy();
@@ -103,7 +103,7 @@ describe("TokenBalanceWidget", () => {
     (aiTokens) => ({ aiTokens })
   ))("does not coerce an invalid current balance into zero: $aiTokens", async ({ aiTokens }) => {
     mockGetTokenBalance.mockResolvedValue({ aiTokens, maxTokens: 100 });
-    const screen = render(<TokenBalanceWidget />);
+    const screen = await render(<TokenBalanceWidget />);
 
     await waitFor(() => expect(screen.getByText("Balance unavailable")).toBeTruthy());
     expect(screen.queryByText("0 / 100")).toBeNull();
@@ -114,7 +114,7 @@ describe("TokenBalanceWidget", () => {
     (maxTokens) => ({ maxTokens })
   ))("does not present a known allowance when it is invalid: $maxTokens", async ({ maxTokens }) => {
     mockGetTokenBalance.mockResolvedValue({ aiTokens: 0, maxTokens });
-    const screen = render(<TokenBalanceWidget />);
+    const screen = await render(<TokenBalanceWidget />);
 
     await waitFor(() => expect(screen.getByText("Balance unavailable")).toBeTruthy());
     expect(screen.queryByText("0 / -")).toBeNull();
@@ -125,12 +125,12 @@ describe("TokenBalanceWidget", () => {
     mockGetTokenBalance
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ aiTokens: 2000, maxTokens: 2000 });
-    const screen = render(
+    const screen = await render(
       <TokenBalanceWidget workspaceType="facility" facilityId="facility-123" />
     );
     await waitFor(() => expect(screen.getByText("Balance unavailable")).toBeTruthy());
 
-    act(() => publishTokenBalanceChange(2000));
+    await act(() => publishTokenBalanceChange(2000));
 
     await waitFor(() => expect(screen.getByText("2000 / 2000")).toBeTruthy());
     expect(screen.queryByText("Balance unavailable")).toBeNull();
@@ -143,7 +143,7 @@ describe("TokenBalanceWidget", () => {
       value: { hostname: "localhost", search: "?paid=1" }
     });
 
-    const screen = render(<TokenBalanceWidget />);
+    const screen = await render(<TokenBalanceWidget />);
 
     await waitFor(() => expect(screen.getByText("Balance unavailable")).toBeTruthy());
     expect(screen.queryByText("0 / -")).toBeNull();
@@ -168,7 +168,7 @@ describe("TokenBalanceWidget", () => {
       refillDescription: "Your configured AI allowance refreshes every Monday (UTC)."
     });
 
-    const screen = render(<TokenBalanceWidget />);
+    const screen = await render(<TokenBalanceWidget />);
 
     await waitFor(() => expect(screen.getByText("100 / 100")).toBeTruthy());
     expect(
@@ -204,10 +204,10 @@ describe("TokenBalanceWidget", () => {
         subscriptionStatus: "trialing"
       });
 
-    const screen = render(<TokenBalanceWidget />);
+    const screen = await render(<TokenBalanceWidget />);
     await waitFor(() => expect(screen.getByText("100 / 100")).toBeTruthy());
 
-    act(() => publishTokenBalanceChange(99));
+    await act(() => publishTokenBalanceChange(99));
 
     await waitFor(() => expect(screen.getByText("99 / 100")).toBeTruthy());
     expect(mockGetTokenBalance).toHaveBeenCalledTimes(2);
@@ -229,7 +229,7 @@ describe("TokenBalanceWidget", () => {
       }
     });
 
-    const screen = render(<TokenBalanceWidget />);
+    const screen = await render(<TokenBalanceWidget />);
 
     await waitFor(() =>
       expect(
@@ -243,7 +243,7 @@ describe("TokenBalanceWidget", () => {
       .mockResolvedValueOnce({ aiTokens: 5, maxTokens: 5 })
       .mockResolvedValueOnce({ aiTokens: 100, maxTokens: 100 });
 
-    const screen = render(<TokenBalanceWidget />);
+    const screen = await render(<TokenBalanceWidget />);
     await waitFor(() => expect(screen.getByText("5 / 5")).toBeTruthy());
 
     mockAuthState = {
@@ -251,7 +251,7 @@ describe("TokenBalanceWidget", () => {
       user: { plan: "pro", subscriptionStatus: "active" },
       ctx: { plan: "pro", subscriptionStatus: "active" }
     };
-    screen.rerender(<TokenBalanceWidget />);
+    await screen.rerender(<TokenBalanceWidget />);
 
     await waitFor(() => expect(screen.getByText("100 / 100")).toBeTruthy());
     expect(mockGetTokenBalance).toHaveBeenCalledTimes(2);
@@ -266,7 +266,7 @@ describe("TokenBalanceWidget", () => {
     };
     mockGetTokenBalance.mockResolvedValue({ aiTokens: 5, maxTokens: 5 });
 
-    const screen = render(<TokenBalanceWidget />);
+    const screen = await render(<TokenBalanceWidget />);
 
     await waitFor(() =>
       expect(
@@ -298,7 +298,7 @@ describe("TokenBalanceWidget", () => {
       creditOwner: "facility"
     });
 
-    const screen = render(
+    const screen = await render(
       <TokenBalanceWidget
         workspaceType="facility"
         facilityId="facility-123"
@@ -336,7 +336,7 @@ describe("TokenBalanceWidget", () => {
       creditOwner: "commercial"
     });
 
-    const screen = render(<TokenBalanceWidget workspaceType="commercial" />);
+    const screen = await render(<TokenBalanceWidget workspaceType="commercial" />);
 
     await waitFor(() => expect(screen.getByText("Commercial AI Credits")).toBeTruthy());
     expect(screen.getByText("1800 / 2000")).toBeTruthy();
@@ -354,7 +354,7 @@ describe("TokenBalanceWidget", () => {
   });
 
   it("never falls back to an individual balance when no Facility is selected", async () => {
-    const screen = render(<TokenBalanceWidget workspaceType="facility" />);
+    const screen = await render(<TokenBalanceWidget workspaceType="facility" />);
 
     await waitFor(() =>
       expect(

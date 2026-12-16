@@ -7,8 +7,8 @@ import { createPublicInfoPageStyles } from "../../src/components/PublicInfoPage"
 import { getThemePalette } from "../../src/theme/appTheme";
 
 describe("public policy contact aliases", () => {
-  it("routes policy contact copy to the approved Admin and security inboxes", () => {
-    const privacy = render(<PrivacyPage />);
+  it("routes policy contact copy to the approved Admin and security inboxes", async () => {
+    const privacy = await render(<PrivacyPage />);
 
     expect(privacy.getByRole("header", { name: "Privacy Policy" })).toBeTruthy();
     expect(privacy.getByRole("button", { name: "Back" })).toBeTruthy();
@@ -16,14 +16,14 @@ describe("public policy contact aliases", () => {
     expect(privacy.getByText(/legal notices.*admin@growpathai\.com/i)).toBeTruthy();
     expect(privacy.getByText(/security reports.*security@growpathai\.com/i)).toBeTruthy();
 
-    const terms = render(<TermsPage />);
+    const terms = await render(<TermsPage />);
 
     expect(terms.getByRole("header", { name: "Terms of Service" })).toBeTruthy();
     expect(terms.getByRole("button", { name: "Back" })).toBeTruthy();
     expect(
       terms.getByText(/terms, legal, or account notices.*admin@growpathai\.com/i)
     ).toBeTruthy();
-    expect(terms.getByText(/support@growpathai\.com/)).toBeTruthy();
+    expect(terms.getByText(/For general account support, use support@growpathai\.com\./)).toBeTruthy();
   });
 
   it("uses the active Night palette for every shared policy surface", () => {
@@ -40,4 +40,13 @@ describe("public policy contact aliases", () => {
     expect(styles.sectionTitle.color).toBe(palette.text);
     expect(styles.body.color).toBe(palette.textSoft);
   });
+});
+
+// Restore the real Link renderer for these public-page assertions only.
+beforeEach(() => {
+  const router = jest.requireMock<typeof import("expo-router")>("expo-router");
+  const { Link: ActualLink } = jest.requireActual<Pick<typeof router, "Link">>(
+    "expo-router/build/link/Link"
+  );
+  jest.spyOn(router, "Link").mockImplementation((props) => React.createElement(ActualLink, props));
 });

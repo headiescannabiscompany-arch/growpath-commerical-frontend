@@ -8,8 +8,8 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 describe("AppIntroScreen copy", () => {
-  it("separates workspaces, Feed/Campaigns, and Forum/Q&A in onboarding", () => {
-    const screen = render(<AppIntroScreen onDone={jest.fn()} />);
+  it("separates workspaces, Feed/Campaigns, and Forum/Q&A in onboarding", async () => {
+    const screen = await render(<AppIntroScreen onDone={jest.fn()} />);
 
     expect(screen.getByText("Cultivation workspaces, connected.")).toBeTruthy();
     expect(screen.getByText(/Commercial brands run storefronts/i)).toBeTruthy();

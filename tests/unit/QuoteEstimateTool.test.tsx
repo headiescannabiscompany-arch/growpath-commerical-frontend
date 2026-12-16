@@ -143,16 +143,16 @@ function quoteResult(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function fillMinimum(screen: ReturnType<typeof render>) {
-  fireEvent.changeText(screen.getByLabelText("Quote currency"), "USD");
-  fireEvent.changeText(screen.getByLabelText("Quote title"), "Spring install");
-  fireEvent.changeText(screen.getByLabelText("Quote project"), "North greenhouse");
-  fireEvent.changeText(
+async function fillMinimum(screen: Awaited<ReturnType<typeof render>>) {
+  await fireEvent.changeText(screen.getByLabelText("Quote currency"), "USD");
+  await fireEvent.changeText(screen.getByLabelText("Quote title"), "Spring install");
+  await fireEvent.changeText(screen.getByLabelText("Quote project"), "North greenhouse");
+  await fireEvent.changeText(
     screen.getByLabelText("Quote line 1 description"),
     "Irrigation design labor"
   );
-  fireEvent.changeText(screen.getByLabelText("Quote line 1 quantity"), "2.5");
-  fireEvent.changeText(screen.getByLabelText("Quote line 1 unit price"), "12.34");
+  await fireEvent.changeText(screen.getByLabelText("Quote line 1 quantity"), "2.5");
+  await fireEvent.changeText(screen.getByLabelText("Quote line 1 unit price"), "12.34");
 }
 
 function savedQuotePayload() {
@@ -389,7 +389,7 @@ describe("QuoteEstimateTool", () => {
 
   it("sends exact integer quote math and preserves unknown direct cost", async () => {
     mockCalculate.mockResolvedValue(quoteResult());
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "facility", facilityId: "facility-1" }}
         workspaceLabel="Facility"
@@ -397,19 +397,19 @@ describe("QuoteEstimateTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fillMinimum(screen);
-    fireEvent.press(screen.getByLabelText("Quote line 1 type Labor"));
-    fireEvent.changeText(screen.getByLabelText("Quote discount percent"), "10");
-    fireEvent.changeText(screen.getByLabelText("Quote fixed discount"), "1.00");
-    fireEvent.changeText(screen.getByLabelText("Quote customer shipping"), "5");
-    fireEvent.changeText(screen.getByLabelText("Quote scenario fees"), "0.50");
-    fireEvent.changeText(screen.getByLabelText("Quote fulfillment cost"), "2");
-    fireEvent.press(screen.getByLabelText("Quote tax type percent"));
-    fireEvent.changeText(screen.getByLabelText("Quote tax rate"), "6");
-    fireEvent.press(screen.getByLabelText("Include quote shipping in tax base"));
-    fireEvent.press(screen.getByLabelText("Quote deposit type percent"));
-    fireEvent.changeText(screen.getByLabelText("Quote deposit percent"), "25");
-    fireEvent.press(screen.getByLabelText("Calculate quote"));
+    await fillMinimum(screen);
+    await fireEvent.press(screen.getByLabelText("Quote line 1 type Labor"));
+    await fireEvent.changeText(screen.getByLabelText("Quote discount percent"), "10");
+    await fireEvent.changeText(screen.getByLabelText("Quote fixed discount"), "1.00");
+    await fireEvent.changeText(screen.getByLabelText("Quote customer shipping"), "5");
+    await fireEvent.changeText(screen.getByLabelText("Quote scenario fees"), "0.50");
+    await fireEvent.changeText(screen.getByLabelText("Quote fulfillment cost"), "2");
+    await fireEvent.press(screen.getByLabelText("Quote tax type percent"));
+    await fireEvent.changeText(screen.getByLabelText("Quote tax rate"), "6");
+    await fireEvent.press(screen.getByLabelText("Include quote shipping in tax base"));
+    await fireEvent.press(screen.getByLabelText("Quote deposit type percent"));
+    await fireEvent.changeText(screen.getByLabelText("Quote deposit percent"), "25");
+    await fireEvent.press(screen.getByLabelText("Calculate quote"));
 
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     expect(mockCalculate).toHaveBeenCalledWith(
@@ -460,7 +460,7 @@ describe("QuoteEstimateTool", () => {
 
   it("rejects a calculation response without reproducibility metadata", async () => {
     mockCalculate.mockResolvedValue({ ...quoteResult(), resultMetadata: undefined });
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -468,15 +468,15 @@ describe("QuoteEstimateTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fillMinimum(screen);
-    fireEvent.press(screen.getByLabelText("Calculate quote"));
+    await fillMinimum(screen);
+    await fireEvent.press(screen.getByLabelText("Calculate quote"));
 
     expect(await screen.findByText(/calculation response was incomplete/i)).toBeTruthy();
     expect(screen.queryByText("Deterministic quote totals")).toBeNull();
   });
 
   it("rejects unsupported money precision before calling the calculator", async () => {
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -484,9 +484,9 @@ describe("QuoteEstimateTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fillMinimum(screen);
-    fireEvent.changeText(screen.getByLabelText("Quote line 1 unit price"), "12.345");
-    fireEvent.press(screen.getByLabelText("Calculate quote"));
+    await fillMinimum(screen);
+    await fireEvent.changeText(screen.getByLabelText("Quote line 1 unit price"), "12.345");
+    await fireEvent.press(screen.getByLabelText("Calculate quote"));
 
     expect(
       await screen.findByText(/supports at most 2 decimal places in USD/i)
@@ -495,7 +495,7 @@ describe("QuoteEstimateTool", () => {
   });
 
   it("rejects entered percentages above 100 before calling the calculator", async () => {
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -503,9 +503,9 @@ describe("QuoteEstimateTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fillMinimum(screen);
-    fireEvent.changeText(screen.getByLabelText("Quote discount percent"), "100.01");
-    fireEvent.press(screen.getByLabelText("Calculate quote"));
+    await fillMinimum(screen);
+    await fireEvent.changeText(screen.getByLabelText("Quote discount percent"), "100.01");
+    await fireEvent.press(screen.getByLabelText("Calculate quote"));
 
     expect(
       await screen.findByText(/Discount percentage cannot exceed 100%/i)
@@ -522,7 +522,7 @@ describe("QuoteEstimateTool", () => {
           resolveCalculation = resolve;
         })
     );
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -530,23 +530,26 @@ describe("QuoteEstimateTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fillMinimum(screen);
-    fireEvent.press(screen.getByLabelText("Calculate quote"));
-    fireEvent.changeText(
-      screen.getByLabelText("Quote title"),
-      "Changed while calculating"
-    );
-
-    await act(async () => {
-      resolveCalculation?.(quoteResult());
-    });
+    await fillMinimum(screen);
+    try {
+      await fireEvent.press(screen.getByLabelText("Calculate quote"));
+      await screen.findByRole("button", { name: "Calculate quote", disabled: true });
+      await fireEvent.changeText(
+        screen.getByLabelText("Quote title"),
+        "Changed while calculating"
+      );
+    } finally {
+      await act(async () => {
+        resolveCalculation?.(quoteResult());
+      });
+    }
 
     expect(screen.queryByText("Deterministic quote totals")).toBeNull();
   });
 
   it("discloses when fixed discount and deposit inputs are capped", async () => {
     mockCalculate.mockResolvedValue(quoteResult());
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -554,11 +557,11 @@ describe("QuoteEstimateTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fillMinimum(screen);
-    fireEvent.changeText(screen.getByLabelText("Quote fixed discount"), "100");
-    fireEvent.press(screen.getByLabelText("Quote deposit type fixed"));
-    fireEvent.changeText(screen.getByLabelText("Quote deposit amount"), "100");
-    fireEvent.press(screen.getByLabelText("Calculate quote"));
+    await fillMinimum(screen);
+    await fireEvent.changeText(screen.getByLabelText("Quote fixed discount"), "100");
+    await fireEvent.press(screen.getByLabelText("Quote deposit type fixed"));
+    await fireEvent.changeText(screen.getByLabelText("Quote deposit amount"), "100");
+    await fireEvent.press(screen.getByLabelText("Calculate quote"));
 
     expect(await screen.findByText("Fixed discount limited to subtotal")).toBeTruthy();
     expect(screen.getByText("Deposit limited to customer total")).toBeTruthy();
@@ -589,7 +592,7 @@ describe("QuoteEstimateTool", () => {
     mockRevisions.mockResolvedValue([
       { _id: "revision-1", recordId: "quote-1", revisionNumber: 1, operation: "create" }
     ]);
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -597,15 +600,15 @@ describe("QuoteEstimateTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fillMinimum(screen);
-    fireEvent.changeText(screen.getByLabelText("Quote customer name"), "Alex Garden");
-    fireEvent.changeText(
+    await fillMinimum(screen);
+    await fireEvent.changeText(screen.getByLabelText("Quote customer name"), "Alex Garden");
+    await fireEvent.changeText(
       screen.getByLabelText("Quote assumptions"),
       "Water access provided"
     );
-    fireEvent.changeText(screen.getByLabelText("Quote exclusions"), "Permit fees");
-    fireEvent.press(screen.getByLabelText("Quote expiration date"));
-    fireEvent.press(screen.getByLabelText("Save quote draft"));
+    await fireEvent.changeText(screen.getByLabelText("Quote exclusions"), "Permit fees");
+    await fireEvent.press(screen.getByLabelText("Quote expiration date"));
+    await fireEvent.press(screen.getByLabelText("Save quote draft"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate).toHaveBeenCalledWith(
@@ -632,7 +635,7 @@ describe("QuoteEstimateTool", () => {
         screen.getByLabelText("Review and save quote revision").props.accessibilityState
       ).toEqual({ disabled: false })
     );
-    fireEvent.press(screen.getByLabelText("Review and save quote revision"));
+    await fireEvent.press(screen.getByLabelText("Review and save quote revision"));
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     expect(mockUpdate).toHaveBeenCalledWith({ workspaceType: "commercial" }, "quote-1", {
@@ -666,7 +669,7 @@ describe("QuoteEstimateTool", () => {
         payload: savedQuotePayload()
       }
     ]);
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "facility", facilityId: "facility-1" }}
         workspaceLabel="Facility"
@@ -674,7 +677,7 @@ describe("QuoteEstimateTool", () => {
       />
     );
 
-    fireEvent.press(await screen.findByLabelText("Open saved quote Evidence quote"));
+    await fireEvent.press(await screen.findByLabelText("Open saved quote Evidence quote"));
     expect(
       await screen.findByText("Reviewed quote lifecycle and payment evidence")
     ).toBeTruthy();
@@ -724,7 +727,7 @@ describe("QuoteEstimateTool", () => {
     mockRecordPayment
       .mockRejectedValueOnce(new Error("Connection closed after commit"))
       .mockResolvedValueOnce(paymentMutationResult("payment"));
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -732,21 +735,21 @@ describe("QuoteEstimateTool", () => {
       />
     );
 
-    fireEvent.press(await screen.findByLabelText("Open saved quote Retry payment quote"));
+    await fireEvent.press(await screen.findByLabelText("Open saved quote Retry payment quote"));
     await screen.findByText("$100.00");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Confirmed quote payment amount"),
       "20.00"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Confirmed quote payment reference"),
       "Receipt 12"
     );
-    fireEvent.press(screen.getByLabelText("Confirmed quote payment date"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Confirmed quote payment date"));
+    await fireEvent.press(
       screen.getByLabelText("Confirm user-reported quote payment evidence")
     );
-    fireEvent.press(screen.getByLabelText("Record confirmed manual quote payment"));
+    await fireEvent.press(screen.getByLabelText("Record confirmed manual quote payment"));
 
     expect(await screen.findByText(/Connection closed after commit/i)).toBeTruthy();
     await waitFor(() =>
@@ -755,7 +758,7 @@ describe("QuoteEstimateTool", () => {
           .accessibilityState.disabled
       ).toBe(false)
     );
-    fireEvent.press(screen.getByLabelText("Record confirmed manual quote payment"));
+    await fireEvent.press(screen.getByLabelText("Record confirmed manual quote payment"));
 
     await waitFor(() => expect(mockRecordPayment).toHaveBeenCalledTimes(2));
     expect(mockRecordPayment.mock.calls[0][2]).toEqual(
@@ -791,7 +794,7 @@ describe("QuoteEstimateTool", () => {
     ]);
     mockCorrectPayment.mockResolvedValue(paymentMutationResult("correction"));
     mockVoidPayment.mockResolvedValue(paymentMutationResult("void"));
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -799,21 +802,21 @@ describe("QuoteEstimateTool", () => {
       />
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText("Open saved quote Adjust payment quote")
     );
-    fireEvent.press(await screen.findByLabelText("Correct user-confirmed payment 1"));
-    fireEvent.changeText(
+    await fireEvent.press(await screen.findByLabelText("Correct user-confirmed payment 1"));
+    await fireEvent.changeText(
       screen.getByLabelText("Corrected quote payment amount"),
       "22.00"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Quote payment correction reason"),
       "Reviewed bank record"
     );
-    fireEvent.press(screen.getByLabelText("Quote payment correction date"));
-    fireEvent.press(screen.getByLabelText("Confirm quote payment correction"));
-    fireEvent.press(screen.getByLabelText("Save quote payment correction"));
+    await fireEvent.press(screen.getByLabelText("Quote payment correction date"));
+    await fireEvent.press(screen.getByLabelText("Confirm quote payment correction"));
+    await fireEvent.press(screen.getByLabelText("Save quote payment correction"));
 
     await waitFor(() => expect(mockCorrectPayment).toHaveBeenCalledTimes(1));
     expect(mockCorrectPayment).toHaveBeenCalledWith(
@@ -829,14 +832,14 @@ describe("QuoteEstimateTool", () => {
       })
     );
 
-    fireEvent.press(await screen.findByLabelText("Void user-confirmed payment 1"));
-    fireEvent.changeText(
+    await fireEvent.press(await screen.findByLabelText("Void user-confirmed payment 1"));
+    await fireEvent.changeText(
       screen.getByLabelText("Quote payment void reason"),
       "Duplicate bank entry"
     );
-    fireEvent.press(screen.getByLabelText("Quote payment void date"));
-    fireEvent.press(screen.getByLabelText("Confirm quote payment void"));
-    fireEvent.press(screen.getByLabelText("Save quote payment void"));
+    await fireEvent.press(screen.getByLabelText("Quote payment void date"));
+    await fireEvent.press(screen.getByLabelText("Confirm quote payment void"));
+    await fireEvent.press(screen.getByLabelText("Save quote payment void"));
 
     await waitFor(() => expect(mockVoidPayment).toHaveBeenCalledTimes(1));
     expect(mockVoidPayment).toHaveBeenCalledWith(
@@ -871,7 +874,7 @@ describe("QuoteEstimateTool", () => {
       },
       displayStatus: "superseded"
     }));
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -879,7 +882,7 @@ describe("QuoteEstimateTool", () => {
       />
     );
 
-    fireEvent.press(await screen.findByLabelText("Open saved quote Stale payment quote"));
+    await fireEvent.press(await screen.findByLabelText("Open saved quote Stale payment quote"));
     await screen.findByText("Payment changes are locked");
     expect(
       screen.getByLabelText("Record confirmed manual quote payment").props
@@ -889,7 +892,7 @@ describe("QuoteEstimateTool", () => {
       screen.getByLabelText("Correct user-confirmed payment 1").props.accessibilityState
         .disabled
     ).toBe(true);
-    fireEvent.changeText(screen.getByLabelText("Quote title"), "Unsaved edit");
+    await fireEvent.changeText(screen.getByLabelText("Quote title"), "Unsaved edit");
     expect(screen.getByText(/editor differs from reviewed revision 4/i)).toBeTruthy();
     expect(mockRecordPayment).not.toHaveBeenCalled();
   });
@@ -945,19 +948,19 @@ describe("QuoteEstimateTool", () => {
     const preview = artifactPreview("quote_csv");
     mockPreview.mockResolvedValue(preview);
     mockPrepare.mockResolvedValue(preparedArtifact(preview));
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "facility", facilityId: "facility-1" }}
         workspaceLabel="Facility"
         basePath="/home/facility/business-desk"
       />
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText("Open saved quote Greenhouse irrigation")
     );
-    fireEvent.press(screen.getByLabelText("Preview reviewed quote CSV"));
+    await fireEvent.press(screen.getByLabelText("Preview reviewed quote CSV"));
     await screen.findByLabelText("Reviewed quote CSV preview content");
-    fireEvent.press(screen.getByLabelText("Confirm and export reviewed quote CSV"));
+    await fireEvent.press(screen.getByLabelText("Confirm and export reviewed quote CSV"));
 
     await waitFor(() => expect(mockPrepare).toHaveBeenCalledTimes(1));
     expect(mockPreview).toHaveBeenCalledWith(
@@ -999,17 +1002,17 @@ describe("QuoteEstimateTool", () => {
     mockPrepare
       .mockRejectedValueOnce(new Error("Connection closed after request"))
       .mockResolvedValueOnce(preparedArtifact(preview, true));
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
         basePath="/home/commercial/business-desk"
       />
     );
-    fireEvent.press(await screen.findByLabelText("Open saved quote Retry quote"));
-    fireEvent.press(screen.getByLabelText("Preview reviewed quote CSV"));
+    await fireEvent.press(await screen.findByLabelText("Open saved quote Retry quote"));
+    await fireEvent.press(screen.getByLabelText("Preview reviewed quote CSV"));
     await screen.findByLabelText("Reviewed quote CSV preview content");
-    fireEvent.press(screen.getByLabelText("Confirm and export reviewed quote CSV"));
+    await fireEvent.press(screen.getByLabelText("Confirm and export reviewed quote CSV"));
     expect(await screen.findByText(/Connection closed after request/i)).toBeTruthy();
     await waitFor(() =>
       expect(
@@ -1018,7 +1021,7 @@ describe("QuoteEstimateTool", () => {
       ).toEqual({ busy: false, disabled: false })
     );
 
-    fireEvent.press(screen.getByLabelText("Confirm and export reviewed quote CSV"));
+    await fireEvent.press(screen.getByLabelText("Confirm and export reviewed quote CSV"));
     await waitFor(() => expect(mockPrepare).toHaveBeenCalledTimes(2));
     expect(mockPrepare.mock.calls[1][1].idempotencyKey).toBe(
       mockPrepare.mock.calls[0][1].idempotencyKey
@@ -1044,7 +1047,7 @@ describe("QuoteEstimateTool", () => {
       ...refreshed,
       archivedAt: "2026-08-22T18:00:00.000Z"
     });
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "facility", facilityId: "facility-1" }}
         workspaceLabel="Facility"
@@ -1052,14 +1055,14 @@ describe("QuoteEstimateTool", () => {
       />
     );
     await screen.findByLabelText("Open saved quote Current quote");
-    fireEvent.press(screen.getByLabelText("Refresh saved quote list"));
+    await fireEvent.press(screen.getByLabelText("Refresh saved quote list"));
     expect(await screen.findByText(/reviewed · revision 2/i)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Open saved quote Current quote"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Open saved quote Current quote"));
+    await fireEvent.changeText(
       screen.getByLabelText("Quote archive reason"),
       "Duplicate quote"
     );
-    fireEvent.press(screen.getByLabelText("Archive selected quote"));
+    await fireEvent.press(screen.getByLabelText("Archive selected quote"));
 
     await waitFor(() => expect(mockArchive).toHaveBeenCalledTimes(1));
     expect(mockArchive).toHaveBeenCalledWith(
@@ -1097,17 +1100,17 @@ describe("QuoteEstimateTool", () => {
       version: 5,
       payload: input.payload
     }));
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
         basePath="/home/commercial/business-desk"
       />
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText("Open saved quote Greenhouse irrigation")
     );
-    fireEvent.changeText(screen.getByLabelText("Quote title"), "Edited irrigation");
+    await fireEvent.changeText(screen.getByLabelText("Quote title"), "Edited irrigation");
 
     expect(
       screen.getByLabelText("Preview reviewed quote CSV").props.accessibilityState
@@ -1115,9 +1118,9 @@ describe("QuoteEstimateTool", () => {
     expect(
       screen.getAllByText(/editor contains unsaved changes.*revision 4/i)
     ).toHaveLength(2);
-    fireEvent.press(screen.getByLabelText("Preview reviewed quote CSV"));
+    await fireEvent.press(screen.getByLabelText("Preview reviewed quote CSV"));
     await screen.findByLabelText("Reviewed quote CSV preview content");
-    fireEvent.press(screen.getByLabelText("Confirm and export reviewed quote CSV"));
+    await fireEvent.press(screen.getByLabelText("Confirm and export reviewed quote CSV"));
     await waitFor(() => expect(mockPrepare).toHaveBeenCalledTimes(1));
     expect(mockPrepare.mock.calls[0][1]).toEqual(
       expect.objectContaining({
@@ -1127,7 +1130,7 @@ describe("QuoteEstimateTool", () => {
     );
 
     await waitFor(() => expect(mockExport).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByLabelText("Save quote draft"));
+    await fireEvent.press(screen.getByLabelText("Save quote draft"));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     expect(mockUpdate).toHaveBeenCalledWith(
       { workspaceType: "commercial" },
@@ -1191,7 +1194,7 @@ describe("QuoteEstimateTool explicit currency", () => {
       }
     };
     mockList.mockResolvedValue([legacy]);
-    const screen = render(
+    const screen = await render(
       <QuoteEstimateTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -1209,7 +1212,7 @@ describe("QuoteEstimateTool explicit currency", () => {
     expect(screen.getByText(/No currency is assumed/i)).toBeTruthy();
 
     expect(await screen.findByText("Legacy quote")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Open saved quote Legacy quote"));
+    await fireEvent.press(screen.getByLabelText("Open saved quote Legacy quote"));
     await waitFor(() => expect(mockRevisions).toHaveBeenCalled());
     expect(screen.getByLabelText("Quote currency").props.value).toBe("");
     expect(mockPaymentSummary).not.toHaveBeenCalled();
@@ -1218,7 +1221,7 @@ describe("QuoteEstimateTool explicit currency", () => {
         .disabled
     ).toBe(true);
 
-    fireEvent.changeText(screen.getByLabelText("Quote currency"), "CAD");
+    await fireEvent.changeText(screen.getByLabelText("Quote currency"), "CAD");
     expect(
       screen.getByLabelText("Calculate quote").props.accessibilityState.disabled
     ).toBe(false);

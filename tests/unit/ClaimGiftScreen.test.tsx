@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import { ApiError } from "@/api/apiRequest";
 import ClaimGiftScreen from "@/app/claim-gift";
@@ -68,7 +69,7 @@ describe("ClaimGiftScreen", () => {
   });
 
   it("accepts from the email link with no login, signup or optimistic activation", async () => {
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
     await screen.findByText(/One year|One month/, {}, { timeout: 6000 });
     const acceptButton = screen.getByRole("button", { name: "Accept my gift" });
     expect(mockAccept).not.toHaveBeenCalled();
@@ -79,26 +80,32 @@ describe("ClaimGiftScreen", () => {
           complete = resolve;
         })
     );
-    act(() => {
-      fireEvent.press(acceptButton);
-      fireEvent.press(acceptButton);
+    const accepts: unknown[] = [];
+    await act(() => {
+      // Dispatch both original taps before the deferred request settles.
+      const { handler } = findEventHandler(acceptButton, "press", { bubbles: true });
+      if (!handler) throw new Error("Expected the mounted gift acceptance press handler.");
+      accepts.push(handler(), handler());
     });
     expect(mockAccept).toHaveBeenCalledTimes(1);
     expect(mockAccept).toHaveBeenCalledWith("prepaid", "gift-token-1");
     expect(screen.queryByText(/Gift accepted for/)).toBeNull();
-    await act(async () => complete());
+    await act(async () => {
+      complete();
+      await Promise.all(accepts);
+    });
     expect(
       await screen.findByText("Gift accepted for the invited email address.")
     ).toBeTruthy();
     expect(mockClaimGift).not.toHaveBeenCalled();
     expect(mockRetryMe).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByRole("button", { name: "Create a free account" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Create a free account" }));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: "/register",
       params: { plan: "free" }
     });
-    fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
     expect(mockPush).toHaveBeenLastCalledWith("/login");
   });
 
@@ -106,12 +113,12 @@ describe("ClaimGiftScreen", () => {
     mockAccept
       .mockRejectedValueOnce(new Error("Lost reply"))
       .mockResolvedValueOnce(undefined);
-    const screen = render(<ClaimGiftScreen />);
-    fireEvent.press(await screen.findByRole("button", { name: "Accept my gift" }));
+    const screen = await render(<ClaimGiftScreen />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Accept my gift" }));
     expect(await screen.findByText(/couldn’t confirm your acceptance/)).toBeTruthy();
     expect(screen.queryByText(/Gift accepted for/)).toBeNull();
     expect(mockAccept).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByRole("button", { name: "Accept my gift" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Accept my gift" }));
     await screen.findByText(/Gift accepted for/);
     expect(mockAccept).toHaveBeenCalledTimes(2);
     expect(mockClaimGift).not.toHaveBeenCalled();
@@ -126,9 +133,9 @@ describe("ClaimGiftScreen", () => {
       mockToken = "different-or-expired-session";
       mockClaimGift.mockRejectedValueOnce(new ApiError(code, status));
       mockAccept.mockResolvedValueOnce(undefined);
-      const screen = render(<ClaimGiftScreen />);
-      fireEvent.press(await screen.findByLabelText("Claim prepaid access gift"));
-      fireEvent.press(
+      const screen = await render(<ClaimGiftScreen />);
+      await fireEvent.press(await screen.findByLabelText("Claim prepaid access gift"));
+      await fireEvent.press(
         await screen.findByRole("button", { name: "Accept for the invited address" })
       );
       await screen.findByText("Gift accepted for the invited email address.");
@@ -143,27 +150,27 @@ describe("ClaimGiftScreen", () => {
 
   it("waits for session hydration and preserves the signed-in claim path", async () => {
     mockIsHydrating = true;
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
     await screen.findByText(/One year|One month/);
     expect(screen.queryByRole("button", { name: "Accept my gift" })).toBeNull();
     mockIsHydrating = false;
     mockToken = "signed-in";
-    screen.rerender(<ClaimGiftScreen />);
+    await screen.rerender(<ClaimGiftScreen />);
     expect(screen.queryByRole("button", { name: "Accept my gift" })).toBeNull();
     expect(mockAccept).not.toHaveBeenCalled();
   });
 
   it("stores a legacy query token and uses a tokenless sign-in continuation", async () => {
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
 
     await waitFor(() => expect(screen.getByText("One year of pro")).toBeTruthy());
-    fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/login",
       params: { next: "/claim-gift" }
     });
-    fireEvent.press(screen.getByRole("button", { name: "Create a free account" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Create a free account" }));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: "/register",
       params: { next: "/claim-gift" }
@@ -187,14 +194,14 @@ describe("ClaimGiftScreen", () => {
       }
     };
 
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
     await waitFor(() =>
       expect(mockGetGiftClaim).toHaveBeenCalledWith("fragment-token-1")
     );
     expect(replaceState).toHaveBeenCalledWith(null, "", "/claim-gift");
     expect(replaceState.mock.calls[0][2]).not.toContain("fragment-token-1");
     await expect(readGiftClaimToken()).resolves.toBe("fragment-token-1");
-    screen.unmount();
+    await screen.unmount();
     (globalThis as any).window = undefined;
   });
 
@@ -202,10 +209,10 @@ describe("ClaimGiftScreen", () => {
     mockToken = "signed-in-token";
     mockClaimGift.mockResolvedValue({ plan: "pro", interval: "yearly" });
     mockRetryMe.mockRejectedValue(new Error("refresh failed"));
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
 
     await waitFor(() => expect(screen.getByText("One year of pro")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Claim prepaid access gift"));
+    await fireEvent.press(screen.getByLabelText("Claim prepaid access gift"));
 
     await waitFor(() => {
       expect(mockClaimGift).toHaveBeenCalledWith("gift-token-1");
@@ -226,16 +233,16 @@ describe("ClaimGiftScreen", () => {
     mismatch.message = "Sign in with the recipient account.";
     mockClaimGift.mockRejectedValue(mismatch);
     mockLogout.mockResolvedValue(undefined);
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
 
     await waitFor(() => expect(screen.getByText("One year of pro")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Claim prepaid access gift"));
+    await fireEvent.press(screen.getByLabelText("Claim prepaid access gift"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Sign in with a different account to claim gift")
       ).toBeTruthy()
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Sign in with a different account to claim gift")
     );
 
@@ -254,12 +261,12 @@ describe("ClaimGiftScreen", () => {
     mockParams = {};
     await writeGiftClaimToken("stored-retry-token");
     mockClaimGift.mockRejectedValueOnce(new Error("Temporary network failure"));
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
 
     await waitFor(() =>
       expect(mockGetGiftClaim).toHaveBeenCalledWith("stored-retry-token")
     );
-    fireEvent.press(screen.getByLabelText("Claim prepaid access gift"));
+    await fireEvent.press(screen.getByLabelText("Claim prepaid access gift"));
 
     await waitFor(() =>
       expect(screen.getByText("Temporary network failure")).toBeTruthy()
@@ -274,7 +281,7 @@ describe("ClaimGiftScreen", () => {
     const expired = new ApiError("GIFT_CLAIM_INVALID", 404);
     expired.message = "This gift link is invalid or expired.";
     mockGetGiftClaim.mockRejectedValueOnce(expired);
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
 
     await waitFor(() =>
       expect(screen.getByText("This gift link is invalid or expired.")).toBeTruthy()
@@ -289,7 +296,7 @@ describe("ClaimGiftScreen", () => {
       const terminal = new ApiError(code, 404);
       terminal.message = "This gift link is invalid or expired.";
       mockGetGiftClaim.mockRejectedValueOnce(terminal);
-      const screen = render(<ClaimGiftScreen />);
+      const screen = await render(<ClaimGiftScreen />);
 
       await waitFor(() =>
         expect(screen.getByLabelText("Check account billing")).toBeTruthy()
@@ -303,7 +310,7 @@ describe("ClaimGiftScreen", () => {
       expect(screen.queryByText(/Recipient:/)).toBeNull();
       expect(screen.queryByLabelText("Go to GrowPathAI sign in")).toBeNull();
       expect(screen.queryByLabelText("Claim prepaid access gift")).toBeNull();
-      fireEvent.press(screen.getByLabelText("Check account billing"));
+      await fireEvent.press(screen.getByLabelText("Check account billing"));
       expect(mockReplace).toHaveBeenCalledWith("/account/billing");
       expect(mockClaimGift).not.toHaveBeenCalled();
       expect(mockRetryMe).not.toHaveBeenCalled();
@@ -314,12 +321,12 @@ describe("ClaimGiftScreen", () => {
 
   it("returns a signed-out recipient to Billing after sign-in, without the expired token", async () => {
     mockGetGiftClaim.mockRejectedValueOnce(new ApiError("GIFT_CLAIM_INVALID", 404));
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Sign in to check account billing")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Sign in to check account billing"));
+    await fireEvent.press(screen.getByLabelText("Sign in to check account billing"));
     expect(mockReplace).toHaveBeenCalledWith({
       pathname: "/login",
       params: { next: "/account/billing" }
@@ -332,16 +339,16 @@ describe("ClaimGiftScreen", () => {
   it("offers billing guidance after a terminal claim response without retaining gift details", async () => {
     mockToken = "signed-in-token";
     mockClaimGift.mockRejectedValueOnce(new ApiError("GIFT_ALREADY_CLAIMED", 409));
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
     await waitFor(() => expect(screen.getByText("One year of pro")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Claim prepaid access gift"));
+    await fireEvent.press(screen.getByLabelText("Claim prepaid access gift"));
 
     await waitFor(() =>
       expect(screen.getByLabelText("Check account billing")).toBeTruthy()
     );
     expect(screen.queryByText(/Recipient:/)).toBeNull();
     expect(screen.queryByLabelText("Claim prepaid access gift")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Check account billing"));
+    await fireEvent.press(screen.getByLabelText("Check account billing"));
     expect(mockReplace).toHaveBeenCalledWith("/account/billing");
     expect(mockClaimGift).toHaveBeenCalledTimes(1);
     expect(mockRetryMe).not.toHaveBeenCalled();
@@ -349,14 +356,14 @@ describe("ClaimGiftScreen", () => {
   });
 
   it("resets preview state when the route token changes", async () => {
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
     await waitFor(() =>
       expect(screen.getByText("Recipient: f*****@example.com")).toBeTruthy()
     );
 
     mockParams = { token: "gift-token-2" };
     mockGetGiftClaim.mockResolvedValue({ ...gift, recipientEmail: "s*****@example.com" });
-    screen.rerender(<ClaimGiftScreen />);
+    await screen.rerender(<ClaimGiftScreen />);
 
     await waitFor(() => {
       expect(mockGetGiftClaim).toHaveBeenLastCalledWith("gift-token-2");
@@ -367,7 +374,7 @@ describe("ClaimGiftScreen", () => {
 
   it("renders a terminal non-writing state when the token is missing", async () => {
     mockParams = {};
-    const screen = render(<ClaimGiftScreen />);
+    const screen = await render(<ClaimGiftScreen />);
 
     await waitFor(() =>
       expect(screen.getByText("This gift link is missing its claim token.")).toBeTruthy()

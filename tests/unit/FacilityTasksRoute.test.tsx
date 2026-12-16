@@ -2,7 +2,7 @@ import React from "react";
 jest.mock("@/auth/AuthContext", () => ({
   useAuth: () => ({ user: { id: "qa-user" }, token: "qa-session" })
 }));
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import FacilityTasksRoute from "@/app/home/facility/(tabs)/tasks";
 
@@ -99,7 +99,7 @@ jest.mock("@/features/facility/useFacilityGrows", () => ({
 describe("FacilityTasksRoute", () => {
   it("returns a grow-scoped queue to its grow instead of unrelated tab history", async () => {
     mockRouteParams = { growId: "grow-1", name: "QA grow" };
-    render(<FacilityTasksRoute />);
+    await render(<FacilityTasksRoute />);
     await waitFor(() => expect(mockScreenBoundaryProps).toBeTruthy());
     expect(mockScreenBoundaryProps.backFallbackHref).toBe("/home/facility/grows/grow-1");
     expect(mockScreenBoundaryProps.preferBackFallback).toBe(true);
@@ -158,25 +158,25 @@ describe("FacilityTasksRoute", () => {
   });
 
   it("filters the facility queue by assignment, status, and source", async () => {
-    const screen = render(<FacilityTasksRoute />);
+    const screen = await render(<FacilityTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Scout Flower Room")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Facility task queue filter assigned"));
+    await fireEvent.press(screen.getByLabelText("Facility task queue filter assigned"));
     expect(screen.getByText("Scout Flower Room")).toBeTruthy();
     expect(screen.queryByText("Review production batch")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Facility task queue filter all"));
-    fireEvent.press(screen.getByLabelText("Facility task source filter product_batch"));
+    await fireEvent.press(screen.getByLabelText("Facility task queue filter all"));
+    await fireEvent.press(screen.getByLabelText("Facility task source filter product_batch"));
     expect(screen.getByText("Review production batch")).toBeTruthy();
     expect(screen.queryByText("Scout Flower Room")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Facility task queue filter overdue"));
+    await fireEvent.press(screen.getByLabelText("Facility task queue filter overdue"));
     expect(screen.getByText("Review production batch")).toBeTruthy();
   });
 
   it("keeps a Back control on the top-level Facility task queue", async () => {
-    render(<FacilityTasksRoute />);
+    await render(<FacilityTasksRoute />);
 
     await waitFor(() => expect(mockGetFacilityTasks).toHaveBeenCalled());
     expect(mockScreenBoundaryProps).toMatchObject({
@@ -188,7 +188,7 @@ describe("FacilityTasksRoute", () => {
   it("owns a clear heading hierarchy and stays read-only for a Viewer", async () => {
     mockFacilityRole = "VIEWER";
     mockCanWrite = false;
-    const screen = render(<FacilityTasksRoute />);
+    const screen = await render(<FacilityTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Scout Flower Room")).toBeTruthy());
     expect(
@@ -214,7 +214,7 @@ describe("FacilityTasksRoute", () => {
     mockFacilityRole = "VIEWER";
     mockCanWrite = false;
     mockGetFacilityTasks.mockResolvedValue([]);
-    const screen = render(<FacilityTasksRoute />);
+    const screen = await render(<FacilityTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("No tasks yet")).toBeTruthy());
     expect(screen.getByRole("header", { name: "No tasks yet" }).props["aria-level"]).toBe(
@@ -229,19 +229,21 @@ describe("FacilityTasksRoute", () => {
   });
 
   it("exposes task choices, filters, toggles, loading, and submit state", async () => {
-    mockGetFacilityTasks.mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve([]), 10))
-    );
-    const screen = render(<FacilityTasksRoute />);
+    let finishInitialRead!: () => void;
+    mockGetFacilityTasks.mockResolvedValue([]).mockImplementationOnce(() => new Promise((resolve) => {
+      finishInitialRead = () => resolve([]);
+    }));
+    const screen = await render(<FacilityTasksRoute />);
 
     expect(screen.getByLabelText("Loading facility tasks").props.accessibilityRole).toBe(
       "progressbar"
     );
+    await act(async () => finishInitialRead());
     await waitFor(() => expect(screen.getByText("No tasks yet")).toBeTruthy());
 
     const creatorToggle = screen.getByLabelText("Toggle facility task creator");
     expect(creatorToggle.props.accessibilityState).toEqual({ expanded: false });
-    fireEvent.press(creatorToggle);
+    await fireEvent.press(creatorToggle);
     expect(
       screen.getByLabelText("Toggle facility task creator").props.accessibilityState
     ).toEqual({ expanded: true });
@@ -249,14 +251,14 @@ describe("FacilityTasksRoute", () => {
     const roomChoice = screen.getByLabelText("Set facility task room Clone room");
     expect(roomChoice.props.accessibilityRole).toBe("radio");
     expect(roomChoice.props.accessibilityState).toEqual({ checked: false });
-    fireEvent.press(roomChoice);
+    await fireEvent.press(roomChoice);
     expect(
       screen.getByLabelText("Set facility task room Clone room").props.accessibilityState
     ).toEqual({ checked: true });
 
     const assigneeChoice = screen.getByLabelText("Assign facility task to Alex Grower");
     expect(assigneeChoice.props.accessibilityRole).toBe("radio");
-    fireEvent.press(assigneeChoice);
+    await fireEvent.press(assigneeChoice);
     expect(
       screen.getByLabelText("Assign facility task to Alex Grower").props
         .accessibilityState
@@ -264,7 +266,7 @@ describe("FacilityTasksRoute", () => {
 
     const advancedToggle = screen.getByLabelText("Toggle advanced facility task linkage");
     expect(advancedToggle.props.accessibilityState).toEqual({ expanded: false });
-    fireEvent.press(advancedToggle);
+    await fireEvent.press(advancedToggle);
     expect(
       screen.getByLabelText("Toggle advanced facility task linkage").props
         .accessibilityState
@@ -272,7 +274,7 @@ describe("FacilityTasksRoute", () => {
 
     const sourceChoice = screen.getByLabelText("Set facility task source sop");
     expect(sourceChoice.props.accessibilityRole).toBe("radio");
-    fireEvent.press(sourceChoice);
+    await fireEvent.press(sourceChoice);
     expect(
       screen.getByLabelText("Set facility task source sop").props.accessibilityState
     ).toEqual({ checked: true });
@@ -280,14 +282,14 @@ describe("FacilityTasksRoute", () => {
     const proofToggle = screen.getByLabelText("Toggle proof required");
     expect(proofToggle.props.accessibilityRole).toBe("checkbox");
     expect(proofToggle.props.accessibilityState).toEqual({ checked: false });
-    fireEvent.press(proofToggle);
+    await fireEvent.press(proofToggle);
     expect(
       screen.getByLabelText("Toggle proof required").props.accessibilityState
     ).toEqual({ checked: true });
 
     const createButton = screen.getByLabelText("Create facility task");
     expect(createButton.props.accessibilityState).toEqual({ disabled: true });
-    fireEvent.changeText(screen.getByLabelText("Facility task title"), "Check room");
+    await fireEvent.changeText(screen.getByLabelText("Facility task title"), "Check room");
     expect(
       screen.getByLabelText("Create facility task").props.accessibilityState
     ).toEqual({ disabled: false });
@@ -295,7 +297,7 @@ describe("FacilityTasksRoute", () => {
     expect(
       screen.getByLabelText("Facility task queue filter all").props.accessibilityState
     ).toEqual({ checked: true });
-    fireEvent.press(screen.getByLabelText("Facility task queue filter assigned"));
+    await fireEvent.press(screen.getByLabelText("Facility task queue filter assigned"));
     expect(
       screen.getByLabelText("Facility task queue filter assigned").props
         .accessibilityState
@@ -306,10 +308,10 @@ describe("FacilityTasksRoute", () => {
   });
 
   it("opens the selected task detail with a concrete web-safe route", async () => {
-    const screen = render(<FacilityTasksRoute />);
+    const screen = await render(<FacilityTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Scout Flower Room")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Open task Scout Flower Room"));
+    await fireEvent.press(screen.getByLabelText("Open task Scout Flower Room"));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/home/facility/tasks/[id]",
@@ -318,10 +320,10 @@ describe("FacilityTasksRoute", () => {
   });
 
   it("creates source-linked facility tasks with room, proof, and approval context", async () => {
-    const screen = render(<FacilityTasksRoute />);
+    const screen = await render(<FacilityTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Scout Flower Room")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
+    await fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
     expect(screen.getAllByText(/Source: sensor alert/)).toHaveLength(2);
     expect(screen.queryByText(/alert-1/)).toBeNull();
     expect(screen.getByText(/Assignee: Alex Grower/)).toBeTruthy();
@@ -340,27 +342,27 @@ describe("FacilityTasksRoute", () => {
     expect(screen.getAllByText(/Proof required/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Approval required/).length).toBeGreaterThan(0);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Facility task title"),
       "Sanitize clone trays"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Facility task notes"),
       "After clone pull."
     );
-    fireEvent.press(screen.getByLabelText("Facility task quick date In 7 days"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Facility task quick date In 7 days"));
+    await fireEvent.press(
       screen.getByLabelText("Facility task reminder preset 24 hours before")
     );
-    fireEvent.press(screen.getByLabelText("Facility task recurrence preset weekly"));
-    fireEvent.press(screen.getByLabelText("Assign facility task to Alex Grower"));
-    fireEvent.press(screen.getByLabelText("Set facility task room Clone room"));
-    fireEvent.press(screen.getByLabelText("Toggle advanced facility task linkage"));
-    fireEvent.press(screen.getByLabelText("Set facility task source sop"));
-    fireEvent.changeText(screen.getByLabelText("Facility task source object"), "sop-7");
-    fireEvent.press(screen.getByLabelText("Toggle proof required"));
-    fireEvent.press(screen.getByLabelText("Toggle approval required"));
-    fireEvent.press(screen.getByLabelText("Create facility task"));
+    await fireEvent.press(screen.getByLabelText("Facility task recurrence preset weekly"));
+    await fireEvent.press(screen.getByLabelText("Assign facility task to Alex Grower"));
+    await fireEvent.press(screen.getByLabelText("Set facility task room Clone room"));
+    await fireEvent.press(screen.getByLabelText("Toggle advanced facility task linkage"));
+    await fireEvent.press(screen.getByLabelText("Set facility task source sop"));
+    await fireEvent.changeText(screen.getByLabelText("Facility task source object"), "sop-7");
+    await fireEvent.press(screen.getByLabelText("Toggle proof required"));
+    await fireEvent.press(screen.getByLabelText("Toggle approval required"));
+    await fireEvent.press(screen.getByLabelText("Create facility task"));
 
     await waitFor(() =>
       expect(mockCreateTask).toHaveBeenCalledWith("facility-1", {
@@ -394,38 +396,38 @@ describe("FacilityTasksRoute", () => {
       title: "Verify room persistence",
       status: "OPEN"
     });
-    const screen = render(<FacilityTasksRoute />);
+    const screen = await render(<FacilityTasksRoute />);
 
     await waitFor(() => expect(mockGetFacilityTasks).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
+    await fireEvent.changeText(
       screen.getByLabelText("Facility task title"),
       "Verify room persistence"
     );
-    fireEvent.press(screen.getByLabelText("Create facility task"));
+    await fireEvent.press(screen.getByLabelText("Create facility task"));
 
     await waitFor(() => expect(mockGetFacilityTasks).toHaveBeenCalledTimes(2));
     expect(screen.getByText("Verify room persistence")).toBeTruthy();
   });
 
   it("creates facility tasks linked to feed campaigns", async () => {
-    const screen = render(<FacilityTasksRoute />);
+    const screen = await render(<FacilityTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Scout Flower Room")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
+    await fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Facility task title"),
       "Publish facility outreach"
     );
-    fireEvent.press(screen.getByLabelText("Set facility task room Media room"));
-    fireEvent.press(screen.getByLabelText("Toggle advanced facility task linkage"));
-    fireEvent.press(screen.getByLabelText("Set facility task source feed_campaign"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Set facility task room Media room"));
+    await fireEvent.press(screen.getByLabelText("Toggle advanced facility task linkage"));
+    await fireEvent.press(screen.getByLabelText("Set facility task source feed_campaign"));
+    await fireEvent.changeText(
       screen.getByLabelText("Facility task source object"),
       "campaign-7"
     );
-    fireEvent.press(screen.getByLabelText("Create facility task"));
+    await fireEvent.press(screen.getByLabelText("Create facility task"));
 
     await waitFor(() =>
       expect(mockCreateTask).toHaveBeenCalledWith(
@@ -446,23 +448,23 @@ describe("FacilityTasksRoute", () => {
   });
 
   it("creates facility tasks linked to course assignments", async () => {
-    const screen = render(<FacilityTasksRoute />);
+    const screen = await render(<FacilityTasksRoute />);
 
     await waitFor(() => expect(screen.getByText("Scout Flower Room")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
+    await fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Facility task title"),
       "Review SOP assignment"
     );
-    fireEvent.press(screen.getByLabelText("Set facility task room Training room"));
-    fireEvent.press(screen.getByLabelText("Toggle advanced facility task linkage"));
-    fireEvent.press(screen.getByLabelText("Set facility task source course_assignment"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Set facility task room Training room"));
+    await fireEvent.press(screen.getByLabelText("Toggle advanced facility task linkage"));
+    await fireEvent.press(screen.getByLabelText("Set facility task source course_assignment"));
+    await fireEvent.changeText(
       screen.getByLabelText("Facility task source object"),
       "assignment-7"
     );
-    fireEvent.press(screen.getByLabelText("Create facility task"));
+    await fireEvent.press(screen.getByLabelText("Create facility task"));
 
     await waitFor(() =>
       expect(mockCreateTask).toHaveBeenCalledWith(

@@ -122,13 +122,13 @@ describe("facility audit and compliance nested back behavior", () => {
     });
   });
 
-  it("uses the shared back fallback on audit log detail", () => {
+  it("uses the shared back fallback on audit log detail", async () => {
     mockParams = { id: "audit-1" };
 
-    const screen = render(<FacilityAuditLogDetailRoute />);
+    const screen = await render(<FacilityAuditLogDetailRoute />);
 
     expect(screen.getByText("Shared Back /home/facility/audit-logs")).toBeTruthy();
-    expect(screen.getByText("Audit Log Detail")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Audit Log Detail" })).toBeTruthy();
     expect(screen.getByText("Room Update")).toBeTruthy();
     expect(screen.getByText("Flower Room 1 changed")).toBeTruthy();
     expect(screen.getByText("Facility Owner")).toBeTruthy();
@@ -138,19 +138,19 @@ describe("facility audit and compliance nested back behavior", () => {
     expect(screen.getByText("View all for this entity")).toBeTruthy();
   });
 
-  it("uses the shared back fallback on audit entity detail", () => {
+  it("uses the shared back fallback on audit entity detail", async () => {
     mockParams = { entity: "room", entityId: "room-1" };
 
-    const screen = render(<FacilityAuditLogEntityRoute />);
+    const screen = await render(<FacilityAuditLogEntityRoute />);
 
     expect(screen.getByText("Shared Back /home/facility/audit-logs")).toBeTruthy();
-    expect(screen.getByText("Audit Logs for Entity")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Audit Logs for Entity" })).toBeTruthy();
     expect(screen.getByText("Room Update")).toBeTruthy();
     expect(screen.getByText("Room history")).toBeTruthy();
     expect(screen.queryByText("entityId: room-1")).toBeNull();
   });
 
-  it("summarizes the primary audit list without raw JSON or identifier arrays", () => {
+  it("summarizes the primary audit list without raw JSON or identifier arrays", async () => {
     mockUseAuditLogs.mockReturnValue({
       logs: [
         {
@@ -177,7 +177,7 @@ describe("facility audit and compliance nested back behavior", () => {
       refetch: jest.fn()
     });
 
-    const screen = render(<FacilityAuditLogsIndexRoute />);
+    const screen = await render(<FacilityAuditLogsIndexRoute />);
 
     expect(screen.getAllByText("Shared Back /home/facility/dashboard")).toHaveLength(1);
     expect(screen.getByRole("header", { name: "Audit Logs" }).props["aria-level"]).toBe(
@@ -191,7 +191,7 @@ describe("facility audit and compliance nested back behavior", () => {
     expect(screen.getAllByText("Open Detail")).toHaveLength(2);
   });
 
-  it("keeps the Audit Logs page heading while the list loads", () => {
+  it("keeps the Audit Logs page heading while the list loads", async () => {
     mockUseAuditLogs.mockReturnValue({
       logs: [],
       isLoading: true,
@@ -200,7 +200,7 @@ describe("facility audit and compliance nested back behavior", () => {
       refetch: jest.fn()
     });
 
-    const screen = render(<FacilityAuditLogsIndexRoute />);
+    const screen = await render(<FacilityAuditLogsIndexRoute />);
 
     expect(screen.getAllByText("Shared Back /home/facility/dashboard")).toHaveLength(1);
     expect(screen.getByRole("header", { name: "Audit Logs" }).props["aria-level"]).toBe(
@@ -209,7 +209,7 @@ describe("facility audit and compliance nested back behavior", () => {
     expect(screen.getByText("Loading audit logs...")).toBeTruthy();
   });
 
-  it("uses the shared back fallback on compliance report detail", () => {
+  it("uses the shared back fallback on compliance report detail", async () => {
     mockParams = { id: "latest" };
     mockUseFacilityReport.mockReturnValue({
       data: {
@@ -223,7 +223,7 @@ describe("facility audit and compliance nested back behavior", () => {
       error: null
     });
 
-    const screen = render(<FacilityComplianceReportDetailRoute />);
+    const screen = await render(<FacilityComplianceReportDetailRoute />);
 
     expect(screen.getByText("Shared Back /home/facility/compliance")).toBeTruthy();
     expect(
@@ -251,7 +251,7 @@ describe("facility audit and compliance nested back behavior", () => {
     expect(styles.error.color).toBe(palette.danger);
   });
 
-  it("uses the shared back fallback on compliance AI dashboard drill-in", () => {
+  it("uses the shared back fallback on compliance AI dashboard drill-in", async () => {
     mockUseFacilityReport.mockReturnValue({
       data: {
         status: "ready",
@@ -264,10 +264,10 @@ describe("facility audit and compliance nested back behavior", () => {
       isLoading: false,
       error: null
     });
-    const screen = render(<FacilityComplianceAiDashboardRoute />);
+    const screen = await render(<FacilityComplianceAiDashboardRoute />);
 
     expect(screen.getByText("Shared Back /home/facility/compliance")).toBeTruthy();
-    expect(screen.getByText("Compliance AI Dashboard")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Compliance AI Dashboard" })).toBeTruthy();
     expect(screen.getByText("Report status")).toBeTruthy();
     expect(screen.getByText("Tasks")).toBeTruthy();
     expect(screen.getByText("Compliance records")).toBeTruthy();
@@ -289,14 +289,14 @@ describe("facility audit and compliance nested back behavior", () => {
     expect(styles.error.color).toBe(palette.danger);
   });
 
-  it("keeps the shared back fallback while the compliance AI dashboard loads", () => {
+  it("keeps the shared back fallback while the compliance AI dashboard loads", async () => {
     mockUseFacilityReport.mockReturnValue({
       data: null,
       isLoading: true,
       error: null
     });
 
-    const screen = render(<FacilityComplianceAiDashboardRoute />);
+    const screen = await render(<FacilityComplianceAiDashboardRoute />);
 
     expect(screen.getByText("Shared Back /home/facility/compliance")).toBeTruthy();
     expect(screen.getByText("Loading AI dashboard...")).toBeTruthy();

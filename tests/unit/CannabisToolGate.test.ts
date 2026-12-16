@@ -1,5 +1,9 @@
 jest.mock("expo-router", () => ({
-  Link: ({ children }: { children: unknown }) => children,
+  Link: ({ children, style }: import("react-native").TextProps) => {
+    const React = require("react");
+    const { Text } = require("react-native");
+    return React.createElement(Text, { accessibilityRole: "link", style }, children);
+  },
   Redirect: () => null,
   Stack: () => null,
   useLocalSearchParams: () => ({}),
@@ -111,8 +115,8 @@ describe("cannabis tool gate", () => {
     ).toBe(true);
   });
 
-  it("renders a stable access notice instead of redirecting a gated route", () => {
-    const { getByTestId, getByText } = render(
+  it("renders a stable access notice instead of redirecting a gated route", async () => {
+    const { getByTestId, getByText } = await render(
       React.createElement(CannabisToolAccessNotice)
     );
 

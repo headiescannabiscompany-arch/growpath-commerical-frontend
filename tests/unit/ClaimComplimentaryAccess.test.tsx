@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import { ApiError } from "@/api/apiRequest";
 import ClaimComplimentaryAccessScreen from "@/app/claim-complimentary-access";
@@ -75,7 +76,7 @@ describe("ClaimComplimentaryAccessScreen", () => {
   });
 
   it("accepts from the email link with no login, signup or optimistic activation", async () => {
-    const screen = render(<ClaimComplimentaryAccessScreen />);
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
     await screen.findByText(/One year|One month/, {}, { timeout: 6000 });
     const acceptButton = screen.getByRole("button", { name: "Accept my gift" });
     expect(mockAccept).not.toHaveBeenCalled();
@@ -86,26 +87,32 @@ describe("ClaimComplimentaryAccessScreen", () => {
           complete = resolve;
         })
     );
-    act(() => {
-      fireEvent.press(acceptButton);
-      fireEvent.press(acceptButton);
+    // Dispatch both taps before the existing mock settles so the in-flight guard is exercised.
+    const acceptCompletions: unknown[] = [];
+    await act(() => {
+      const { handler } = findEventHandler(acceptButton, "press", { bubbles: true });
+      if (!handler) throw new Error("Expected the mounted gift acceptance press handler.");
+      acceptCompletions.push(handler(), handler());
     });
     expect(mockAccept).toHaveBeenCalledTimes(1);
     expect(mockAccept).toHaveBeenCalledWith("complimentary", "complimentary-token-1");
     expect(screen.queryByText(/Gift accepted for/)).toBeNull();
-    await act(async () => complete());
+    await act(async () => {
+      complete();
+      await Promise.all(acceptCompletions);
+    });
     expect(
       await screen.findByText("Gift accepted for the invited email address.")
     ).toBeTruthy();
     expect(mockClaim).not.toHaveBeenCalled();
     expect(mockRetryMe).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByRole("button", { name: "Create a free account" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Create a free account" }));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: "/register",
       params: { plan: "free" }
     });
-    fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
     expect(mockPush).toHaveBeenLastCalledWith("/login");
   });
 
@@ -113,12 +120,12 @@ describe("ClaimComplimentaryAccessScreen", () => {
     mockAccept
       .mockRejectedValueOnce(new Error("Lost reply"))
       .mockResolvedValueOnce(undefined);
-    const screen = render(<ClaimComplimentaryAccessScreen />);
-    fireEvent.press(await screen.findByRole("button", { name: "Accept my gift" }));
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Accept my gift" }));
     expect(await screen.findByText(/couldn’t confirm your acceptance/)).toBeTruthy();
     expect(screen.queryByText(/Gift accepted for/)).toBeNull();
     expect(mockAccept).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByRole("button", { name: "Accept my gift" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Accept my gift" }));
     await screen.findByText(/Gift accepted for/);
     expect(mockAccept).toHaveBeenCalledTimes(2);
     expect(mockClaim).not.toHaveBeenCalled();
@@ -133,9 +140,9 @@ describe("ClaimComplimentaryAccessScreen", () => {
       mockToken = "different-or-expired-session";
       mockClaim.mockRejectedValueOnce(new ApiError(code, status));
       mockAccept.mockResolvedValueOnce(undefined);
-      const screen = render(<ClaimComplimentaryAccessScreen />);
-      fireEvent.press(await screen.findByLabelText("Activate complimentary access"));
-      fireEvent.press(
+      const screen = await render(<ClaimComplimentaryAccessScreen />);
+      await fireEvent.press(await screen.findByLabelText("Activate complimentary access"));
+      await fireEvent.press(
         await screen.findByRole("button", { name: "Accept for the invited address" })
       );
       await screen.findByText("Gift accepted for the invited email address.");
@@ -150,12 +157,12 @@ describe("ClaimComplimentaryAccessScreen", () => {
 
   it("waits for session hydration and preserves the signed-in claim path", async () => {
     mockIsHydrating = true;
-    const screen = render(<ClaimComplimentaryAccessScreen />);
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
     await screen.findByText(/One year|One month/);
     expect(screen.queryByRole("button", { name: "Accept my gift" })).toBeNull();
     mockIsHydrating = false;
     mockToken = "signed-in";
-    screen.rerender(<ClaimComplimentaryAccessScreen />);
+    await screen.rerender(<ClaimComplimentaryAccessScreen />);
     expect(screen.queryByRole("button", { name: "Accept my gift" })).toBeNull();
     expect(mockAccept).not.toHaveBeenCalled();
   });
@@ -163,15 +170,15 @@ describe("ClaimComplimentaryAccessScreen", () => {
   it("records paid-period consent without offering to change billing while signed out", async () => {
     mockPreview.mockResolvedValue({ ...summary, startMode: "after_paid_period" });
     mockAccept.mockResolvedValue(undefined);
-    const screen = render(<ClaimComplimentaryAccessScreen />);
-    fireEvent.press(await screen.findByRole("button", { name: "Accept my gift" }));
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Accept my gift" }));
     await screen.findByText(/paid subscription and renewal settings stay as they are/);
     expect(mockClaim).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Open Billing to manage renewal")).toBeNull();
   });
 
   it("stores an incoming token and uses tokenless sign-in and registration routes", async () => {
-    const screen = render(<ClaimComplimentaryAccessScreen />);
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
 
     await waitFor(() => expect(screen.getByText("One year of commercial")).toBeTruthy());
     expect(mockPreview).toHaveBeenCalledWith("complimentary-token-1");
@@ -181,12 +188,12 @@ describe("ClaimComplimentaryAccessScreen", () => {
       )
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/login",
       params: { next: "/claim-complimentary-access" }
     });
-    fireEvent.press(screen.getByRole("button", { name: "Create a free account" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Create a free account" }));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: "/register",
       params: { next: "/claim-complimentary-access" }
@@ -201,7 +208,7 @@ describe("ClaimComplimentaryAccessScreen", () => {
       plan: "facility",
       facilityId: "507f191e810c19729de86001"
     });
-    const screen = render(<ClaimComplimentaryAccessScreen />);
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
 
     await waitFor(() => expect(screen.getByText("One year of facility")).toBeTruthy());
     expect(
@@ -231,12 +238,12 @@ describe("ClaimComplimentaryAccessScreen", () => {
 
     expect(browserComplimentaryClaimToken()).toBe("fragment-claim-token");
 
-    const screen = render(<ClaimComplimentaryAccessScreen />);
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
 
     await waitFor(() => expect(mockPreview).toHaveBeenCalledWith("fragment-claim-token"));
     expect(replaceState).toHaveBeenCalledWith(null, "", "/claim-complimentary-access");
     expect(JSON.stringify(replaceState.mock.calls)).not.toContain("fragment-claim-token");
-    screen.unmount();
+    await screen.unmount();
     (globalThis as any).window = undefined;
   });
 
@@ -262,7 +269,7 @@ describe("ClaimComplimentaryAccessScreen", () => {
       }
     };
 
-    const screen = render(<ClaimComplimentaryAccessScreen />);
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
 
     await waitFor(() =>
       expect(
@@ -282,10 +289,10 @@ describe("ClaimComplimentaryAccessScreen", () => {
   it("activates access, clears the token, and refreshes account truth", async () => {
     mockToken = "signed-in-token";
     mockClaim.mockResolvedValue({ plan: "commercial", complimentary: true });
-    const screen = render(<ClaimComplimentaryAccessScreen />);
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
 
     await waitFor(() => expect(screen.getByText("One year of commercial")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Activate complimentary access"));
+    await fireEvent.press(screen.getByLabelText("Activate complimentary access"));
 
     await waitFor(() => {
       expect(mockClaim).toHaveBeenCalledWith("complimentary-token-1");
@@ -303,12 +310,12 @@ describe("ClaimComplimentaryAccessScreen", () => {
   it("explains paid time and routes renewal changes to Billing without claiming or losing the token", async () => {
     mockToken = "signed-in-token";
     mockPreview.mockResolvedValue({ ...summary, startMode: "after_paid_period" });
-    const screen = render(<ClaimComplimentaryAccessScreen />);
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
     expect(
       await screen.findByText(/You keep the time you already paid for/)
     ).toBeTruthy();
     expect(screen.queryByLabelText("Activate complimentary access")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Open Billing to manage renewal"));
+    await fireEvent.press(screen.getByLabelText("Open Billing to manage renewal"));
     expect(mockPush).toHaveBeenCalledWith("/account/billing");
     expect(mockClaim).not.toHaveBeenCalled();
     expect(mockLogout).not.toHaveBeenCalled();
@@ -325,15 +332,15 @@ describe("ClaimComplimentaryAccessScreen", () => {
       scheduled: true,
       startsAt: "2026-10-15T22:15:22.000Z"
     });
-    const screen = render(<ClaimComplimentaryAccessScreen />);
-    fireEvent.press(await screen.findByLabelText("Schedule complimentary access"));
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
+    await fireEvent.press(await screen.findByLabelText("Schedule complimentary access"));
     expect(await screen.findByText(/Stop renewal in Billing, then return/)).toBeTruthy();
     expect(screen.queryByLabelText("Schedule complimentary access")).toBeNull();
     await expect(readComplimentaryClaimToken()).resolves.toBe("complimentary-token-1");
-    fireEvent.press(screen.getByLabelText("Open Billing to manage renewal"));
+    await fireEvent.press(screen.getByLabelText("Open Billing to manage renewal"));
     expect(mockPush).toHaveBeenCalledWith("/account/billing");
     expect(mockClaim).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByLabelText("Check again after stopping renewal"));
+    await fireEvent.press(screen.getByLabelText("Check again after stopping renewal"));
     await waitFor(() => expect(mockClaim).toHaveBeenCalledTimes(2));
     expect(
       await screen.findByText(/Your complimentary commercial gift is scheduled/)
@@ -350,8 +357,8 @@ describe("ClaimComplimentaryAccessScreen", () => {
       mockClaim.mockResolvedValue({ plan: "commercial", scheduled: true, startsAt });
       if (refreshFails)
         mockRetryMe.mockRejectedValueOnce(new Error("Refresh unavailable"));
-      const screen = render(<ClaimComplimentaryAccessScreen />);
-      fireEvent.press(await screen.findByLabelText("Schedule complimentary access"));
+      const screen = await render(<ClaimComplimentaryAccessScreen />);
+      await fireEvent.press(await screen.findByLabelText("Schedule complimentary access"));
       await waitFor(() => expect(mockRetryMe).toHaveBeenCalledTimes(1));
       expect(
         screen.getByText(/Your complimentary commercial gift is scheduled/).props.children
@@ -363,7 +370,7 @@ describe("ClaimComplimentaryAccessScreen", () => {
       expect(screen.queryByLabelText("Schedule complimentary access")).toBeNull();
       expect(screen.queryByLabelText("Open Billing to manage renewal")).toBeNull();
       await expect(readComplimentaryClaimToken()).resolves.toBe("");
-      fireEvent.press(screen.getByText("View access details"));
+      await fireEvent.press(screen.getByText("View access details"));
       expect(mockReplace).toHaveBeenCalledWith("/account/billing");
     }
   );
@@ -373,17 +380,17 @@ describe("ClaimComplimentaryAccessScreen", () => {
     const mismatch = new ApiError("COMPLIMENTARY_RECIPIENT_EMAIL_MISMATCH", 403);
     mismatch.message = "Sign in with the email address that received this access.";
     mockClaim.mockRejectedValue(mismatch);
-    const screen = render(<ClaimComplimentaryAccessScreen />);
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
 
     await waitFor(() => expect(screen.getByText("One year of commercial")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Activate complimentary access"));
+    await fireEvent.press(screen.getByLabelText("Activate complimentary access"));
 
     await waitFor(() =>
       expect(
         screen.getByLabelText("Use a different account for complimentary access")
       ).toBeTruthy()
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Use a different account for complimentary access")
     );
 
@@ -408,9 +415,9 @@ describe("ClaimComplimentaryAccessScreen", () => {
     mismatch.message =
       "The recipient must already be the current owner of the selected Facility workspace.";
     mockClaim.mockRejectedValue(mismatch);
-    const screen = render(<ClaimComplimentaryAccessScreen />);
+    const screen = await render(<ClaimComplimentaryAccessScreen />);
     await waitFor(() => expect(screen.getByText("One year of facility")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Activate complimentary access"));
+    await fireEvent.press(screen.getByLabelText("Activate complimentary access"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Use a different account for complimentary access")
@@ -420,7 +427,7 @@ describe("ClaimComplimentaryAccessScreen", () => {
     expect(
       screen.getByText(/If you are already using that account, contact support/)
     ).toBeTruthy();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Use a different account for complimentary access")
     );
     await waitFor(() =>
@@ -440,11 +447,11 @@ describe("ClaimComplimentaryAccessScreen", () => {
       const error = new ApiError(code, 401);
       error.message = "Not authenticated";
       mockClaim.mockRejectedValue(error);
-      const screen = render(<ClaimComplimentaryAccessScreen />);
+      const screen = await render(<ClaimComplimentaryAccessScreen />);
       await waitFor(() =>
         expect(screen.getByText("One year of commercial")).toBeTruthy()
       );
-      fireEvent.press(screen.getByLabelText("Activate complimentary access"));
+      await fireEvent.press(screen.getByLabelText("Activate complimentary access"));
       await waitFor(() =>
         expect(
           screen.getByLabelText("Sign in again to claim complimentary access")
@@ -454,7 +461,7 @@ describe("ClaimComplimentaryAccessScreen", () => {
       expect(mockLogout).not.toHaveBeenCalled();
       expect(mockReplace).not.toHaveBeenCalled();
       await expect(readComplimentaryClaimToken()).resolves.toBe("complimentary-token-1");
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByLabelText("Sign in again to claim complimentary access")
       );
       await waitFor(() =>
@@ -478,7 +485,7 @@ describe("ClaimComplimentaryAccessScreen", () => {
     const invalid = new ApiError("COMPLIMENTARY_CLAIM_INVALID", 404);
     invalid.message = "This complimentary access link is invalid or expired.";
     mockPreview.mockRejectedValueOnce(invalid);
-    const terminal = render(<ClaimComplimentaryAccessScreen />);
+    const terminal = await render(<ClaimComplimentaryAccessScreen />);
 
     await waitFor(() =>
       expect(
@@ -486,15 +493,15 @@ describe("ClaimComplimentaryAccessScreen", () => {
       ).toBeTruthy()
     );
     await expect(readComplimentaryClaimToken()).resolves.toBe("");
-    terminal.unmount();
+    await terminal.unmount();
 
     await writeComplimentaryClaimToken("retry-token");
     mockPreview.mockResolvedValue(summary);
     mockClaim.mockRejectedValueOnce(new Error("Temporary network failure"));
     mockToken = "signed-in-token";
-    const retryable = render(<ClaimComplimentaryAccessScreen />);
+    const retryable = await render(<ClaimComplimentaryAccessScreen />);
     await waitFor(() => expect(mockPreview).toHaveBeenLastCalledWith("retry-token"));
-    fireEvent.press(retryable.getByLabelText("Activate complimentary access"));
+    await fireEvent.press(retryable.getByLabelText("Activate complimentary access"));
 
     await waitFor(() =>
       expect(retryable.getByText("Temporary network failure")).toBeTruthy()

@@ -1,6 +1,6 @@
 import React from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
-import { FlatList } from "react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import MarketplacePurchasedLibrary from "@/components/commerce/MarketplacePurchasedLibrary";
 import type { MarketplacePurchaseLibrary } from "@/api/marketplaceBuyer";
@@ -9,6 +9,45 @@ const mockPurchases = jest.fn();
 const mockDownload = jest.fn();
 const mockBack = jest.fn();
 let mockUser: { id: string } | null = { id: "buyer-1" };
+
+type PurchasedListCallbacks = { onEndReached: () => void; onRefresh: () => void };
+const mockMountedPurchasedLists = new Map<symbol, PurchasedListCallbacks>();
+
+jest.mock("react-native/Libraries/Lists/FlatList", () => {
+  const React = require("react");
+  const actual = jest.requireActual("react-native/Libraries/Lists/FlatList");
+  const RealFlatList = actual.default;
+  return {
+    ...actual,
+    __esModule: true,
+    default: React.forwardRef(function CapturePurchasedList(props: any, ref: any) {
+      const identity = React.useRef(Symbol("mounted-purchased-list"));
+      const { onEndReached, refreshControl } = props;
+      const onRefresh = refreshControl?.props.onRefresh;
+      React.useLayoutEffect(() => {
+        if (typeof onEndReached !== "function" || typeof onRefresh !== "function") return;
+        const mounted = identity.current;
+        mockMountedPurchasedLists.set(mounted, { onEndReached, onRefresh });
+        return () => {
+          mockMountedPurchasedLists.delete(mounted);
+        };
+      }, [onEndReached, onRefresh]);
+      return React.createElement(RealFlatList, { ...props, ref });
+    })
+  };
+});
+
+jest.mock("expo-router/react-navigation", () => {
+  const navigation = { addListener: () => () => {} };
+  return { useNavigation: () => navigation };
+});
+
+function purchasedListCallbacks() {
+  if (mockMountedPurchasedLists.size !== 1) {
+    throw new Error("Expected one mounted purchased list with its actual callbacks.");
+  }
+  return [...mockMountedPurchasedLists.values()][0];
+}
 
 jest.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("@/api/marketplaceBuyer", () => ({
@@ -52,15 +91,20 @@ describe("Purchased library readiness and retry", () => {
     mockBack.mockReset();
   });
 
-  afterEach(() => {
-    act(() => jest.runOnlyPendingTimers());
-    jest.useRealTimers();
+  afterEach(async () => {
+    try {
+      await act(() => {
+        jest.runOnlyPendingTimers();
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("distinguishes pending initial load from a verified empty library", async () => {
     const request = deferred<MarketplacePurchaseLibrary>();
     mockPurchases.mockReturnValue(request.promise);
-    const screen = showLibrary();
+    const screen = await showLibrary();
 
     expect(screen.getByText(loadingText)).toBeTruthy();
     expect(screen.queryByText(emptyText)).toBeNull();
@@ -78,13 +122,13 @@ describe("Purchased library readiness and retry", () => {
     "does not describe HTTP %s as an empty purchase history",
     async (status, message) => {
       mockPurchases.mockRejectedValue(Object.assign(new Error(message), { status }));
-      const screen = showLibrary();
+      const screen = await showLibrary();
 
       await screen.findByText(message);
       expect(screen.queryByText(emptyText)).toBeNull();
       expect(screen.getByLabelText(retryLabel)).toBeTruthy();
       expect(screen.queryByText(loadingText)).toBeNull();
-      fireEvent.press(screen.getByLabelText("Back to storefront offers"));
+      await fireEvent.press(screen.getByLabelText("Back to storefront offers"));
       expect(mockBack).toHaveBeenCalledTimes(1);
       expect(mockDownload).not.toHaveBeenCalled();
     }
@@ -94,12 +138,12 @@ describe("Purchased library readiness and retry", () => {
     "retries deliberately and recovers to populated=%s",
     async (populated) => {
       mockPurchases.mockRejectedValueOnce(new Error("Not authenticated"));
-      const screen = showLibrary();
+      const screen = await showLibrary();
       await screen.findByText("Not authenticated");
       const retry = deferred<MarketplacePurchaseLibrary>();
       mockPurchases.mockReturnValueOnce(retry.promise);
 
-      fireEvent.press(screen.getByLabelText(retryLabel));
+      await fireEvent.press(screen.getByLabelText(retryLabel));
       expect(screen.getByText(loadingText)).toBeTruthy();
       expect(screen.queryByText("Not authenticated")).toBeNull();
       expect(screen.queryByText(emptyText)).toBeNull();
@@ -121,11 +165,11 @@ describe("Purchased library readiness and retry", () => {
 
   it("retains explicit recovery after a second failed list attempt", async () => {
     mockPurchases.mockRejectedValueOnce(new Error("Not authenticated"));
-    const screen = showLibrary();
+    const screen = await showLibrary();
     await screen.findByText("Not authenticated");
     const retry = deferred<MarketplacePurchaseLibrary>();
     mockPurchases.mockReturnValueOnce(retry.promise);
-    fireEvent.press(screen.getByLabelText(retryLabel));
+    await fireEvent.press(screen.getByLabelText(retryLabel));
     await act(async () => retry.reject(new Error("Service unavailable")));
 
     expect(screen.getByText("Service unavailable")).toBeTruthy();
@@ -138,23 +182,25 @@ describe("Purchased library readiness and retry", () => {
 
   it("retains loaded rows and retries the same failed pagination page once", async () => {
     mockPurchases.mockResolvedValueOnce(library(["one"], 3));
-    const screen = showLibrary();
+    const screen = await showLibrary();
     await screen.findByText("Guide one");
     mockPurchases.mockRejectedValueOnce(new Error("Page two unavailable"));
-    fireEvent(screen.UNSAFE_getByType(FlatList), "onEndReached");
+    await act(() => purchasedListCallbacks().onEndReached());
     await screen.findByText("Page two unavailable");
 
     expect(screen.getByText("Guide one")).toBeTruthy();
     expect(screen.queryByText(emptyText)).toBeNull();
     expect(mockPurchases).toHaveBeenLastCalledWith(2, 20);
-    fireEvent(screen.UNSAFE_getByType(FlatList), "onEndReached");
+    await act(() => purchasedListCallbacks().onEndReached());
     expect(mockPurchases).toHaveBeenCalledTimes(2);
     const retry = deferred<MarketplacePurchaseLibrary>();
     mockPurchases.mockReturnValueOnce(retry.promise);
     const retryButton = screen.getByLabelText(retryLabel);
-    act(() => {
-      fireEvent.press(retryButton);
-      fireEvent.press(retryButton);
+    const { handler } = findEventHandler(retryButton, "press", { bubbles: true });
+    if (!handler) throw new Error("Expected the mounted purchased-list retry handler.");
+    await act(() => {
+      handler();
+      handler();
     });
     expect(mockPurchases).toHaveBeenCalledTimes(3);
     expect(mockPurchases).toHaveBeenLastCalledWith(2, 20);
@@ -164,7 +210,7 @@ describe("Purchased library readiness and retry", () => {
     expect(screen.getAllByText("Guide one")).toHaveLength(1);
     expect(screen.getAllByText("Guide two")).toHaveLength(1);
     mockPurchases.mockResolvedValueOnce(library(["three"], 3));
-    fireEvent(screen.UNSAFE_getByType(FlatList), "onEndReached");
+    await act(() => purchasedListCallbacks().onEndReached());
     await screen.findByText("Guide three");
     expect(mockPurchases).toHaveBeenLastCalledWith(3, 20);
     expect(mockDownload).not.toHaveBeenCalled();
@@ -172,11 +218,11 @@ describe("Purchased library readiness and retry", () => {
 
   it("keeps successful refresh results and failed page-one refresh semantics truthful", async () => {
     mockPurchases.mockResolvedValueOnce(library(["one"], 2));
-    const screen = showLibrary();
+    const screen = await showLibrary();
     await screen.findByText("Guide one");
     const refresh = deferred<MarketplacePurchaseLibrary>();
     mockPurchases.mockReturnValueOnce(refresh.promise);
-    act(() => screen.UNSAFE_getByType(FlatList).props.refreshControl.props.onRefresh());
+    await act(() => purchasedListCallbacks().onRefresh());
     expect(screen.getByText("Guide one")).toBeTruthy();
     expect(screen.queryByText(emptyText)).toBeNull();
     await act(async () => refresh.reject(new Error("Refresh unavailable")));
@@ -185,7 +231,7 @@ describe("Purchased library readiness and retry", () => {
     expect(screen.queryByText(emptyText)).toBeNull();
 
     mockPurchases.mockResolvedValueOnce(library(["replacement"]));
-    fireEvent.press(screen.getByLabelText(retryLabel));
+    await fireEvent.press(screen.getByLabelText(retryLabel));
     await screen.findByText("Guide replacement");
     expect(mockPurchases).toHaveBeenLastCalledWith(1, 20);
     expect(screen.queryByText("Guide one")).toBeNull();
@@ -195,8 +241,8 @@ describe("Purchased library readiness and retry", () => {
   it("does not treat a download error as a list failure or retry a download", async () => {
     mockPurchases.mockResolvedValue(library(["one"]));
     mockDownload.mockRejectedValueOnce(new Error("Download access denied"));
-    const screen = showLibrary();
-    fireEvent.press(await screen.findByLabelText("Download Guide one"));
+    const screen = await showLibrary();
+    await fireEvent.press(await screen.findByLabelText("Download Guide one"));
     await screen.findByText("Download access denied");
 
     expect(screen.getByText("Guide one")).toBeTruthy();
@@ -212,12 +258,12 @@ describe("Purchased library readiness and retry", () => {
 
   it("keeps a pagination failure retry available while a retained item downloads", async () => {
     mockPurchases.mockResolvedValueOnce(library(["one"], 2));
-    const screen = showLibrary();
+    const screen = await showLibrary();
     await screen.findByText("Guide one");
     mockPurchases.mockRejectedValueOnce(new Error("Page two unavailable"));
-    fireEvent(screen.UNSAFE_getByType(FlatList), "onEndReached");
+    await act(() => purchasedListCallbacks().onEndReached());
     await screen.findByText("Page two unavailable");
-    fireEvent.press(screen.getByLabelText("Download Guide one"));
+    await fireEvent.press(screen.getByLabelText("Download Guide one"));
     await screen.findByText("The authorized download was opened.");
 
     expect(screen.getByText("Page two unavailable")).toBeTruthy();
@@ -231,10 +277,10 @@ describe("Purchased library readiness and retry", () => {
     async (result) => {
       const previous = deferred<MarketplacePurchaseLibrary>();
       mockPurchases.mockReturnValueOnce(previous.promise);
-      const screen = showLibrary();
+      const screen = await showLibrary();
       mockUser = { id: "buyer-2" };
       mockPurchases.mockResolvedValueOnce(library(["current"]));
-      screen.rerender(<MarketplacePurchasedLibrary onBack={mockBack} />);
+      await screen.rerender(<MarketplacePurchasedLibrary onBack={mockBack} />);
       await screen.findByText("Guide current");
       await act(async () => {
         if (result === "success") previous.resolve(library(["previous"]));
@@ -249,12 +295,12 @@ describe("Purchased library readiness and retry", () => {
 
   it("clears old account failure and retry state when the identity changes", async () => {
     mockPurchases.mockRejectedValueOnce(new Error("Previous account unavailable"));
-    const screen = showLibrary();
+    const screen = await showLibrary();
     await screen.findByText("Previous account unavailable");
     mockUser = null;
     const next = deferred<MarketplacePurchaseLibrary>();
     mockPurchases.mockReturnValueOnce(next.promise);
-    screen.rerender(<MarketplacePurchasedLibrary onBack={mockBack} />);
+    await screen.rerender(<MarketplacePurchasedLibrary onBack={mockBack} />);
     expect(screen.queryByText("Previous account unavailable")).toBeNull();
     expect(screen.queryByLabelText(retryLabel)).toBeNull();
     expect(screen.queryByText(emptyText)).toBeNull();
@@ -268,8 +314,8 @@ describe("Purchased library readiness and retry", () => {
     async (result) => {
       const request = deferred<MarketplacePurchaseLibrary>();
       mockPurchases.mockReturnValueOnce(request.promise);
-      const screen = showLibrary();
-      screen.unmount();
+      const screen = await showLibrary();
+      await screen.unmount();
       await act(async () => {
         if (result === "success") request.resolve(library(["old"]));
         else request.reject(new Error("Unavailable after unmount"));
@@ -285,17 +331,17 @@ describe("Purchased library readiness and retry", () => {
       mockPurchases.mockResolvedValueOnce(library(["one"]));
       const download = deferred<void>();
       mockDownload.mockReturnValueOnce(download.promise);
-      const screen = showLibrary();
-      fireEvent.press(await screen.findByLabelText("Download Guide one"));
+      const screen = await showLibrary();
+      await fireEvent.press(await screen.findByLabelText("Download Guide one"));
       const signal = mockDownload.mock.calls[0][1].signal as AbortSignal;
       expect(signal.aborted).toBe(false);
       if (reason === "account change") {
         mockUser = { id: "buyer-2" };
         mockPurchases.mockResolvedValueOnce(library());
-        screen.rerender(<MarketplacePurchasedLibrary onBack={mockBack} />);
+        await screen.rerender(<MarketplacePurchasedLibrary onBack={mockBack} />);
         await screen.findByText(emptyText);
       } else {
-        screen.unmount();
+        await screen.unmount();
       }
       expect(signal.aborted).toBe(true);
       await act(async () => download.resolve(undefined));

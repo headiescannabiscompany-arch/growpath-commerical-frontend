@@ -43,8 +43,8 @@ jest.mock("@/hooks/useFacilityReport", () => ({
 }));
 
 describe("Facility cancellation status", () => {
-  it("keeps the plan active through period end without offering repeat cancellation", () => {
-    const screen = render(<BillingAndReportingScreen />);
+  it("keeps the plan active through period end without offering repeat cancellation", async () => {
+    const screen = await render(<BillingAndReportingScreen />);
 
     expect(screen.getByText("Active")).toBeTruthy();
     expect(screen.getByText("Access through")).toBeTruthy();

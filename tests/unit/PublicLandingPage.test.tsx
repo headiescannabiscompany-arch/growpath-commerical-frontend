@@ -1,7 +1,6 @@
 import React from "react";
 import { render } from "@testing-library/react-native";
 import { AppState, Platform, StyleSheet } from "react-native";
-import { Link } from "expo-router";
 import PublicLandingPage, {
   PUBLIC_PAGE_COPY,
   createPublicLandingStyles,
@@ -20,17 +19,17 @@ jest.mock("@/api/testimonials", () => ({
 describe("PublicLandingPage", () => {
   it.each(["home", "features", "personal-grower"] as const)(
     "shows a labeled actual-interface preview on %s",
-    (page) => {
-      const screen = render(<PublicLandingPage page={page} />);
+    async (page) => {
+      const screen = await render(<PublicLandingPage page={page} />);
       expect(screen.getByLabelText(demo.screenshotAlt)).toBeTruthy();
       expect(screen.getByText(demo.screenshotCaption)).toBeTruthy();
       expect(
         screen
-          .UNSAFE_getAllByType(Link)
+          .queryAllByRole("link", {
+            name: "Try the sample journal — no signup"
+          })
           .some(
-            (link) =>
-              link.props.href === "/demo" &&
-              link.props.children === "Try the sample journal — no signup"
+            (link) => link.props.href === "/demo"
           )
       ).toBe(true);
     }
@@ -42,8 +41,8 @@ describe("PublicLandingPage", () => {
       .mockImplementation(() => ({ remove: jest.fn() }));
   });
 
-  it("renders crawl-aligned facility workflow copy and public navigation", () => {
-    const screen = render(<PublicLandingPage page="facility-management" />);
+  it("renders crawl-aligned facility workflow copy and public navigation", async () => {
+    const screen = await render(<PublicLandingPage page="facility-management" />);
 
     expect(screen.getByText("Facility → Room → Grow → Plant")).toBeTruthy();
     expect(screen.getByText("Roles that match responsibility")).toBeTruthy();
@@ -58,8 +57,8 @@ describe("PublicLandingPage", () => {
     expect(usesCompactPublicLayout(600)).toBe(false);
   });
 
-  it("uses one level-one page heading followed by level-two section headings", () => {
-    const screen = render(<PublicLandingPage page="home" />);
+  it("uses one level-one page heading followed by level-two section headings", async () => {
+    const screen = await render(<PublicLandingPage page="home" />);
 
     expect(
       screen.getByText("The grow journal that remembers every run.").props["aria-level"]
@@ -69,13 +68,13 @@ describe("PublicLandingPage", () => {
     }
   });
 
-  it("identifies the starting path and audience boundary on Home only", () => {
+  it("identifies the starting path and audience boundary on Home only", async () => {
     const message =
       "If you only want to share plant photos, you don’t need a grow journal.";
-    const screen = render(<PublicLandingPage page="home" />);
+    const screen = await render(<PublicLandingPage page="home" />);
     expect(screen.getAllByText("Start here")).toHaveLength(1);
     expect(screen.getByText(message)).toBeTruthy();
-    screen.rerender(<PublicLandingPage page="pricing" />);
+    await screen.rerender(<PublicLandingPage page="pricing" />);
     expect(screen.queryByText("Start here")).toBeNull();
     expect(screen.queryByText(message)).toBeNull();
   });
@@ -142,10 +141,10 @@ describe("PublicLandingPage", () => {
 
   it.each(["web", "ios"] as const)(
     "shows the supplied founder portrait with its accessible description on %s",
-    (platform) => {
+    async (platform) => {
       const platformOverride = jest.replaceProperty(Platform, "OS", platform);
       try {
-        const screen = render(<PublicLandingPage page="about" />);
+        const screen = await render(<PublicLandingPage page="about" />);
         const portrait = screen.getByLabelText("Jay, founder of GrowPathAI");
 
         expect(portrait.props.source).toEqual({
@@ -166,13 +165,13 @@ describe("PublicLandingPage", () => {
     }
   );
 
-  it("puts a single founder introduction near the homepage footer without changing the hero", () => {
-    const screen = render(<PublicLandingPage page="home" />);
-    const mention = "Built by Jay, host of Exploring the Growing Universe.";
+  it("puts a single founder introduction near the homepage footer without changing the hero", async () => {
+    const screen = await render(<PublicLandingPage page="home" />);
+    const mention = "Built by Jay, founder of GrowPathAI.";
     const rendered = JSON.stringify(screen.toJSON());
 
     expect(screen.getAllByText(mention)).toHaveLength(1);
-    expect(rendered).toContain("Watch the show on YouTube");
+    expect(screen.queryByRole("link", { name: "Watch the show on YouTube" })).toBeNull();
     expect(screen.getByLabelText("Jay, founder of GrowPathAI")).toBeTruthy();
     expect(screen.getByText(marketing.founder.homeStory)).toBeTruthy();
     expect(screen.getByText(marketing.founder.businessLine)).toBeTruthy();
@@ -185,8 +184,8 @@ describe("PublicLandingPage", () => {
     expect(screen.getByText("The grow journal that remembers every run.")).toBeTruthy();
   });
 
-  it("explains Pro value at its actual grow limit and shared Facility pricing", () => {
-    const screen = render(<PublicLandingPage page="pricing" />);
+  it("explains Pro value at its actual grow limit and shared Facility pricing", async () => {
+    const screen = await render(<PublicLandingPage page="pricing" />);
     const anchor =
       "At the 10-grow plan limit, $10/month works out to $1 per tracked grow per month.";
 
@@ -205,22 +204,22 @@ describe("PublicLandingPage", () => {
   });
 
   it.each(["home", "personal-grower"] as const)(
-    "makes the photo-feed scope limit explicit on %s",
-    (page) => {
-      const screen = render(<PublicLandingPage page={page} />);
+    "states the current recordkeeping scope on %s",
+    async (page) => {
+      const screen = await render(<PublicLandingPage page={page} />);
       expect(screen.getByText(marketing.scope)).toBeTruthy();
       expect(marketing.scope).toContain(
-        "If you only want a photo feed for bud shots, this is probably more structure than you need."
+        "GrowPathAI keeps records and helps you review them. It is not an automatic grow controller, a guarantee of plant health or yield, or a substitute for professional advice."
       );
     }
   );
 
-  it("adds the real founder asset without fabricating missing stories or social proof", () => {
+  it("adds the real founder asset without fabricating missing stories or social proof", async () => {
     expect(marketing.founder.photo).toBe("/images/founder-jay.jpg");
-    expect(marketing.founder.showUrl).toBe("https://youtube.com/@etgujay");
+    expect(marketing.founder.showUrl).toBe("");
     expect(marketing.founder.story).toContain("I wanted a place for growers");
     expect(
-      render(<PublicLandingPage page="about" />).getByText(marketing.founder.story)
+      (await render(<PublicLandingPage page="about" />)).getByText(marketing.founder.story)
     ).toBeTruthy();
     expect(marketing.founder.socialUrl).toBe(
       "https://www.linkedin.com/in/johnabrahamcollins1979"
@@ -235,8 +234,8 @@ describe("PublicLandingPage", () => {
 
   it.each(["vs/growtrackr", "grow-journal-app"] as const)(
     "renders the shared public copy for %s with a single main heading",
-    (page) => {
-      const screen = render(<PublicLandingPage page={page} />);
+    async (page) => {
+      const screen = await render(<PublicLandingPage page={page} />);
       const copy = PUBLIC_PAGE_COPY[page];
       const headings = screen.getAllByRole("header");
 
@@ -249,15 +248,15 @@ describe("PublicLandingPage", () => {
         expect(screen.getByText(section.title).props["aria-level"]).toBe(2);
         expect(screen.getByText(section.body)).toBeTruthy();
       }
-      const links = screen.UNSAFE_getAllByType(Link);
+      const links = screen.getAllByRole("link");
       expect(links.some((link) => link.props.href === "/register")).toBe(true);
       expect(links.some((link) => link.props.href === "/pricing")).toBe(true);
     }
   );
 
-  it("links both new public pages from the existing footer", () => {
-    const screen = render(<PublicLandingPage page="home" />);
-    const links = screen.UNSAFE_getAllByType(Link);
+  it("links both new public pages from the existing footer", async () => {
+    const screen = await render(<PublicLandingPage page="home" />);
+    const links = screen.getAllByRole("link");
 
     for (const [href, label] of [
       ["/vs/growtrackr", "Compare GrowTrackr"],
@@ -271,7 +270,7 @@ describe("PublicLandingPage", () => {
 
   it.each([390, 1024])(
     "keeps navigation and CTA tap targets at least 44px at %spx",
-    (width) => {
+    async (width) => {
       const dimensions = jest
         .spyOn(require("react-native"), "useWindowDimensions")
         .mockReturnValue({
@@ -281,8 +280,8 @@ describe("PublicLandingPage", () => {
           fontScale: 1
         });
       try {
-        const screen = render(<PublicLandingPage page="home" />);
-        const links = screen.UNSAFE_getAllByType(Link);
+        const screen = await render(<PublicLandingPage page="home" />);
+        const links = screen.getAllByRole("link");
         for (const label of [
           "GrowPathAI",
           "Features",
@@ -316,4 +315,13 @@ describe("PublicLandingPage", () => {
       }
     }
   );
+});
+
+// Restore the real Link renderer for these public-page assertions only.
+beforeEach(() => {
+  const router = jest.requireMock<typeof import("expo-router")>("expo-router");
+  const { Link: ActualLink } = jest.requireActual<Pick<typeof router, "Link">>(
+    "expo-router/build/link/Link"
+  );
+  jest.spyOn(router, "Link").mockImplementation((props) => React.createElement(ActualLink, props));
 });

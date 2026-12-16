@@ -44,11 +44,11 @@ jest.mock("@/theme/appTheme", () => {
 describe("ErrorState", () => {
   it.each(["day", "night"] as const)(
     "renders its message and retry behavior with the active %s palette",
-    (mode) => {
+    async (mode) => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
       const onRetry = jest.fn();
-      const screen = render(
+      const screen = await render(
         <ErrorState
           title="Unable to load compliance logs"
           message="Try the request again."
@@ -69,10 +69,10 @@ describe("ErrorState", () => {
       );
       expect(StyleSheet.flatten(title.props.style).color).toBe(palette.danger);
       expect(StyleSheet.flatten(message.props.style).color).toBe(palette.textMuted);
-      expect(StyleSheet.flatten(styles.retryBtn).backgroundColor).toBe(palette.accent);
+      expect(StyleSheet.flatten(styles.retryBtn)?.backgroundColor).toBe(palette.accent);
       expect(StyleSheet.flatten(retry.props.style).color).toBe(palette.accentText);
 
-      fireEvent.press(retry);
+      await fireEvent.press(retry);
       expect(onRetry).toHaveBeenCalledTimes(1);
     }
   );

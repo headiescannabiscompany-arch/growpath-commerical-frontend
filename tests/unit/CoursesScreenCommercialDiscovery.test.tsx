@@ -97,7 +97,7 @@ describe("CoursesScreen commercial discovery", () => {
     async (pending) => {
       mockAuthState.isHydrating = pending !== "entitlements";
       mockEntitlements.ready = pending === "auth";
-      const screen = render(<CoursesScreen />);
+      const screen = await render(<CoursesScreen />);
       expect(screen.getByText("Loading courses...")).toBeTruthy();
       expect(
         screen.queryByText("Course access is not available for this account.")
@@ -121,7 +121,7 @@ describe("CoursesScreen commercial discovery", () => {
   it("waits for anonymous entitlement defaults, then requests only public catalogs", async () => {
     Object.assign(mockAuthState, { isAuthed: false, token: null, user: null });
     mockEntitlements.ready = false;
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     expect(screen.getByText("Loading courses...")).toBeTruthy();
     expect(mockApiRequest).not.toHaveBeenCalled();
     mockEntitlements.ready = true;
@@ -134,9 +134,9 @@ describe("CoursesScreen commercial discovery", () => {
     ]);
   });
 
-  it("shows true settled denial without starting catalog requests", () => {
+  it("shows true settled denial without starting catalog requests", async () => {
     mockEntitlements.canViewCourses = false;
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     expect(
       screen.getByText("Course access is not available for this account.")
     ).toBeTruthy();
@@ -148,7 +148,7 @@ describe("CoursesScreen commercial discovery", () => {
     mockEntitlements.ready = false;
     mockEntitlements.bootstrapError = "Initial account check failed";
     mockAuthState.meStatus = "error";
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     expect(screen.getByText(/Unable to verify course access/)).toBeTruthy();
     expect(screen.queryByText("Loading courses...")).toBeNull();
     expect(
@@ -170,7 +170,7 @@ describe("CoursesScreen commercial discovery", () => {
   it.each(["loading", "error"])(
     "keeps already-resolved access during a same-session background account %s",
     async (meStatus) => {
-      const screen = render(<CoursesScreen />);
+      const screen = await render(<CoursesScreen />);
       await screen.findByText("Living Soil Product School");
       const calls = mockApiRequest.mock.calls.length;
       mockAuthState.meStatus = meStatus;
@@ -199,7 +199,7 @@ describe("CoursesScreen commercial discovery", () => {
         });
       return Promise.resolve({ courses: [] });
     });
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalledTimes(3));
     mockEntitlements.ready = false;
     await act(async () => screen.rerender(<CoursesScreen />));
@@ -243,7 +243,7 @@ describe("CoursesScreen commercial discovery", () => {
         get: jest.fn()
       };
       const props = { facilityId: "facility-1", role: "MANAGER", api };
-      const screen = render(<CoursesScreen facilityWorkspace={props} />);
+      const screen = await render(<CoursesScreen facilityWorkspace={props} />);
       expect(screen.getByText("Loading courses...")).toBeTruthy();
       expect(api.list).not.toHaveBeenCalled();
       expect(api.get).not.toHaveBeenCalled();
@@ -258,7 +258,7 @@ describe("CoursesScreen commercial discovery", () => {
   );
 
   it("loads published commercial courses and opens their storefront detail", async () => {
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
 
     await waitFor(() =>
       expect(screen.getByText("Living Soil Product School")).toBeTruthy()
@@ -269,7 +269,7 @@ describe("CoursesScreen commercial discovery", () => {
       retries: 0
     });
 
-    fireEvent.press(screen.getByText("Living Soil Product School"));
+    await fireEvent.press(screen.getByText("Living Soil Product School"));
 
     expect(mockPush).toHaveBeenCalledWith(
       "/store/soil-school/courses/commercial-course-1"
@@ -308,7 +308,7 @@ describe("CoursesScreen commercial discovery", () => {
       return { courses: [] };
     });
 
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
 
     const manage = await screen.findByRole("button", {
       name: "Manage Living Soil Product School in Commercial workspace"
@@ -317,7 +317,7 @@ describe("CoursesScreen commercial discovery", () => {
       screen.queryByRole("button", { name: "Unpublish Living Soil Product School" })
     ).toBeNull();
 
-    fireEvent.press(manage);
+    await fireEvent.press(manage);
     expect(mockPush).toHaveBeenCalledWith("/home/commercial/courses/commercial-course-1");
   });
 
@@ -350,7 +350,7 @@ describe("CoursesScreen commercial discovery", () => {
       return { courses: [] };
     });
 
-    const screen = render(<CoursesScreen />);
+    const screen = await render(<CoursesScreen />);
 
     await waitFor(() => expect(screen.getByText("Available Public Course")).toBeTruthy());
     await waitFor(() => expect(screen.queryByText("Loading courses...")).toBeNull());
@@ -360,7 +360,7 @@ describe("CoursesScreen commercial discovery", () => {
       )
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByRole("button", { name: "Retry course catalog" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry course catalog" }));
 
     await waitFor(() =>
       expect(

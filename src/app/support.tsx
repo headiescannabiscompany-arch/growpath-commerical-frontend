@@ -175,8 +175,17 @@ export default function SupportPage() {
         </Text>
       </View>
 
-      <Link href={"/course-withdrawal" as Href} accessibilityRole="link"
-        style={{ color: palette.link, paddingVertical: 16, marginBottom: 12, fontWeight: "700", textDecorationLine: "underline" }}>
+      <Link
+        href={"/course-withdrawal" as Href}
+        accessibilityRole="link"
+        style={{
+          color: palette.link,
+          paddingVertical: 16,
+          marginBottom: 12,
+          fontWeight: "700",
+          textDecorationLine: "underline"
+        }}
+      >
         Withdraw from a course contract / Vertrag widerrufen
       </Link>
 

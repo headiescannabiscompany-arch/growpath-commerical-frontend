@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import PdfExportScreen from "@/app/home/personal/(tabs)/tools/pdf-export";
 import { listToolRuns } from "@/api/toolRuns";
@@ -93,6 +94,33 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+async function startPendingPress(
+  button: Parameters<typeof findEventHandler>[0],
+  repeatBeforeRender = false
+) {
+  const { handler } = findEventHandler(button, "press", { bubbles: true });
+  if (!handler) {
+    throw new Error("Expected the enabled pending export action.");
+  }
+  let completion: Promise<unknown[]> | undefined;
+  await act(() => {
+    const first = handler();
+    const second = repeatBeforeRender ? handler() : undefined;
+    completion = Promise.all([first, second]);
+  });
+  return { completion };
+}
+
+async function settlePendingPress(
+  completion: Promise<unknown[]> | undefined,
+  respond: () => void
+) {
+  await act(async () => {
+    respond();
+    await completion;
+  });
+}
+
 const log = (title: string) => ({
   id: title,
   title,
@@ -134,7 +162,7 @@ describe("export data readiness", () => {
   it("withholds readiness, counts and export controls while any required read is pending", async () => {
     const pending = deferred<any[]>();
     (listWorkspaceLogs as jest.Mock).mockReturnValue(pending.promise);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     expect(screen.getByText("Loading export data…")).toBeTruthy();
     expect(screen.queryByText("READY")).toBeNull();
     expect(screen.queryByText("Logs: 0")).toBeNull();
@@ -145,13 +173,13 @@ describe("export data readiness", () => {
 
   it("makes a failed read retryable without claiming a valid empty export", async () => {
     (listWorkspaceLogs as jest.Mock).mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() =>
       expect(screen.getByText("Unable to load export data.")).toBeTruthy()
     );
     expect(screen.queryByText("READY")).toBeNull();
     expect(screen.queryByLabelText("Export CSV")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Retry export data"));
+    await fireEvent.press(screen.getByLabelText("Retry export data"));
     await waitFor(() =>
       expect(screen.getByText("No records are available to export.")).toBeTruthy()
     );
@@ -163,13 +191,13 @@ describe("export data readiness", () => {
   it("drops the previous grow and ignores its late response", async () => {
     const previous = deferred<any[]>();
     (listWorkspaceLogs as jest.Mock).mockReturnValueOnce(previous.promise);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     mockParams.mockReturnValue({ growId: "grow-2" });
     (listWorkspaceGrows as jest.Mock).mockResolvedValue([
       { id: "grow-2", name: "Peppers" }
     ]);
     (listWorkspaceLogs as jest.Mock).mockResolvedValue([log("Current grow")]);
-    screen.rerender(<PdfExportScreen />);
+    await screen.rerender(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText(/Current grow/)).toBeTruthy());
     await act(async () => previous.resolve([log("Previous grow")]));
     expect(screen.queryByText(/Previous grow/)).toBeNull();
@@ -185,7 +213,7 @@ describe("export data readiness", () => {
     ["timeline", getWorkspaceGrowTimeline]
   ])("withholds the complete package when %s fail", async (_name, loader) => {
     (loader as jest.Mock).mockRejectedValue(new Error("private transport details"));
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByLabelText("Retry export data")).toBeTruthy());
     expect(screen.queryByText("READY")).toBeNull();
     expect(screen.queryByText("EMPTY")).toBeNull();
@@ -196,44 +224,44 @@ describe("export data readiness", () => {
 
   it("serializes Retry and requests strict reads without changing the data source", async () => {
     (listWorkspaceLogs as jest.Mock).mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByLabelText("Retry export data")).toBeTruthy());
     const pending = deferred<any[]>();
     (listWorkspaceLogs as jest.Mock).mockReturnValue(pending.promise);
     const retry = screen.getByLabelText("Retry export data");
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
-    });
-    expect(listWorkspaceLogs).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("Loading export data…")).toBeTruthy();
-    expect(listWorkspaceGrows).toHaveBeenLastCalledWith("personal", {
-      throwOnError: true,
-      verifyRecords: true
-    });
-    for (const loader of [
-      listWorkspaceLogs,
-      listWorkspacePlants,
-      listWorkspaceTasks,
-      getWorkspaceGrowTimeline
-    ]) {
-      expect(loader).toHaveBeenLastCalledWith("personal", "grow-1", {
+    const inFlight = await startPendingPress(retry, true);
+    try {
+      expect(listWorkspaceLogs).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("Loading export data…")).toBeTruthy();
+      expect(listWorkspaceGrows).toHaveBeenLastCalledWith("personal", {
         throwOnError: true,
         verifyRecords: true
       });
+      for (const loader of [
+        listWorkspaceLogs,
+        listWorkspacePlants,
+        listWorkspaceTasks,
+        getWorkspaceGrowTimeline
+      ]) {
+        expect(loader).toHaveBeenLastCalledWith("personal", "grow-1", {
+          throwOnError: true,
+          verifyRecords: true
+        });
+      }
+      expect(listToolRuns).toHaveBeenLastCalledWith({
+        workspaceType: "personal",
+        growId: "grow-1"
+      });
+    } finally {
+      await settlePendingPress(inFlight.completion, () => pending.resolve([]));
     }
-    expect(listToolRuns).toHaveBeenLastCalledWith({
-      workspaceType: "personal",
-      growId: "grow-1"
-    });
-    await act(async () => pending.resolve([]));
     expect(screen.getByText("EMPTY")).toBeTruthy();
   });
 
   it("does not export a selected grow missing from the current owner list", async () => {
     (listWorkspaceGrows as jest.Mock).mockResolvedValue([]);
     (listWorkspaceLogs as jest.Mock).mockResolvedValue([log("Unavailable grow")]);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByLabelText("Retry export data")).toBeTruthy());
     expect(screen.queryByText(/Unavailable grow/)).toBeNull();
     expect(screen.queryByLabelText("Export CSV")).toBeNull();
@@ -249,7 +277,7 @@ describe("export data readiness", () => {
     (listWorkspaceLogs as jest.Mock).mockImplementation(async (_workspace, growId) => [
       log(growId)
     ]);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText("Logs: 2")).toBeTruthy());
     expect(listWorkspaceGrows).toHaveBeenCalledTimes(1);
     expect(getWorkspaceGrowTimeline).not.toHaveBeenCalled();
@@ -261,19 +289,17 @@ describe("export data readiness", () => {
     const events = [{ id: "event-1", kind: "log", title: "Saved observation" }];
     (listWorkspaceLogs as jest.Mock).mockResolvedValue([log("Tomatoes note")]);
     (getWorkspaceGrowTimeline as jest.Mock).mockResolvedValue(events);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText("READY")).toBeTruthy());
     expect(exportToCsv).not.toHaveBeenCalled();
     expect(exportVisualTimeline).not.toHaveBeenCalled();
-    await act(async () => fireEvent.press(screen.getByLabelText("Export CSV")));
+    await fireEvent.press(screen.getByLabelText("Export CSV"));
     expect(exportToCsv).toHaveBeenCalledWith(
       "growpath-export",
       expect.arrayContaining([expect.objectContaining({ title: "Tomatoes note" })]),
       expect.any(Array)
     );
-    await act(async () =>
-      fireEvent.press(screen.getByLabelText("Export Visual Timeline"))
-    );
+    await fireEvent.press(screen.getByLabelText("Export Visual Timeline"));
     expect(exportVisualTimeline).toHaveBeenCalledWith(
       "Tomatoes — Visual Grow Timeline",
       events
@@ -288,7 +314,7 @@ describe("export data readiness", () => {
       (getWorkspaceGrowTimeline as jest.Mock).mockResolvedValue([
         { id: "event-1", kind: "log" }
       ]);
-      const screen = render(<PdfExportScreen />);
+      const screen = await render(<PdfExportScreen />);
       await waitFor(() => expect(screen.getByText("READY")).toBeTruthy());
       const oldActions = mockSurface.mock.calls.at(-1)![0].actions;
       const next = deferred<any[]>();
@@ -307,7 +333,7 @@ describe("export data readiness", () => {
           facilityId: "facility-1"
         });
       if (change === "capability") mockCan.mockReturnValue(false);
-      screen.rerender(
+      await screen.rerender(
         <PdfExportScreen
           workspaceType={change === "workspace" ? "commercial" : "personal"}
         />
@@ -328,12 +354,12 @@ describe("export data readiness", () => {
   it("ignores an older A response after A to B to A navigation", async () => {
     const oldA = deferred<any[]>();
     (listWorkspaceLogs as jest.Mock).mockReturnValueOnce(oldA.promise);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     mockParams.mockReturnValue({ growId: "grow-2" });
-    screen.rerender(<PdfExportScreen />);
+    await screen.rerender(<PdfExportScreen />);
     mockParams.mockReturnValue({ growId: "grow-1" });
     (listWorkspaceLogs as jest.Mock).mockResolvedValue([log("New A")]);
-    screen.rerender(<PdfExportScreen />);
+    await screen.rerender(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText(/New A/)).toBeTruthy());
     await act(async () => oldA.resolve([log("Old A")]));
     expect(screen.queryByText(/Old A/)).toBeNull();
@@ -348,25 +374,25 @@ describe("export data readiness", () => {
     });
     const recovery = deferred<void>();
     mockRetryMe.mockReturnValue(recovery.promise);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     expect(screen.getByText("Unable to verify export access.")).toBeTruthy();
     expect(screen.queryByText("Export locked")).toBeNull();
     const retry = screen.getByLabelText("Retry export access");
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
-    });
-    expect(mockRetryMe).toHaveBeenCalledTimes(1);
-    expect(listWorkspaceGrows).not.toHaveBeenCalled();
-    await act(async () => recovery.resolve());
+    const inFlight = await startPendingPress(retry, true);
+    try {
+      expect(mockRetryMe).toHaveBeenCalledTimes(1);
+      expect(listWorkspaceGrows).not.toHaveBeenCalled();
+    } finally {
+      await settlePendingPress(inFlight.completion, () => recovery.resolve());
+    }
     mockAccess.mockReturnValue({ ...mockAccess(), ready: true, bootstrapError: null });
-    screen.rerender(<PdfExportScreen />);
+    await screen.rerender(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText("EMPTY")).toBeTruthy());
   });
 
   it.each(["hydrating", "signed-out", "locked", "facility"])(
     "does not read private records for %s state",
-    (state) => {
+    async (state) => {
       if (state === "hydrating")
         mockAuth.mockReturnValue({ ...mockAuth(), isHydrating: true });
       if (state === "signed-out")
@@ -374,7 +400,7 @@ describe("export data readiness", () => {
       if (state === "locked") mockCan.mockReturnValue(false);
       if (state === "facility")
         mockAccess.mockReturnValue({ ...mockAccess(), mode: "facility" });
-      const screen = render(<PdfExportScreen />);
+      const screen = await render(<PdfExportScreen />);
       expect(listWorkspaceGrows).not.toHaveBeenCalled();
       expect(listToolRuns).not.toHaveBeenCalled();
       expect(screen.queryByText("READY")).toBeNull();
@@ -385,12 +411,17 @@ describe("export data readiness", () => {
     (listWorkspaceLogs as jest.Mock).mockResolvedValue([log("Saved note")]);
     const delivery = deferred<{ method: string }>();
     (exportToCsv as jest.Mock).mockReturnValue(delivery.promise);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText("READY")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Export CSV"));
-    mockAuth.mockReturnValue({ ...mockAuth(), token: "session-2" });
-    screen.rerender(<PdfExportScreen />);
-    await act(async () => delivery.resolve({ method: "web-download" }));
+    const inFlight = await startPendingPress(screen.getByLabelText("Export CSV"));
+    try {
+      mockAuth.mockReturnValue({ ...mockAuth(), token: "session-2" });
+      await screen.rerender(<PdfExportScreen />);
+    } finally {
+      await settlePendingPress(inFlight.completion, () =>
+        delivery.resolve({ method: "web-download" })
+      );
+    }
     expect(screen.queryByText("CSV download prepared.")).toBeNull();
     expect(exportToCsv).toHaveBeenCalledTimes(1);
   });
@@ -399,8 +430,8 @@ describe("export data readiness", () => {
     mockParams.mockReturnValue({});
     const pending = deferred<any[]>();
     (listWorkspaceGrows as jest.Mock).mockReturnValue(pending.promise);
-    const screen = render(<PdfExportScreen />);
-    screen.unmount();
+    const screen = await render(<PdfExportScreen />);
+    await screen.unmount();
     await act(async () => pending.resolve([{ id: "grow-1" }]));
     expect(listWorkspaceLogs).not.toHaveBeenCalled();
     expect(listWorkspacePlants).not.toHaveBeenCalled();
@@ -410,13 +441,13 @@ describe("export data readiness", () => {
   it("ignores an old account's late error after a successful new account read", async () => {
     const oldRead = deferred<any[]>();
     (listWorkspaceLogs as jest.Mock).mockReturnValueOnce(oldRead.promise);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     mockAuth.mockReturnValue({
       ...mockAuth(),
       user: { id: "owner-2" },
       token: "session-2"
     });
-    screen.rerender(<PdfExportScreen />);
+    await screen.rerender(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText("EMPTY")).toBeTruthy());
     await act(async () => oldRead.reject(new Error("old private error")));
     expect(screen.queryByLabelText("Retry export data")).toBeNull();
@@ -425,10 +456,10 @@ describe("export data readiness", () => {
 
   it("does not erase settled data during an unchanged-session background account refresh", async () => {
     (listWorkspaceLogs as jest.Mock).mockResolvedValue([log("Current record")]);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText("READY")).toBeTruthy());
     mockAuth.mockReturnValue({ ...mockAuth(), meStatus: "loading" });
-    screen.rerender(<PdfExportScreen />);
+    await screen.rerender(<PdfExportScreen />);
     expect(screen.getByText(/Current record/)).toBeTruthy();
     expect(listWorkspaceGrows).toHaveBeenCalledTimes(1);
   });
@@ -440,8 +471,8 @@ describe("export data readiness", () => {
       bootstrapError: "offline"
     });
     mockRetryMe.mockRejectedValue(new Error("private auth transport path"));
-    const screen = render(<PdfExportScreen />);
-    await act(async () => fireEvent.press(screen.getByLabelText("Retry export access")));
+    const screen = await render(<PdfExportScreen />);
+    await fireEvent.press(screen.getByLabelText("Retry export access"));
     expect(screen.getByText("Unable to verify export access.")).toBeTruthy();
     expect(
       screen.getByLabelText("Retry export access").props.accessibilityState.disabled
@@ -456,16 +487,14 @@ describe("export data readiness", () => {
       .mockResolvedValueOnce([{ id: "grow-1", name: "Archived tomatoes" }]);
     const events = [{ id: "event-1", kind: "log", title: "Saved observation" }];
     (getWorkspaceGrowTimeline as jest.Mock).mockResolvedValue(events);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText("READY")).toBeTruthy());
     expect(listWorkspaceGrows).toHaveBeenNthCalledWith(2, "personal", {
       throwOnError: true,
       verifyRecords: true,
       archived: true
     });
-    await act(async () =>
-      fireEvent.press(screen.getByLabelText("Export Visual Timeline"))
-    );
+    await fireEvent.press(screen.getByLabelText("Export Visual Timeline"));
     expect(exportVisualTimeline).toHaveBeenCalledWith(
       "Archived tomatoes — Visual Grow Timeline",
       events
@@ -477,7 +506,7 @@ describe("export data readiness", () => {
       .mockResolvedValueOnce([])
       .mockRejectedValueOnce(new Error("archived unavailable"));
     (listWorkspaceLogs as jest.Mock).mockResolvedValue([log("Do not export")]);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByLabelText("Retry export data")).toBeTruthy());
     expect(screen.queryByText(/Do not export/)).toBeNull();
     expect(screen.queryByLabelText("Export CSV")).toBeNull();
@@ -485,7 +514,7 @@ describe("export data readiness", () => {
 
   it("rejects a selected grow absent from both owner lists", async () => {
     (listWorkspaceGrows as jest.Mock).mockResolvedValue([{ id: "different-grow" }]);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByLabelText("Retry export data")).toBeTruthy());
     expect(listWorkspaceGrows).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("EMPTY")).toBeNull();
@@ -494,7 +523,7 @@ describe("export data readiness", () => {
   it("never reads archived grows for a whole-workspace export", async () => {
     mockParams.mockReturnValue({});
     (listWorkspaceGrows as jest.Mock).mockResolvedValue([]);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText("EMPTY")).toBeTruthy());
     expect(listWorkspaceGrows).toHaveBeenCalledTimes(1);
     expect(listWorkspaceGrows).not.toHaveBeenCalledWith(
@@ -509,9 +538,9 @@ describe("export data readiness", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValue([{ id: "grow-2" }]);
     (listWorkspaceLogs as jest.Mock).mockReturnValueOnce(oldRead.promise);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     mockParams.mockReturnValue({ growId: "grow-2" });
-    screen.rerender(<PdfExportScreen />);
+    await screen.rerender(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText("EMPTY")).toBeTruthy());
     await act(async () => oldRead.resolve([log("Old grow")]));
     expect(listWorkspaceGrows).toHaveBeenCalledTimes(2);
@@ -530,7 +559,7 @@ describe("export data readiness", () => {
     (listWorkspaceGrows as jest.Mock)
       .mockResolvedValueOnce([])
       .mockReturnValueOnce(archived.promise);
-    const screen = render(<PdfExportScreen />);
+    const screen = await render(<PdfExportScreen />);
     await waitFor(() => expect(listWorkspaceGrows).toHaveBeenCalledTimes(2));
     mockAuth.mockReturnValue({
       ...mockAuth(),
@@ -540,7 +569,7 @@ describe("export data readiness", () => {
     (listWorkspaceGrows as jest.Mock).mockResolvedValue([
       { id: "grow-1", name: "New owner grow" }
     ]);
-    screen.rerender(<PdfExportScreen />);
+    await screen.rerender(<PdfExportScreen />);
     await waitFor(() => expect(screen.getByText("EMPTY")).toBeTruthy());
     await act(async () =>
       archived.resolve([{ id: "grow-1", name: "Previous owner grow" }])
@@ -559,15 +588,13 @@ describe("export data readiness", () => {
     });
     const events = [{ id: "event-1", kind: "log", title: "Saved observation" }];
     (getWorkspaceGrowTimeline as jest.Mock).mockResolvedValue(events);
-    const screen = render(<PdfExportScreen workspaceType="commercial" />);
+    const screen = await render(<PdfExportScreen workspaceType="commercial" />);
     await waitFor(() => expect(screen.getByText("READY")).toBeTruthy());
     expect(getWorkspaceGrow).toHaveBeenCalledWith("commercial", "grow-1", {
       verifyRecords: true
     });
     expect(listWorkspaceGrows).toHaveBeenCalledTimes(1);
-    await act(async () =>
-      fireEvent.press(screen.getByLabelText("Export Visual Timeline"))
-    );
+    await fireEvent.press(screen.getByLabelText("Export Visual Timeline"));
     expect(exportVisualTimeline).toHaveBeenCalledWith(
       "Older trial grow — Visual Grow Timeline",
       events
@@ -581,7 +608,7 @@ describe("export data readiness", () => {
       (listWorkspaceGrows as jest.Mock).mockResolvedValue([]);
       (getWorkspaceGrow as jest.Mock).mockResolvedValue(record);
       (listWorkspaceLogs as jest.Mock).mockResolvedValue([log("Unavailable context")]);
-      const screen = render(<PdfExportScreen workspaceType="commercial" />);
+      const screen = await render(<PdfExportScreen workspaceType="commercial" />);
       await waitFor(() =>
         expect(screen.getByLabelText("Retry export data")).toBeTruthy()
       );
@@ -596,7 +623,7 @@ describe("export data readiness", () => {
     (getWorkspaceGrow as jest.Mock).mockRejectedValue(
       new Error("private exact lookup failure")
     );
-    const screen = render(<PdfExportScreen workspaceType="commercial" />);
+    const screen = await render(<PdfExportScreen workspaceType="commercial" />);
     await waitFor(() => expect(screen.getByLabelText("Retry export data")).toBeTruthy());
     expect(screen.queryByText(/private exact lookup failure/)).toBeNull();
     expect(screen.queryByText("EMPTY")).toBeNull();
@@ -607,7 +634,7 @@ describe("export data readiness", () => {
     async (context) => {
       mockAccess.mockReturnValue({ ...mockAccess(), mode: "commercial" });
       if (context === "whole workspace") mockParams.mockReturnValue({});
-      const screen = render(<PdfExportScreen workspaceType="commercial" />);
+      const screen = await render(<PdfExportScreen workspaceType="commercial" />);
       await waitFor(() => expect(screen.getByText("EMPTY")).toBeTruthy());
       expect(getWorkspaceGrow).not.toHaveBeenCalled();
     }
@@ -620,9 +647,9 @@ describe("export data readiness", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValue([{ id: "grow-2" }]);
     (listWorkspaceLogs as jest.Mock).mockReturnValueOnce(oldRead.promise);
-    const screen = render(<PdfExportScreen workspaceType="commercial" />);
+    const screen = await render(<PdfExportScreen workspaceType="commercial" />);
     mockParams.mockReturnValue({ growId: "grow-2" });
-    screen.rerender(<PdfExportScreen workspaceType="commercial" />);
+    await screen.rerender(<PdfExportScreen workspaceType="commercial" />);
     await waitFor(() => expect(screen.getByText("EMPTY")).toBeTruthy());
     await act(async () => oldRead.resolve([log("Old record")]));
     expect(getWorkspaceGrow).not.toHaveBeenCalled();
@@ -637,14 +664,14 @@ describe("export data readiness", () => {
       log("Old Commercial record")
     ]);
     (getWorkspaceGrow as jest.Mock).mockReturnValue(oldMetadata.promise);
-    const screen = render(<PdfExportScreen workspaceType="commercial" />);
+    const screen = await render(<PdfExportScreen workspaceType="commercial" />);
     await waitFor(() => expect(getWorkspaceGrow).toHaveBeenCalledTimes(1));
     mockAuth.mockReturnValue({
       ...mockAuth(),
       user: { id: "owner-2" },
       token: "session-2"
     });
-    screen.rerender(<PdfExportScreen workspaceType="commercial" />);
+    await screen.rerender(<PdfExportScreen workspaceType="commercial" />);
     await waitFor(() => expect(screen.getByText("EMPTY")).toBeTruthy());
     await act(async () => oldMetadata.resolve({ id: "grow-1", name: "Old owner grow" }));
     expect(screen.queryByText(/Old Commercial record/)).toBeNull();

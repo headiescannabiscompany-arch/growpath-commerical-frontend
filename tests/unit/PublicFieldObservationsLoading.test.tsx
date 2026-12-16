@@ -61,14 +61,14 @@ describe("Public Field Observations request ordering", () => {
     mockListPublicFieldObservations.mockImplementation(
       () => new Promise<any[]>((resolve) => resolvers.push(resolve))
     );
-    render(<PublicFieldObservationsScreen />);
+    await render(<PublicFieldObservationsScreen />);
 
     await waitFor(() => expect(resolvers).toHaveLength(1));
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getAllByLabelText("Search public plant observations")[0],
       "rose"
     );
-    fireEvent.press(screen.getByText("Search"));
+    await fireEvent.press(screen.getByText("Search"));
     await waitFor(() => expect(resolvers).toHaveLength(2));
 
     await act(async () => {
@@ -126,7 +126,7 @@ describe("Public Field Observations request ordering", () => {
       }
     ]);
 
-    render(<PublicFieldObservationsScreen />);
+    await render(<PublicFieldObservationsScreen />);
 
     expect(await screen.findByLabelText("Evidence for Mapped rose")).toBeTruthy();
     expect(screen.getByText("1 observation in view")).toBeTruthy();
@@ -135,7 +135,7 @@ describe("Public Field Observations request ordering", () => {
       screen.getByText("Native plants beside a shaded trail at Maydale Nature Classroom.")
     ).toBeTruthy();
     expect(screen.getByText("Observed August 12, 2026")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Select first globe pin"));
+    await fireEvent.press(screen.getByLabelText("Select first globe pin"));
     expect(screen.getByLabelText("Photos for Mapped rose")).toBeTruthy();
     expect(screen.getByLabelText("Evidence photo 1 for Mapped rose")).toBeTruthy();
     expect(

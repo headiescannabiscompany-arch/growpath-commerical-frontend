@@ -1,8 +1,8 @@
 import React from "react";
-import { ActivityIndicator, Linking, StyleSheet, TextInput } from "react-native";
+import { Linking, StyleSheet } from "react-native";
 import {
+  act,
   fireEvent,
-  fireEventAsync,
   render,
   waitFor
 } from "@testing-library/react-native";
@@ -14,7 +14,6 @@ import PlatformAdminRoute, {
 } from "@/app/admin";
 import * as adminPasskeys from "@/api/adminPasskeys";
 import { getThemePalette } from "@/theme/appTheme";
-import AdminEvidenceVaultCard from "@/features/admin/AdminEvidenceVaultCard";
 
 const mockApiRequest = jest.fn();
 const mockReplace = jest.fn();
@@ -536,22 +535,22 @@ describe("PlatformAdminRoute", () => {
   });
 
   it("offers workspace switching and a confirmed Admin logout", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByText("Online now");
 
-    fireEvent.press(screen.getByRole("button", { name: "Switch workspace" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Switch workspace" }));
     expect(mockPush).toHaveBeenCalledWith("/account/workspace");
 
-    fireEvent.press(screen.getByRole("button", { name: "Log out" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Log out" }));
     expect(screen.getByText("Confirm platform Admin logout")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Confirm log out" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm log out" }));
 
     await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
     expect(mockReplace).toHaveBeenCalledWith("/login");
   });
 
   it("shows global presence and account controls to platform admins", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await waitFor(() => expect(screen.getByText("Online now")).toBeTruthy());
     expect(screen.getByText("42")).toBeTruthy();
     expect(screen.getByText("member@example.com · personal · pro")).toBeTruthy();
@@ -589,7 +588,7 @@ describe("PlatformAdminRoute", () => {
       })
     ).toBeNull();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Refresh tokens for member@example.com" })
     );
     await waitFor(() =>
@@ -601,26 +600,26 @@ describe("PlatformAdminRoute", () => {
   });
 
   it("keeps complimentary administration collapsed and unloaded until requested", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByText("Online now");
 
     expect(mockComplimentaryAdminMount).not.toHaveBeenCalled();
     expect(screen.queryByText("Complimentary access controls")).toBeNull();
 
-    fireEvent.press(screen.getByRole("button", { name: "Manage complimentary access" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Manage complimentary access" }));
 
     expect(mockComplimentaryAdminMount).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Complimentary access controls")).toBeTruthy();
   });
 
   it("records an explicit audited Harvest refund", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByText("Harvest provider reconciliation");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Required audited reason"),
       "Render exhausted memory after three completed provider batches."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Record refund for Harvest operation 6a8d51854cf08c2ed47a99d1"
       })
@@ -641,7 +640,7 @@ describe("PlatformAdminRoute", () => {
   });
 
   it("shows security tallies, source coverage, and direct investigations outside tasks", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Security and investigations")).toBeTruthy()
@@ -651,13 +650,13 @@ describe("PlatformAdminRoute", () => {
     expect(screen.getByText("Sentry application errors")).toBeTruthy();
     expect(screen.queryByText("user suspended")).toBeNull();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Investigate Suspicious account access" })
     );
     expect(mockPush).toHaveBeenCalledWith("/admin?section=support");
 
     const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValueOnce(undefined);
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Investigate Map renderer cleanup error" })
     );
     await waitFor(() =>
@@ -665,12 +664,12 @@ describe("PlatformAdminRoute", () => {
     );
     openUrl.mockRestore();
 
-    fireEvent.press(screen.getByText("Show resolved security history"));
+    await fireEvent.press(screen.getByText("Show resolved security history"));
     expect(screen.getAllByText(/user suspended/).length).toBeGreaterThan(0);
   });
 
   it("reviews regulated authorization evidence without enabling blanket sales", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
 
     expect(await screen.findByText("Regulated commerce review")).toBeTruthy();
     expect(screen.getByText("Pending authorizations")).toBeTruthy();
@@ -678,11 +677,11 @@ describe("PlatformAdminRoute", () => {
     expect(screen.getByText(/not blanket sales permission/i)).toBeTruthy();
     expect(screen.getByText(/require a separate exact-route decision/i)).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Review notes for Living Soil Labs"),
       "Verified against the issuing authority record."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "verified authorization for Living Soil Labs"
       })
@@ -703,34 +702,34 @@ describe("PlatformAdminRoute", () => {
   });
 
   it("records a versioned decision for one exact regulated route", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByText("Regulated commerce review");
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Use authorization for Living Soil Labs route decision"
       })
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Route capability"),
       "external_product_handoff"
     );
-    fireEvent.changeText(screen.getByLabelText("Route destination country"), "us");
-    fireEvent.changeText(screen.getByLabelText("Route destination subdivision"), "ma");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Route destination country"), "us");
+    await fireEvent.changeText(screen.getByLabelText("Route destination subdivision"), "ma");
+    await fireEvent.changeText(
       screen.getByLabelText("Route buyer eligibility"),
       "age_21_verified"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Route fulfillment method"),
       "external_handoff"
     );
-    fireEvent.changeText(screen.getByLabelText("Route decision"), "allowed");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Route decision"), "allowed");
+    await fireEvent.changeText(
       screen.getByLabelText("Route reason codes"),
       "verified_license, local_route_reviewed"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Record exact regulated route decision" })
     );
 
@@ -781,12 +780,12 @@ describe("PlatformAdminRoute", () => {
       }
       return defaultAdminApi(path);
     });
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     const reviewButton = await screen.findByRole("button", {
       name: "Review member@example.com in Evidence Vault"
     });
 
-    fireEvent.press(reviewButton);
+    await fireEvent.press(reviewButton);
 
     expect(
       await screen.findByRole("button", {
@@ -908,43 +907,49 @@ describe("PlatformAdminRoute", () => {
       }
       return defaultAdminApi(path);
     });
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByLabelText(`Admin account ${member.email}`);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Email or display name"),
       member.email
     );
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalledWith(userSearchPath));
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: `Review ${member.email} in Evidence Vault` })
     );
     await screen.findByLabelText("Type the reviewed account email");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Type the reviewed account email"),
       member.email
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Account removal reason"),
       "Approved synthetic acceptance"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Account removal case reference"),
       "ADMIN-205"
     );
-    fireEvent.press(screen.getByText("Review account removal"));
+    await fireEvent.press(screen.getByText("Review account removal"));
     await screen.findByText("Review passed");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact account quarantine confirmation"),
       quarantinePhrase
     );
     // Flush the async mutation and its dependent list refresh before polling
     // the resulting account row. Keep every removal/restore assertion below.
-    await fireEventAsync.press(screen.getByText("Quarantine reviewed account"));
+    await fireEvent.press(screen.getByText("Quarantine reviewed account"));
 
     await waitFor(() =>
       expect(screen.queryByLabelText(`Admin account ${member.email}`)).toBeNull()
     );
-    expect(screen.UNSAFE_getByType(AdminEvidenceVaultCard).props.users).toEqual([]);
+    const getRemovalPicker = () =>
+      screen.getByLabelText("Account selected for removal review");
+    const placeholderOption = expect.objectContaining({
+      label: "Choose an account from the current search",
+      value: ""
+    });
+    expect(getRemovalPicker()).toHaveProp("items", [placeholderOption]);
     expect(
       mockApiRequest.mock.calls.filter(([path]) => path === userSearchPath)
     ).toHaveLength(2);
@@ -953,18 +958,22 @@ describe("PlatformAdminRoute", () => {
         `Account quarantined in private archive ${archiveId}. It remains reversible until retention permits verified finalization.`
       )
     ).toBeTruthy();
-    fireEvent.press(await screen.findByText("Start reviewed restore"));
-    fireEvent.press(screen.getByLabelText("Review selected account restore"));
+    await fireEvent.press(await screen.findByText("Start reviewed restore"));
+    await fireEvent.press(screen.getByLabelText("Review selected account restore"));
     await screen.findByLabelText("Exact account restore confirmation");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Exact account restore confirmation"),
       restorePhrase
     );
-    await fireEventAsync.press(screen.getByText("Restore reviewed account"));
+    await fireEvent.press(screen.getByText("Restore reviewed account"));
 
     expect(await screen.findByLabelText(`Admin account ${member.email}`)).toBeTruthy();
-    expect(screen.UNSAFE_getByType(AdminEvidenceVaultCard).props.users).toEqual([
-      expect.objectContaining({ id: member._id, email: member.email })
+    expect(getRemovalPicker()).toHaveProp("items", [
+      placeholderOption,
+      expect.objectContaining({
+        label: member.displayName + " · " + member.email,
+        value: member._id
+      })
     ]);
     expect(
       mockApiRequest.mock.calls.filter(([path]) => path === userSearchPath)
@@ -982,9 +991,34 @@ describe("PlatformAdminRoute", () => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
       const themedStyles = createPlatformAdminStyles(palette);
-      const screen = render(<PlatformAdminRoute />);
+      let releaseOverview!: () => void;
+      const overviewGate = new Promise<void>((resolve) => {
+        releaseOverview = resolve;
+      });
+      let heldInitialOverview = false;
+      mockApiRequest.mockImplementation((path: string) => {
+        if (path === "/api/admin/overview" && !heldInitialOverview) {
+          heldInitialOverview = true;
+          return overviewGate.then<Awaited<ReturnType<typeof defaultAdminApi>>>(() => defaultAdminApi(path));
+        }
+        return defaultAdminApi(path);
+      });
 
-      expect(screen.UNSAFE_getByType(ActivityIndicator).props.color).toBe(palette.accent);
+      const screen = await render(<PlatformAdminRoute />);
+
+      try {
+        expect(mockApiRequest).toHaveBeenCalledWith("/api/admin/overview");
+        const indicators = screen.container.queryAll(
+          (element) => element.type === "ActivityIndicator"
+        );
+        expect(indicators).toHaveLength(1);
+        expect(indicators[0]).toHaveProp("color", palette.accent);
+      } finally {
+        await act(async () => {
+          releaseOverview();
+          await overviewGate;
+        });
+      }
       await waitFor(() => expect(screen.getByText("Online now")).toBeTruthy());
 
       expect(screen.getByRole("header", { name: "Administration" })).toHaveProp(
@@ -1048,8 +1082,10 @@ describe("PlatformAdminRoute", () => {
       expect(themedStyles.warningText.color).toBe(palette.warning);
       expect(themedStyles.dangerText.color).toBe(palette.danger);
 
-      fireEvent.press(screen.getByText("Email notice"));
-      screen.UNSAFE_getAllByType(TextInput).forEach((input) => {
+      await fireEvent.press(screen.getByText("Email notice"));
+      const inputs = screen.container.queryAll((element) => element.type === "TextInput");
+      expect(inputs.length).toBeGreaterThan(0);
+      inputs.forEach((input) => {
         expect(input.props.placeholderTextColor).toBe(palette.textMuted);
         expect(input.props.selectionColor).toBe(palette.accent);
         expect(StyleSheet.flatten(input.props.style)).toEqual(
@@ -1070,7 +1106,7 @@ describe("PlatformAdminRoute", () => {
         : defaultAdminApi(path)
     );
 
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
 
     await waitFor(() => expect(screen.getByText("Online now")).toBeTruthy());
     expect(screen.getByText("42")).toBeTruthy();
@@ -1079,42 +1115,42 @@ describe("PlatformAdminRoute", () => {
   });
 
   it("submits complete owner-supplied source governance fields as arrays", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await waitFor(() => expect(screen.getByText("Online now")).toBeTruthy());
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Stable entry ID"),
       "extension-example"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Source or method title"),
       "Example Extension"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Domain (sources only)"),
       "extension.example.edu"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Preferred authors or channels, comma-separated"),
       "Horticulture Team"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Approved uses, comma-separated"),
       "education, IPM"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Explicit exclusions, comma-separated"),
       "cultivar claims, medical advice"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Cross-check requirements, comma-separated"),
       "Confirm crop scope, check publication date"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Source guidance and limitations"),
       "Use only within the reviewed publication scope."
     );
-    fireEvent.press(screen.getByText("Create governed draft revision"));
+    await fireEvent.press(screen.getByText("Create governed draft revision"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -1137,7 +1173,7 @@ describe("PlatformAdminRoute", () => {
   });
 
   it("lets platform admins resolve a stored bug report", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: `Resolve ${supportRequest.subject}` })
@@ -1150,7 +1186,7 @@ describe("PlatformAdminRoute", () => {
       })
     ).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: `Resolve ${supportRequest.subject}` })
     );
 
@@ -1166,10 +1202,10 @@ describe("PlatformAdminRoute", () => {
   });
 
   it("lets platform admins assign support to themselves and retain an internal case note", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByText("Admin work queue");
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: `Assign ${supportRequest.subject} to me`
       })
@@ -1182,11 +1218,11 @@ describe("PlatformAdminRoute", () => {
     );
 
     const note = "Reviewed reproduction and retained the next action.";
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText(`Case note for ${supportRequest.subject}`),
       note
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: `Add case note to ${supportRequest.subject}`
       })
@@ -1219,17 +1255,17 @@ describe("PlatformAdminRoute", () => {
       return defaultAdminApi(path);
     });
 
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByText("Admin work queue");
-    fireEvent.press(screen.getByRole("button", { name: "Show completed work" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Show completed work" }));
 
     const reopen = screen.getByRole("button", { name: "Reopen request" });
     expect(reopen).toBeDisabled();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Reason to reopen Resolved support history"),
       "New owner evidence shows the issue is still reproducible."
     );
-    fireEvent.press(reopen);
+    await fireEvent.press(reopen);
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -1247,7 +1283,7 @@ describe("PlatformAdminRoute", () => {
 
   it("honors account deep links without silently changing the linked account", async () => {
     mockRouteParams = { targetType: "user", targetId: "user-1" };
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
 
     await screen.findByText("Opened from an account investigation link");
     expect(screen.getByText("member@example.com · active")).toBeTruthy();
@@ -1256,12 +1292,12 @@ describe("PlatformAdminRoute", () => {
 
   it("honors generic moderation and resolved-security target deep links", async () => {
     mockRouteParams = { targetType: "moderationCase", targetId: "case-1" };
-    const moderationScreen = render(<PlatformAdminRoute />);
+    const moderationScreen = await render(<PlatformAdminRoute />);
     await moderationScreen.findByText("Opened from a moderation investigation link");
-    moderationScreen.unmount();
+    await moderationScreen.unmount();
 
     mockRouteParams = { targetType: "securityIssue", targetId: "audit:security-2" };
-    const securityScreen = render(<PlatformAdminRoute />);
+    const securityScreen = await render(<PlatformAdminRoute />);
     await securityScreen.findByText("Opened from a security investigation link");
     expect(securityScreen.getAllByText(/user suspended/).length).toBeGreaterThan(0);
   });
@@ -1312,7 +1348,7 @@ describe("PlatformAdminRoute", () => {
       return defaultAdminApi(path);
     });
 
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByText("Opened from a legal/evidence investigation link");
     expect(screen.getByText(/Contact: officer@example.gov/)).toBeTruthy();
     expect(screen.getByText(/Signed subpoena received/)).toBeTruthy();
@@ -1320,11 +1356,11 @@ describe("PlatformAdminRoute", () => {
     expect(screen.queryByText("Approve evidence request")).toBeNull();
     expect(screen.queryByText("Disclose account data")).toBeNull();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Review reason for subpoena request"),
       "Preserve the narrowly scoped records while identity review is pending."
     );
-    fireEvent.press(screen.getByRole("button", { name: "Place preservation hold" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Place preservation hold" }));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/admin/evidence-requests/legal-1",
@@ -1343,7 +1379,7 @@ describe("PlatformAdminRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByRole("button", { name: "Load retained audit" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Load retained audit" }));
     expect(await screen.findByText(/evidence request created/)).toBeTruthy();
   });
 
@@ -1367,7 +1403,7 @@ describe("PlatformAdminRoute", () => {
       return defaultAdminApi(path);
     });
 
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     expect(
       await screen.findByLabelText("Restricted legal evidence request summary")
     ).toBeTruthy();
@@ -1383,28 +1419,28 @@ describe("PlatformAdminRoute", () => {
   });
 
   it("creates only a scoped received evidence-request record", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByText("Legal and evidence requests");
-    fireEvent.press(screen.getByRole("button", { name: "Open scoped request" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Open scoped request" }));
 
-    fireEvent.changeText(screen.getByLabelText("Evidence requester name"), "Agent Doe");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Evidence requester name"), "Agent Doe");
+    await fireEvent.changeText(
       screen.getByLabelText("Evidence requester email"),
       "AGENT@EXAMPLE.GOV"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Evidence authority description"),
       "Written preservation request pending legal review."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Evidence request scope"),
       "Login audit events for account user-1 on August 20 only."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Evidence target user ID"),
       "000000000000000000000001"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Create received request record" })
     );
 
@@ -1470,7 +1506,7 @@ describe("PlatformAdminRoute", () => {
       return defaultAdminApi(path);
     });
 
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     const close = await screen.findByRole("button", { name: closeCaseHoldLabel });
     expect(close).toBeDisabled();
     expect(screen.getByText("Verify your passkey in Admin security to release this hold.")).toBeVisible();
@@ -1508,12 +1544,12 @@ describe("PlatformAdminRoute", () => {
         return defaultAdminApi(url);
       });
 
-      const screen = render(<PlatformAdminRoute />);
+      const screen = await render(<PlatformAdminRoute />);
       const close = await screen.findByRole("button", { name: closeCaseHoldLabel });
       expect(close).toBeEnabled();
       const reason = "Close the completed synthetic case hold without disclosure.";
-      fireEvent.changeText(screen.getByLabelText("Review reason for preservation request"), reason);
-      fireEvent.press(close);
+      await fireEvent.changeText(screen.getByLabelText("Review reason for preservation request"), reason);
+      await fireEvent.press(close);
 
       const feedback = await screen.findByText(message);
       expect(mockApiRequest).toHaveBeenCalledWith(path, expect.objectContaining({
@@ -1560,13 +1596,13 @@ describe("PlatformAdminRoute", () => {
       return defaultAdminApi(path);
     });
 
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByText("preservation · legal_review");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Review reason for preservation request"),
       "Reject the synthetic request and release its hold."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Reject request and release hold" })
     );
 
@@ -1590,7 +1626,7 @@ describe("PlatformAdminRoute", () => {
 
     evidenceRequest.status = "rejected";
     evidenceRequest.preservationHold = false;
-    screen.rerender(<PlatformAdminRoute />);
+    await screen.rerender(<PlatformAdminRoute />);
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Place preservation hold" })).toBeNull()
     );
@@ -1619,7 +1655,7 @@ describe("PlatformAdminRoute", () => {
       return defaultAdminApi(path);
     });
 
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await waitFor(() => expect(screen.getByText("Admin work queue")).toBeTruthy());
 
     expect(screen.getByText(/Active: 2/)).toBeTruthy();
@@ -1627,7 +1663,7 @@ describe("PlatformAdminRoute", () => {
     expect(screen.queryByText("Resolved support history")).toBeNull();
     expect(screen.queryByText("Completed moderation history")).toBeNull();
 
-    fireEvent.press(screen.getByRole("button", { name: "Show completed work" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Show completed work" }));
 
     expect(screen.getByText(/Resolved support history/)).toBeTruthy();
     expect(screen.getByText("Completed moderation history")).toBeTruthy();
@@ -1636,12 +1672,12 @@ describe("PlatformAdminRoute", () => {
 
   it("focuses a moderation case opened from email and links to its exact content", async () => {
     mockRouteParams = { moderationCaseId: "case-1" };
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Opened from a moderation investigation link")).toBeTruthy()
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Open reported forumPost"
       })
@@ -1671,14 +1707,14 @@ describe("PlatformAdminRoute", () => {
       }
       return defaultAdminApi(path);
     });
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await screen.findByText("Opened from a moderation investigation link");
     expect(screen.getByText(/Restricted safety case/)).toBeTruthy();
     expect(screen.queryByText("Open reported content")).toBeNull();
     expect(screen.queryByText("Preserve / legal escalation")).toBeNull();
     expect(screen.queryByText(/must never render private narrative/)).toBeNull();
     expect(screen.queryByText(/private evidence must not appear/)).toBeNull();
-    fireEvent.press(screen.getByText("Leave content / close case"));
+    await fireEvent.press(screen.getByText("Leave content / close case"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         `/api/admin/moderation-cases/${caseId}/action`,
@@ -1688,7 +1724,7 @@ describe("PlatformAdminRoute", () => {
   });
 
   it("sends the enforced Forum moderation actions from the administrator review card", async () => {
-    const screen = render(<PlatformAdminRoute />);
+    const screen = await render(<PlatformAdminRoute />);
     await waitFor(() => expect(screen.getByText("Soft-remove content")).toBeTruthy());
     const expectReloadCount = (count: number) =>
       waitFor(() =>
@@ -1699,7 +1735,7 @@ describe("PlatformAdminRoute", () => {
         ).toHaveLength(count)
       );
 
-    fireEvent.press(screen.getByText("Lock"));
+    await fireEvent.press(screen.getByText("Lock"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/admin/moderation-cases/case-1/action",
@@ -1715,7 +1751,7 @@ describe("PlatformAdminRoute", () => {
     );
     await expectReloadCount(2);
 
-    fireEvent.press(screen.getByText("Pin"));
+    await fireEvent.press(screen.getByText("Pin"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/admin/moderation-cases/case-1/action",
@@ -1731,8 +1767,8 @@ describe("PlatformAdminRoute", () => {
     );
     await expectReloadCount(3);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Destination category"), "help");
-    fireEvent.press(screen.getByText("Move category"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Destination category"), "help");
+    await fireEvent.press(screen.getByText("Move category"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/admin/moderation-cases/case-1/action",
@@ -1748,7 +1784,7 @@ describe("PlatformAdminRoute", () => {
     );
     await expectReloadCount(4);
 
-    fireEvent.press(screen.getByText("Soft-remove content"));
+    await fireEvent.press(screen.getByText("Soft-remove content"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/admin/moderation-cases/case-1/action",
@@ -1764,7 +1800,7 @@ describe("PlatformAdminRoute", () => {
     );
     await expectReloadCount(5);
 
-    fireEvent.press(screen.getByText("Approve / restore"));
+    await fireEvent.press(screen.getByText("Approve / restore"));
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
         "/api/admin/moderation-cases/case-1/action",
@@ -1782,19 +1818,17 @@ describe("PlatformAdminRoute", () => {
 
   it.each(["day", "night"] as const)(
     "denies the current non-admin account with the active %s palette",
-    (mode) => {
+    async (mode) => {
       mockRole = "user";
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
-      const screen = render(<PlatformAdminRoute />);
+      const screen = await render(<PlatformAdminRoute />);
 
-      const denial = screen.UNSAFE_getByProps({ accessibilityRole: "alert" });
-      expect(StyleSheet.flatten(denial.props.style).backgroundColor).toBe(palette.page);
-      expect(
-        screen.getByRole("header", { name: "Platform owner access required" }).props[
-          "aria-level"
-        ]
-      ).toBe(1);
+      const heading = screen.getByRole("header", { name: "Platform owner access required" });
+      const denial = heading.parent;
+      expect(denial).toHaveProp("accessibilityRole", "alert");
+      expect(denial).toHaveStyle({ backgroundColor: palette.page });
+      expect(heading).toHaveProp("aria-level", 1);
       expect(
         StyleSheet.flatten(screen.getByText("Platform owner access required").props.style)
           .color
@@ -1808,7 +1842,7 @@ describe("PlatformAdminRoute", () => {
       expect(mockApiRequest).not.toHaveBeenCalled();
       expect(mockCommercePaymentReviewMount).not.toHaveBeenCalled();
 
-      fireEvent.press(screen.getByText("Return to GrowPathAI"));
+      await fireEvent.press(screen.getByText("Return to GrowPathAI"));
       expect(mockReplace).toHaveBeenCalledWith("/home");
     }
   );

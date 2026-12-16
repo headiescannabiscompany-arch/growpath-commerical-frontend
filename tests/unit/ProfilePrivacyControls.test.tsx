@@ -78,15 +78,23 @@ jest.mock("@/theme/appTheme", () => {
   };
 });
 
-jest.mock("expo-router", () => ({
-  // FeedbackEntryCard uses Link; retain its child in this profile-focused harness.
-  Link: ({ children }: { children: React.ReactNode }) => children,
-  useRouter: () => ({
-    replace: mockReplace,
-    push: mockPush
-  }),
-  usePathname: () => "/profile"
-}));
+jest.mock("expo-router", () => {
+  const React = require("react");
+  const { Text } = require("react-native");
+  return {
+    Link: ({ href, asChild, children, onPress, style }: Parameters<typeof import("expo-router").Link>[0]) => {
+      if (href === "/feedback" && !asChild && children === "Share or manage feedback" && !onPress) {
+        return React.createElement(Text, { accessibilityRole: "link", style }, children);
+      }
+      return children;
+    },
+    useRouter: () => ({
+      replace: mockReplace,
+      push: mockPush
+    }),
+    usePathname: () => "/profile"
+  };
+});
 
 jest.mock("@/components/layout/AppPage", () => {
   const React = require("react");
@@ -148,18 +156,18 @@ describe("Profile privacy controls", () => {
         destructive?.onPress?.();
       });
 
-    const screen = render(<Profile />);
+    const screen = await render(<Profile />);
 
     expect(screen.getByLabelText("Delete account").props.accessibilityState).toEqual({
       disabled: true
     });
     expect(mockDeleteAccount).not.toHaveBeenCalled();
 
-    fireEvent.changeText(screen.getByLabelText("Delete account confirmation"), "DELETE");
+    await fireEvent.changeText(screen.getByLabelText("Delete account confirmation"), "DELETE");
     expect(screen.getByLabelText("Delete account").props.accessibilityState).toEqual({
       disabled: false
     });
-    fireEvent.press(screen.getByLabelText("Delete account"));
+    await fireEvent.press(screen.getByLabelText("Delete account"));
 
     await waitFor(() => {
       expect(mockDeleteAccount).toHaveBeenCalledWith("user_requested_from_profile");
@@ -170,10 +178,10 @@ describe("Profile privacy controls", () => {
     alertSpy.mockRestore();
   });
 
-  it("uses the active Night palette for sensitive fields and account actions", () => {
+  it("uses the active Night palette for sensitive fields and account actions", async () => {
     const palette = getThemePalette("night", "dark");
     const styles = createPersonalProfileStyles(palette);
-    const screen = render(<Profile />);
+    const screen = await render(<Profile />);
 
     expect(styles.container.backgroundColor).toBe(palette.page);
     expect(styles.card).toEqual(
@@ -217,10 +225,10 @@ describe("Profile privacy controls", () => {
     expect(screen.getByLabelText("Device push")).toBeTruthy();
   });
 
-  it("opens the workspace mode switcher from the personal profile", () => {
-    const screen = render(<Profile />);
+  it("opens the workspace mode switcher from the personal profile", async () => {
+    const screen = await render(<Profile />);
 
-    fireEvent.press(screen.getByLabelText("Switch workspace mode"));
+    await fireEvent.press(screen.getByLabelText("Switch workspace mode"));
 
     expect(mockPush).toHaveBeenCalledWith("/account/mode");
   });
@@ -234,7 +242,7 @@ describe("Profile privacy controls", () => {
       externalSourcesConsumeStorage: false,
       growPathUploadsConsumeStorage: true
     });
-    const screen = render(<Profile />);
+    const screen = await render(<Profile />);
 
     await waitFor(() => {
       expect(mockGetVideoQuota).toHaveBeenCalledWith("personal");
@@ -242,23 +250,23 @@ describe("Profile privacy controls", () => {
       expect(screen.getByText(/475.0 MB remains/)).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByLabelText("Open video storage library"));
+    await fireEvent.press(screen.getByLabelText("Open video storage library"));
     expect(mockPush).toHaveBeenCalledWith("/videos?tab=library");
   });
 
   it("logs out through an in-page confirmation that can be cancelled", async () => {
-    const screen = render(<Profile />);
+    const screen = await render(<Profile />);
 
-    fireEvent.press(screen.getByLabelText("Log out"));
+    await fireEvent.press(screen.getByLabelText("Log out"));
     expect(screen.getByLabelText("Log out confirmation")).toBeTruthy();
     expect(mockLogout).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Cancel logout"));
+    await fireEvent.press(screen.getByLabelText("Cancel logout"));
     expect(screen.queryByLabelText("Log out confirmation")).toBeNull();
     expect(mockLogout).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Log out"));
-    fireEvent.press(screen.getByLabelText("Confirm logout"));
+    await fireEvent.press(screen.getByLabelText("Log out"));
+    await fireEvent.press(screen.getByLabelText("Confirm logout"));
 
     await waitFor(() => {
       expect(mockLogout).toHaveBeenCalledTimes(1);
@@ -266,21 +274,21 @@ describe("Profile privacy controls", () => {
     });
   });
 
-  it("shows a Pro account the shared upgrade action for higher plans", () => {
+  it("shows a Pro account the shared upgrade action for higher plans", async () => {
     mockEntitlementsPlan = "pro";
-    const screen = render(<Profile />);
+    const screen = await render(<Profile />);
     expect(screen.getByText("Upgrade Plans")).toBeTruthy();
     expect(screen.getByText("Manage Billing")).toBeTruthy();
   });
 
-  it("shows a Free account the shared upgrade action", () => {
-    const screen = render(<Profile />);
+  it("shows a Free account the shared upgrade action", async () => {
+    const screen = await render(<Profile />);
 
     expect(screen.getByText("Upgrade Plans")).toBeTruthy();
     expect(screen.getByText("Manage Billing")).toBeTruthy();
   });
 
-  it("mounts backend billing truth inside the existing Personal plan card", () => {
+  it("mounts backend billing truth inside the existing Personal plan card", async () => {
     mockUser.billing = {
       plan: "pro",
       status: "active",
@@ -305,7 +313,7 @@ describe("Profile privacy controls", () => {
         canClaimComplimentary: false
       }
     };
-    const screen = render(<Profile />);
+    const screen = await render(<Profile />);
 
     expect(screen.getByLabelText("Account billing summary")).toBeTruthy();
     expect(screen.getByText("Source: Complimentary access")).toBeTruthy();
@@ -314,20 +322,20 @@ describe("Profile privacy controls", () => {
     expect(screen.getByText(/Access ends:/)).toBeTruthy();
   });
 
-  it("describes push delivery as device-based rather than phone-based", () => {
-    const screen = render(<Profile />);
+  it("describes push delivery as device-based rather than phone-based", async () => {
+    const screen = await render(<Profile />);
 
     expect(screen.getByText(/registered device/)).toBeTruthy();
   });
 
   it("lets an adult account hide cannabis without entering the parental PIN", async () => {
-    const screen = render(<Profile />);
+    const screen = await render(<Profile />);
     expect(screen.getByLabelText("Parental content control PIN").props).toMatchObject({
       autoComplete: "one-time-code",
       textContentType: "oneTimeCode",
       importantForAutofill: "no"
     });
-    fireEvent.press(screen.getByLabelText("Hide cannabis content"));
+    await fireEvent.press(screen.getByLabelText("Hide cannabis content"));
 
     await waitFor(() =>
       expect(mockUpdateContentControls).toHaveBeenCalledWith({
@@ -338,11 +346,11 @@ describe("Profile privacy controls", () => {
     expect(mockRetryMe).toHaveBeenCalled();
   });
 
-  it("adds age completion inside the existing content controls for a legacy account", () => {
+  it("adds age completion inside the existing content controls for a legacy account", async () => {
     mockUser.ageBand = "unknown";
     mockUser.cannabisEligible = false;
     mockUser.ageConfirmationRequired = true;
-    const screen = render(<Profile />);
+    const screen = await render(<Profile />);
     expect(screen.getByText("Cannabis content and parental lock")).toBeTruthy();
     expect(screen.getByLabelText("Complete age eligibility")).toBeTruthy();
     expect(screen.getByLabelText("Profile date of birth")).toBeTruthy();

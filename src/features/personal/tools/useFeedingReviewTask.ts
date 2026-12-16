@@ -46,8 +46,12 @@ async function readReceipt(scope: string): Promise<Receipt | null> {
   const stored = await taskStorage().getItem(scope);
   if (stored === null) return null;
   const receipt = JSON.parse(stored);
-  if (typeof receipt?.key !== "string" || !uuid.test(receipt.key) ||
-      typeof receipt?.toolRunId !== "string" || !objectId.test(receipt.toolRunId)) {
+  if (
+    typeof receipt?.key !== "string" ||
+    !uuid.test(receipt.key) ||
+    typeof receipt?.toolRunId !== "string" ||
+    !objectId.test(receipt.toolRunId)
+  ) {
     throw new Error("The earlier task reference could not be read.");
   }
   return { key: receipt.key, toolRunId: receipt.toolRunId };
@@ -66,17 +70,28 @@ function requestOptions(scope: Scope) {
   };
 }
 
-async function checkStatus(scope: Scope, key: string): Promise<Exclude<TaskStatus, "pending">> {
-  const result = await apiRequest(`/api/personal/tasks/save-status/${encodeURIComponent(key)}`, {
-    ...requestOptions(scope),
-    cache: "no-store",
-    params: { growId: scope.growId, plantId: scope.plantId || undefined }
-  });
+async function checkStatus(
+  scope: Scope,
+  key: string
+): Promise<Exclude<TaskStatus, "pending">> {
+  const result = await apiRequest(
+    `/api/personal/tasks/save-status/${encodeURIComponent(key)}`,
+    {
+      ...requestOptions(scope),
+      cache: "no-store",
+      params: { growId: scope.growId, plantId: scope.plantId || undefined }
+    }
+  );
   if (result?.receiptVersion === protocol) {
-    if (result.status === "saved" && typeof result.taskId === "string" && objectId.test(result.taskId)) {
+    if (
+      result.status === "saved" &&
+      typeof result.taskId === "string" &&
+      objectId.test(result.taskId)
+    ) {
       return "saved";
     }
-    if (result.status === "unconfirmed" || result.status === "removed") return result.status;
+    if (result.status === "unconfirmed" || result.status === "removed")
+      return result.status;
   }
   throw new Error("The task save could not be checked.");
 }
@@ -108,34 +123,53 @@ async function submitTask(scope: Scope, receipt: Receipt, draft: FeedingReviewTa
   });
   const task = result?.task;
   const taskId = task?.id ?? task?._id;
-  if (result?.receiptVersion !== protocol || result?.success !== true ||
-      typeof taskId !== "string" || !objectId.test(taskId) ||
-      task.growId !== scope.growId || (task.plantId ?? null) !== scope.plantId ||
-      task.sourceToolRunId !== receipt.toolRunId) {
+  if (
+    result?.receiptVersion !== protocol ||
+    result?.success !== true ||
+    typeof taskId !== "string" ||
+    !objectId.test(taskId) ||
+    task.growId !== scope.growId ||
+    (task.plantId ?? null) !== scope.plantId ||
+    task.sourceToolRunId !== receipt.toolRunId
+  ) {
     throw new Error("The task save could not be confirmed.");
   }
 }
 
-async function loadOriginalDraft(scope: Scope, receipt: Receipt): Promise<FeedingReviewTaskDraft> {
-  const result = await apiRequest(`/api/tools/runs/${encodeURIComponent(receipt.toolRunId)}`, {
-    ...requestOptions(scope),
-    cache: "no-store",
-    params: { workspaceType: "personal" }
-  });
+async function loadOriginalDraft(
+  scope: Scope,
+  receipt: Receipt
+): Promise<FeedingReviewTaskDraft> {
+  const result = await apiRequest(
+    `/api/tools/runs/${encodeURIComponent(receipt.toolRunId)}`,
+    {
+      ...requestOptions(scope),
+      cache: "no-store",
+      params: { workspaceType: "personal" }
+    }
+  );
   const row = result?.toolRun ?? result?.data?.toolRun ?? result;
   const run = normalizeToolRun(row);
   const snapshot = row?.immutableSnapshot;
   const draft = snapshot?.inputs?.reviewedFeedingTask;
-  if (run.id !== receipt.toolRunId || row?.workspaceType !== "personal" ||
-      run.growId !== scope.growId || (run.plantId ?? null) !== scope.plantId ||
-      row?.archivedAt ||
-      !["feeding-schedule", "feeding_schedule"].includes(String(run.toolType)) ||
-      row?.immutableSnapshotStored !== true || snapshot?.workspaceType !== "personal" ||
-      snapshot.workspaceId !== scope.accountId ||
-      snapshot.growId !== scope.growId || (snapshot.plantId ?? null) !== scope.plantId ||
-      draft?.version !== 1 || typeof draft.description !== "string" ||
-      typeof draft.dueDate !== "string" ||
-      (draft.sourceStage !== "feeding_schedule_review" && draft.sourceStage !== "feeding_risk_review")) {
+  if (
+    run.id !== receipt.toolRunId ||
+    row?.workspaceType !== "personal" ||
+    run.growId !== scope.growId ||
+    (run.plantId ?? null) !== scope.plantId ||
+    row?.archivedAt ||
+    !["feeding-schedule", "feeding_schedule"].includes(String(run.toolType)) ||
+    row?.immutableSnapshotStored !== true ||
+    snapshot?.workspaceType !== "personal" ||
+    snapshot.workspaceId !== scope.accountId ||
+    snapshot.growId !== scope.growId ||
+    (snapshot.plantId ?? null) !== scope.plantId ||
+    draft?.version !== 1 ||
+    typeof draft.description !== "string" ||
+    typeof draft.dueDate !== "string" ||
+    (draft.sourceStage !== "feeding_schedule_review" &&
+      draft.sourceStage !== "feeding_risk_review")
+  ) {
     throw new Error("The original reviewed plan could not be reopened.");
   }
   return draft;
@@ -154,11 +188,19 @@ export function useFeedingReviewTask(scope: Scope, captureCurrent: () => () => b
       void readReceipt(key).then(
         (receipt) => {
           if (stopped || activeScope.current !== key) return;
-          setState({ scope: key, recovery: receipt && { receipt, status: "pending" }, notice: "" });
+          setState({
+            scope: key,
+            recovery: receipt && { receipt, status: "pending" },
+            notice: ""
+          });
         },
         () => {
           if (stopped || activeScope.current !== key) return;
-          setState({ scope: key, recovery: null, notice: "Could not read the earlier task reference. Try reopening this plan." });
+          setState({
+            scope: key,
+            recovery: null,
+            notice: "Could not read the earlier task reference. Try reopening this plan."
+          });
         }
       );
     }
@@ -184,7 +226,7 @@ export function useFeedingReviewTask(scope: Scope, captureCurrent: () => () => b
       return await run(current);
     } finally {
       savingScopes.delete(key);
-      setBusyScope((running) => running === key ? "" : running);
+      setBusyScope((running) => (running === key ? "" : running));
     }
   }
 
@@ -195,18 +237,28 @@ export function useFeedingReviewTask(scope: Scope, captureCurrent: () => () => b
       report({ receipt, status: "saved" });
       return true;
     } catch {
-      report({ receipt, status: "pending" }, "We couldn’t confirm the task. Check the earlier save before retrying.");
+      report(
+        { receipt, status: "pending" },
+        "We couldn’t confirm the task. Check the earlier save before retrying."
+      );
       return false;
     }
   }
 
-  function create(draft: FeedingReviewTaskDraft, saveRun: () => Promise<string | null>, isReviewed: () => boolean) {
+  function create(
+    draft: FeedingReviewTaskDraft,
+    saveRun: () => Promise<string | null>,
+    isReviewed: () => boolean
+  ) {
     return perform(async (current) => {
       let receipt: Receipt | null;
       try {
         receipt = await readReceipt(key);
       } catch {
-        report(null, "The earlier task reference could not be read. Reopen this plan before saving.");
+        report(
+          null,
+          "The earlier task reference could not be read. Reopen this plan before saving."
+        );
         return false;
       }
       if (receipt) {
@@ -216,9 +268,12 @@ export function useFeedingReviewTask(scope: Scope, captureCurrent: () => () => b
       const saveKey = journalSaveKey();
       try {
         if (!current()) return false;
-        if (await checkStatus(scope, saveKey) !== "unconfirmed") return false;
+        if ((await checkStatus(scope, saveKey)) !== "unconfirmed") return false;
       } catch {
-        report(null, "Task saving is temporarily unavailable. Your reviewed plan is still here.");
+        report(
+          null,
+          "Task saving is temporarily unavailable. Your reviewed plan is still here."
+        );
         return false;
       }
       if (!current()) return false;
@@ -233,7 +288,10 @@ export function useFeedingReviewTask(scope: Scope, captureCurrent: () => () => b
         const storage = taskStorage();
         await storage.setItem(key, JSON.stringify(receipt));
       } catch {
-        report(null, "The task reference could not be kept on this device. No task was submitted.");
+        report(
+          null,
+          "The task reference could not be kept on this device. No task was submitted."
+        );
         return false;
       }
       if (!current()) {
@@ -268,7 +326,8 @@ export function useFeedingReviewTask(scope: Scope, captureCurrent: () => () => b
   function dismiss() {
     return perform(async (current) => {
       const recovery = state?.scope === key ? state.recovery : null;
-      if (!recovery || (recovery.status !== "saved" && recovery.status !== "removed")) return;
+      if (!recovery || (recovery.status !== "saved" && recovery.status !== "removed"))
+        return;
       try {
         const receipt = await readReceipt(key);
         if (!current() || receipt?.key !== recovery.receipt.key) return;

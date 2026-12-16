@@ -18,8 +18,8 @@ import FacilityContextualTools from "@/components/facility/FacilityContextualToo
 describe("workspace contextual tool accessibility", () => {
   beforeEach(() => mockPush.mockReset());
 
-  it("exposes Commercial tool links under a heading with touch-sized targets", () => {
-    const screen = render(
+  it("exposes Commercial tool links under a heading with touch-sized targets", async () => {
+    const screen = await render(
       <CommercialContextualTools
         title="Commercial record tools"
         tools={["diagnose"]}
@@ -35,8 +35,8 @@ describe("workspace contextual tool accessibility", () => {
     expect(link.props.href).toContain("batchId=batch-1");
   });
 
-  it("exposes Facility tool links under a heading with touch-sized targets", () => {
-    const screen = render(
+  it("exposes Facility tool links under a heading with touch-sized targets", async () => {
+    const screen = await render(
       <FacilityContextualTools
         title="Facility record tools"
         tools={["diagnose"]}
@@ -50,7 +50,7 @@ describe("workspace contextual tool accessibility", () => {
     expect(StyleSheet.flatten(link.props.style)).toEqual(
       expect.objectContaining({ minHeight: 44 })
     );
-    fireEvent.press(link);
+    await fireEvent.press(link);
     expect(mockPush).toHaveBeenCalledWith(expect.stringContaining("plantId=plant-1"));
   });
 });

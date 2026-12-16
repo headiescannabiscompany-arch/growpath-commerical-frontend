@@ -13,8 +13,8 @@ jest.mock("expo-router", () => {
 });
 
 describe("ToolsRootRoute", () => {
-  it("redirects the old root tools shell to the connected personal tools hub", () => {
-    const screen = render(<ToolsRootRoute />);
+  it("redirects the old root tools shell to the connected personal tools hub", async () => {
+    const screen = await render(<ToolsRootRoute />);
 
     expect(screen.getByLabelText("Redirect /home/personal/tools")).toBeTruthy();
     expect(screen.queryByText(/tools hub shell/i)).toBeNull();

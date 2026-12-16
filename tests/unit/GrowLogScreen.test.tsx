@@ -32,14 +32,14 @@ describe("GrowLogScreen", () => {
   it("loads personal logs for the selected grow and opens the personal log route", async () => {
     mockListPersonalLogs.mockResolvedValue([]);
 
-    const screen = render(<GrowLogScreen />);
+    const screen = await render(<GrowLogScreen />);
 
     await waitFor(() =>
       expect(mockListPersonalLogs).toHaveBeenCalledWith({ growId: "grow-1" })
     );
     await waitFor(() => expect(screen.getByText("No log entries yet")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Record Log"));
+    await fireEvent.press(screen.getByText("Record Log"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/personal/logs/new?growId=grow-1");
   });
@@ -55,7 +55,7 @@ describe("GrowLogScreen", () => {
       }
     ]);
 
-    const screen = render(<GrowLogScreen />);
+    const screen = await render(<GrowLogScreen />);
 
     await waitFor(() => expect(screen.getByText("Canopy check")).toBeTruthy());
     expect(screen.getByText("Raised the light and checked airflow.")).toBeTruthy();

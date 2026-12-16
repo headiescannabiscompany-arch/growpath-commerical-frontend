@@ -135,7 +135,7 @@ describe("AutoGrowCalendarToolRoute", () => {
   });
 
   it("creates tasks from the generated grow calendar schedule", async () => {
-    const screen = render(<AutoGrowCalendarToolRoute />);
+    const screen = await render(<AutoGrowCalendarToolRoute />);
 
     await waitFor(() =>
       expect(
@@ -177,24 +177,24 @@ describe("AutoGrowCalendarToolRoute", () => {
       ).props.value
     ).toBe("74");
 
-    fireEvent.press(screen.getByLabelText("Auto Grow Calendar Start date"));
-    fireEvent(
+    await fireEvent.press(screen.getByLabelText("Auto Grow Calendar Start date"));
+    await fireEvent(
       screen.getByLabelText("Auto Grow Calendar Start date year"),
       "valueChange",
       2026
     );
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText("Auto Grow Calendar Start date month"),
       "valueChange",
       7
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Auto Grow Calendar Start date day 2026-07-07")
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Auto Grow Calendar Start date use selected date")
     );
-    fireEvent.press(screen.getByLabelText("Run Auto Grow Calendar"));
+    await fireEvent.press(screen.getByLabelText("Run Auto Grow Calendar"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -214,7 +214,7 @@ describe("AutoGrowCalendarToolRoute", () => {
       expect(screen.getByText("Auto Grow Calendar result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Calendar Tasks"));
+    await fireEvent.press(screen.getByText("Create Calendar Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(

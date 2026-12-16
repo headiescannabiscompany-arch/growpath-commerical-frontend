@@ -120,7 +120,7 @@ jest.mock("@/api/nutrientRecipes", () => ({
 }));
 
 async function renderNpkToolScreen() {
-  const screen = render(<NpkToolScreen />);
+  const screen = await render(<NpkToolScreen />);
   await act(async () => {});
   return screen;
 }
@@ -216,15 +216,19 @@ describe("NpkToolScreen", () => {
     ]);
     const screen = await renderNpkToolScreen();
 
-    fireEvent.press(screen.getByText("Living mix v1"));
-    fireEvent(screen.getByLabelText("Recipe to compare"), "valueChange", "recipe-2");
-    fireEvent.press(screen.getByRole("button", { name: "Compare saved recipes" }));
+    await fireEvent.press(screen.getByText("Living mix v1"));
+    await fireEvent(
+      screen.getByLabelText("Recipe to compare"),
+      "valueChange",
+      "recipe-2"
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Compare saved recipes" }));
     await waitFor(() =>
       expect(mockCompareNutrientRecipes).toHaveBeenCalledWith("recipe-1", "recipe-2")
     );
     expect(screen.getByRole("header", { name: "Recipe differences" })).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Create zero-stock not-for-sale product draft"
       })
@@ -236,7 +240,7 @@ describe("NpkToolScreen", () => {
       )
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Create planned production batch without changing inventory"
       })
@@ -317,17 +321,23 @@ describe("NpkToolScreen", () => {
     expect(screen.getByText(/Build up to 20 product rows/)).toBeTruthy();
     expect(screen.getByText(/Label N-P2O5-K2O uses elemental N/)).toBeTruthy();
 
-    fireEvent.changeText(screen.getByPlaceholderText("Product name"), "Kelp meal");
-    fireEvent.changeText(screen.getByPlaceholderText("Amount"), "100");
-    fireEvent.press(screen.getByText("ml"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Product name"), "Kelp meal");
+    await fireEvent.changeText(screen.getByPlaceholderText("Amount"), "100");
+    await fireEvent.press(screen.getByText("ml"));
     expect(
       screen.getByText(/1 g\/ml is an assumption unless the label provides density/i)
     ).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 N percent"), "3");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 P2O5 percent"), "1");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 K2O percent"), "2");
+    await fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 N percent"), "3");
+    await fireEvent.changeText(
+      screen.getByLabelText("NPK ingredient 1 P2O5 percent"),
+      "1"
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("NPK ingredient 1 K2O percent"),
+      "2"
+    );
 
-    fireEvent.press(screen.getByText("Calculate recipe"));
+    await fireEvent.press(screen.getByText("Calculate recipe"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -370,14 +380,23 @@ describe("NpkToolScreen", () => {
   it("opens grow-aware Ask AI with current labels and deterministic calculator instructions", async () => {
     const screen = await renderNpkToolScreen();
 
-    fireEvent.changeText(screen.getByPlaceholderText("e.g. Veg base"), "Kelp veg feed");
-    fireEvent.changeText(screen.getByPlaceholderText("Product name"), "Kelp meal");
-    fireEvent.changeText(screen.getByPlaceholderText("Amount"), "100");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 N percent"), "3");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 P2O5 percent"), "1");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 K2O percent"), "2");
+    await fireEvent.changeText(
+      screen.getByPlaceholderText("e.g. Veg base"),
+      "Kelp veg feed"
+    );
+    await fireEvent.changeText(screen.getByPlaceholderText("Product name"), "Kelp meal");
+    await fireEvent.changeText(screen.getByPlaceholderText("Amount"), "100");
+    await fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 N percent"), "3");
+    await fireEvent.changeText(
+      screen.getByLabelText("NPK ingredient 1 P2O5 percent"),
+      "1"
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("NPK ingredient 1 K2O percent"),
+      "2"
+    );
 
-    fireEvent.press(screen.getByLabelText("Ask AI to build nutrient mix"));
+    await fireEvent.press(screen.getByLabelText("Ask AI to build nutrient mix"));
 
     expect(mockRouterPush).toHaveBeenCalledWith(
       expect.stringMatching(/^\/home\/personal\/ai\?prompt=/)
@@ -392,23 +411,23 @@ describe("NpkToolScreen", () => {
 
   it("submits a synthetic dry target, pound row and traceable density, then invalidates stale results", async () => {
     const screen = await renderNpkToolScreen();
-    fireEvent(screen.getByLabelText("NPK recipe mode"), "valueChange", "build_dry_blend");
+    await fireEvent(screen.getByLabelText("NPK recipe mode"), "valueChange", "build_dry_blend");
     expect(screen.getByText(/Dry nutrients can create dust/)).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("NPK dry mix weight pounds"), "2");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 name"), "Synthetic A");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 amount"), "1");
-    fireEvent.press(screen.getByLabelText("NPK ingredient 1 unit lb"));
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 density g/ml"), "0.5");
-    fireEvent(
+    await fireEvent.changeText(screen.getByLabelText("NPK dry mix weight pounds"), "2");
+    await fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 name"), "Synthetic A");
+    await fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 amount"), "1");
+    await fireEvent.press(screen.getByLabelText("NPK ingredient 1 unit lb"));
+    await fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 density g/ml"), "0.5");
+    await fireEvent(
       screen.getByLabelText("NPK ingredient 1 density source"),
       "valueChange",
       "measured"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("NPK ingredient 1 density reference"),
       "Synthetic measurement only"
     );
-    fireEvent.press(screen.getByText("Calculate recipe"));
+    await fireEvent.press(screen.getByText("Calculate recipe"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "npk-recipe",
@@ -432,7 +451,7 @@ describe("NpkToolScreen", () => {
       )
     );
     await waitFor(() => expect(screen.getByText("NPK recipe result")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("NPK dry mix weight pounds"), "3");
+    await fireEvent.changeText(screen.getByLabelText("NPK dry mix weight pounds"), "3");
     await waitFor(() => expect(screen.queryByText("NPK recipe result")).toBeNull());
   });
 
@@ -460,9 +479,9 @@ describe("NpkToolScreen", () => {
       }
     ]);
     const screen = await renderNpkToolScreen();
-    fireEvent.press(screen.getByText(/Synthetic dry batch.*v1/));
+    await fireEvent.press(screen.getByText(/Synthetic dry batch.*v1/));
     expect(screen.getByLabelText("NPK dry batch weight").props.value).toBe("32");
-    fireEvent.press(screen.getByText("Calculate recipe"));
+    await fireEvent.press(screen.getByText("Calculate recipe"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "npk-recipe",
@@ -478,18 +497,27 @@ describe("NpkToolScreen", () => {
   it("creates a source-linked NPK recipe task plan from the saved ToolRun", async () => {
     const screen = await renderNpkToolScreen();
 
-    fireEvent.changeText(screen.getByPlaceholderText("e.g. Veg base"), "Kelp veg feed");
-    fireEvent.changeText(screen.getByPlaceholderText("Product name"), "Kelp meal");
-    fireEvent.changeText(screen.getByPlaceholderText("Amount"), "100");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 N percent"), "3");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 P2O5 percent"), "1");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 K2O percent"), "2");
+    await fireEvent.changeText(
+      screen.getByPlaceholderText("e.g. Veg base"),
+      "Kelp veg feed"
+    );
+    await fireEvent.changeText(screen.getByPlaceholderText("Product name"), "Kelp meal");
+    await fireEvent.changeText(screen.getByPlaceholderText("Amount"), "100");
+    await fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 N percent"), "3");
+    await fireEvent.changeText(
+      screen.getByLabelText("NPK ingredient 1 P2O5 percent"),
+      "1"
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("NPK ingredient 1 K2O percent"),
+      "2"
+    );
 
-    fireEvent.press(screen.getByText("Calculate recipe"));
+    await fireEvent.press(screen.getByText("Calculate recipe"));
 
     await waitFor(() => expect(screen.getByText("NPK recipe result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Recipe Task Plan"));
+    await fireEvent.press(screen.getByText("Create Recipe Task Plan"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -535,14 +563,23 @@ describe("NpkToolScreen", () => {
   it("does not expose a storefront handoff for an unsaved Personal calculation", async () => {
     const screen = await renderNpkToolScreen();
 
-    fireEvent.changeText(screen.getByPlaceholderText("e.g. Veg base"), "Kelp veg feed");
-    fireEvent.changeText(screen.getByPlaceholderText("Product name"), "Kelp meal");
-    fireEvent.changeText(screen.getByPlaceholderText("Amount"), "100");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 N percent"), "3");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 P2O5 percent"), "1");
-    fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 K2O percent"), "2");
+    await fireEvent.changeText(
+      screen.getByPlaceholderText("e.g. Veg base"),
+      "Kelp veg feed"
+    );
+    await fireEvent.changeText(screen.getByPlaceholderText("Product name"), "Kelp meal");
+    await fireEvent.changeText(screen.getByPlaceholderText("Amount"), "100");
+    await fireEvent.changeText(screen.getByLabelText("NPK ingredient 1 N percent"), "3");
+    await fireEvent.changeText(
+      screen.getByLabelText("NPK ingredient 1 P2O5 percent"),
+      "1"
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("NPK ingredient 1 K2O percent"),
+      "2"
+    );
 
-    fireEvent.press(screen.getByText("Calculate recipe"));
+    await fireEvent.press(screen.getByText("Calculate recipe"));
 
     await waitFor(() => expect(screen.getByText("NPK recipe result")).toBeTruthy());
 
@@ -565,9 +602,9 @@ describe("NpkToolScreen", () => {
       }
     ]);
     const screen = await renderNpkToolScreen();
-    fireEvent.press(screen.getByText(/Legacy liquid.*v1/));
+    await fireEvent.press(screen.getByText(/Legacy liquid.*v1/));
     expect(screen.getByLabelText("NPK ingredient 1 density g/ml").props.value).toBe("");
-    fireEvent.press(screen.getByText("Calculate recipe"));
+    await fireEvent.press(screen.getByText("Calculate recipe"));
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
         "npk-recipe",

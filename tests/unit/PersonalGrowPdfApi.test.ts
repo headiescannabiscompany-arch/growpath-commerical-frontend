@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+import "../fixtures/scopedJestDom";
 import { API_URL } from "@/api/apiRequest";
 import {
   PERSONAL_GROW_PDF_MAX_BYTES,

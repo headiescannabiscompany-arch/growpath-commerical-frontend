@@ -218,7 +218,8 @@ export default function ToolsLayout() {
     <GeneticsInventoryAccess.Provider
       value={{
         canOpen: isGeneticsInventory && canOpenTool,
-        lockedNotice: isGeneticsInventory && !canOpenTool ? <CannabisToolAccessNotice /> : null
+        lockedNotice:
+          isGeneticsInventory && !canOpenTool ? <CannabisToolAccessNotice /> : null
       }}
     >
       {screens}

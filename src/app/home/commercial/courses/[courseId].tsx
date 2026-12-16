@@ -528,7 +528,8 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
           if (
             cleanId(lesson.id || lesson._id) !== lessonId ||
             lesson.mediaSourceRevision !== previousRevision
-          ) return [lesson];
+          )
+            return [lesson];
           return patch ? [{ ...lesson, ...patch }] : [];
         })
       };
@@ -545,18 +546,25 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
     if (!latest || cleanId(latest.id || latest._id) !== courseId) {
       throw new Error("Saved course not available.");
     }
-    const lesson = latest.lessons?.find((item) => cleanId(item.id || item._id) === lessonId);
+    const lesson = latest.lessons?.find(
+      (item) => cleanId(item.id || item._id) === lessonId
+    );
     if (!lesson) {
       mergeSavedReviewLesson(lessonId, previousRevision, null, latest.status);
       setMediaReviewTarget(null);
       setMessage("That lesson is no longer available for review.");
       return null;
     }
-    mergeSavedReviewLesson(lessonId, previousRevision, {
-      ...lesson,
-      mediaSourceRevision: lesson.mediaSourceRevision,
-      mediaReviewNeeded: lesson.mediaReviewNeeded
-    }, latest.status);
+    mergeSavedReviewLesson(
+      lessonId,
+      previousRevision,
+      {
+        ...lesson,
+        mediaSourceRevision: lesson.mediaSourceRevision,
+        mediaReviewNeeded: lesson.mediaReviewNeeded
+      },
+      latest.status
+    );
     if (latest.status !== "draft" || !reviewableSourceRevision(lesson)) {
       setMediaReviewTarget(null);
       setMessage("There is no saved draft video available to review for this lesson.");
@@ -769,7 +777,9 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
         courseId={course?.id || course?._id}
         requestedCourseId={courseId}
         mode="creator"
-        eligible={Boolean(course && !loading && !error && !ordinaryCourseBusy && !learnerPreview)}
+        eligible={Boolean(
+          course && !loading && !error && !ordinaryCourseBusy && !learnerPreview
+        )}
       />
 
       {learnerPreview && course ? (
@@ -1158,149 +1168,169 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
               const sourceRevision = reviewableSourceRevision(lesson);
               const canReview = Boolean(
                 course?.status === "draft" &&
-                cleanId(course.id || course._id) === courseId && lessonId && sourceRevision
+                cleanId(course.id || course._id) === courseId &&
+                lessonId &&
+                sourceRevision
               );
-              const reviewOpen = canReview && mediaReviewTarget?.courseId === courseId &&
+              const reviewOpen =
+                canReview &&
+                mediaReviewTarget?.courseId === courseId &&
                 mediaReviewTarget.lessonId === lessonId;
-              const unsavedSource = editingLessonId === lessonId && Boolean(
-                lessonVideoFile || lessonVideoAssetId !== (lesson.videoAssetId || "") ||
-                !sameLessonMediaSource(lessonMediaDraft, lessonMediaDraftFromLesson(lesson))
-              );
-              return <View key={lessonId || String(index)} style={styles.row}>
-                <Text style={styles.rowTitle}>
-                  {lesson.title || `Lesson ${index + 1}`}
-                </Text>
-                <Text style={styles.muted}>
-                  {[lesson.status || "draft", lesson.order && `order ${lesson.order}`]
-                    .filter(Boolean)
-                    .join(" | ")}
-                </Text>
-                {lesson.body ? <Text style={styles.body}>{lesson.body}</Text> : null}
-                {lesson.lessonType ||
-                lesson.relatedProductIds?.length ||
-                lesson.relatedLiveIds?.length ||
-                lesson.forumThreadId ||
-                lesson.taskTemplate?.title ? (
+              const unsavedSource =
+                editingLessonId === lessonId &&
+                Boolean(
+                  lessonVideoFile ||
+                  lessonVideoAssetId !== (lesson.videoAssetId || "") ||
+                  !sameLessonMediaSource(
+                    lessonMediaDraft,
+                    lessonMediaDraftFromLesson(lesson)
+                  )
+                );
+              return (
+                <View key={lessonId || String(index)} style={styles.row}>
+                  <Text style={styles.rowTitle}>
+                    {lesson.title || `Lesson ${index + 1}`}
+                  </Text>
                   <Text style={styles.muted}>
-                    {[
-                      lesson.lessonType && `Type ${lesson.lessonType}`,
-                      Array.isArray(lesson.relatedProductIds) &&
-                        lesson.relatedProductIds.length &&
-                        `Products ${lesson.relatedProductIds.join(", ")}`,
-                      Array.isArray(lesson.relatedLiveIds) &&
-                        lesson.relatedLiveIds.length &&
-                        `Lives ${lesson.relatedLiveIds.join(", ")}`,
-                      lesson.forumThreadId && `Forum/Q&A ${lesson.forumThreadId}`,
-                      lesson.externalVideoUrl && `Video ${lesson.externalVideoUrl}`,
-                      Array.isArray(lesson.documentUrls) &&
-                        lesson.documentUrls.length &&
-                        `Docs ${lesson.documentUrls.length}`,
-                      lesson.taskTemplate?.title && `Task ${lesson.taskTemplate.title}`
-                    ]
+                    {[lesson.status || "draft", lesson.order && `order ${lesson.order}`]
                       .filter(Boolean)
                       .join(" | ")}
                   </Text>
-                ) : null}
-                {canReview ? (
-                  <Text style={styles.muted}>
-                    {lesson.mediaReviewNeeded ? "Video review needed" : "Current video reviewed"}
-                  </Text>
-                ) : null}
-                {!coursePublished ? (
-                  <>
-                    <View style={styles.actions}>
-                      <Pressable
-                        accessibilityLabel={`Edit lesson ${lesson.title || index + 1}`}
-                        accessibilityRole="button"
-                        disabled={courseBusy}
-                        onPress={() => editLesson(lesson)}
-                        style={styles.secondaryAction}
-                      >
-                        <Text style={styles.secondaryActionText}>Edit</Text>
-                      </Pressable>
-                      {canReview && !reviewOpen ? (
+                  {lesson.body ? <Text style={styles.body}>{lesson.body}</Text> : null}
+                  {lesson.lessonType ||
+                  lesson.relatedProductIds?.length ||
+                  lesson.relatedLiveIds?.length ||
+                  lesson.forumThreadId ||
+                  lesson.taskTemplate?.title ? (
+                    <Text style={styles.muted}>
+                      {[
+                        lesson.lessonType && `Type ${lesson.lessonType}`,
+                        Array.isArray(lesson.relatedProductIds) &&
+                          lesson.relatedProductIds.length &&
+                          `Products ${lesson.relatedProductIds.join(", ")}`,
+                        Array.isArray(lesson.relatedLiveIds) &&
+                          lesson.relatedLiveIds.length &&
+                          `Lives ${lesson.relatedLiveIds.join(", ")}`,
+                        lesson.forumThreadId && `Forum/Q&A ${lesson.forumThreadId}`,
+                        lesson.externalVideoUrl && `Video ${lesson.externalVideoUrl}`,
+                        Array.isArray(lesson.documentUrls) &&
+                          lesson.documentUrls.length &&
+                          `Docs ${lesson.documentUrls.length}`,
+                        lesson.taskTemplate?.title && `Task ${lesson.taskTemplate.title}`
+                      ]
+                        .filter(Boolean)
+                        .join(" | ")}
+                    </Text>
+                  ) : null}
+                  {canReview ? (
+                    <Text style={styles.muted}>
+                      {lesson.mediaReviewNeeded
+                        ? "Video review needed"
+                        : "Current video reviewed"}
+                    </Text>
+                  ) : null}
+                  {!coursePublished ? (
+                    <>
+                      <View style={styles.actions}>
                         <Pressable
-                          accessibilityLabel={`Review current video for ${lesson.title || `lesson ${index + 1}`}`}
+                          accessibilityLabel={`Edit lesson ${lesson.title || index + 1}`}
                           accessibilityRole="button"
-                          disabled={courseBusy || loading || unsavedSource}
-                          onPress={() => setMediaReviewTarget({ courseId, lessonId })}
-                          style={[
-                            styles.secondaryAction,
-                            (courseBusy || loading || unsavedSource) && styles.disabled
-                          ]}
+                          disabled={courseBusy}
+                          onPress={() => editLesson(lesson)}
+                          style={styles.secondaryAction}
                         >
-                          <Text style={styles.secondaryActionText}>Review current video</Text>
+                          <Text style={styles.secondaryActionText}>Edit</Text>
                         </Pressable>
-                      ) : null}
-                      <Pressable
-                        accessibilityLabel={`Remove lesson ${lesson.title || index + 1}`}
-                        accessibilityRole="button"
-                        disabled={courseBusy}
-                        onPress={() =>
-                          setDeleteLessonId(cleanId(lesson.id || lesson._id))
-                        }
-                        style={styles.dangerAction}
-                      >
-                        <Text style={styles.dangerActionText}>Remove</Text>
-                      </Pressable>
-                    </View>
-                    {canReview && unsavedSource ? (
-                      <Text style={styles.muted}>Save the video changes before reviewing it.</Text>
-                    ) : null}
-                    {reviewOpen ? (
-                      <CommercialLessonMediaReview
-                        key={JSON.stringify([courseId, lessonId, sourceRevision])}
-                        courseId={courseId}
-                        lessonId={lessonId}
-                        sourceRevision={sourceRevision}
-                        lesson={lesson}
-                        disabled={ordinaryCourseBusy || loading || unsavedSource}
-                        onBusyChange={setMediaReviewBusy}
-                        onCancel={() => setMediaReviewTarget(null)}
-                        onReload={(signal) => reloadReviewLesson(lessonId, sourceRevision, signal)}
-                        onSaved={(saved) => {
-                          mergeSavedReviewLesson(lessonId, sourceRevision, {
-                            mediaSource: saved.mediaSource,
-                            mediaReviewNeeded: saved.mediaReviewNeeded
-                          });
-                          setMediaReviewTarget(null);
-                          setMessage("Video review saved.");
-                        }}
-                      />
-                    ) : null}
-                    {deleteLessonId === cleanId(lesson.id || lesson._id) ? (
-                      <View style={styles.warningBox}>
-                        <Text style={styles.warningTitle}>Remove this lesson?</Text>
-                        <Text style={styles.warningText}>
-                          The lesson will be removed from the course. A reusable Video
-                          Library item will remain available.
-                        </Text>
-                        <View style={styles.actions}>
+                        {canReview && !reviewOpen ? (
                           <Pressable
-                            accessibilityLabel={`Confirm removal of lesson ${lesson.title || index + 1}`}
+                            accessibilityLabel={`Review current video for ${lesson.title || `lesson ${index + 1}`}`}
                             accessibilityRole="button"
-                            disabled={courseBusy}
-                            onPress={() =>
-                              void removeLesson(cleanId(lesson.id || lesson._id))
-                            }
-                            style={styles.dangerAction}
+                            disabled={courseBusy || loading || unsavedSource}
+                            onPress={() => setMediaReviewTarget({ courseId, lessonId })}
+                            style={[
+                              styles.secondaryAction,
+                              (courseBusy || loading || unsavedSource) && styles.disabled
+                            ]}
                           >
-                            <Text style={styles.dangerActionText}>Confirm Remove</Text>
+                            <Text style={styles.secondaryActionText}>
+                              Review current video
+                            </Text>
                           </Pressable>
-                          <Pressable
-                            accessibilityRole="button"
-                            disabled={courseBusy}
-                            onPress={() => setDeleteLessonId("")}
-                            style={styles.secondaryAction}
-                          >
-                            <Text style={styles.secondaryActionText}>Keep Lesson</Text>
-                          </Pressable>
-                        </View>
+                        ) : null}
+                        <Pressable
+                          accessibilityLabel={`Remove lesson ${lesson.title || index + 1}`}
+                          accessibilityRole="button"
+                          disabled={courseBusy}
+                          onPress={() =>
+                            setDeleteLessonId(cleanId(lesson.id || lesson._id))
+                          }
+                          style={styles.dangerAction}
+                        >
+                          <Text style={styles.dangerActionText}>Remove</Text>
+                        </Pressable>
                       </View>
-                    ) : null}
-                  </>
-                ) : null}
-              </View>;
+                      {canReview && unsavedSource ? (
+                        <Text style={styles.muted}>
+                          Save the video changes before reviewing it.
+                        </Text>
+                      ) : null}
+                      {reviewOpen ? (
+                        <CommercialLessonMediaReview
+                          key={JSON.stringify([courseId, lessonId, sourceRevision])}
+                          courseId={courseId}
+                          lessonId={lessonId}
+                          sourceRevision={sourceRevision}
+                          lesson={lesson}
+                          disabled={ordinaryCourseBusy || loading || unsavedSource}
+                          onBusyChange={setMediaReviewBusy}
+                          onCancel={() => setMediaReviewTarget(null)}
+                          onReload={(signal) =>
+                            reloadReviewLesson(lessonId, sourceRevision, signal)
+                          }
+                          onSaved={(saved) => {
+                            mergeSavedReviewLesson(lessonId, sourceRevision, {
+                              mediaSource: saved.mediaSource,
+                              mediaReviewNeeded: saved.mediaReviewNeeded
+                            });
+                            setMediaReviewTarget(null);
+                            setMessage("Video review saved.");
+                          }}
+                        />
+                      ) : null}
+                      {deleteLessonId === cleanId(lesson.id || lesson._id) ? (
+                        <View style={styles.warningBox}>
+                          <Text style={styles.warningTitle}>Remove this lesson?</Text>
+                          <Text style={styles.warningText}>
+                            The lesson will be removed from the course. A reusable Video
+                            Library item will remain available.
+                          </Text>
+                          <View style={styles.actions}>
+                            <Pressable
+                              accessibilityLabel={`Confirm removal of lesson ${lesson.title || index + 1}`}
+                              accessibilityRole="button"
+                              disabled={courseBusy}
+                              onPress={() =>
+                                void removeLesson(cleanId(lesson.id || lesson._id))
+                              }
+                              style={styles.dangerAction}
+                            >
+                              <Text style={styles.dangerActionText}>Confirm Remove</Text>
+                            </Pressable>
+                            <Pressable
+                              accessibilityRole="button"
+                              disabled={courseBusy}
+                              onPress={() => setDeleteLessonId("")}
+                              style={styles.secondaryAction}
+                            >
+                              <Text style={styles.secondaryActionText}>Keep Lesson</Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      ) : null}
+                    </>
+                  ) : null}
+                </View>
+              );
             })}
           </View>
         ) : (

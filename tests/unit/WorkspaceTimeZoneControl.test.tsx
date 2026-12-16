@@ -90,12 +90,12 @@ describe("WorkspaceTimeZoneControl", () => {
     mockPatchWorkspaceTimeZone
       .mockRejectedValueOnce(new Error("Temporary network failure"))
       .mockResolvedValueOnce(configured("America/Chicago", 6));
-    const screen = render(<Harness canConfigure />);
+    const screen = await render(<Harness canConfigure />);
     const input = await screen.findByLabelText("IANA workspace time zone");
-    fireEvent.changeText(input, "America/Chicago");
-    fireEvent.press(screen.getByLabelText("Save workspace time zone"));
+    await fireEvent.changeText(input, "America/Chicago");
+    await fireEvent.press(screen.getByLabelText("Save workspace time zone"));
     await screen.findByText("Temporary network failure");
-    fireEvent.press(screen.getByLabelText("Save workspace time zone"));
+    await fireEvent.press(screen.getByLabelText("Save workspace time zone"));
 
     await screen.findByText(/Facility time zone saved as America\/Chicago, version 6/i);
     expect(mockPatchWorkspaceTimeZone).toHaveBeenCalledTimes(2);
@@ -119,16 +119,16 @@ describe("WorkspaceTimeZoneControl", () => {
       .mockResolvedValueOnce(configured())
       .mockResolvedValueOnce(configured("America/Denver", 6));
     mockPatchWorkspaceTimeZone.mockRejectedValue(conflict);
-    const screen = render(<Harness canConfigure />);
-    fireEvent.changeText(
+    const screen = await render(<Harness canConfigure />);
+    await fireEvent.changeText(
       await screen.findByLabelText("IANA workspace time zone"),
       "America/Chicago"
     );
-    fireEvent.press(screen.getByLabelText("Save workspace time zone"));
+    await fireEvent.press(screen.getByLabelText("Save workspace time zone"));
 
     await screen.findByText(/setting or your access changed/i);
     expect(screen.queryByLabelText("Save workspace time zone")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Reload authoritative workspace time zone"));
+    await fireEvent.press(screen.getByLabelText("Reload authoritative workspace time zone"));
     await screen.findByText(/Authoritative setting: America\/Denver · version 6/i);
     expect(screen.getByLabelText("IANA workspace time zone").props.value).toBe(
       "America/Denver"
@@ -142,12 +142,12 @@ describe("WorkspaceTimeZoneControl", () => {
       { code: "BUSINESS_DESK_TIME_ZONE_OWNER_REQUIRED", status: 403 }
     );
     mockPatchWorkspaceTimeZone.mockRejectedValue(forbidden);
-    const screen = render(<Harness canConfigure />);
-    fireEvent.changeText(
+    const screen = await render(<Harness canConfigure />);
+    await fireEvent.changeText(
       await screen.findByLabelText("IANA workspace time zone"),
       "America/Chicago"
     );
-    fireEvent.press(screen.getByLabelText("Save workspace time zone"));
+    await fireEvent.press(screen.getByLabelText("Save workspace time zone"));
 
     await screen.findByText(/Only the current Facility owner can change this setting/i);
     expect(
@@ -157,7 +157,7 @@ describe("WorkspaceTimeZoneControl", () => {
   });
 
   it("never exposes configuration controls to a Facility Manager", async () => {
-    const screen = render(<Harness canConfigure={false} />);
+    const screen = await render(<Harness canConfigure={false} />);
     await screen.findByText(/Authoritative setting: America\/New_York · version 5/i);
     expect(screen.queryByLabelText("IANA workspace time zone")).toBeNull();
     expect(screen.queryByLabelText("Save workspace time zone")).toBeNull();

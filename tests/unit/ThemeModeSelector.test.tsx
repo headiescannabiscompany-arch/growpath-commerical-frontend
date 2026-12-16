@@ -38,8 +38,8 @@ describe("ThemeModeSelector", () => {
     mockDisableLocationAuto.mockResolvedValue(undefined);
   });
 
-  it("exposes appearance modes as one selected radio group", () => {
-    const screen = render(<ThemeModeSelector />);
+  it("exposes appearance modes as one selected radio group", async () => {
+    const screen = await render(<ThemeModeSelector />);
     expect(screen.getByLabelText("Set appearance to Day").props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ minHeight: 44 })])
     );
@@ -60,7 +60,7 @@ describe("ThemeModeSelector", () => {
       accessibilityState: { checked: false }
     });
 
-    fireEvent.press(screen.getByLabelText("Set appearance to Day"));
+    await fireEvent.press(screen.getByLabelText("Set appearance to Day"));
     expect(mockSetThemeMode).toHaveBeenCalledWith("day");
   });
 
@@ -72,12 +72,12 @@ describe("ThemeModeSelector", () => {
           finishLocation = resolve;
         })
     );
-    const screen = render(<ThemeModeSelector />);
+    const screen = await render(<ThemeModeSelector />);
     expect(screen.getByLabelText("Use my location for auto theme").props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ minHeight: 44 })])
     );
 
-    fireEvent.press(screen.getByLabelText("Use my location for auto theme"));
+    await fireEvent.press(screen.getByLabelText("Use my location for auto theme"));
 
     await waitFor(() =>
       expect(screen.getByText("Requesting your location...")).toBeTruthy()
@@ -90,7 +90,7 @@ describe("ThemeModeSelector", () => {
         .accessibilityState
     ).toEqual({ disabled: true });
 
-    fireEvent.press(screen.getByLabelText("Use my location for auto theme"));
+    await fireEvent.press(screen.getByLabelText("Use my location for auto theme"));
     expect(mockEnableLocationAuto).toHaveBeenCalledTimes(1);
 
     await act(async () => finishLocation?.());

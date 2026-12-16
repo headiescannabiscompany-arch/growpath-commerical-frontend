@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+import "../fixtures/scopedJestDom";
 // Only mocked diagnostics. No SDK transport, server, account or database.
 import fs from "node:fs";
 import path from "node:path";

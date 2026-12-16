@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import FacilityProfileRoute from "@/app/home/facility/(tabs)/profile";
 import { createCannabisContentControlStyles } from "@/components/account/CannabisContentControls";
@@ -85,6 +85,28 @@ jest.mock("@/hooks/useApiErrorHandler", () => ({
   })
 }));
 
+// The profile harness returns bare Link children. Only the feedback link renders
+// a raw string in a native View; give that one link a native text host.
+function withNativeFeedbackLink(run: () => Promise<void>) {
+  return async () => {
+    const router = jest.requireMock<typeof import("expo-router")>("expo-router");
+    const { Text } = require("react-native") as Pick<typeof import("react-native"), "Text">;
+    const originalLink = router.Link;
+    const feedbackLink = jest.spyOn(router, "Link").mockImplementation((props) => {
+      const { href, asChild, children, onPress, style } = props;
+      if (href === "/feedback" && !asChild && children === "Share or manage feedback" && !onPress) {
+        return React.createElement(Text, { accessibilityRole: "link", style }, children);
+      }
+      return React.createElement(originalLink, props);
+    });
+    try {
+      await run();
+    } finally {
+      feedbackLink.mockRestore();
+    }
+  };
+}
+
 describe("FacilityProfileRoute", () => {
   beforeEach(() => {
     mockApiRequest.mockReset();
@@ -118,8 +140,8 @@ describe("FacilityProfileRoute", () => {
     expect(styles.actionText.color).toBe(palette.link);
   });
 
-  it("shows workspace boundaries and opens account mode routes", async () => {
-    const screen = render(<FacilityProfileRoute />);
+  it("shows workspace boundaries and opens account mode routes", withNativeFeedbackLink(async () => {
+    const screen = await render(<FacilityProfileRoute />);
 
     expect(screen.getByText("Facility workspace")).toBeTruthy();
     expect(screen.getByText("Operational facility identity")).toBeTruthy();
@@ -128,11 +150,11 @@ describe("FacilityProfileRoute", () => {
       textContentType: "oneTimeCode",
       importantForAutofill: "no"
     });
-    fireEvent.press(screen.getByLabelText("Switch workspace mode"));
-    fireEvent.press(screen.getByLabelText("Open account profile"));
-    fireEvent.press(screen.getByLabelText("View facility plan and billing"));
-    fireEvent.press(screen.getByLabelText("View gifts purchased by this account"));
-    fireEvent.press(screen.getByLabelText("Log out"));
+    await fireEvent.press(screen.getByLabelText("Switch workspace mode"));
+    await fireEvent.press(screen.getByLabelText("Open account profile"));
+    await fireEvent.press(screen.getByLabelText("View facility plan and billing"));
+    await fireEvent.press(screen.getByLabelText("View gifts purchased by this account"));
+    await fireEvent.press(screen.getByLabelText("Log out"));
 
     expect(mockPush).toHaveBeenCalledWith("/account/mode");
     expect(mockPush).toHaveBeenCalledWith("/profile");
@@ -145,63 +167,89 @@ describe("FacilityProfileRoute", () => {
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith("/home/facility/select")
     );
-  });
+  }));
 
-  it("exposes platform administration to a platform admin", () => {
+  it("exposes platform administration to a platform admin", withNativeFeedbackLink(async () => {
     mockAuth.user.role = "admin";
 
-    const screen = render(<FacilityProfileRoute />);
-    fireEvent.press(screen.getByLabelText("Open Admin Tools"));
+    const screen = await render(<FacilityProfileRoute />);
+    await fireEvent.press(screen.getByLabelText("Open Admin Tools"));
 
     expect(screen.getByText("Platform administration")).toBeTruthy();
     expect(mockPush).toHaveBeenCalledWith("/admin");
-  });
+  }));
 
-  it("shows the selected facility id when Viewer data has no facility record", async () => {
+  it("shows the selected facility id when Viewer data has no facility record", withNativeFeedbackLink(async () => {
     mockFacilitySelection = { selectedId: "facility-1" };
 
-    const screen = render(<FacilityProfileRoute />);
+    const screen = await render(<FacilityProfileRoute />);
 
     await waitFor(() => expect(screen.getByText("Selected facility")).toBeTruthy());
     expect(screen.getByText("facility-1")).toBeTruthy();
     expect(screen.queryByText(/Facility details are unavailable/)).toBeNull();
-  });
+  }));
 
   it("announces profile loading and notification save state", async () => {
-    mockFacilitySelection = {
-      selectedId: "facility-1",
-      selected: { id: "facility-1", name: "Test Facility" }
-    };
-    let finishSave: (() => void) | undefined;
-    mockUpdateNotificationPreferences.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          finishSave = resolve;
-        })
-    );
-
-    const screen = render(<FacilityProfileRoute />);
-
-    expect(screen.getByLabelText("Loading facility profile").props).toMatchObject({
-      accessibilityRole: "progressbar",
-      accessibilityLiveRegion: "polite"
+    const router = jest.requireMock<typeof import("expo-router")>("expo-router");
+    const { Text } = require("react-native") as Pick<typeof import("react-native"), "Text">;
+    const originalLink = router.Link;
+    const feedbackLink = jest.spyOn(router, "Link").mockImplementation((props) => {
+      const { href, asChild, children, onPress, style } = props;
+      if (href === "/feedback" && !asChild && children === "Share or manage feedback" && !onPress) {
+        return React.createElement(Text, { accessibilityRole: "link", style }, children);
+      }
+      return React.createElement(originalLink, props);
     });
+    try {
+      mockFacilitySelection = {
+        selectedId: "facility-1",
+        selected: { id: "facility-1", name: "Test Facility" }
+      };
+      let finishSave: (() => void) | undefined;
+      mockUpdateNotificationPreferences.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          })
+      );
 
-    const save = await screen.findByLabelText("Save notification settings");
-    fireEvent.press(save);
+      let finishProfileRead!: (result: Record<string, never>) => void;
+      const profileRead = new Promise<Record<string, never>>((resolve) => {
+        finishProfileRead = resolve;
+      });
+      const readOtherPaths = mockApiRequest.getMockImplementation()!;
+      mockApiRequest.mockImplementation((path: string, ...args: unknown[]) =>
+        path === "/api/me" ? profileRead : readOtherPaths(path, ...args)
+      );
+      const screen = await render(<FacilityProfileRoute />);
 
-    await waitFor(() =>
+      expect(screen.getByLabelText("Loading facility profile").props).toMatchObject({
+        accessibilityRole: "progressbar",
+        accessibilityLiveRegion: "polite"
+      });
+
+      await act(async () => {
+        finishProfileRead({});
+        await profileRead;
+      });
+      const save = await screen.findByLabelText("Save notification settings");
+      await fireEvent.press(save);
+
+      await waitFor(() =>
+        expect(
+          screen.getByLabelText("Save notification settings").props.accessibilityState
+        ).toMatchObject({ disabled: true, busy: true })
+      );
+      await act(async () => { finishSave?.(); });
+
+      const feedback = await screen.findByText("Notification settings saved.");
+      expect(feedback.props.accessibilityLiveRegion).toBe("polite");
+      expect(mockRetryMe).toHaveBeenCalledTimes(1);
       expect(
         screen.getByLabelText("Save notification settings").props.accessibilityState
-      ).toMatchObject({ disabled: true, busy: true })
-    );
-    finishSave?.();
-
-    const feedback = await screen.findByText("Notification settings saved.");
-    expect(feedback.props.accessibilityLiveRegion).toBe("polite");
-    expect(mockRetryMe).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByLabelText("Save notification settings").props.accessibilityState
-    ).toMatchObject({ disabled: false, busy: false });
+      ).toMatchObject({ disabled: false, busy: false });
+    } finally {
+      feedbackLink.mockRestore();
+    }
   });
 });

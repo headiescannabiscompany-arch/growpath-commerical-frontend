@@ -330,7 +330,7 @@ describe("Saved Business Ask drafts", () => {
     mockGetRecord.mockResolvedValueOnce(draftRecord(1, "draft", 1, 2));
     installEvidenceMocks({ 0: 1, 1: 2 });
 
-    const screen = render(
+    const screen = await render(
       <BusinessAskDraftHistory
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -338,9 +338,9 @@ describe("Saved Business Ask drafts", () => {
       />
     );
     expect(await screen.findByText(/needs attention 1/i)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Load more saved Business Ask drafts"));
+    await fireEvent.press(screen.getByLabelText("Load more saved Business Ask drafts"));
     expect(await screen.findByText(/needs attention 2/i)).toBeTruthy();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Open Business Ask: Which saved work needs attention 2?, revision 1"
       )
@@ -373,14 +373,14 @@ describe("Saved Business Ask drafts", () => {
         resultDigestSha256: "f".repeat(64)
       }
     } as any);
-    const screen = render(
+    const screen = await render(
       <BusinessAskDraftHistory
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
         basePath="/home/commercial/business-desk"
       />
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText(
         "Open Business Ask: Which saved work needs attention 1?, revision 1"
       )
@@ -393,7 +393,7 @@ describe("Saved Business Ask drafts", () => {
 
   it("clears prompt summaries and detail after access is revoked", async () => {
     mockGetRecord.mockRejectedValueOnce(new ApiError("FORBIDDEN", 403));
-    const screen = render(
+    const screen = await render(
       <BusinessAskDraftHistory
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -402,7 +402,7 @@ describe("Saved Business Ask drafts", () => {
     );
     const title = await screen.findByText(/needs attention 1/i);
     expect(title).toBeTruthy();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText(
         "Open Business Ask: Which saved work needs attention 1?, revision 1"
       )
@@ -422,14 +422,14 @@ describe("Saved Business Ask drafts", () => {
     mockList
       .mockReturnValueOnce(commercialPage)
       .mockResolvedValueOnce(page([draftRecord(1)]));
-    const screen = render(
+    const screen = await render(
       <BusinessAskDraftHistory
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
         basePath="/home/commercial/business-desk"
       />
     );
-    screen.rerender(
+    await screen.rerender(
       <BusinessAskDraftHistory
         workspace={{ workspaceType: "facility", facilityId: "facility-b" }}
         workspaceLabel="Facility"
@@ -448,22 +448,22 @@ describe("Saved Business Ask drafts", () => {
     mockUpdate
       .mockRejectedValueOnce(new ApiError("NETWORK_ERROR", null))
       .mockResolvedValueOnce(draftRecord(0, "reviewed", 2));
-    const screen = render(
+    const screen = await render(
       <BusinessAskDraftHistory
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
         basePath="/home/commercial/business-desk"
       />
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText(
         "Open Business Ask: Which saved work needs attention 1?, revision 1"
       )
     );
     const review = await screen.findByLabelText("Mark exact assistant draft reviewed");
-    fireEvent.press(review);
+    await fireEvent.press(review);
     expect(await screen.findByText(/server response was not confirmed/i)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Mark exact assistant draft reviewed"));
+    await fireEvent.press(screen.getByLabelText("Mark exact assistant draft reviewed"));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
     const firstKey = mockUpdate.mock.calls[0][2].idempotencyKey;
     const secondKey = mockUpdate.mock.calls[1][2].idempotencyKey;
@@ -485,27 +485,27 @@ describe("Saved Business Ask drafts", () => {
     mockArchive.mockResolvedValueOnce(
       draftRecord(0, "rejected", 3, 1, "2026-08-22T14:00:00.000Z")
     );
-    const screen = render(
+    const screen = await render(
       <BusinessAskDraftHistory
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
         basePath="/home/commercial/business-desk"
       />
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText(
         "Open Business Ask: Which saved work needs attention 1?, revision 1"
       )
     );
-    fireEvent.press(await screen.findByLabelText("Reject exact assistant draft"));
+    await fireEvent.press(await screen.findByLabelText("Reject exact assistant draft"));
     expect(
       await screen.findByText(/exact assistant draft revision is now rejected/i)
     ).toBeTruthy();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Saved assistant draft archive reason"),
       "Superseded by a newer reviewed answer"
     );
-    fireEvent.press(screen.getByLabelText("Archive exact assistant draft"));
+    await fireEvent.press(screen.getByLabelText("Archive exact assistant draft"));
     await waitFor(() => expect(mockArchive).toHaveBeenCalledTimes(1));
     expect(mockArchive).toHaveBeenCalledWith(
       { workspaceType: "commercial" },
@@ -527,21 +527,21 @@ describe("Saved Business Ask drafts", () => {
     mockGetRecord
       .mockResolvedValueOnce(draftRecord(0))
       .mockResolvedValueOnce(draftRecord(0, "draft", 2));
-    const screen = render(
+    const screen = await render(
       <BusinessAskDraftHistory
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
         basePath="/home/commercial/business-desk"
       />
     );
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText(
         "Open Business Ask: Which saved work needs attention 1?, revision 1"
       )
     );
-    fireEvent.press(await screen.findByLabelText("Mark exact assistant draft reviewed"));
+    await fireEvent.press(await screen.findByLabelText("Mark exact assistant draft reviewed"));
     expect(await screen.findByText(/changed after it was opened/i)).toBeTruthy();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Refresh exact assistant draft after conflict")
     );
     expect(

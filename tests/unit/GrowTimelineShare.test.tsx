@@ -60,7 +60,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ back: mockBack, push: mockPush })
 }));
 
-jest.mock("@react-navigation/native", () => {
+jest.mock("expo-router/react-navigation", () => {
   const React = require("react");
   return {
     useFocusEffect: (callback: any) => React.useEffect(() => callback(), [callback])
@@ -129,22 +129,22 @@ beforeEach(() => {
 
 describe("GrowTimelineShare", () => {
   it("reviews selections and publishes only after the owner presses publish", async () => {
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Customize included timeline entries")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Customize included timeline entries"));
+    await fireEvent.press(screen.getByLabelText("Customize included timeline entries"));
     await waitFor(() =>
       expect(screen.getByLabelText("Remove Week one note")).toBeTruthy()
     );
     expect(mockPublish).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Remove Week one note"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Remove Week one note"));
+    await fireEvent.changeText(
       screen.getByLabelText("Public timeline description"),
       "Public summary"
     );
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
 
     await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(1));
     expect(mockPreview).toHaveBeenCalledWith(
@@ -156,7 +156,7 @@ describe("GrowTimelineShare", () => {
     expect(screen.getByLabelText("Visual grow timeline flowchart")).toBeTruthy();
     expect(screen.getByText("Photo selected for this grow timeline.")).toBeTruthy();
     expect(mockPublish).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
 
     await waitFor(() => expect(mockPublish).toHaveBeenCalledTimes(1));
     expect(mockPublish).toHaveBeenCalledWith(
@@ -178,13 +178,13 @@ describe("GrowTimelineShare", () => {
   it("preserves list presentation through preview and publish", async () => {
     mockPreview.mockResolvedValue(previewResult("list"));
     mockPublish.mockResolvedValue(publishedResult("list"));
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Review public grow timeline preview")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Vertical Detailed List"));
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByText("Vertical Detailed List"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
 
     await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(1));
     expect(mockPreview).toHaveBeenCalledWith(
@@ -195,7 +195,7 @@ describe("GrowTimelineShare", () => {
     expect(screen.getByLabelText("Public timeline preview")).toBeTruthy();
     expect(screen.queryByLabelText("Visual grow timeline flowchart")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
 
     await waitFor(() => expect(mockPublish).toHaveBeenCalledTimes(1));
     expect(mockPublish).toHaveBeenCalledWith(
@@ -236,13 +236,13 @@ describe("GrowTimelineShare", () => {
       events: pairedEvents.map(({ payload: _payload, ...event }) => event),
       photoCount: 1
     });
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
 
     await waitFor(() =>
       expect(screen.getAllByLabelText("Remove timeline photo")).toHaveLength(2)
     );
-    fireEvent.press(screen.getAllByLabelText("Remove timeline photo")[1]);
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getAllByLabelText("Remove timeline photo")[1]);
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
 
     await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(1));
     expect(mockPreview).toHaveBeenCalledWith(
@@ -280,18 +280,18 @@ describe("GrowTimelineShare", () => {
       ];
     }).flat();
     mockGetTimeline.mockResolvedValueOnce(repeatedPhotoEvents);
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
 
     await waitFor(() =>
       expect(screen.getByText(/12 of 13 available photos/)).toBeTruthy()
     );
     expect(screen.getAllByLabelText("Remove timeline photo")).toHaveLength(12);
-    fireEvent.press(screen.getByLabelText("Include timeline photo"));
+    await fireEvent.press(screen.getByLabelText("Include timeline photo"));
     expect(screen.getAllByLabelText("Remove timeline photo")).toHaveLength(12);
 
-    fireEvent.press(screen.getAllByLabelText("Remove timeline photo")[0]);
-    fireEvent.press(screen.getAllByLabelText("Include timeline photo")[1]);
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getAllByLabelText("Remove timeline photo")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Include timeline photo")[1]);
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(1));
     const selected = mockPreview.mock.calls[0][2].photoUrls;
     expect(selected).toHaveLength(12);
@@ -306,22 +306,22 @@ describe("GrowTimelineShare", () => {
         finishReview = resolve;
       })
     );
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
     await waitFor(() =>
       expect(screen.getByLabelText("Review public grow timeline preview")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
 
     expect(screen.getByLabelText("Public timeline title").props.editable).toBe(false);
     expect(screen.getByLabelText("Public timeline description").props.editable).toBe(
       false
     );
-    fireEvent.press(screen.getByText("Vertical Detailed List"));
-    fireEvent.press(screen.getByLabelText("Remove timeline photo"));
+    await fireEvent.press(screen.getByText("Vertical Detailed List"));
+    await fireEvent.press(screen.getByLabelText("Remove timeline photo"));
     await act(async () => {
       finishReview(previewResult("visual"));
     });
-    fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
     await waitFor(() => expect(mockPublish).toHaveBeenCalledTimes(1));
     expect(mockPublish.mock.calls[0][2]).toEqual(mockPreview.mock.calls[0][2]);
     expect(mockPublish.mock.calls[0][2].presentation).toBe("visual");
@@ -346,17 +346,17 @@ describe("GrowTimelineShare", () => {
       })),
       photoCount: 7
     });
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
     await waitFor(() =>
       expect(screen.getAllByLabelText("Remove timeline photo")).toHaveLength(7)
     );
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() => expect(screen.getByText("7 points")).toBeTruthy());
     expect(screen.getByText("7 included events · 7 public photos")).toBeTruthy();
     expect(mockPreview.mock.calls[0][2].eventIds).toHaveLength(7);
     expect(mockPreview.mock.calls[0][2].photoUrls).toHaveLength(7);
     expect(screen.getByLabelText("Photo 1 for Week 7")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Open timeline entry 1: Week 1"));
+    await fireEvent.press(screen.getByLabelText("Open timeline entry 1: Week 1"));
     expect(screen.getByLabelText("Photo 1 for Week 1")).toBeTruthy();
     expect(mockPublish).not.toHaveBeenCalled();
   });
@@ -369,7 +369,7 @@ describe("GrowTimelineShare", () => {
       events: [previewResult("visual").events[0]],
       socialPreviewImageUrl
     });
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
     await waitFor(() =>
       expect(screen.getByText(/1 published timeline point · 0 photos/)).toBeTruthy()
     );
@@ -393,14 +393,14 @@ describe("GrowTimelineShare", () => {
       socialPreviewImageUrl,
       photos: [{ url: "https://api.growpathai.com/uploads/first-photo.jpg" }]
     });
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
 
     await waitFor(() => expect(screen.getByText("Published version 3")).toBeTruthy());
     expect(mockPublicShareActions).toHaveBeenCalledWith(
       expect.objectContaining({ heading: "Share Visual Grow Story" })
     );
 
-    fireEvent.press(screen.getByLabelText("Share Visual Grow Story in Forum / Q&A"));
+    await fireEvent.press(screen.getByLabelText("Share Visual Grow Story in Forum / Q&A"));
 
     await waitFor(() => expect(mockCreateForumPost).toHaveBeenCalledTimes(1));
     expect(mockCreateForumPost).toHaveBeenCalledWith(
@@ -419,30 +419,32 @@ describe("GrowTimelineShare", () => {
 
   it("opens the exact published viewer and sends its direct link to a different app", async () => {
     const copy = publishedResult("visual");
+    let resolvePublish!: (value: typeof copy) => void;
+    mockPublish.mockReturnValue(new Promise((resolve) => { resolvePublish = resolve; }));
     mockShareLink.mockResolvedValue({ method: "web-clipboard" });
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
     await waitFor(() =>
       expect(screen.getByLabelText("Review public grow timeline preview")).toBeTruthy()
     );
     expect(screen.queryByLabelText("Share published timeline to another app")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() =>
       expect(screen.getByLabelText("Publish reviewed grow timeline")).toBeTruthy()
     );
     expect(mockPublish).not.toHaveBeenCalled();
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
-      fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
-    });
+    await fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
+    expect(mockPublish).toHaveBeenCalledTimes(1);
+    await act(async () => { resolvePublish(copy); });
     await waitFor(() =>
       expect(screen.getByLabelText("Open published grow timeline")).toBeTruthy()
     );
     expect(mockPublish).toHaveBeenCalledTimes(1);
     expect(mockCreateForumPost).not.toHaveBeenCalled();
     expect(mockShareLink).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Open published grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Open published grow timeline"));
     expect(mockPush).toHaveBeenCalledWith(`/grow-timeline/${copy.token}`);
-    fireEvent.press(screen.getByLabelText("Share published timeline to another app"));
+    await fireEvent.press(screen.getByLabelText("Share published timeline to another app"));
     await waitFor(() =>
       expect(screen.getByText("Published timeline link copied.")).toBeTruthy()
     );
@@ -458,22 +460,22 @@ describe("GrowTimelineShare", () => {
 
   it("opens the created Forum post without posting it again or attaching the private grow", async () => {
     mockGetCurrent.mockResolvedValue(publishedResult("visual"));
-    mockCreateForumPost.mockResolvedValue({ _id: "new-post" });
-    const screen = render(<GrowTimelineShare workspace="commercial" />);
+    let resolvePost!: (value: { _id: string }) => void;
+    mockCreateForumPost.mockReturnValue(new Promise((resolve) => { resolvePost = resolve; }));
+    const screen = await render(<GrowTimelineShare workspace="commercial" />);
     await waitFor(() =>
       expect(screen.getByLabelText("Share Visual Grow Story in Forum / Q&A")).toBeTruthy()
     );
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Share Visual Grow Story in Forum / Q&A"));
-      fireEvent.press(screen.getByLabelText("Share Visual Grow Story in Forum / Q&A"));
-    });
+    await fireEvent.press(screen.getByLabelText("Share Visual Grow Story in Forum / Q&A"));
+    await fireEvent.press(screen.getByLabelText("Share Visual Grow Story in Forum / Q&A"));
     expect(mockCreateForumPost).toHaveBeenCalledTimes(1);
+    await act(async () => { resolvePost({ _id: "new-post" }); });
     expect(mockCreateForumPost.mock.calls[0][0]).not.toHaveProperty("growId");
     expect(mockCreateForumPost.mock.calls[0][0]).toMatchObject({
       authorType: "commercial",
       workspaceContext: "commercial"
     });
-    fireEvent.press(screen.getByText("View your Forum post"));
+    await fireEvent.press(screen.getByText("View your Forum post"));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/forum/post",
       params: { id: "new-post" }
@@ -488,11 +490,11 @@ describe("GrowTimelineShare", () => {
       moderationStatus: "held",
       moderationNotice: "A moderator will review this post."
     });
-    const screen = render(<GrowTimelineShare />);
+    const screen = await render(<GrowTimelineShare />);
     await waitFor(() =>
       expect(screen.getByLabelText("Share Visual Grow Story in Forum / Q&A")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Share Visual Grow Story in Forum / Q&A"));
+    await fireEvent.press(screen.getByLabelText("Share Visual Grow Story in Forum / Q&A"));
     await waitFor(() =>
       expect(screen.getByText("A moderator will review this post.")).toBeTruthy()
     );
@@ -503,15 +505,15 @@ describe("GrowTimelineShare", () => {
 
   it("reports an unconfirmed publication without offering to share it", async () => {
     mockPublish.mockResolvedValueOnce(null);
-    const screen = render(<GrowTimelineShare />);
+    const screen = await render(<GrowTimelineShare />);
     await waitFor(() =>
       expect(screen.getByLabelText("Review public grow timeline preview")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() =>
       expect(screen.getByLabelText("Publish reviewed grow timeline")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
     await waitFor(() =>
       expect(screen.getByText(/published link could not be confirmed/)).toBeTruthy()
     );
@@ -526,9 +528,9 @@ describe("GrowTimelineShare", () => {
       previewRevision: revision
     });
     mockPublish.mockRejectedValueOnce({ code: "TIMELINE_PREVIEW_CHANGED" });
-    const screen = render(<GrowTimelineShare />);
-    fireEvent.press(await screen.findByLabelText("Review public grow timeline preview"));
-    fireEvent.press(await screen.findByLabelText("Publish reviewed grow timeline"));
+    const screen = await render(<GrowTimelineShare />);
+    await fireEvent.press(await screen.findByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(await screen.findByLabelText("Publish reviewed grow timeline"));
     await screen.findByText(
       "The timeline changed since this preview. Review it again before publishing."
     );
@@ -546,21 +548,21 @@ describe("GrowTimelineShare", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(publishedResult("visual"));
     mockPublish.mockRejectedValueOnce(new Error("Connection interrupted"));
-    const screen = render(<GrowTimelineShare />);
+    const screen = await render(<GrowTimelineShare />);
     await waitFor(() =>
       expect(screen.getByLabelText("Review public grow timeline preview")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() =>
       expect(screen.getByLabelText("Publish reviewed grow timeline")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
     await waitFor(() =>
       expect(screen.getByText(/published version was found/)).toBeTruthy()
     );
     expect(mockPublish).toHaveBeenCalledTimes(1);
     expect(mockGetCurrent).toHaveBeenCalledTimes(2);
-    fireEvent.press(screen.getByLabelText("Open published grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Open published grow timeline"));
     expect(mockPush).toHaveBeenCalledWith(`/grow-timeline/${"A".repeat(43)}`);
     expect(mockShareLink).not.toHaveBeenCalled();
     expect(mockCreateForumPost).not.toHaveBeenCalled();
@@ -575,11 +577,11 @@ describe("GrowTimelineShare", () => {
       payload: {}
     }));
     mockGetTimeline.mockResolvedValue(many);
-    const screen = render(<GrowTimelineShare />);
+    const screen = await render(<GrowTimelineShare />);
     await waitFor(() =>
       expect(screen.getByText(/250 of 252 saved events selected/)).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(1));
     const picked = mockPreview.mock.calls[0][2].eventIds;
     expect(picked).toHaveLength(250);
@@ -603,13 +605,13 @@ describe("GrowTimelineShare", () => {
       photos: [{ url: "/public/derived", eventRef: "event-0" }],
       ownerPhotoSources: [["/uploads/legacy-name.jpg", "/uploads/selected.jpg"]]
     });
-    const screen = render(<GrowTimelineShare />);
+    const screen = await render(<GrowTimelineShare />);
     await waitFor(() =>
       expect(screen.getByText(/1 of 251 saved events selected/)).toBeTruthy()
     );
     expect(screen.getByLabelText("Remove timeline photo")).toBeTruthy();
     expect(screen.getByLabelText("Include timeline photo")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() =>
       expect(mockPreview).toHaveBeenCalledWith(
         "personal",
@@ -628,7 +630,7 @@ describe("GrowTimelineShare", () => {
       events: [{ id: events[1].id }],
       photos: [{ url: "/public/photo", eventRef: events[1].id }]
     });
-    const screen = render(<GrowTimelineShare />);
+    const screen = await render(<GrowTimelineShare />);
     await waitFor(() =>
       expect(screen.getByText(/1 photo that could not be matched/)).toBeTruthy()
     );
@@ -636,11 +638,11 @@ describe("GrowTimelineShare", () => {
       screen.getByLabelText("Review public grow timeline preview").props
         .accessibilityState.disabled
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     expect(mockPreview).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Include timeline photo"));
-    fireEvent.press(screen.getByText("Continue with my available selection"));
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Include timeline photo"));
+    await fireEvent.press(screen.getByText("Continue with my available selection"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() =>
       expect(mockPreview).toHaveBeenCalledWith(
         "personal",
@@ -661,14 +663,14 @@ describe("GrowTimelineShare", () => {
           finishOld = resolve;
         })
     );
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
     await waitFor(() =>
       expect(mockGetCurrent).toHaveBeenCalledWith("personal", "grow-1")
     );
     mockRouteParams = { growId: "grow-2" };
     mockGetGrow.mockResolvedValueOnce({ name: "Second grow" });
     mockGetTimeline.mockResolvedValueOnce([{ ...events[0], id: "second-grow-entry" }]);
-    screen.rerender(<GrowTimelineShare workspace="commercial" />);
+    await screen.rerender(<GrowTimelineShare workspace="commercial" />);
     await waitFor(() =>
       expect(screen.getByLabelText("Public timeline title").props.value).toBe(
         "Grow timeline: Second grow"
@@ -681,7 +683,7 @@ describe("GrowTimelineShare", () => {
       "Grow timeline: Second grow"
     );
     expect(screen.queryByText("Published version 1")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() =>
       expect(mockPreview).toHaveBeenCalledWith(
         "commercial",
@@ -692,27 +694,27 @@ describe("GrowTimelineShare", () => {
   });
 
   it("edits the reviewed public title, description, layout, entries and photos before explicitly publishing a fresh preview", async () => {
-    const screen = render(<GrowTimelineShare />);
+    const screen = await render(<GrowTimelineShare />);
     await waitFor(() =>
       expect(screen.getByLabelText("Review public grow timeline preview")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() =>
       expect(screen.getByLabelText("Public timeline preview")).toBeTruthy()
     );
     expect(screen.queryByLabelText("Public timeline title")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Edit public timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Edit public timeline preview"));
     expect(screen.getByText("Edit public preview")).toBeTruthy();
     expect(screen.queryByLabelText("Publish reviewed grow timeline")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Public timeline title"), "Balcony basil");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Public timeline title"), "Balcony basil");
+    await fireEvent.changeText(
       screen.getByLabelText("Public timeline description"),
       "A public recap"
     );
-    fireEvent.press(screen.getByText("Vertical Detailed List"));
-    fireEvent.press(screen.getByLabelText("Remove timeline photo"));
-    fireEvent.press(screen.getByLabelText("Customize included timeline entries"));
-    fireEvent.press(screen.getByLabelText("Remove Week one note"));
+    await fireEvent.press(screen.getByText("Vertical Detailed List"));
+    await fireEvent.press(screen.getByLabelText("Remove timeline photo"));
+    await fireEvent.press(screen.getByLabelText("Customize included timeline entries"));
+    await fireEvent.press(screen.getByLabelText("Remove Week one note"));
     const next = {
       title: "Balcony basil",
       description: "A public recap",
@@ -726,13 +728,13 @@ describe("GrowTimelineShare", () => {
       description: next.description,
       photoCount: 0
     });
-    fireEvent.press(screen.getByLabelText("Update public timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Update public timeline preview"));
     await waitFor(() => expect(screen.getByText("Balcony basil")).toBeTruthy());
     expect(mockPreview).toHaveBeenLastCalledWith("personal", "grow-1", next);
     expect(mockPublish).not.toHaveBeenCalled();
     expect(mockShareLink).not.toHaveBeenCalled();
     expect(mockCreateForumPost).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Publish reviewed grow timeline"));
     await waitFor(() =>
       expect(mockPublish).toHaveBeenCalledWith("personal", "grow-1", next)
     );
@@ -743,22 +745,22 @@ describe("GrowTimelineShare", () => {
       ...publishedResult("visual"),
       events: [{ id: events[1].id }]
     });
-    const screen = render(<GrowTimelineShare />);
+    const screen = await render(<GrowTimelineShare />);
     await waitFor(() =>
       expect(screen.getByLabelText("Review public grow timeline preview")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() =>
       expect(screen.getByLabelText("Edit public timeline preview")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Edit public timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Edit public timeline preview"));
     expect(screen.queryByLabelText("Open published grow timeline")).toBeNull();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Public timeline title"),
       "Keep this draft"
     );
     mockPreview.mockRejectedValueOnce(new Error("Please retry the preview."));
-    fireEvent.press(screen.getByLabelText("Update preview after editing selections"));
+    await fireEvent.press(screen.getByLabelText("Update preview after editing selections"));
     await waitFor(() =>
       expect(screen.getByText("Please retry the preview.")).toBeTruthy()
     );
@@ -767,7 +769,7 @@ describe("GrowTimelineShare", () => {
     );
     expect(screen.queryByLabelText("Publish reviewed grow timeline")).toBeNull();
     expect(mockPublish).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Update public timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Update public timeline preview"));
     await waitFor(() =>
       expect(screen.getByLabelText("Publish reviewed grow timeline")).toBeTruthy()
     );
@@ -780,23 +782,23 @@ describe("GrowTimelineShare", () => {
         ...source,
         previewRevision: "initial-test-revision"
       });
-      const screen = render(<GrowTimelineShare />);
+      const screen = await render(<GrowTimelineShare />);
       await waitFor(() =>
         expect(screen.getByLabelText("Review public grow timeline preview")).toBeTruthy()
       );
-      if (layout === "list") fireEvent.press(screen.getByText("Vertical Detailed List"));
-      fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+      if (layout === "list") await fireEvent.press(screen.getByText("Vertical Detailed List"));
+      await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
       await waitFor(() =>
         expect(screen.getByLabelText("Edit wording: Week two photo")).toBeTruthy()
       );
-      fireEvent.press(screen.getByLabelText("Edit wording: Week two photo"));
+      await fireEvent.press(screen.getByLabelText("Edit wording: Week two photo"));
       await waitFor(() =>
         expect(
           screen.getByLabelText("Publish reviewed grow timeline").props.accessibilityState
             .disabled
         ).toBe(true)
       );
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Public entry caption"),
         "Public caption only"
       );
@@ -807,7 +809,7 @@ describe("GrowTimelineShare", () => {
             finishReview = resolve;
           })
       );
-      fireEvent.press(screen.getByText("Update preview wording"));
+      await fireEvent.press(screen.getByText("Update preview wording"));
       await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
       expect(mockPreview).toHaveBeenLastCalledWith(
         "personal",
@@ -841,20 +843,20 @@ describe("GrowTimelineShare", () => {
   );
 
   it("requires confirmation from a wording-aware preview service and keeps the draft on an older server", async () => {
-    const screen = render(<GrowTimelineShare />);
+    const screen = await render(<GrowTimelineShare />);
     await waitFor(() =>
       expect(screen.getByLabelText("Review public grow timeline preview")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Review public grow timeline preview"));
     await waitFor(() =>
       expect(screen.getByLabelText("Edit wording: Week two photo")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Edit wording: Week two photo"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Edit wording: Week two photo"));
+    await fireEvent.changeText(
       screen.getByLabelText("Public entry caption"),
       "Revised public wording"
     );
-    fireEvent.press(screen.getByText("Update preview wording"));
+    await fireEvent.press(screen.getByText("Update preview wording"));
     await waitFor(() =>
       expect(
         screen.getByText(/server could not confirm the edited public wording/)
@@ -865,7 +867,7 @@ describe("GrowTimelineShare", () => {
       ...previewResult("visual"),
       previewRevision: "new-server-revision"
     });
-    fireEvent.press(screen.getByLabelText("Update public timeline preview"));
+    await fireEvent.press(screen.getByLabelText("Update public timeline preview"));
     await waitFor(() =>
       expect(screen.getByLabelText("Publish reviewed grow timeline")).toBeTruthy()
     );
@@ -885,7 +887,7 @@ describe("GrowTimelineShare", () => {
       photos: [{ url: firstPhotoUrl }],
       cannabisSpecific: false
     });
-    const screen = render(<GrowTimelineShare workspace="personal" />);
+    const screen = await render(<GrowTimelineShare workspace="personal" />);
 
     await waitFor(() => expect(screen.getByText("Published version 1")).toBeTruthy());
     expect(screen.getByText("✓ Vertical Detailed List")).toBeTruthy();
@@ -895,7 +897,7 @@ describe("GrowTimelineShare", () => {
       expect.objectContaining({ heading: "Share Grow Timeline List" })
     );
 
-    fireEvent.press(screen.getByLabelText("Share Grow Timeline List in Forum / Q&A"));
+    await fireEvent.press(screen.getByLabelText("Share Grow Timeline List in Forum / Q&A"));
 
     await waitFor(() => expect(mockCreateForumPost).toHaveBeenCalledTimes(1));
     expect(mockCreateForumPost).toHaveBeenCalledWith(
@@ -925,14 +927,14 @@ describe("GrowTimelineShare", () => {
       workspaceType: "commercial"
     });
     mockWithdraw.mockResolvedValue({ status: "withdrawn" });
-    const screen = render(<GrowTimelineShare workspace="commercial" />);
+    const screen = await render(<GrowTimelineShare workspace="commercial" />);
     await waitFor(() => expect(screen.getByText("Published version 2")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Cancel public timeline review"));
+    await fireEvent.press(screen.getByLabelText("Cancel public timeline review"));
     expect(mockBack).toHaveBeenCalled();
     expect(mockPublish).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Withdraw published grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Withdraw published grow timeline"));
     await waitFor(() =>
       expect(mockWithdraw).toHaveBeenCalledWith("commercial", "grow-1")
     );

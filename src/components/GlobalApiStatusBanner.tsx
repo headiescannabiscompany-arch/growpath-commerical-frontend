@@ -1,5 +1,12 @@
 import React, { useContext, useEffect, useMemo, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle
+} from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import {
   subscribeToApiTransport,
@@ -69,12 +76,18 @@ export function GlobalApiStatusBanner() {
 
 // This banner sits above the routed SafeAreaView. Web must also cover the first
 // render before a safe-area provider has measured Safari's status/notch insets.
-export function connectionBannerInsets(insets: { top: number; left: number; right: number } | null): ViewStyle {
+export function connectionBannerInsets(
+  insets: { top: number; left: number; right: number } | null
+): ViewStyle {
   const edge = (name: "top" | "left" | "right", padding: number) =>
     Platform.OS === "web"
       ? `calc(${padding}px + max(${Math.max(0, insets?.[name] || 0)}px, env(safe-area-inset-${name}, 0px)))`
       : padding + Math.max(0, insets?.[name] || 0);
-  return { paddingTop: edge("top", 10), paddingLeft: edge("left", 16), paddingRight: edge("right", 16) } as ViewStyle;
+  return {
+    paddingTop: edge("top", 10),
+    paddingLeft: edge("left", 16),
+    paddingRight: edge("right", 16)
+  } as ViewStyle;
 }
 
 export function createGlobalApiStatusBannerStyles(palette: ThemePalette) {

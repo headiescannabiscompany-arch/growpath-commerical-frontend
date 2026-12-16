@@ -116,7 +116,7 @@ describe("authoritative gift checkout return", () => {
 
   it("reconciles a success return by its valid session only, ignoring stale storage", async () => {
     mockSearchParams = { session_id: "cs_test_valid_session" };
-    const screen = render(<GiftCheckoutReturn expectedReturn="success" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="success" />);
 
     await waitFor(() =>
       expect(reconcileGiftCheckout).toHaveBeenCalledWith({
@@ -139,7 +139,7 @@ describe("authoritative gift checkout return", () => {
     ["duplicated", ["cs_test_one", "cs_test_two"]]
   ])("fails closed for a %s success session parameter", async (_label, sessionId) => {
     mockSearchParams = sessionId === undefined ? {} : { session_id: sessionId };
-    const screen = render(<GiftCheckoutReturn expectedReturn="success" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="success" />);
 
     await waitFor(() =>
       expect(screen.getByText(/missing a valid Stripe Checkout session/i)).toBeTruthy()
@@ -154,7 +154,7 @@ describe("authoritative gift checkout return", () => {
       session_id: "cs_test_valid_session",
       paid: "true"
     };
-    const screen = render(<GiftCheckoutReturn expectedReturn="success" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="success" />);
 
     await waitFor(() =>
       expect(screen.getByText(/missing a valid Stripe Checkout session/i)).toBeTruthy()
@@ -173,7 +173,7 @@ describe("authoritative gift checkout return", () => {
         gift: gift({ state: "awaiting_claim", paidAt: "2030-01-01T12:01:00.000Z" })
       })
     );
-    render(<GiftCheckoutReturn expectedReturn="success" />);
+    await render(<GiftCheckoutReturn expectedReturn="success" />);
 
     await waitFor(() =>
       expect(clearGiftCheckoutAttemptWhenAllowed).toHaveBeenCalledWith(
@@ -198,7 +198,7 @@ describe("authoritative gift checkout return", () => {
         gift: gift({ state: "awaiting_claim", paidAt: "2030-01-01T12:01:00.000Z" })
       })
     );
-    const screen = render(<GiftCheckoutReturn expectedReturn="success" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="success" />);
 
     await waitFor(() =>
       expect(screen.getByText(/this browser saved a different attempt/i)).toBeTruthy()
@@ -215,7 +215,7 @@ describe("authoritative gift checkout return", () => {
         gift: gift({ state: "awaiting_claim", paidAt: "2030-01-01T12:01:00.000Z" })
       })
     );
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
 
     await waitFor(() =>
       expect(screen.getByText("Payment verified by GrowPath")).toBeTruthy()
@@ -240,12 +240,12 @@ describe("authoritative gift checkout return", () => {
         checkoutUrl
       })
     );
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
     await waitFor(() =>
       expect(screen.getByText("Checkout remains open and unpaid")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByLabelText("Resume the same Stripe checkout"));
+    await fireEvent.press(screen.getByLabelText("Resume the same Stripe checkout"));
     await waitFor(() => expect(openExternalUrl).toHaveBeenCalledWith(checkoutUrl));
     expect(clearGiftCheckoutAttemptWhenAllowed).not.toHaveBeenCalled();
   });
@@ -259,7 +259,7 @@ describe("authoritative gift checkout return", () => {
       })
     );
     (clearGiftCheckoutAttemptWhenAllowed as jest.Mock).mockResolvedValueOnce(false);
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
 
     await waitFor(() =>
       expect(clearGiftCheckoutAttemptWhenAllowed).toHaveBeenCalledWith(
@@ -281,7 +281,7 @@ describe("authoritative gift checkout return", () => {
         gift: gift({ state: "canceled", paidAt: null })
       })
     );
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
 
     await waitFor(() =>
       expect(screen.getByText("Stripe checkout was not created")).toBeTruthy()
@@ -296,7 +296,7 @@ describe("authoritative gift checkout return", () => {
 
   it("rejects extra cancel parameters without falling back to browser storage", async () => {
     mockSearchParams = { session_id: "cs_test_spoofed_session" };
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
 
     await waitFor(() =>
       expect(screen.getByText(/invalid or extra checkout information/i)).toBeTruthy()
@@ -310,7 +310,7 @@ describe("authoritative gift checkout return", () => {
       checkout_attempt_id: "123e4567-e89b-42d3-a456-426614174000"
     };
     (getStoredGiftCheckoutAttempt as jest.Mock).mockResolvedValueOnce(null);
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
 
     await waitFor(() =>
       expect(reconcileGiftCheckout).toHaveBeenCalledWith({
@@ -339,13 +339,13 @@ describe("authoritative gift checkout return", () => {
         })
       );
     mockSearchParams = { checkout_attempt_id: attemptA };
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
     await waitFor(() =>
       expect(reconcileGiftCheckout).toHaveBeenCalledWith({ checkoutAttemptId: attemptA })
     );
 
     mockSearchParams = { checkout_attempt_id: attemptB };
-    screen.rerender(<GiftCheckoutReturn expectedReturn="cancel" />);
+    await screen.rerender(<GiftCheckoutReturn expectedReturn="cancel" />);
     await waitFor(() =>
       expect(reconcileGiftCheckout).toHaveBeenCalledWith({ checkoutAttemptId: attemptB })
     );
@@ -382,7 +382,7 @@ describe("authoritative gift checkout return", () => {
         gift: gift({ state: "canceled" })
       })
     );
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
 
     await waitFor(() =>
       expect(screen.getByText(/this browser saved a different attempt/i)).toBeTruthy()
@@ -392,14 +392,14 @@ describe("authoritative gift checkout return", () => {
 
   it("offers history without inventing a result when no identity can be verified", async () => {
     (getStoredGiftCheckoutAttempt as jest.Mock).mockResolvedValueOnce(null);
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
 
     await waitFor(() =>
       expect(screen.getByText(/No valid saved gift attempt/i)).toBeTruthy()
     );
     expect(reconcileGiftCheckout).not.toHaveBeenCalled();
     expect(screen.queryByText("Payment verified by GrowPath")).toBeNull();
-    fireEvent.press(screen.getByLabelText("View gifts you sent"));
+    await fireEvent.press(screen.getByLabelText("View gifts you sent"));
     expect(mockReplace).toHaveBeenCalledWith("/account/sent-gifts");
   });
 
@@ -409,7 +409,7 @@ describe("authoritative gift checkout return", () => {
       phase: "quote_only",
       legacyVersion: false
     });
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
 
     await waitFor(() =>
       expect(screen.getByText(/No valid saved gift attempt/i)).toBeTruthy()
@@ -433,7 +433,7 @@ describe("authoritative gift checkout return", () => {
         canReconcile: true
       }
     });
-    const screen = render(<GiftCheckoutReturn expectedReturn="recovery" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="recovery" />);
 
     await waitFor(() =>
       expect(reconcileGiftCheckout).toHaveBeenCalledWith({
@@ -469,7 +469,7 @@ describe("authoritative gift checkout return", () => {
         gift: gift({ state: "canceled" })
       })
     );
-    render(<GiftCheckoutReturn expectedReturn="recovery" />);
+    await render(<GiftCheckoutReturn expectedReturn="recovery" />);
 
     await waitFor(() =>
       expect(clearGiftCheckoutAttemptWhenAllowed).toHaveBeenCalledWith(
@@ -505,7 +505,7 @@ describe("authoritative gift checkout return", () => {
         gift: gift({ state: "canceled" })
       })
     );
-    const screen = render(<GiftCheckoutReturn expectedReturn="recovery" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="recovery" />);
 
     await waitFor(() =>
       expect(screen.getByText(/this browser saved a different attempt/i)).toBeTruthy()
@@ -518,7 +518,7 @@ describe("authoritative gift checkout return", () => {
       state: "support",
       attempt: null
     });
-    const screen = render(<GiftCheckoutReturn expectedReturn="recovery" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="recovery" />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Gift checkout support review")).toBeTruthy()
@@ -535,7 +535,7 @@ describe("authoritative gift checkout return", () => {
         code: "GIFT_RECONCILIATION_NOT_FOUND"
       })
     );
-    const screen = render(<GiftCheckoutReturn expectedReturn="success" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="success" />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Use the purchasing account")).toBeTruthy()
@@ -545,7 +545,7 @@ describe("authoritative gift checkout return", () => {
     ).toBeTruthy();
     expect(screen.getByText(/No gift or recipient details were exposed/i)).toBeTruthy();
     expect(screen.queryByText(/user 123/i)).toBeNull();
-    fireEvent.press(screen.getByLabelText("Use the purchasing account"));
+    await fireEvent.press(screen.getByLabelText("Use the purchasing account"));
 
     await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
     expect(mockReplace).toHaveBeenCalledWith({
@@ -619,7 +619,7 @@ describe("authoritative gift checkout return", () => {
         checkoutUrl: "https://evil.example/c/pay/session"
       })
     );
-    const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+    const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
     await waitFor(() => expect(reconcileGiftCheckout).toHaveBeenCalled());
 
     expect(isSafeStripeCheckoutUrl("https://evil.example/c/pay/session")).toBe(false);
@@ -683,7 +683,7 @@ describe("authoritative gift checkout return", () => {
           state: "recoverable",
           attempt: { checkoutAttemptId: attemptA }
         });
-        const screen = render(<GiftCheckoutReturn expectedReturn={expectedReturn} />);
+        const screen = await render(<GiftCheckoutReturn expectedReturn={expectedReturn} />);
         expect(reconcileGiftCheckout).not.toHaveBeenCalled();
         expect(getGiftCheckoutRecovery).not.toHaveBeenCalled();
 
@@ -714,7 +714,7 @@ describe("authoritative gift checkout return", () => {
       "keeps a committed %s fail-closed even when decoded params look canonical",
       async (_label, rawPath) => {
         mockSearchParams = { checkout_attempt_id: attemptA };
-        const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+        const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
         await commitBrowserPath(rawPath);
         expect(screen.getByText(/invalid or extra checkout information/i)).toBeTruthy();
         expect(reconcileGiftCheckout).not.toHaveBeenCalled();
@@ -726,7 +726,7 @@ describe("authoritative gift checkout return", () => {
     it("does not trust an initially canonical URL that becomes hostile before commit", async () => {
       mockSearchParams = { checkout_attempt_id: attemptA };
       setBrowserPath(cancelPath);
-      const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+      const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
       expect(reconcileGiftCheckout).not.toHaveBeenCalled();
       await commitBrowserPath(`${cancelPath}&paid=true`);
       expect(screen.getByText(/invalid or extra checkout information/i)).toBeTruthy();
@@ -735,9 +735,9 @@ describe("authoritative gift checkout return", () => {
 
     it("cancels the old scheduled identity before the next route commits", async () => {
       mockSearchParams = { checkout_attempt_id: attemptA };
-      const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+      const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
       mockSearchParams = { checkout_attempt_id: attemptB };
-      screen.rerender(<GiftCheckoutReturn expectedReturn="cancel" />);
+      await screen.rerender(<GiftCheckoutReturn expectedReturn="cancel" />);
       await commitBrowserPath(cancelPath.replace(attemptA, attemptB));
       expect(reconcileGiftCheckout).toHaveBeenCalledTimes(1);
       expect(reconcileGiftCheckout).toHaveBeenCalledWith({ checkoutAttemptId: attemptB });
@@ -747,16 +747,16 @@ describe("authoritative gift checkout return", () => {
       "requires a fresh commit when A returns before B commits (hostile=%s)",
       async (hostile) => {
         mockSearchParams = { checkout_attempt_id: attemptA };
-        const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+        const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
         await commitBrowserPath(cancelPath);
         expect(reconcileGiftCheckout).toHaveBeenCalledTimes(1);
 
         mockSearchParams = { checkout_attempt_id: attemptB };
-        screen.rerender(<GiftCheckoutReturn expectedReturn="cancel" />);
+        await screen.rerender(<GiftCheckoutReturn expectedReturn="cancel" />);
         // B's history may or may not have committed when the router returns to A.
         setBrowserPath(hostile ? cancelPath : cancelPath.replace(attemptA, attemptB));
         mockSearchParams = { checkout_attempt_id: attemptA };
-        screen.rerender(<GiftCheckoutReturn expectedReturn="cancel" />);
+        await screen.rerender(<GiftCheckoutReturn expectedReturn="cancel" />);
         expect(reconcileGiftCheckout).toHaveBeenCalledTimes(1);
 
         await commitBrowserPath(hostile ? `${cancelPath}&paid=true` : cancelPath);
@@ -783,12 +783,12 @@ describe("authoritative gift checkout return", () => {
           })
         );
       mockSearchParams = { checkout_attempt_id: attemptA };
-      const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+      const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
       await commitBrowserPath(cancelPath);
       expect(reconcileGiftCheckout).toHaveBeenCalledTimes(1);
 
       mockSearchParams = { checkout_attempt_id: attemptB };
-      screen.rerender(<GiftCheckoutReturn expectedReturn="cancel" />);
+      await screen.rerender(<GiftCheckoutReturn expectedReturn="cancel" />);
       await act(async () => {
         resolveFirst(
           reconciliation({
@@ -809,13 +809,13 @@ describe("authoritative gift checkout return", () => {
 
     it("does not inspect an unmounted route or keep polling a mismatched URL", async () => {
       mockSearchParams = { checkout_attempt_id: attemptA };
-      const screen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
-      screen.unmount();
+      const screen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
+      await screen.unmount();
       await commitBrowserPath(cancelPath);
       expect(reconcileGiftCheckout).not.toHaveBeenCalled();
 
       setBrowserPath("/offers");
-      const nextScreen = render(<GiftCheckoutReturn expectedReturn="cancel" />);
+      const nextScreen = await render(<GiftCheckoutReturn expectedReturn="cancel" />);
       await commitBrowserPath("/offers");
       expect(nextScreen.getByText(/invalid or extra checkout information/i)).toBeTruthy();
       expect(reconcileGiftCheckout).not.toHaveBeenCalled();

@@ -56,8 +56,8 @@ function fixture(value: unknown) {
     invoke: jest.fn().mockResolvedValue(value)
   });
 }
-test("no-expiry recipient copy describes only the security-link deadline", () => {
-  const view = render(
+test("no-expiry recipient copy describes only the security-link deadline", async () => {
+  const view = await render(
     <CourseGiftRecipientPanel
       scopeKey="synthetic"
       state={state()}
@@ -69,11 +69,11 @@ test("no-expiry recipient copy describes only the security-link deadline", () =>
   );
   expect(view.getByText(giftClaimTiming(state()))).toBeTruthy();
   expect(view.queryByText(/Claim by \(UTC\)/)).toBeNull();
-  view.unmount();
+  await view.unmount();
 });
-test("no-expiry does not permit an expired link to claim", () => {
+test("no-expiry does not permit an expired link to claim", async () => {
   const onClaim = jest.fn();
-  const view = render(
+  const view = await render(
     <CourseGiftRecipientPanel
       scopeKey="synthetic"
       state={{ ...state(), claimExpiresAt: "2020-01-01T00:00:00.000Z" }}
@@ -84,9 +84,9 @@ test("no-expiry does not permit an expired link to claim", () => {
     />
   );
   const button = view.queryByText("Claim course gift");
-  if (button) fireEvent.press(button);
+  if (button) await fireEvent.press(button);
   expect(onClaim).not.toHaveBeenCalled();
-  view.unmount();
+  await view.unmount();
 });
 test("no-expiry client preserves explicit policy fields", async () => {
   const client = fixture(state());

@@ -12,7 +12,7 @@ describe("Plant ID candidate-summary saved display", () => {
     [1, "leading_candidate", "Spotted spurge"],
     [2, "leading_candidate", "White clover"],
     [3, "close_alternatives", "Close alternatives"]
-  ])("reply %i preserves final ranking and summary through current and reopened display", (index, status, name) => {
+  ])("reply %i preserves final ranking and summary through current and reopened display", async (index, status, name) => {
     const row = fixture.observations[Number(index)], outputs = row.outputs;
     const serialized = JSON.stringify(outputs);
     expect(require("node:crypto").createHash("sha256").update(serialized).digest("hex")).toBe(row.outputsSha256);
@@ -21,7 +21,7 @@ describe("Plant ID candidate-summary saved display", () => {
     expect(plantIdentificationHeadline(outputs).name).toBe(name);
     expect(outputs.confirmationAvailable).toBe(false);
     for (const displayed of [outputs, JSON.parse(serialized)]) {
-      const screen = render(<PlantIdentificationResultDetails outputs={displayed} />);
+      const screen = await render(<PlantIdentificationResultDetails outputs={displayed} />);
       if (status === "leading_candidate") expect(screen.getByText("Best candidate · tentative")).toBeTruthy();
       if (index === 0) {
         expect(screen.getByText("No reliable species match yet")).toBeTruthy();
@@ -47,7 +47,7 @@ describe("Plant ID candidate-summary saved display", () => {
       expect(screen.queryAllByRole("textbox")).toHaveLength(0);
       expect(screen.queryAllByText(/\d+%/)).toHaveLength(0);
       expect(JSON.stringify(displayed)).toBe(serialized);
-      screen.unmount();
+      await screen.unmount();
     }
   });
 });

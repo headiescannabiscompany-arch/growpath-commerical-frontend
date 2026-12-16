@@ -13,21 +13,21 @@ describe("PaymentHelpDialog", () => {
     jest.restoreAllMocks();
   });
 
-  it("uses the GrowPath billing inbox for payment help", () => {
+  it("uses the GrowPath billing inbox for payment help", async () => {
     const onClose = jest.fn();
-    const screen = render(<PaymentHelpDialog onClose={onClose} />);
+    const screen = await render(<PaymentHelpDialog onClose={onClose} />);
 
     expect(screen.getByText("Payment Issues Help")).toBeTruthy();
     expect(screen.getByText("billing@growpathai.com")).toBeTruthy();
     expect(screen.queryByText("admin@growpath.ai")).toBeNull();
 
-    fireEvent.press(screen.getByText("Email Support"));
+    await fireEvent.press(screen.getByText("Email Support"));
 
     expect(Linking.openURL).toHaveBeenCalledWith(
       "mailto:billing@growpathai.com?subject=Payment%20Issue"
     );
 
-    fireEvent.press(screen.getByText("Close"));
+    await fireEvent.press(screen.getByText("Close"));
     expect(onClose).toHaveBeenCalled();
   });
 });

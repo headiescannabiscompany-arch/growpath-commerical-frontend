@@ -108,7 +108,9 @@ export default function UpdatesPage() {
                     {isOpen ? "−" : "+"}
                   </Text>
                 </Pressable>
-                {isOpen ? <Text style={styles.releaseSummary}>{entry.summary}</Text> : null}
+                {isOpen ? (
+                  <Text style={styles.releaseSummary}>{entry.summary}</Text>
+                ) : null}
               </View>
             );
           })}
@@ -324,7 +326,12 @@ export function createUpdatesStyles(palette: ThemePalette) {
       paddingVertical: 9
     },
     releaseLabel: { flex: 1, minWidth: 0 },
-    releaseTitle: { color: palette.text, fontSize: 16, lineHeight: 22, fontWeight: "700" },
+    releaseTitle: {
+      color: palette.text,
+      fontSize: 16,
+      lineHeight: 22,
+      fontWeight: "700"
+    },
     releaseDate: { color: palette.textMuted, fontSize: 13, lineHeight: 18 },
     releaseSummary: {
       color: palette.textSoft,

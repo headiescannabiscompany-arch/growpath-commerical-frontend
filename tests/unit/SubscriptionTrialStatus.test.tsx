@@ -11,6 +11,11 @@ jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ addListener: jest.fn(() => jest.fn()) })
 }));
 
+// SDK 58 ScreenContainer consumes the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 jest.mock("@/auth/AuthContext", () => ({
   useAuth: () => ({ token: "token-1" })
 }));
@@ -35,7 +40,7 @@ describe("trial subscription status", () => {
       subscriptionStatus: "trialing"
     });
 
-    const screen = render(<BillingSuccess />);
+    const screen = await render(<BillingSuccess />);
 
     await waitFor(() => expect(screen.getByText("Trial confirmed")).toBeTruthy());
     expect(screen.queryByText(/waiting for confirmation/i)).toBeNull();
@@ -50,7 +55,7 @@ describe("trial subscription status", () => {
       trialUsed: true
     });
 
-    const screen = render(
+    const screen = await render(
       <SubscriptionStatusScreen navigation={{ navigate: jest.fn() }} />
     );
 
@@ -83,7 +88,7 @@ describe("trial subscription status", () => {
       canStartCheckout: true
     });
 
-    const screen = render(
+    const screen = await render(
       <SubscriptionStatusScreen navigation={{ navigate: jest.fn() }} />
     );
 
@@ -118,7 +123,7 @@ describe("trial subscription status", () => {
       checkoutBlockedReason: "billing_reconciliation_required"
     });
 
-    const screen = render(
+    const screen = await render(
       <SubscriptionStatusScreen navigation={{ navigate: jest.fn() }} />
     );
 

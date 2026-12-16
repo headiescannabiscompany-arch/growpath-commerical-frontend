@@ -44,9 +44,9 @@ jest.mock("@/app/home/personal/(tabs)/tools/ph-ec", () => ({
 describe("Facility shared AI tool routes", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("keeps Plant ID and IPM back navigation inside Facility AI", () => {
-    render(<FacilitySpeciesCropIdToolRoute />);
-    render(<FacilityIpmScoutToolRoute />);
+  it("keeps Plant ID and IPM back navigation inside Facility AI", async () => {
+    await render(<FacilitySpeciesCropIdToolRoute />);
+    await render(<FacilityIpmScoutToolRoute />);
 
     expect(mockSpeciesRoute).toHaveBeenCalledWith({
       backFallbackHref: "/home/facility/ai-tools",
@@ -57,22 +57,22 @@ describe("Facility shared AI tool routes", () => {
     });
   });
 
-  it("opens the shared saved-run surface in the active Facility route context", () => {
-    render(<FacilitySavedRunsToolRoute />);
+  it("opens the shared saved-run surface in the active Facility route context", async () => {
+    await render(<FacilitySavedRunsToolRoute />);
     expect(mockSavedRunsRoute).toHaveBeenCalledWith({});
   });
 
-  it("opens crop planning in the selected Facility workspace", () => {
-    render(<FacilityAutoGrowCalendarToolRoute />);
+  it("opens crop planning in the selected Facility workspace", async () => {
+    await render(<FacilityAutoGrowCalendarToolRoute />);
     expect(mockCalendarRoute).toHaveBeenCalledWith({
       backFallbackHref: "/home/facility/ai-tools",
       workspaceType: "facility"
     });
   });
 
-  it("opens environment and pH/EC review in the selected Facility workspace", () => {
-    render(<FacilityEnvironmentToolRoute />);
-    render(<FacilityPhEcToolRoute />);
+  it("opens environment and pH/EC review in the selected Facility workspace", async () => {
+    await render(<FacilityEnvironmentToolRoute />);
+    await render(<FacilityPhEcToolRoute />);
 
     expect(mockEnvironmentRoute).toHaveBeenCalledWith({
       backFallbackHref: "/home/facility/ai-tools",

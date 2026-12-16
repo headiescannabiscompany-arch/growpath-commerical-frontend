@@ -12,7 +12,7 @@ const outputs = {
 describe("Plant ID knowledge correction", () => {
   test("headlines the best common candidate without changing saved identity or confirmation", () => {
     const prior = JSON.stringify(outputs);
-    expect(plantIdentificationHeadline(outputs)).toEqual({ name: "Lemon", label: "Previous candidate · unconfirmed" });
+    expect(plantIdentificationHeadline(outputs)).toEqual({ name: "Lemon", label: "Unranked candidate · unconfirmed" });
     expect(JSON.stringify(outputs)).toBe(prior);
   });
   test("uses the saved candidate order, not a preferred lemon answer", () => {
@@ -29,11 +29,13 @@ describe("Plant ID knowledge correction", () => {
     expect(result.name).toBe("Rose");
     expect(result.label).toBe(status === "user_entered" ? "Your entered identity" : "Your confirmed identity");
   });
-  test("shows source provenance and related-genus limits separately from external verification", () => {
-    const screen = render(<PlantIdentificationResultDetails outputs={{ ...outputs, referenceLookup: {
+  test("shows source provenance and related-genus limits separately from external verification", async () => {
+    const screen = await render(<PlantIdentificationResultDetails outputs={{ ...outputs, referenceLookup: {
       status: "matched", recordsOmitted: 1, records: [{ recordId: "test", recordType: "plant_taxon", scientificName: "Citrus maxima", commonNames: ["Pomelo"], matchType: "related_genus", sourceRecords: [{ sourceName: "Synthetic reference", url: "https://example.com/plant", lastReviewedAt: "2026-01-01" }] }]
     } }} />);
-    expect(screen.getByText("1. Lemon")).toBeTruthy();
+    expect(screen.getByText("Candidates — ranking evidence unavailable")).toBeTruthy();
+    expect(screen.getByText("Lemon")).toBeTruthy();
+    expect(screen.queryByText(/^1\. Lemon$/)).toBeNull();
     expect(screen.getByText(/Common name from a stored reference/)).toBeTruthy();
     expect(screen.getByText(/A name match does not confirm/)).toBeTruthy();
     expect(screen.getByText(/Related genus record — not a photo match/)).toBeTruthy();
@@ -45,8 +47,8 @@ describe("Plant ID knowledge correction", () => {
     ["no_match", /No eligible stored reference matched/],
     ["unavailable", /preserved without retrying AI/],
     [undefined, /No stored-reference lookup was recorded/]
-  ])("reports %s lookup honestly", (status, copy) => {
-    const screen = render(<PlantIdentificationResultDetails outputs={{ ...outputs, referenceLookup: status ? { status, records: [] } : undefined }} />);
+  ])("reports %s lookup honestly", async (status, copy) => {
+    const screen = await render(<PlantIdentificationResultDetails outputs={{ ...outputs, referenceLookup: status ? { status, records: [] } : undefined }} />);
     expect(screen.getByText(copy as RegExp)).toBeTruthy();
   });
 });

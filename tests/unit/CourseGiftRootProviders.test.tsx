@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+import "../fixtures/scopedJestDom";
 // R09-04E: real root/provider composition, synthetic I/O only. Router scheduling
 // was covered separately by 04D; this suite must not claim browser/login proof.
 import React, { useContext } from "react";
@@ -85,14 +85,14 @@ jest.mock("@/api/apiRequest", () => ({
   setOnUnauthorized: jest.fn(),
   ApiError: class extends Error {}
 }));
-// Preserve this accepted internal-provider fixture after the root's import-only
-// staging selection. New normal selection coverage is isolated in
-// CourseGiftNormalStagingRoot; these completed provider cases are not rerun.
-jest.mock("@/components/courseGifts/PreparedStagingCourseGiftWebBoundary", () => {
+// Inject the internal provider only in this fixture; the public-gate control
+// renders the real default closed boundary used by the production root.
+jest.mock("@/components/courseGifts/CourseGiftWebBoundary", () => {
   const actual = jest.requireActual("@/components/courseGifts/CourseGiftWebBoundary");
   return {
+    ...actual,
     __esModule: true,
-    PreparedStagingCourseGiftWebBoundary: (props: any) => {
+    default: (props: any) => {
       const Boundary = mockInternal
         ? actual.InternalCourseGiftWebBoundary
         : actual.default;
@@ -186,7 +186,7 @@ const giftCalls = () =>
 const originalFetch = global.fetch;
 const originalOS = Platform.OS;
 let unexpected: string[];
-let view: ReturnType<typeof render> | undefined;
+let view: Awaited<ReturnType<typeof render>> | undefined;
 let oldDevPlan: string | undefined;
 
 beforeEach(() => {
@@ -237,8 +237,8 @@ beforeEach(() => {
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
 });
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await cleanup();
   view = undefined;
   resetFacilityStore();
   resetAccountModeStore();
@@ -253,7 +253,7 @@ afterEach(() => {
   expect(mockGiftStorage.setItem).not.toHaveBeenCalled();
 });
 async function mount() {
-  view = render(<RootLayout />);
+  view = await render(<RootLayout />);
   await waitFor(() => expect(mockLatest.auth.isHydrating).toBe(false));
   return view;
 }
@@ -276,7 +276,7 @@ test("real root keeps the default public gate closed after authenticated bootstr
 test("actual AuthProvider hydration binds the first settled identity without gift reads", async () => {
   const pending = deferred();
   mockMe.mockReturnValueOnce(pending.promise);
-  view = render(<RootLayout />);
+  view = await render(<RootLayout />);
   await waitFor(() => expect(mockMe).toHaveBeenCalledTimes(1));
   expect(mockLatest.gift.snapshot).toMatchObject({
     authState: "pending",
@@ -307,17 +307,17 @@ test("deliberate sign-in survives the real AuthProvider token/reset/bootstrap se
   const screen = await readySignedOut();
   const path = mockLatest.gift.session.beginSignIn();
   expect(path).toBe("/login?next=%2Fclaim-course-gift");
-  act(() => {
+  await act(async () => {
     window.history.replaceState(null, "", path);
-    screen.rerender(<RootLayout />);
+    await screen.rerender(<RootLayout />);
   });
   mockLogin.mockResolvedValue({ token: "synthetic-bearer-one", user: me().user });
   await act(async () =>
     mockLatest.auth.login("synthetic@example.invalid", "not-a-real-password")
   );
-  act(() => {
+  await act(async () => {
     window.history.replaceState(null, "", CLAIM);
-    screen.rerender(<RootLayout />);
+    await screen.rerender(<RootLayout />);
   });
   await waitFor(() =>
     expect(mockLatest.gift.snapshot).toMatchObject({
@@ -344,7 +344,7 @@ test("background real /me refresh clears the bound invitation even when entitlem
   const pending = deferred();
   mockMe.mockReturnValueOnce(pending.promise);
   let refresh: Promise<void>;
-  act(() => {
+  await act(() => {
     refresh = mockLatest.auth.retryMe();
   });
   expect(mockLatest.auth.meStatus).toBe("loading");
@@ -362,7 +362,7 @@ test("background real /me refresh clears the bound invitation even when entitlem
 
 test("real logout clears continuation and workspace store without a gift request", async () => {
   await ready();
-  act(() =>
+  await act(() =>
     mockLatest.facility.selectFacility({ id: "4".repeat(24), name: "Synthetic" })
   );
   await act(async () => mockLatest.auth.logout());
@@ -378,7 +378,7 @@ test("real account replacement and late old /me cannot restore private continuat
   const old = deferred();
   mockMe.mockReturnValueOnce(old.promise);
   let refresh: Promise<void>;
-  act(() => {
+  await act(() => {
     refresh = mockLatest.auth.retryMe();
   });
   const second = me("2".repeat(24));
@@ -412,11 +412,11 @@ test("actual Facility store change disposes held creator read without saving con
     throw new Error("Unapproved synthetic operation");
   });
   await act(async () =>
-    fireEvent.press(screen.getByText("Review current gift permission"))
+    await fireEvent.press(screen.getByText("Review current gift permission"))
   );
   const call = giftCalls()[0];
   expect(call).toBeTruthy();
-  act(() =>
+  await act(() =>
     mockLatest.facility.selectFacility({
       id: "5".repeat(24),
       name: "Synthetic second workspace"
@@ -433,7 +433,7 @@ test("real entitlement role refresh discards the old creator form and never auto
   mockMe.mockResolvedValue(me(undefined, "OWNER"));
   const screen = await ready();
   await act(async () =>
-    fireEvent.press(screen.getByText("Review current gift permission"))
+    await fireEvent.press(screen.getByText("Review current gift permission"))
   );
   await waitFor(() =>
     expect(screen.getByText("Synthetic private creator terms")).toBeTruthy()

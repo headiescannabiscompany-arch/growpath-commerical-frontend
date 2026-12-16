@@ -712,7 +712,7 @@ function LibraryContent() {
               No active facility SOPs yet. An owner or manager can customize a standard
               starter or create one above.
             </Text>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item, index }) => {
           const id = pickId(item, index);

@@ -78,11 +78,11 @@ afterEach(() => {
   fetchGuard.mockRestore();
 });
 
-test("approved buyer copy covers other features without replacing saved terms or accepting consent", () => {
+test("approved buyer copy covers other features without replacing saved terms or accepting consent", async () => {
   const before = JSON.stringify(quote);
   const onCheckout = jest.fn();
   const onRefresh = jest.fn();
-  const view = render(
+  const view = await render(
     <CourseGiftBuyerPanel
       scopeKey="synthetic-copy"
       availability="ready"
@@ -107,18 +107,18 @@ test("approved buyer copy covers other features without replacing saved terms or
   expect(onCheckout).not.toHaveBeenCalled();
   expect(onRefresh).not.toHaveBeenCalled();
   expect(JSON.stringify(quote)).toBe(before);
-  view.unmount();
+  await view.unmount();
 });
 
 test.each([true, false])(
   "customer rights clarification preserves saved terms and unchecked consent (refund text: %s)",
-  (hasRefundText) => {
+  async (hasRefundText) => {
     const savedQuote: GiftQuote = { ...quote, terms: { ...quote.terms } };
     if (!hasRefundText) delete savedQuote.terms.refund;
     const before = JSON.stringify(savedQuote);
     const onCheckout = jest.fn();
     const onRefresh = jest.fn();
-    const view = render(
+    const view = await render(
       <CourseGiftBuyerPanel
         scopeKey="synthetic-rights-copy"
         availability="ready"
@@ -148,11 +148,11 @@ test.each([true, false])(
     expect(onCheckout).not.toHaveBeenCalled();
     expect(onRefresh).not.toHaveBeenCalled();
     expect(JSON.stringify(savedQuote)).toBe(before);
-    view.unmount();
+    await view.unmount();
   }
 );
 
-function recipient() {
+async function recipient() {
   const onClaim = jest.fn().mockResolvedValue({
     action: "claimed",
     giftId: preview.giftId,
@@ -161,7 +161,7 @@ function recipient() {
   });
   const onRecheck = jest.fn();
   const onOpenCourse = jest.fn();
-  const view = render(
+  const view = await render(
     <CourseGiftRecipientPanel
       scopeKey="synthetic-copy"
       state={preview}
@@ -174,8 +174,8 @@ function recipient() {
   return { view, onClaim, onRecheck, onOpenCourse };
 }
 
-test("recipient request copy includes other features without a claim on mount", () => {
-  const { view, onClaim, onRecheck } = recipient();
+test("recipient request copy includes other features without a claim on mount", async () => {
+  const { view, onClaim, onRecheck } = await recipient();
   expect(
     view.getByText(
       "Choose Claim course gift to request access. Your subscription, AI credits, and access to other features stay unchanged."
@@ -183,11 +183,11 @@ test("recipient request copy includes other features without a claim on mount", 
   ).toBeTruthy();
   expect(onClaim).not.toHaveBeenCalled();
   expect(onRecheck).not.toHaveBeenCalled();
-  view.unmount();
+  await view.unmount();
 });
 
 test("claimed copy retains other-feature assurance after the explicit mocked claim", async () => {
-  const { view, onClaim, onOpenCourse } = recipient();
+  const { view, onClaim, onOpenCourse } = await recipient();
   await act(async () => fireEvent.press(view.getByText("Claim course gift")));
   expect(
     view.getByText(
@@ -196,7 +196,7 @@ test("claimed copy retains other-feature assurance after the explicit mocked cla
   ).toBeTruthy();
   expect(onClaim).toHaveBeenCalledTimes(1);
   expect(onOpenCourse).not.toHaveBeenCalled();
-  view.unmount();
+  await view.unmount();
 });
 
 test("creator copy explains withdrawal while retaining the server terms and unchecked action", async () => {
@@ -221,7 +221,7 @@ test("creator copy explains withdrawal while retaining the server terms and unch
     acceptCreator,
     revokeCreator
   } as unknown as React.ComponentProps<typeof InternalCourseGiftSaleScreen>["session"];
-  const view = render(
+  const view = await render(
     <InternalCourseGiftSaleScreen
       mode="creator"
       session={session}
@@ -246,12 +246,12 @@ test("creator copy explains withdrawal while retaining the server terms and unch
   ).toBe(false);
   expect(acceptCreator).not.toHaveBeenCalled();
   expect(revokeCreator).not.toHaveBeenCalled();
-  view.unmount();
+  await view.unmount();
 });
 
 test.each(["claim", "checkout"] as const)(
   "%s status copy includes other features and support without reading or claiming",
-  (kind) => {
+  async (kind) => {
     const reviewRecipient = jest.fn();
     const readBuyerStatus = jest.fn();
     const context = {
@@ -265,7 +265,7 @@ test.each(["claim", "checkout"] as const)(
         attempt: quote.checkoutAttemptId
       }
     } as unknown as NonNullable<React.ContextType<typeof InternalCourseGiftWebContext>>;
-    const view = render(
+    const view = await render(
       <InternalCourseGiftWebContext.Provider value={context}>
         <CourseGiftWebScreen />
       </InternalCourseGiftWebContext.Provider>
@@ -278,7 +278,7 @@ test.each(["claim", "checkout"] as const)(
     expect(view.getByText(support)).toBeTruthy();
     expect(reviewRecipient).not.toHaveBeenCalled();
     expect(readBuyerStatus).not.toHaveBeenCalled();
-    view.unmount();
+    await view.unmount();
   }
 );
 

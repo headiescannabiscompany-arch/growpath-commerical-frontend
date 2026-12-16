@@ -55,7 +55,7 @@ describe("Commercial product detail readiness", () => {
         resolve = done;
       })
     );
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
     expect(screen.getByText("Loading product...")).toBeTruthy();
     expect(screen.queryByLabelText("Save commercial product detail")).toBeNull();
     expect(screen.queryByLabelText("Publish commercial product")).toBeNull();
@@ -78,12 +78,12 @@ describe("Commercial product detail readiness", () => {
           resolve = done;
         })
     );
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
     await screen.findByText("offline");
     expect(screen.queryByLabelText("Save commercial product detail")).toBeNull();
     const retry = screen.getByRole("button", { name: "Retry product unavailable" });
-    fireEvent.press(retry);
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
+    await fireEvent.press(retry);
     expect(mockFetch).toHaveBeenCalledTimes(2);
     await act(async () => {
       resolve(saved);
@@ -95,7 +95,7 @@ describe("Commercial product detail readiness", () => {
     "keeps invalid or wrong records read-only: %j",
     async (record) => {
       mockFetch.mockResolvedValue(record);
-      const screen = render(<CommercialProductDetailRoute />);
+      const screen = await render(<CommercialProductDetailRoute />);
       await screen.findAllByText("Product unavailable");
       expect(screen.queryByLabelText("Save commercial product detail")).toBeNull();
       expect(screen.queryByText("Record-specific tools")).toBeNull();
@@ -118,9 +118,9 @@ describe("Commercial product detail readiness", () => {
             finishNew = done;
           })
       );
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
     mockProductId = "qa-two";
-    screen.rerender(<CommercialProductDetailRoute />);
+    await screen.rerender(<CommercialProductDetailRoute />);
     await act(async () => {
       finishOld(saved);
     });
@@ -176,13 +176,13 @@ describe("Commercial product detail readiness", () => {
     "keeps cleared %s empty after saving and reopening",
     async (label, key, _previous, empty) => {
       const readStored = savedLabelFixture();
-      let screen = render(<CommercialProductDetailRoute />);
+      let screen = await render(<CommercialProductDetailRoute />);
       const fieldLabel = `Commercial product detail ${label}`;
       await screen.findByLabelText(fieldLabel);
       expect(screen.getByLabelText(fieldLabel).props.value).not.toBe("");
-      fireEvent.changeText(screen.getByLabelText(fieldLabel), "  ");
+      await fireEvent.changeText(screen.getByLabelText(fieldLabel), "  ");
       await act(async () => {
-        fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+        await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
       });
       expect(mockUpdate).toHaveBeenCalledTimes(1);
       expect(screen.getByText("Product details saved.")).toBeTruthy();
@@ -196,8 +196,8 @@ describe("Commercial product detail readiness", () => {
       expect(readStored().name).toBe(saved.name);
       expect(readStored().price).toBe(saved.price);
       expect(readStored().status).toBe("draft");
-      screen.unmount();
-      screen = render(<CommercialProductDetailRoute />);
+      await screen.unmount();
+      screen = await render(<CommercialProductDetailRoute />);
       await screen.findByLabelText(fieldLabel);
       expect(screen.getByLabelText(fieldLabel).props.value).toBe("");
     }
@@ -206,12 +206,12 @@ describe("Commercial product detail readiness", () => {
   it("preserves untouched label details while saving a replacement value", async () => {
     const readStored = savedLabelFixture();
     const before = JSON.parse(JSON.stringify(readStored()));
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
     const label = "Commercial product detail directions";
     await screen.findByLabelText(label);
-    fireEvent.changeText(screen.getByLabelText(label), "  Fresh directions  ");
+    await fireEvent.changeText(screen.getByLabelText(label), "  Fresh directions  ");
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+      await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
     });
     expect(readStored().specs).toEqual({
       ...before.specs,
@@ -224,18 +224,18 @@ describe("Commercial product detail readiness", () => {
   it("retains a cleared field after save failure for an explicit retry", async () => {
     const readStored = savedLabelFixture();
     mockUpdate.mockRejectedValueOnce(new Error("Save unavailable"));
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
     const label = "Commercial product detail directions";
     await screen.findByLabelText(label);
-    fireEvent.changeText(screen.getByLabelText(label), "");
+    await fireEvent.changeText(screen.getByLabelText(label), "");
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+      await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
     });
     expect(screen.getByText("Save unavailable")).toBeTruthy();
     expect(screen.getByLabelText(label).props.value).toBe("");
     expect(readStored().specs.directions).toBe("Mix evenly");
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+      await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
     });
     expect(mockUpdate).toHaveBeenCalledTimes(2);
     expect(readStored().specs.directions).toBe("");
@@ -250,12 +250,12 @@ describe("Commercial product detail readiness", () => {
       shortDescription: "Product description",
       growInterests: ["gardening"]
     });
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
     const label = "Commercial product detail size or weight";
     await screen.findByLabelText(label);
-    fireEvent.changeText(screen.getByLabelText(label), "");
+    await fireEvent.changeText(screen.getByLabelText(label), "");
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Publish commercial product"));
+      await fireEvent.press(screen.getByLabelText("Publish commercial product"));
     });
     expect(
       screen.getByText("Product publish blocked: missing size/weight.")
@@ -267,14 +267,14 @@ describe("Commercial product detail readiness", () => {
   it("blocks clearing the size of a published product while retaining the unsaved form", async () => {
     const readStored = savedLabelFixture();
     readStored().status = "published";
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
     const sizeLabel = "Commercial product detail size or weight";
     const directionsLabel = "Commercial product detail directions";
     await screen.findByLabelText(sizeLabel);
-    fireEvent.changeText(screen.getByLabelText(sizeLabel), "");
-    fireEvent.changeText(screen.getByLabelText(directionsLabel), "Unsaved directions");
+    await fireEvent.changeText(screen.getByLabelText(sizeLabel), "");
+    await fireEvent.changeText(screen.getByLabelText(directionsLabel), "Unsaved directions");
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+      await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
     });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(
@@ -291,14 +291,14 @@ describe("Commercial product detail readiness", () => {
   it("allows explicit unpublish with a cleared size and preserves the draft on reopen", async () => {
     const readStored = savedLabelFixture();
     readStored().status = "published";
-    let screen = render(<CommercialProductDetailRoute />);
+    let screen = await render(<CommercialProductDetailRoute />);
     const label = "Commercial product detail size or weight";
     await screen.findByLabelText(label);
-    fireEvent.changeText(screen.getByLabelText(label), "");
-    fireEvent.press(screen.getByLabelText("Unpublish commercial product"));
+    await fireEvent.changeText(screen.getByLabelText(label), "");
+    await fireEvent.press(screen.getByLabelText("Unpublish commercial product"));
     expect(mockUpdate).not.toHaveBeenCalled();
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Confirm unpublish commercial product"));
+      await fireEvent.press(screen.getByLabelText("Confirm unpublish commercial product"));
     });
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect(readStored()).toEqual(
@@ -309,8 +309,8 @@ describe("Commercial product detail readiness", () => {
       })
     );
     expect(screen.getByText("Product saved as a private draft.")).toBeTruthy();
-    screen.unmount();
-    screen = render(<CommercialProductDetailRoute />);
+    await screen.unmount();
+    screen = await render(<CommercialProductDetailRoute />);
     await screen.findByLabelText(label);
     expect(screen.getByLabelText(label).props.value).toBe("");
     expect(screen.getByText("Private draft")).toBeTruthy();
@@ -321,12 +321,12 @@ describe("Commercial product detail readiness", () => {
     readStored().status = "published";
     readStored().unitSize = "";
     readStored().specs.unitSize = "";
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
     const label = "Commercial product detail directions";
     await screen.findByLabelText(label);
-    fireEvent.changeText(screen.getByLabelText(label), "Updated directions");
+    await fireEvent.changeText(screen.getByLabelText(label), "Updated directions");
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+      await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
     });
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect(readStored().status).toBe("published");
@@ -340,29 +340,29 @@ describe("Commercial product detail readiness", () => {
       const readStored = savedLabelFixture();
       readStored()[key] = [];
       const original = [...readStored().specs[key]];
-      let screen = render(<CommercialProductDetailRoute />);
+      let screen = await render(<CommercialProductDetailRoute />);
       const label = `Commercial product detail ${key}`;
       await screen.findByLabelText(label);
       const initiallyDisplayed = screen.getByLabelText(label).props.value;
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Commercial product detail directions"),
         "Updated directions"
       );
       await act(async () => {
-        fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+        await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
       });
       expect(readStored().specs[key]).toEqual(original);
       expect(initiallyDisplayed).toBe(original.join(", "));
       expect(screen.getByLabelText(label).props.value).toBe(original.join(", "));
-      fireEvent.changeText(screen.getByLabelText(label), "");
+      await fireEvent.changeText(screen.getByLabelText(label), "");
       await act(async () => {
-        fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+        await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
       });
       expect(readStored().specs[key]).toEqual([]);
       expect(readStored()[key]).toEqual([]);
       expect(readStored().specs.directions).toBe("Updated directions");
-      screen.unmount();
-      screen = render(<CommercialProductDetailRoute />);
+      await screen.unmount();
+      screen = await render(<CommercialProductDetailRoute />);
       await screen.findByLabelText(label);
       expect(screen.getByLabelText(label).props.value).toBe("");
     }
@@ -374,24 +374,24 @@ describe("Commercial product detail readiness", () => {
     async (label, key, previous, empty) => {
       const readStored = savedLabelFixture();
       readStored()[key] = previous;
-      let screen = render(<CommercialProductDetailRoute />);
+      let screen = await render(<CommercialProductDetailRoute />);
       const fieldLabel = `Commercial product detail ${label}`;
       await screen.findByLabelText(fieldLabel);
-      fireEvent.changeText(screen.getByLabelText(fieldLabel), "");
+      await fireEvent.changeText(screen.getByLabelText(fieldLabel), "");
       await act(async () => {
-        fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+        await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
       });
       expect(readStored().specs[key]).toEqual(empty);
       expect(readStored()[key]).toEqual(previous);
       expect(screen.getByLabelText(fieldLabel).props.value).toBe("");
-      screen.unmount();
-      screen = render(<CommercialProductDetailRoute />);
+      await screen.unmount();
+      screen = await render(<CommercialProductDetailRoute />);
       await screen.findByLabelText(fieldLabel);
       expect(screen.getByLabelText(fieldLabel).props.value).toBe("");
       const previousText = Array.isArray(previous) ? previous.join(", ") : previous;
       expect(screen.queryByText(previousText as string)).toBeNull();
       await act(async () => {
-        fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+        await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
       });
       expect(readStored().specs[key]).toEqual(empty);
     }
@@ -404,14 +404,14 @@ describe("Commercial product detail readiness", () => {
       delete readStored().specs[key];
       if (key === "npk") delete readStored().specs.labelNpk;
       readStored()[key] = previous;
-      const screen = render(<CommercialProductDetailRoute />);
+      const screen = await render(<CommercialProductDetailRoute />);
       const fieldLabel = `Commercial product detail ${label}`;
       await screen.findByLabelText(fieldLabel);
       const previousText = Array.isArray(previous) ? previous.join(", ") : previous;
       expect(screen.getByLabelText(fieldLabel).props.value).toBe(previousText);
       expect(screen.getByText(previousText as string)).toBeTruthy();
       await act(async () => {
-        fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+        await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
       });
       expect(readStored().specs[key]).toEqual(previous);
     }
@@ -420,14 +420,14 @@ describe("Commercial product detail readiness", () => {
   it("keeps the independently persisted size ahead of an old specs copy", async () => {
     const readStored = savedLabelFixture();
     readStored().unitSize = "2 bags";
-    const screen = render(<CommercialProductDetailRoute />);
+    const screen = await render(<CommercialProductDetailRoute />);
     await screen.findByLabelText("Commercial product detail size or weight");
     expect(
       screen.getByLabelText("Commercial product detail size or weight").props.value
     ).toBe("2 bags");
     expect(screen.getByText("2 bags")).toBeTruthy();
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Save commercial product detail"));
+      await fireEvent.press(screen.getByLabelText("Save commercial product detail"));
     });
     expect(readStored().unitSize).toBe("2 bags");
     expect(readStored().specs.unitSize).toBe("2 bags");

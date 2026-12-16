@@ -342,7 +342,8 @@ function ReadyVideosRoute() {
       pick !== videoPickRef.current ||
       result.canceled ||
       !result.assets?.[0]
-    ) return;
+    )
+      return;
     const asset = result.assets[0];
     const size = Number(asset.fileSize || 0);
     if (size && size > quota.remainingBytes) {

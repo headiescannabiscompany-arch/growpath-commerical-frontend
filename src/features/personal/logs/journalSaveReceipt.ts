@@ -74,7 +74,9 @@ function updateReceipt<T>(scope: string, update: () => Promise<T>) {
 }
 
 // Only opaque identifiers are stored. Web still scopes recovery to the current tab.
-export async function readJournalReceipt(scope: string | null): Promise<JournalSaveReceipt | null> {
+export async function readJournalReceipt(
+  scope: string | null
+): Promise<JournalSaveReceipt | null> {
   if (!scope) return null;
   try {
     await pendingUpdates.get(scope)?.catch(() => undefined);

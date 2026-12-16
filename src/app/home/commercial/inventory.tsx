@@ -10,7 +10,7 @@ import {
   TouchableOpacity,
   View
 } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
 
 import { ScreenBoundary } from "@/components/ScreenBoundary";
@@ -436,7 +436,7 @@ export default function CommercialInventoryRoute() {
                   </>
                 )}
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => {
             const id = pickId(item);

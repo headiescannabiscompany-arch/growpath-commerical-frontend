@@ -22,6 +22,10 @@ function Fixture() {
 }
 
 AppRegistry.registerComponent("TimelineLongStoryQA", () => Fixture);
+const rootTag = document.getElementById("root");
+if (!rootTag) throw new Error("TimelineLongStoryQA requires a #root element.");
 AppRegistry.runApplication("TimelineLongStoryQA", {
-  rootTag: document.getElementById("root")
+  initialProps: {},
+  // The QA launcher resolves react-native to react-native-web, which expects a DOM node.
+  rootTag: rootTag as unknown as Parameters<typeof AppRegistry.runApplication>[1]["rootTag"]
 });

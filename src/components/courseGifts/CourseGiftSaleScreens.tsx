@@ -12,8 +12,15 @@ import {
   type GiftBuyerStatus
 } from "./courseGiftPresentation";
 import { CourseGiftBuyerPanel } from "./CourseGiftPanels";
-import { CourseGiftSellerFactsForm, CourseGiftSellerFactsReview } from "./CourseGiftSellerFacts";
-import { giftMarketCountries, giftMarketLabel, type GiftMarketCountry } from "@/utils/courseGiftMarket";
+import {
+  CourseGiftSellerFactsForm,
+  CourseGiftSellerFactsReview
+} from "./CourseGiftSellerFacts";
+import {
+  giftMarketCountries,
+  giftMarketLabel,
+  type GiftMarketCountry
+} from "@/utils/courseGiftMarket";
 import { parseGiftSellerFacts } from "@/utils/courseGiftSellerFacts";
 
 type Session = ReturnType<typeof createInternalCourseGiftSaleSession>;
@@ -107,7 +114,9 @@ function SaleScreen({
   const [email, setEmail] = useState("");
   const [buyerRegion, setBuyerRegion] = useState("");
   const [buyerCountry, setBuyerCountry] = useState<GiftMarketCountry | null>(null);
-  const [recipientCountry, setRecipientCountry] = useState<GiftMarketCountry | null>(null);
+  const [recipientCountry, setRecipientCountry] = useState<GiftMarketCountry | null>(
+    null
+  );
   const [accepted, setAccepted] = useState(false);
   const [factsReviewed, setFactsReviewed] = useState(false);
   const [revoke, setRevoke] = useState(false);
@@ -172,7 +181,8 @@ function SaleScreen({
                   A consent save needs confirmation. Review current terms, then explicitly
                   retry the same saved request with exactly the same seller and course
                   details. Changed details cannot replace a pending request; contact
-                  support if the original details are unavailable. Reloading never opts you in.
+                  support if the original details are unavailable. Reloading never opts
+                  you in.
                 </Text>
               )}
               {recovery.creatorPending && !session.reloadSaved() && (
@@ -210,14 +220,27 @@ function SaleScreen({
               />
               {creator && (
                 <>
-                  <CourseGiftSellerFactsForm savedValue={creator.savedSellerFacts} disabled={busy}
-                    onEdit={() => { setFactsReviewed(false); setAccepted(false); }}
-                    onReview={value => void act(async () => {
-                      setFactsReviewed(false); setAccepted(false);
-                      const result = await session.reviewCreator(value); current();
-                      setCreator(result); setFactsReviewed(true);
-                    })} />
-                  {factsReviewed && creator.sellerFacts && <CourseGiftSellerFactsReview value={creator.sellerFacts} />}
+                  <CourseGiftSellerFactsForm
+                    savedValue={creator.savedSellerFacts}
+                    disabled={busy}
+                    onEdit={() => {
+                      setFactsReviewed(false);
+                      setAccepted(false);
+                    }}
+                    onReview={(value) =>
+                      void act(async () => {
+                        setFactsReviewed(false);
+                        setAccepted(false);
+                        const result = await session.reviewCreator(value);
+                        current();
+                        setCreator(result);
+                        setFactsReviewed(true);
+                      })
+                    }
+                  />
+                  {factsReviewed && creator.sellerFacts && (
+                    <CourseGiftSellerFactsReview value={creator.sellerFacts} />
+                  )}
                   <Text style={body}>
                     {creator.consent?.enabled
                       ? creator.matchesPolicy
@@ -235,13 +258,18 @@ function SaleScreen({
                       Approved gift terms are unavailable. New consent cannot be saved.
                     </Text>
                   )}
-                  {creator.canAccept && factsReviewed && creator.sellerFacts &&
+                  {creator.canAccept &&
+                    factsReviewed &&
+                    creator.sellerFacts &&
                     (!creator.matchesPolicy || recovery.creatorPending) && (
                       <>
                         <Check
-                          label={parseGiftSellerFacts(creator.sellerFacts)?.version === "course-gift-seller-facts-v2"
-                            ? "I agree to these gift terms and seller/course details, including the tax-inclusive listed price"
-                            : "I agree to these gift terms for this course"}
+                          label={
+                            parseGiftSellerFacts(creator.sellerFacts)?.version ===
+                            "course-gift-seller-facts-v2"
+                              ? "I agree to these gift terms and seller/course details, including the tax-inclusive listed price"
+                              : "I agree to these gift terms for this course"
+                          }
                           checked={accepted}
                           disabled={busy}
                           onChange={() => setAccepted(!accepted)}
@@ -342,40 +370,99 @@ function SaleScreen({
                 />
                 <Text style={body}>
                   Select where you live and where the recipient will use the course.
-                  Country affects availability and customer terms.
-                  If you do not know the recipient’s country, check with them before continuing.
+                  Country affects availability and customer terms. If you do not know the
+                  recipient’s country, check with them before continuing.
                 </Text>
-                {([
-                  ["Your country", buyerCountry, setBuyerCountry],
-                  ["Recipient country", recipientCountry, setRecipientCountry]
-                ] as const).map(([label, selected, select]) => (
+                {(
+                  [
+                    ["Your country", buyerCountry, setBuyerCountry],
+                    ["Recipient country", recipientCountry, setRecipientCountry]
+                  ] as const
+                ).map(([label, selected, select]) => (
                   <View key={label} style={{ gap: 8 }}>
                     <Text style={body}>{label}</Text>
-                    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    <View
+                      accessibilityRole="radiogroup"
+                      accessibilityLabel={label}
+                      style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+                    >
                       {giftMarketCountries.map((country) => (
-                        <Pressable key={country} accessibilityRole="radio"
+                        <Pressable
+                          key={country}
+                          accessibilityRole="radio"
                           accessibilityLabel={`${label}: ${giftMarketLabel[country]}`}
-                          accessibilityState={{ checked: selected === country, disabled: busy }}
-                          disabled={busy} onPress={() => { select(country); if (label === "Your country") setBuyerRegion(""); }}
-                          style={{ padding: 12, minHeight: 44, borderWidth: selected === country ? 2 : 1, borderColor: palette.border, borderRadius: 8 }}>
-                          <Text style={body}>{selected === country ? "● " : "○ "}{giftMarketLabel[country]}</Text>
+                          accessibilityState={{
+                            checked: selected === country,
+                            disabled: busy
+                          }}
+                          disabled={busy}
+                          onPress={() => {
+                            select(country);
+                            if (label === "Your country") setBuyerRegion("");
+                          }}
+                          style={{
+                            padding: 12,
+                            minHeight: 44,
+                            borderWidth: selected === country ? 2 : 1,
+                            borderColor: palette.border,
+                            borderRadius: 8
+                          }}
+                        >
+                          <Text style={body}>
+                            {selected === country ? "● " : "○ "}
+                            {giftMarketLabel[country]}
+                          </Text>
                         </Pressable>
                       ))}
                     </View>
                   </View>
                 ))}
-                {buyerCountry === "US" ? <View style={{ gap: 8 }}><Text style={body}>Your state or territory (two-letter code)</Text><TextInput accessibilityLabel="Your state or territory" value={buyerRegion} autoCapitalize="characters" maxLength={2} onChangeText={value => setBuyerRegion(value.toUpperCase().replace(/[^A-Z]/g, ""))} style={{ padding: 12, minHeight: 44, borderWidth: 1, borderColor: palette.border, borderRadius: 8 }} /><Text style={body}>Use your billing address. Checkout verifies the address before payment.</Text></View> : null}
+                {buyerCountry === "US" ? (
+                  <View style={{ gap: 8 }}>
+                    <Text style={body}>Your state or territory (two-letter code)</Text>
+                    <TextInput
+                      accessibilityLabel="Your state or territory"
+                      value={buyerRegion}
+                      autoCapitalize="characters"
+                      maxLength={2}
+                      onChangeText={(value) =>
+                        setBuyerRegion(value.toUpperCase().replace(/[^A-Z]/g, ""))
+                      }
+                      style={{
+                        padding: 12,
+                        minHeight: 44,
+                        borderWidth: 1,
+                        borderColor: palette.border,
+                        borderRadius: 8
+                      }}
+                    />
+                    <Text style={body}>
+                      Use your billing address. Checkout verifies the address before
+                      payment.
+                    </Text>
+                  </View>
+                ) : null}
                 <PrimaryButton
                   title={
                     retrying
                       ? "Review original recipient for retry"
                       : "Get current gift review"
                   }
-                  disabled={busy || !normalizedGiftEmail(email) || !buyerCountry || !recipientCountry || (buyerCountry === "US" && !/^[A-Z]{2}$/.test(buyerRegion))}
+                  disabled={
+                    busy ||
+                    !normalizedGiftEmail(email) ||
+                    !buyerCountry ||
+                    !recipientCountry ||
+                    (buyerCountry === "US" && !/^[A-Z]{2}$/.test(buyerRegion))
+                  }
                   onPress={() =>
                     void act(async () => {
                       if (!buyerCountry || !recipientCountry) return;
-                      const result = await session.reviewBuyer(email, { buyerCountry, recipientCountry, ...(buyerCountry === "US" ? { buyerRegion } : {}) });
+                      const result = await session.reviewBuyer(email, {
+                        buyerCountry,
+                        recipientCountry,
+                        ...(buyerCountry === "US" ? { buyerRegion } : {})
+                      });
                       current();
                       setQuote(result);
                     })
@@ -419,7 +506,26 @@ function SaleScreen({
                 })
               }
             />
-            {buyerStatus?.taxAmounts ? <View style={{ gap: 6 }}><Text style={body}>Payment breakdown</Text><Text style={body}>Course before tax: ${(buyerStatus.taxAmounts.subtotalCents / 100).toFixed(2)}</Text><Text style={body}>Included tax: ${(buyerStatus.taxAmounts.taxAmountCents / 100).toFixed(2)}</Text><Text style={body}>Total paid: ${(buyerStatus.taxAmounts.totalCents / 100).toFixed(2)} USD</Text><Text style={body}>This breakdown records the payment. Refund rights remain available separately.</Text></View> : null}
+            {buyerStatus?.taxAmounts ? (
+              <View style={{ gap: 6 }}>
+                <Text style={body}>Payment breakdown</Text>
+                <Text style={body}>
+                  Course before tax: $
+                  {(buyerStatus.taxAmounts.subtotalCents / 100).toFixed(2)}
+                </Text>
+                <Text style={body}>
+                  Included tax: $
+                  {(buyerStatus.taxAmounts.taxAmountCents / 100).toFixed(2)}
+                </Text>
+                <Text style={body}>
+                  Total paid: ${(buyerStatus.taxAmounts.totalCents / 100).toFixed(2)} USD
+                </Text>
+                <Text style={body}>
+                  This breakdown records the payment. Refund rights remain available
+                  separately.
+                </Text>
+              </View>
+            ) : null}
             {recovery.canReviewRetry && !retrying && (
               <PrimaryButton
                 title="Review same reservation for retry"

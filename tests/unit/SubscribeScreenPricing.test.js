@@ -20,13 +20,18 @@ jest.mock("../../src/utils/openExternalUrl", () => ({
   openExternalUrl: jest.fn()
 }));
 
+// ScreenContainer uses the Expo Router navigation facade in SDK 58.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 describe("SubscribeScreen pricing", () => {
   beforeEach(() => {
     getSubscription.mockResolvedValue({ status: "inactive" });
   });
 
   it("uses the shared Pro pricing display", async () => {
-    const screen = render(<SubscribeScreen navigation={{ navigate: jest.fn() }} />);
+    const screen = await render(<SubscribeScreen navigation={{ navigate: jest.fn() }} />);
 
     await waitFor(() => {
       expect(screen.getByText(PRO_PLAN_PRICE_DISPLAY)).toBeTruthy();
@@ -44,7 +49,7 @@ describe("SubscribeScreen pricing", () => {
       source: "iap",
       managementUrl: "https://apps.apple.com/account/subscriptions"
     });
-    const screen = render(<SubscribeScreen navigation={{ navigate: jest.fn() }} />);
+    const screen = await render(<SubscribeScreen navigation={{ navigate: jest.fn() }} />);
 
     await waitFor(() =>
       expect(screen.getByText("Subscription confirmed by backend")).toBeTruthy()

@@ -24,8 +24,8 @@ describe("useCheckoutAttempt", () => {
     return attempt as CheckoutAttempt;
   }
 
-  it("synchronously locks repeated starts and releases only on its matching finish", () => {
-    const { result } = setup();
+  it("synchronously locks repeated starts and releases only on its matching finish", async () => {
+    const { result } = await setup();
     const attempt = begin(result.current);
     expect(result.current.begin()).toBeNull();
     expect(result.current.isCurrent(attempt)).toBe(true);
@@ -41,12 +41,12 @@ describe("useCheckoutAttempt", () => {
     expect(result.current.finish(next)).toBe(true);
   });
 
-  it("retains an attempt and stable callbacks across equivalent scope arrays", () => {
+  it("retains an attempt and stable callbacks across equivalent scope arrays", async () => {
     const products = [{ id: "product-a" }];
-    const { result, rerender } = setup(["viewer-a", products, NaN]);
+    const { result, rerender } = await setup(["viewer-a", products, NaN]);
     const api = result.current;
     const attempt = begin(api);
-    rerender({ currentScope: ["viewer-a", products, NaN] });
+    await rerender({ currentScope: ["viewer-a", products, NaN] });
     expect(result.current).toBe(api);
     expect(api.isCurrent(attempt)).toBe(true);
     expect(api.begin()).toBeNull();
@@ -61,11 +61,11 @@ describe("useCheckoutAttempt", () => {
     ["store", ["viewer-a", "token-a", true, false, "store-b", "product-a"]],
     ["product", ["viewer-a", "token-a", true, false, "store-a", "product-b"]],
     ["scope length", ["viewer-a", "token-a", true, false, "store-a"]]
-  ])("invalidates %s changes without unlocking until settlement", (_name, changed) => {
+  ])("invalidates %s changes without unlocking until settlement", async (_name, changed) => {
     const original = ["viewer-a", "token-a", true, false, "store-a", "product-a"];
-    const { result, rerender } = setup(original);
+    const { result, rerender } = await setup(original);
     const attempt = begin(result.current);
-    rerender({ currentScope: changed as readonly unknown[] });
+    await rerender({ currentScope: changed as readonly unknown[] });
     expect(result.current.isCurrent(attempt)).toBe(false);
     expect(result.current.begin()).toBeNull();
     expect(result.current.finish(attempt)).toBe(true);
@@ -73,43 +73,43 @@ describe("useCheckoutAttempt", () => {
     expect(result.current.isCurrent(next)).toBe(true);
   });
 
-  it("never revives the old attempt after committed A to B to A transitions", () => {
-    const { result, rerender } = setup(["a"]);
+  it("never revives the old attempt after committed A to B to A transitions", async () => {
+    const { result, rerender } = await setup(["a"]);
     const attempt = begin(result.current);
-    rerender({ currentScope: ["b"] });
-    rerender({ currentScope: ["a"] });
+    await rerender({ currentScope: ["b"] });
+    await rerender({ currentScope: ["a"] });
     expect(result.current.isCurrent(attempt)).toBe(false);
     expect(result.current.begin()).toBeNull();
     expect(result.current.finish(attempt)).toBe(true);
     expect(result.current.isCurrent(begin(result.current))).toBe(true);
   });
 
-  it("uses Object.is for elements, including signed zero and object replacement", () => {
+  it("uses Object.is for elements, including signed zero and object replacement", async () => {
     const products = [{ id: "product-a" }];
-    const { result, rerender } = setup([0, products]);
+    const { result, rerender } = await setup([0, products]);
     const first = begin(result.current);
-    rerender({ currentScope: [-0, products] });
+    await rerender({ currentScope: [-0, products] });
     expect(result.current.isCurrent(first)).toBe(false);
     result.current.finish(first);
     const second = begin(result.current);
-    rerender({ currentScope: [-0, [{ id: "product-a" }]] });
+    await rerender({ currentScope: [-0, [{ id: "product-a" }]] });
     expect(result.current.isCurrent(second)).toBe(false);
   });
 
-  it("copies committed elements rather than retaining a mutable outer scope array", () => {
+  it("copies committed elements rather than retaining a mutable outer scope array", async () => {
     const scope = ["a"];
-    const { result, rerender } = setup(scope);
+    const { result, rerender } = await setup(scope);
     const attempt = begin(result.current);
     scope[0] = "b";
-    rerender({ currentScope: scope });
+    await rerender({ currentScope: scope });
     expect(result.current.isCurrent(attempt)).toBe(false);
   });
 
-  it("invalidates on unmount, forbids new starts and finishes without UI permission", () => {
-    const { result, unmount } = setup();
+  it("invalidates on unmount, forbids new starts and finishes without UI permission", async () => {
+    const { result, unmount } = await setup();
     const api = result.current;
     const attempt = begin(api);
-    unmount();
+    await unmount();
     expect(api.isCurrent(attempt)).toBe(false);
     expect(api.begin()).toBeNull();
     expect(api.finish(attempt)).toBe(false);
@@ -117,9 +117,9 @@ describe("useCheckoutAttempt", () => {
     expect(api.finish(attempt)).toBe(false);
   });
 
-  it("keeps independent hooks and attempts isolated without scope metadata", () => {
-    const first = setup(["synthetic-token-a", "viewer-a"]);
-    const second = setup(["synthetic-token-b", "viewer-b"]);
+  it("keeps independent hooks and attempts isolated without scope metadata", async () => {
+    const first = await setup(["synthetic-token-a", "viewer-a"]);
+    const second = await setup(["synthetic-token-b", "viewer-b"]);
     const one = begin(first.result.current);
     const two = begin(second.result.current);
     expect(one).not.toBe(two);
@@ -132,7 +132,7 @@ describe("useCheckoutAttempt", () => {
     expect(second.result.current.isCurrent(two)).toBe(true);
   });
 
-  it("invalidates Strict Mode cleanup but retains its lock through effect replay", () => {
+  it("invalidates Strict Mode cleanup but retains its lock through effect replay", async () => {
     let api!: ReturnType<typeof useCheckoutAttempt>;
     const starts: (CheckoutAttempt | null)[] = [];
     function Probe() {
@@ -143,7 +143,7 @@ describe("useCheckoutAttempt", () => {
       }, [attemptApi]);
       return null;
     }
-    render(
+    await render(
       <StrictMode>
         <Probe />
       </StrictMode>
@@ -185,9 +185,9 @@ describe("useCheckoutAttempt", () => {
         </Suspense>
       );
     }
-    render(<Harness />);
+    await render(<Harness />);
     const attempt = begin(api);
-    act(() => {
+    await act(() => {
       startTransition(() => update({ scope: "b", suspend: true }));
     });
     expect(api.isCurrent(attempt)).toBe(true);
@@ -197,7 +197,7 @@ describe("useCheckoutAttempt", () => {
       resolve();
     });
     expect(api.isCurrent(attempt)).toBe(true);
-    act(() => update({ scope: "b", suspend: false }));
+    await act(() => update({ scope: "b", suspend: false }));
     expect(api.isCurrent(attempt)).toBe(false);
     expect(api.finish(attempt)).toBe(true);
   });

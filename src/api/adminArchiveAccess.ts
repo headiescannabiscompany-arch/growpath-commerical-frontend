@@ -40,7 +40,11 @@ export type LegalArchiveExportReceipt = ArchiveAccessMetadata & {
   exportPackage: LegalArchivePackage;
 };
 
-export function archiveAccessConfirmation(archiveId: string, requestId: string, prepareExport = false) {
+export function archiveAccessConfirmation(
+  archiveId: string,
+  requestId: string,
+  prepareExport = false
+) {
   return `${prepareExport ? "EXPORT" : "ACCESS"} ${archiveId} FOR ${requestId}`;
 }
 
@@ -53,7 +57,11 @@ function checkedProposal(input: ArchiveAccessProposal) {
     input.minimumNecessaryAcknowledged !== true ||
     (input.prepareExport !== undefined && input.prepareExport !== true) ||
     input.confirmation !==
-      archiveAccessConfirmation(input.archiveId, input.evidenceRequestId, input.prepareExport) ||
+      archiveAccessConfirmation(
+        input.archiveId,
+        input.evidenceRequestId,
+        input.prepareExport
+      ) ||
     !Array.isArray(input.scopes) ||
     !input.scopes.length ||
     new Set(input.scopes).size !== input.scopes.length ||
@@ -61,7 +69,9 @@ function checkedProposal(input: ArchiveAccessProposal) {
   )
     throw new Error("Complete the exact scoped archive-access review first.");
   if (input.prepareExport && !(Date.parse(getAdminStepUpExpiry() || "") > Date.now())) {
-    throw new Error("Verify your passkey in Admin security before preparing a legal export.");
+    throw new Error(
+      "Verify your passkey in Admin security before preparing a legal export."
+    );
   }
   return { ...input, purpose: input.purpose.trim(), scopes: [...input.scopes].sort() };
 }
@@ -112,9 +122,14 @@ function validDate(value: unknown) {
 }
 
 function validScopedData(value: unknown, scopes: LegalEvidenceArchiveScope[]) {
-  return record(value) &&
+  return (
+    record(value) &&
     Object.keys(value).length === scopes.length &&
-    scopes.every((scope) => Object.prototype.hasOwnProperty.call(value, scope) && record(value[scope]));
+    scopes.every(
+      (scope) =>
+        Object.prototype.hasOwnProperty.call(value, scope) && record(value[scope])
+    )
+  );
 }
 
 async function verifiedExportPackage(
@@ -131,7 +146,8 @@ async function verifiedExportPackage(
     !/^[a-f0-9]{64}$/.test(value.sha256) ||
     typeof value.auditEventId !== "string" ||
     !/^[a-f0-9]{24}$/.test(value.auditEventId)
-  ) throw error;
+  )
+    throw error;
 
   const contents: unknown = JSON.parse(value.content);
   if (
@@ -140,7 +156,8 @@ async function verifiedExportPackage(
     contents.version !== 1 ||
     contents.archiveId !== metadata.archiveId ||
     contents.evidenceRequestId !== metadata.evidenceRequestId ||
-    typeof contents.createdAt !== "string" || !validDate(contents.createdAt) ||
+    typeof contents.createdAt !== "string" ||
+    !validDate(contents.createdAt) ||
     !Array.isArray(contents.scopes) ||
     contents.scopes.length !== scopes.length ||
     !scopes.every((scope, index) => (contents.scopes as unknown[])[index] === scope) ||
@@ -150,13 +167,18 @@ async function verifiedExportPackage(
     contents.dateWindow.to !== metadata.dateWindow.to ||
     !record(contents.itemCounts) ||
     Object.keys(contents.itemCounts).length !== Object.keys(metadata.itemCounts).length ||
-    !Object.entries(contents.itemCounts).every(([scope, count]) => metadata.itemCounts[scope] === count) ||
+    !Object.entries(contents.itemCounts).every(
+      ([scope, count]) => metadata.itemCounts[scope] === count
+    ) ||
     !validScopedData(contents.data, scopes)
-  ) throw error;
+  )
+    throw error;
 
   const bytes = new TextEncoder().encode(value.content);
   const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
-  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const hex = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
   if (hex !== value.sha256) throw error;
   return {
     filename: value.filename,
@@ -214,10 +236,21 @@ export async function openArchiveAccess(
   };
   // Allowlist the envelope. Never expose unexpected response metadata or tokens.
   if (body.prepareExport) {
-    if (response.data !== undefined) throw new Error("Invalid legal archive package receipt.");
-    return { ...metadata, exportPackage: await verifiedExportPackage(response.exportPackage, metadata, body.scopes) };
+    if (response.data !== undefined)
+      throw new Error("Invalid legal archive package receipt.");
+    return {
+      ...metadata,
+      exportPackage: await verifiedExportPackage(
+        response.exportPackage,
+        metadata,
+        body.scopes
+      )
+    };
   }
-  if (response.exportPackage !== undefined || !validScopedData(response.data, body.scopes)) {
+  if (
+    response.exportPackage !== undefined ||
+    !validScopedData(response.data, body.scopes)
+  ) {
     throw new Error("Invalid scoped archive-access receipt.");
   }
   return { ...metadata, data: response.data };

@@ -39,6 +39,43 @@ let mockRouteParams: Record<string, string> = {
   courseId: "course-1"
 };
 
+type BuyHandler = () => Promise<void>;
+const mockBuyLabels = new Set(["Buy Veg Mix", "Buy Bloom Mix", "Buy New Store Bloom Mix", "Buy storefront course"]);
+const mockMountedBuyHandlers = new Map<string, Map<symbol, BuyHandler>>();
+
+jest.mock("react-native/Libraries/Components/Pressable/Pressable", () => {
+  const React = require("react");
+  const actual = jest.requireActual("react-native/Libraries/Components/Pressable/Pressable");
+  const RealPressable = actual.default;
+  return {
+    ...actual,
+    __esModule: true,
+    default: React.forwardRef(function CaptureBuyHandler(props: any, ref: any) {
+      const label = props.accessibilityLabel;
+      const handler: BuyHandler | undefined = props.onPress;
+      const identity = React.useRef(Symbol("mounted-buy-control"));
+      React.useLayoutEffect(() => {
+        if (!mockBuyLabels.has(label) || typeof handler !== "function") return;
+        const mounted = mockMountedBuyHandlers.get(label) ?? new Map<symbol, BuyHandler>();
+        mounted.set(identity.current, handler);
+        mockMountedBuyHandlers.set(label, mounted);
+        return () => {
+          mounted.delete(identity.current);
+          if (!mounted.size) mockMountedBuyHandlers.delete(label);
+        };
+      }, [label, handler]);
+      return React.createElement(RealPressable, { ...props, ref });
+    })
+  };
+});
+
+function readMountedBuyHandler(screen: Awaited<ReturnType<typeof render>>, label: string): BuyHandler {
+  screen.getByRole("button", { name: label });
+  const handlers = mockMountedBuyHandlers.get(label);
+  if (handlers?.size !== 1) throw new Error(`Expected one mounted Buy callback for ${label}`);
+  return [...handlers.values()][0];
+}
+
 jest.mock("expo-router", () => {
   const React = require("react");
   return {
@@ -337,7 +374,7 @@ describe("public commercial routes", () => {
       mockFetchPublicStorefront.mockRejectedValueOnce(
         new Error("Unable to reach the server.")
       );
-      const screen = render(<PublicStorefrontRoute />);
+      const screen = await render(<PublicStorefrontRoute />);
       await screen.findByText("Unable to reach the server.");
       expect(screen.getByText("Browse all stores")).toBeTruthy();
       expect(mockLinkHrefs).toContain("/store");
@@ -352,9 +389,9 @@ describe("public commercial routes", () => {
           })
       );
       const retry = screen.getByRole("button", { name: "Retry storefront" });
-      act(() => {
-        fireEvent.press(retry);
-        fireEvent.press(retry);
+      await act(async () => {
+        await fireEvent.press(retry);
+        await fireEvent.press(retry);
       });
       expect(mockFetchPublicStorefront).toHaveBeenCalledTimes(2);
       expect(screen.getByText("Loading storefront...")).toBeTruthy();
@@ -370,7 +407,7 @@ describe("public commercial routes", () => {
       "keeps unavailable payload %p out of the public catalog",
       async (payload) => {
         mockFetchPublicStorefront.mockResolvedValue(payload);
-        const screen = render(<PublicStorefrontRoute />);
+        const screen = await render(<PublicStorefrontRoute />);
         await screen.findByRole("button", { name: "Retry storefront" });
         expect(screen.queryByText("Storefront profile")).toBeNull();
         expect(mockRecordCommercialAnalyticsEvent).not.toHaveBeenCalled();
@@ -379,7 +416,7 @@ describe("public commercial routes", () => {
 
     it("finishes a missing-slug load with safe return guidance instead of spinning forever", async () => {
       mockRouteParams = {};
-      const screen = render(<PublicStorefrontRoute />);
+      const screen = await render(<PublicStorefrontRoute />);
       await screen.findByText("This store link is missing its address.");
       expect(screen.getByText("Browse all stores")).toBeTruthy();
       expect(mockFetchPublicStorefront).not.toHaveBeenCalled();
@@ -394,13 +431,13 @@ describe("public commercial routes", () => {
             finishOld = resolve;
           })
       );
-      const screen = render(<PublicStorefrontRoute />);
+      const screen = await render(<PublicStorefrontRoute />);
       mockRouteParams = { slug: "new-store" };
       mockFetchPublicStorefront.mockResolvedValue({
         storefront: { name: "New Store" },
         products: []
       });
-      screen.rerender(<PublicStorefrontRoute />);
+      await screen.rerender(<PublicStorefrontRoute />);
       await screen.findByText("New Store");
       await act(async () => finishOld(publicPayload));
       expect(screen.queryByText("Living Soil Labs")).toBeNull();
@@ -411,11 +448,11 @@ describe("public commercial routes", () => {
     });
 
     it("removes the old store immediately while a new route is loading", async () => {
-      const screen = render(<PublicStorefrontRoute />);
+      const screen = await render(<PublicStorefrontRoute />);
       await screen.findByText("Veg Mix");
       mockRouteParams = { slug: "new-store" };
       mockFetchPublicStorefront.mockImplementation(() => new Promise(() => {}));
-      screen.rerender(<PublicStorefrontRoute />);
+      await screen.rerender(<PublicStorefrontRoute />);
       expect(screen.queryByText("Living Soil Labs")).toBeNull();
       expect(screen.queryByText("Veg Mix")).toBeNull();
       expect(screen.getByText("Loading storefront...")).toBeTruthy();
@@ -429,7 +466,7 @@ describe("public commercial routes", () => {
             finishOld = resolve;
           })
       );
-      const screen = render(<PublicStorefrontRoute />);
+      const screen = await render(<PublicStorefrontRoute />);
       mockUseAuth.mockReturnValue({
         isAuthed: false,
         isHydrating: false,
@@ -439,7 +476,7 @@ describe("public commercial routes", () => {
       mockFetchPublicStorefront.mockRejectedValue(
         new Error("Current public read failed")
       );
-      screen.rerender(<PublicStorefrontRoute />);
+      await screen.rerender(<PublicStorefrontRoute />);
       await screen.findByText("Current public read failed");
       await act(async () => finishOld(publicPayload));
       expect(screen.queryByText("Veg Mix")).toBeNull();
@@ -454,8 +491,8 @@ describe("public commercial routes", () => {
             finishRead = resolve;
           })
       );
-      const screen = render(<PublicStorefrontRoute />);
-      screen.unmount();
+      const screen = await render(<PublicStorefrontRoute />);
+      await screen.unmount();
       await act(async () => finishRead(publicPayload));
       expect(mockRecordCommercialAnalyticsEvent).not.toHaveBeenCalled();
     });
@@ -464,7 +501,7 @@ describe("public commercial routes", () => {
   describe("public product read recovery", () => {
     it("retries one read and retains the store return without checkout or interest writes", async () => {
       mockFetchPublicStorefront.mockRejectedValueOnce(new Error("Product read failed"));
-      const screen = render(<PublicProductRoute />);
+      const screen = await render(<PublicProductRoute />);
       await screen.findByText("Product read failed");
       expect(screen.queryByText("Product not found")).toBeNull();
       expect(screen.getByText("All products from this store")).toBeTruthy();
@@ -478,9 +515,9 @@ describe("public commercial routes", () => {
           })
       );
       const retry = screen.getByRole("button", { name: "Retry product" });
-      act(() => {
-        fireEvent.press(retry);
-        fireEvent.press(retry);
+      await act(async () => {
+        await fireEvent.press(retry);
+        await fireEvent.press(retry);
       });
       expect(mockFetchPublicStorefront).toHaveBeenCalledTimes(2);
       expect(screen.getByText("Loading product...")).toBeTruthy();
@@ -495,7 +532,7 @@ describe("public commercial routes", () => {
       "does not call an unreadable catalog missing product: %p",
       async (payload) => {
         mockFetchPublicStorefront.mockResolvedValue(payload);
-        const screen = render(<PublicProductRoute />);
+        const screen = await render(<PublicProductRoute />);
         await screen.findByRole("button", { name: "Retry product" });
         expect(screen.queryByText("Product not found")).toBeNull();
         expect(mockRecordCommercialAnalyticsEvent).not.toHaveBeenCalled();
@@ -509,7 +546,7 @@ describe("public commercial routes", () => {
       "settles incomplete route %p without a request or endless loading",
       async (params) => {
         mockRouteParams = params;
-        const screen = render(<PublicProductRoute />);
+        const screen = await render(<PublicProductRoute />);
         await screen.findByRole("button", { name: "Retry product" });
         expect(screen.queryByText("Loading product...")).toBeNull();
         expect(mockFetchPublicStorefront).not.toHaveBeenCalled();
@@ -521,7 +558,7 @@ describe("public commercial routes", () => {
 
     it("reserves not-found for a successfully loaded catalog", async () => {
       mockFetchPublicStorefront.mockResolvedValue({ storefront: {}, products: [] });
-      const screen = render(<PublicProductRoute />);
+      const screen = await render(<PublicProductRoute />);
       await screen.findByText("Product not found");
       expect(screen.queryByRole("button", { name: "Retry product" })).toBeNull();
     });
@@ -534,10 +571,10 @@ describe("public commercial routes", () => {
             finish = resolve;
           })
       );
-      const screen = render(<PublicProductRoute />);
+      const screen = await render(<PublicProductRoute />);
       mockRouteParams = { slug: "new-store", productId: "new-product" };
       mockFetchPublicStorefront.mockRejectedValue(new Error("New read failed"));
-      screen.rerender(<PublicProductRoute />);
+      await screen.rerender(<PublicProductRoute />);
       await screen.findByText("New read failed");
       await act(async () => finish(publicPayload));
       expect(screen.queryByText("Veg Mix")).toBeNull();
@@ -546,7 +583,7 @@ describe("public commercial routes", () => {
     });
 
     it("hides the prior catalog immediately after a viewer session changes", async () => {
-      const screen = render(<PublicProductRoute />);
+      const screen = await render(<PublicProductRoute />);
       await screen.findByRole("button", { name: "Buy Veg Mix" });
       mockUseAuth.mockReturnValue({
         isAuthed: false,
@@ -555,7 +592,7 @@ describe("public commercial routes", () => {
         token: null
       });
       mockFetchPublicStorefront.mockImplementation(() => new Promise(() => {}));
-      screen.rerender(<PublicProductRoute />);
+      await screen.rerender(<PublicProductRoute />);
       expect(screen.queryByRole("button", { name: "Buy Veg Mix" })).toBeNull();
       expect(screen.queryByText("Living Soil Labs")).toBeNull();
       expect(screen.getByText("Loading product...")).toBeTruthy();
@@ -569,8 +606,8 @@ describe("public commercial routes", () => {
             finish = resolve;
           })
       );
-      const screen = render(<PublicProductRoute />);
-      screen.unmount();
+      const screen = await render(<PublicProductRoute />);
+      await screen.unmount();
       await act(async () => finish(publicPayload));
       expect(mockRecordCommercialAnalyticsEvent).not.toHaveBeenCalled();
     });
@@ -597,10 +634,10 @@ describe("public commercial routes", () => {
     it("exposes named buttons and copies only the public store route after a click", async () => {
       mockRouteParams.line = "private-filter";
       mockRouteParams.product = "product-1";
-      const screen = render(<PublicStorefrontRoute />);
+      const screen = await render(<PublicStorefrontRoute />);
       await screen.findByRole("button", { name: "Share Store" });
       expect(writeText).not.toHaveBeenCalled();
-      fireEvent.press(screen.getByRole("button", { name: "Copy Store Link" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Copy Store Link" }));
       await screen.findByText("Store link copied.");
       expect(writeText).toHaveBeenCalledWith(currentPublicUrl("/store/living-soil-labs"));
       expect(share).not.toHaveBeenCalled();
@@ -612,8 +649,8 @@ describe("public commercial routes", () => {
       async (mode) => {
         if (mode === "missing") delete (globalThis as any).navigator.clipboard;
         else writeText.mockRejectedValue(new Error("denied"));
-        const screen = render(<PublicStorefrontRoute />);
-        fireEvent.press(await screen.findByRole("button", { name: "Copy Store Link" }));
+        const screen = await render(<PublicStorefrontRoute />);
+        await fireEvent.press(await screen.findByRole("button", { name: "Copy Store Link" }));
         await screen.findByText(
           "Automatic copy is unavailable. Select and copy this store link:"
         );
@@ -634,15 +671,20 @@ describe("public commercial routes", () => {
             finish = resolve;
           })
       );
-      const screen = render(<PublicStorefrontRoute />);
-      fireEvent.press(await screen.findByRole("button", { name: "Copy Store Link" }));
-      expect(screen.getByText("Copying store link…")).toBeTruthy();
-      mockRouteParams.slug = "another-store";
-      screen.rerender(<PublicStorefrontRoute />);
-      await screen.findByRole("button", { name: "Copy Store Link" });
-      await act(async () => {
-        finish();
-      });
+      const screen = await render(<PublicStorefrontRoute />);
+      const heldPress = fireEvent.press(await screen.findByRole("button", { name: "Copy Store Link" }));
+      try {
+        await screen.findByText("Copying store link…");
+        expect(screen.getByText("Copying store link…")).toBeTruthy();
+        mockRouteParams.slug = "another-store";
+        await screen.rerender(<PublicStorefrontRoute />);
+        await screen.findByRole("button", { name: "Copy Store Link" });
+      } finally {
+        await act(async () => {
+          finish();
+          await heldPress;
+        });
+      }
       expect(screen.queryByText("Store link copied.")).toBeNull();
       expect(screen.queryByLabelText("Public store link")).toBeNull();
     });
@@ -698,7 +740,7 @@ describe("public commercial routes", () => {
   });
 
   it("loads a public brand profile with a store link", async () => {
-    const screen = render(<PublicBrandProfileRoute />);
+    const screen = await render(<PublicBrandProfileRoute />);
 
     await waitFor(() =>
       expect(mockFetchPublicStorefront).toHaveBeenCalledWith("living-soil-labs")
@@ -745,7 +787,7 @@ describe("public commercial routes", () => {
   });
 
   it("loads a public storefront with storefront-first profile copy", async () => {
-    const screen = render(<PublicStorefrontRoute />);
+    const screen = await render(<PublicStorefrontRoute />);
 
     await waitFor(() =>
       expect(mockFetchPublicStorefront).toHaveBeenCalledWith("living-soil-labs")
@@ -858,11 +900,11 @@ describe("public commercial routes", () => {
             { ...savedProduct, id: undefined, [field]: savedProductId, slug: "veg-mix" }
           ]
         });
-        const screen = render(<PublicStorefrontRoute />);
+        const screen = await render(<PublicStorefrontRoute />);
         const buy = await screen.findByRole("button", { name: "Buy Veg Mix" });
         expectNoCheckout();
         expect(mockRouterPush).not.toHaveBeenCalled();
-        fireEvent.press(buy);
+        await fireEvent.press(buy);
 
         expect(mockRouterPush).toHaveBeenCalledTimes(1);
         expect(mockRouterPush).toHaveBeenCalledWith(loginPath);
@@ -881,8 +923,8 @@ describe("public commercial routes", () => {
           storefront: { ...savedStorefront, slug: savedSlug },
           products: [{ ...savedProduct, id: savedId }]
         });
-        const screen = render(<PublicStorefrontRoute />);
-        fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+        const screen = await render(<PublicStorefrontRoute />);
+        await fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
 
         expect(mockRouterPush).toHaveBeenCalledWith("/login");
         expectNoCheckout();
@@ -893,16 +935,12 @@ describe("public commercial routes", () => {
       "blocks the card Buy handler during hydration when isAuthed is %s",
       async (isAuthed: boolean) => {
         mockUseAuth.mockReturnValue({ isAuthed, isHydrating: true, user: null });
-        const screen = render(<PublicStorefrontRoute />);
+        const screen = await render(<PublicStorefrontRoute />);
         const buy = await screen.findByRole("button", { name: "Buy Veg Mix" });
         expect(buy).toBeDisabled();
         expect(buy).toHaveProp("accessibilityState", { disabled: true, busy: false });
-        fireEvent.press(buy);
-        const handler = screen.UNSAFE_root.findAll(
-          (node: { props: { accessibilityLabel?: string; onPress?: unknown } }) =>
-            node.props.accessibilityLabel === "Buy Veg Mix" &&
-            typeof node.props.onPress === "function"
-        )[0].props.onPress;
+        await fireEvent.press(buy);
+        const handler = readMountedBuyHandler(screen, "Buy Veg Mix");
         await act(async () => handler());
 
         expect(mockRouterPush).not.toHaveBeenCalled();
@@ -914,8 +952,8 @@ describe("public commercial routes", () => {
       const checkout = jest.requireMock("@/api/products").checkoutProduct;
       checkout.mockResolvedValue({ url: "https://checkout.example.com/session" });
       const openUrlSpy = jest.spyOn(Linking, "openURL").mockResolvedValue(true as any);
-      const screen = render(<PublicStorefrontRoute />);
-      fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+      const screen = await render(<PublicStorefrontRoute />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
       expect(mockRouterPush).toHaveBeenCalledWith(loginPath);
 
       mockUseAuth.mockReturnValue({
@@ -923,10 +961,10 @@ describe("public commercial routes", () => {
         isHydrating: false,
         user: { id: "viewer-1" }
       });
-      screen.rerender(<PublicStorefrontRoute />);
+      await screen.rerender(<PublicStorefrontRoute />);
       expectNoCheckout();
       expect(mockRouterPush).toHaveBeenCalledTimes(1);
-      fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+      await fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
       await waitFor(() =>
         expect(openUrlSpy).toHaveBeenCalledWith("https://checkout.example.com/session")
       );
@@ -955,7 +993,7 @@ describe("public commercial routes", () => {
           storefront: savedStorefront,
           products: [{ ...savedProduct, [flag]: true }]
         });
-        const screen = render(<PublicStorefrontRoute />);
+        const screen = await render(<PublicStorefrontRoute />);
         await screen.findByText("Veg Mix");
 
         expect(screen.queryByRole("button", { name: "Buy Veg Mix" })).toBeNull();
@@ -975,7 +1013,7 @@ describe("public commercial routes", () => {
       product: "product-1"
     };
 
-    const screen = render(<PublicProductRoute />);
+    const screen = await render(<PublicProductRoute />);
 
     await waitFor(() =>
       expect(mockGetProductPurchaseStatus).toHaveBeenCalledWith("product-1")
@@ -999,7 +1037,7 @@ describe("public commercial routes", () => {
         }
       ]
     });
-    const screen = render(<PublicStorefrontRoute />);
+    const screen = await render(<PublicStorefrontRoute />);
 
     await waitFor(() => expect(screen.getByText("Bloom Mix")).toBeTruthy());
     expect(screen.getByText("25-customer production goal")).toBeTruthy();
@@ -1008,7 +1046,7 @@ describe("public commercial routes", () => {
     expect(screen.getByLabelText("maybe — purchase interest for Bloom Mix")).toBeTruthy();
     expect(screen.getByLabelText("no — purchase interest for Bloom Mix")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("yes — purchase interest for Bloom Mix"));
+    await fireEvent.press(screen.getByLabelText("yes — purchase interest for Bloom Mix"));
     await waitFor(() =>
       expect(mockSubmitProductPurchaseIntent).toHaveBeenCalledWith("product-2", "yes")
     );
@@ -1085,7 +1123,7 @@ describe("public commercial routes", () => {
             }
           ]
         });
-        const screen = render(<Route />);
+        const screen = await render(<Route />);
         await screen.findByText("Sign in to opt in");
 
         expectOnlyLoginLink(loginPath);
@@ -1124,7 +1162,7 @@ describe("public commercial routes", () => {
             }
           ]
         });
-        const screen = render(<Route />);
+        const screen = await render(<Route />);
         await screen.findByText("Sign in to opt in");
 
         expectOnlyLoginLink("/login");
@@ -1134,7 +1172,7 @@ describe("public commercial routes", () => {
     );
 
     it("does not replay interest after sign-in and keeps deliberate Yes on the existing API", async () => {
-      const screen = render(<Route />);
+      const screen = await render(<Route />);
       await screen.findByText("Sign in to opt in");
       expectOnlyLoginLink(loginPath);
       expect(screen.queryByRole("button", { name: "Buy Veg Mix" })).toBeNull();
@@ -1145,13 +1183,13 @@ describe("public commercial routes", () => {
         isHydrating: false,
         user: { id: "viewer-1" }
       });
-      screen.rerender(<Route />);
+      await screen.rerender(<Route />);
       const yes = await screen.findByLabelText("yes — purchase interest for Veg Mix");
       expect(screen.queryByText("Sign in to opt in")).toBeNull();
       expect(screen.queryByRole("button", { name: "Buy Veg Mix" })).toBeNull();
       expectNoAction();
 
-      fireEvent.press(yes);
+      await fireEvent.press(yes);
       await waitFor(() =>
         expect(mockSubmitProductPurchaseIntent).toHaveBeenCalledWith(
           savedProductId,
@@ -1190,7 +1228,7 @@ describe("public commercial routes", () => {
             }
           ]
         });
-        const screen = render(<Route />);
+        const screen = await render(<Route />);
         await screen.findAllByText("Veg Mix");
         expect(screen.queryByLabelText("Buy Veg Mix")).toBeNull();
         if ("transactionAccess" in restriction) {
@@ -1228,7 +1266,7 @@ describe("public commercial routes", () => {
         }
       ]
     });
-    const screen = render(<PublicStorefrontRoute />);
+    const screen = await render(<PublicStorefrontRoute />);
 
     await waitFor(() => expect(screen.getByText("Example Dispensary")).toBeTruthy());
     expect(screen.getByText("Boston, MA")).toBeTruthy();
@@ -1245,7 +1283,7 @@ describe("public commercial routes", () => {
   });
 
   it("loads the /storefront/:slug public alias through the same storefront route", async () => {
-    const screen = render(<PublicStorefrontAliasRoute />);
+    const screen = await render(<PublicStorefrontAliasRoute />);
 
     await waitFor(() =>
       expect(mockFetchPublicStorefront).toHaveBeenCalledWith("living-soil-labs")
@@ -1263,7 +1301,7 @@ describe("public commercial routes", () => {
       productId: "product-1",
       line: "line-1"
     };
-    const screen = render(<PublicStorefrontRoute />);
+    const screen = await render(<PublicStorefrontRoute />);
 
     await waitFor(() => expect(screen.getByText("Filtered Product Line")).toBeTruthy());
 
@@ -1295,7 +1333,7 @@ describe("public commercial routes", () => {
         }
       ]
     });
-    const screen = render(<PublicStorefrontRoute />);
+    const screen = await render(<PublicStorefrontRoute />);
     await waitFor(() => expect(screen.getByText("Linked family item")).toBeTruthy());
     expect(screen.queryByText("Unrelated family item")).toBeNull();
     expect(screen.getByText("View All Products")).toBeTruthy();
@@ -1332,12 +1370,12 @@ describe("public commercial routes", () => {
     });
 
     it("sends signed-out Buy to login with only the canonical product detail return", async () => {
-      const screen = render(<PublicProductRoute />);
+      const screen = await render(<PublicProductRoute />);
       const buy = await screen.findByRole("button", { name: "Buy Veg Mix" });
 
       expect(mockRouterPush).not.toHaveBeenCalled();
       expectNoCheckout();
-      fireEvent.press(buy);
+      await fireEvent.press(buy);
 
       expect(mockRouterPush).toHaveBeenCalledTimes(1);
       expect(mockRouterPush).toHaveBeenCalledWith(loginPath);
@@ -1353,8 +1391,8 @@ describe("public commercial routes", () => {
           storefront: savedStorefront,
           products: [{ ...savedProduct, id: undefined, [field]: savedProductId }]
         });
-        const screen = render(<PublicProductRoute />);
-        fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+        const screen = await render(<PublicProductRoute />);
+        await fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
 
         expect(mockRouterPush).toHaveBeenCalledWith(loginPath);
         expectNoCheckout();
@@ -1376,8 +1414,8 @@ describe("public commercial routes", () => {
           storefront: { ...savedStorefront, slug: savedSlug },
           products: [{ ...savedProduct, id: savedId, slug: savedProductId }]
         });
-        const screen = render(<PublicProductRoute />);
-        fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+        const screen = await render(<PublicProductRoute />);
+        await fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
 
         expect(mockRouterPush).toHaveBeenCalledWith("/login");
         expectNoCheckout();
@@ -1388,17 +1426,13 @@ describe("public commercial routes", () => {
       "blocks the Buy handler during auth hydration even when isAuthed is %s",
       async (isAuthed: boolean) => {
         mockUseAuth.mockReturnValue({ isAuthed, isHydrating: true, user: null });
-        const screen = render(<PublicProductRoute />);
+        const screen = await render(<PublicProductRoute />);
         const buy = await screen.findByRole("button", { name: "Buy Veg Mix" });
 
         expect(buy).toBeDisabled();
         expect(buy).toHaveProp("accessibilityState", { disabled: true, busy: false });
-        fireEvent.press(buy);
-        const handler = screen.UNSAFE_root.findAll(
-          (node: { props: { accessibilityLabel?: string; onPress?: unknown } }) =>
-            node.props.accessibilityLabel === "Buy Veg Mix" &&
-            typeof node.props.onPress === "function"
-        )[0].props.onPress;
+        await fireEvent.press(buy);
+        const handler = readMountedBuyHandler(screen, "Buy Veg Mix");
         await act(async () => handler());
 
         expect(mockRouterPush).not.toHaveBeenCalled();
@@ -1410,8 +1444,8 @@ describe("public commercial routes", () => {
       const checkout = jest.requireMock("@/api/products").checkoutProduct;
       checkout.mockResolvedValue({ url: "https://checkout.example.com/session" });
       const openUrlSpy = jest.spyOn(Linking, "openURL").mockResolvedValue(true as any);
-      const screen = render(<PublicProductRoute />);
-      fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+      const screen = await render(<PublicProductRoute />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
       expect(mockRouterPush).toHaveBeenCalledWith(loginPath);
 
       mockUseAuth.mockReturnValue({
@@ -1419,11 +1453,11 @@ describe("public commercial routes", () => {
         isHydrating: false,
         user: { id: "viewer-1" }
       });
-      screen.rerender(<PublicProductRoute />);
+      await screen.rerender(<PublicProductRoute />);
       expectNoCheckout();
       expect(mockRouterPush).toHaveBeenCalledTimes(1);
 
-      fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+      await fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
       await waitFor(() =>
         expect(openUrlSpy).toHaveBeenCalledWith("https://checkout.example.com/session")
       );
@@ -1472,15 +1506,11 @@ describe("public commercial routes", () => {
         return { promise, resolve, reject };
       }
 
-      function pressHandler(screen: ReturnType<typeof render>, label = "Buy Veg Mix") {
-        return screen.UNSAFE_root.findAll(
-          (node: { props: { accessibilityLabel?: string; onPress?: unknown } }) =>
-            node.props.accessibilityLabel === label &&
-            typeof node.props.onPress === "function"
-        )[0].props.onPress as () => Promise<void>;
+      function pressHandler(screen: Awaited<ReturnType<typeof render>>, label = "Buy Veg Mix") {
+        return readMountedBuyHandler(screen, label) as () => Promise<void>;
       }
 
-      function expectNoHandoff(screen: ReturnType<typeof render>) {
+      function expectNoHandoff(screen: Awaited<ReturnType<typeof render>>) {
         expect(screen.queryByText("Checkout started.")).toBeNull();
         expect(openUrlSpy).not.toHaveBeenCalled();
         expect(mockRouterPush).not.toHaveBeenCalled();
@@ -1544,8 +1574,8 @@ describe("public commercial routes", () => {
             checkout.mockRejectedValueOnce(
               Object.assign(new Error(message), { status, code })
             );
-          const screen = render(<Route />);
-          fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+          const screen = await render(<Route />);
+          await fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
           expect(await screen.findByText(message)).toBeTruthy();
           expect(screen.getByRole("button", { name: "Buy Veg Mix" })).not.toBeDisabled();
           expect(checkout).toHaveBeenCalledTimes(1);
@@ -1556,7 +1586,7 @@ describe("public commercial routes", () => {
           checkout.mockRejectedValueOnce(
             Object.assign(new Error(retryMessage), { status: 503 })
           );
-          fireEvent.press(screen.getByRole("button", { name: "Buy Veg Mix" }));
+          await fireEvent.press(screen.getByRole("button", { name: "Buy Veg Mix" }));
           expect(await screen.findByText(retryMessage)).toBeTruthy();
           expect(screen.queryByText(message)).toBeNull();
           expect(checkout).toHaveBeenCalledTimes(2);
@@ -1568,20 +1598,25 @@ describe("public commercial routes", () => {
       it("keeps a delayed rejected attempt busy, then restores a deliberate retry", async () => {
         const pending = deferredCheckout();
         checkout.mockReturnValueOnce(pending.promise);
-        const screen = render(<Route />);
-        fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
-        expect(screen.getByRole("button", { name: "Buy Veg Mix" })).toBeDisabled();
-        expect(screen.getByText("Opening...")).toBeTruthy();
-        expect(checkout).toHaveBeenCalledTimes(1);
-        expectNoHandoff(screen);
-        await act(async () =>
-          pending.reject(new Error("Delayed product service failure"))
-        );
+        const screen = await render(<Route />);
+        const heldPress = fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+        try {
+          await screen.findByText("Opening...");
+          expect(screen.getByRole("button", { name: "Buy Veg Mix" })).toBeDisabled();
+          expect(screen.getByText("Opening...")).toBeTruthy();
+          expect(checkout).toHaveBeenCalledTimes(1);
+          expectNoHandoff(screen);
+        } finally {
+          await act(async () => {
+            pending.reject(new Error("Delayed product service failure"));
+            await heldPress;
+          });
+        }
         expect(screen.getByText("Delayed product service failure")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Buy Veg Mix" })).not.toBeDisabled();
         expectNoHandoff(screen);
         checkout.mockResolvedValueOnce({});
-        fireEvent.press(screen.getByRole("button", { name: "Buy Veg Mix" }));
+        await fireEvent.press(screen.getByRole("button", { name: "Buy Veg Mix" }));
         expect(
           await screen.findByText(
             "Checkout unavailable. The backend did not return a checkout URL."
@@ -1594,8 +1629,8 @@ describe("public commercial routes", () => {
       it("does not report success if the checkout URL cannot be opened", async () => {
         checkout.mockResolvedValueOnce({ url: "https://checkout.example.com/session" });
         openUrlSpy.mockRejectedValueOnce(new Error("Unable to open checkout link"));
-        const screen = render(<Route />);
-        fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+        const screen = await render(<Route />);
+        await fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
         expect(await screen.findByText("Unable to open checkout link")).toBeTruthy();
         expect(screen.queryByText("Checkout started.")).toBeNull();
         expect(screen.getAllByText("Veg Mix").length).toBeGreaterThan(0);
@@ -1605,7 +1640,7 @@ describe("public commercial routes", () => {
         expect(checkout).toHaveBeenCalledTimes(1);
 
         checkout.mockResolvedValueOnce({});
-        fireEvent.press(screen.getByRole("button", { name: "Buy Veg Mix" }));
+        await fireEvent.press(screen.getByRole("button", { name: "Buy Veg Mix" }));
         expect(
           await screen.findByText(
             "Checkout unavailable. The backend did not return a checkout URL."
@@ -1625,12 +1660,12 @@ describe("public commercial routes", () => {
       it("single-flights simultaneous Buy handler invocations before a rerender", async () => {
         const pending = deferredCheckout();
         checkout.mockReturnValue(pending.promise);
-        const screen = render(<Route />);
+        const screen = await render(<Route />);
         await screen.findByRole("button", { name: "Buy Veg Mix" });
         const handler = pressHandler(screen);
         let first!: Promise<void>;
         let repeated!: Promise<void>;
-        act(() => {
+        await act(async () => {
           first = handler();
           repeated = handler();
         });
@@ -1666,10 +1701,10 @@ describe("public commercial routes", () => {
           mockUseAuth.mockReturnValue(session);
           const pending = deferredCheckout();
           checkout.mockReturnValueOnce(pending.promise);
-          const screen = render(<Route />);
+          const screen = await render(<Route />);
           await screen.findByRole("button", { name: "Buy Veg Mix" });
           let attempt!: Promise<void>;
-          act(() => {
+          await act(async () => {
             attempt = pressHandler(screen)();
           });
           mockUseAuth.mockReturnValue({
@@ -1680,10 +1715,10 @@ describe("public commercial routes", () => {
                 ? { user: { id: "viewer-2" } }
                 : { isHydrating: true })
           });
-          screen.rerender(<Route />);
+          await screen.rerender(<Route />);
           if (transition === "hydration A-to-B-to-A") {
             mockUseAuth.mockReturnValue(session);
-            screen.rerender(<Route />);
+            await screen.rerender(<Route />);
           }
           await screen.findByRole("button", { name: "Buy Veg Mix" });
           expect(screen.getByRole("button", { name: "Buy Veg Mix" })).toBeDisabled();
@@ -1709,7 +1744,7 @@ describe("public commercial routes", () => {
           expect(checkout).toHaveBeenCalledTimes(1);
 
           checkout.mockRejectedValueOnce(new Error("Fresh deliberate attempt failed"));
-          fireEvent.press(screen.getByRole("button", { name: "Buy Veg Mix" }));
+          await fireEvent.press(screen.getByRole("button", { name: "Buy Veg Mix" }));
           expect(await screen.findByText("Fresh deliberate attempt failed")).toBeTruthy();
           expect(checkout).toHaveBeenCalledTimes(2);
           expect(checkout).toHaveBeenLastCalledWith("product-1", { returnPath });
@@ -1722,13 +1757,13 @@ describe("public commercial routes", () => {
         async (outcome) => {
           const pending = deferredCheckout();
           checkout.mockReturnValueOnce(pending.promise);
-          const screen = render(<Route />);
+          const screen = await render(<Route />);
           await screen.findByRole("button", { name: "Buy Veg Mix" });
           let attempt!: Promise<void>;
-          act(() => {
+          await act(async () => {
             attempt = pressHandler(screen)();
           });
-          screen.unmount();
+          await screen.unmount();
           await act(async () => {
             if (outcome === "error")
               pending.reject(new Error("Unmounted checkout failed"));
@@ -1753,10 +1788,10 @@ describe("public commercial routes", () => {
           const pendingOpen = deferredCheckout();
           checkout.mockResolvedValueOnce({ url: "https://checkout.example.com/started" });
           openUrlSpy.mockReturnValueOnce(pendingOpen.promise);
-          const screen = render(<Route />);
+          const screen = await render(<Route />);
           await screen.findByRole("button", { name: "Buy Veg Mix" });
           let attempt!: Promise<void>;
-          act(() => {
+          await act(async () => {
             attempt = pressHandler(screen)();
           });
           await waitFor(() => expect(openUrlSpy).toHaveBeenCalledTimes(1));
@@ -1771,7 +1806,7 @@ describe("public commercial routes", () => {
             checkout: "canceled",
             product: "product-1"
           };
-          screen.rerender(<Route />);
+          await screen.rerender(<Route />);
           const currentFeedback = "Checkout canceled. No new payment was confirmed.";
           expect(await screen.findByText(currentFeedback)).toBeTruthy();
           expect(screen.getByRole("button", { name: "Buy Veg Mix" })).toBeDisabled();
@@ -1789,7 +1824,7 @@ describe("public commercial routes", () => {
           expect(alertSpy).not.toHaveBeenCalled();
           expect(screen.getByRole("button", { name: "Buy Veg Mix" })).not.toBeDisabled();
           checkout.mockRejectedValueOnce(new Error("Current checkout failed"));
-          fireEvent.press(screen.getByRole("button", { name: "Buy Veg Mix" }));
+          await fireEvent.press(screen.getByRole("button", { name: "Buy Veg Mix" }));
           expect(await screen.findByText("Current checkout failed")).toBeTruthy();
           expect(checkout).toHaveBeenCalledTimes(2);
           expect(openUrlSpy).toHaveBeenCalledTimes(1);
@@ -1806,10 +1841,10 @@ describe("public commercial routes", () => {
         mockFetchPublicStorefront.mockResolvedValue({ ...publicPayload, products });
         const pending = deferredCheckout();
         checkout.mockReturnValueOnce(pending.promise);
-        const screen = render(<Route />);
+        const screen = await render(<Route />);
         await screen.findByRole("button", { name: "Buy Veg Mix" });
         let attempt!: Promise<void>;
-        act(() => {
+        await act(async () => {
           attempt = pressHandler(screen)();
         });
         const isStore = surface === "storefront card";
@@ -1821,7 +1856,7 @@ describe("public commercial routes", () => {
           });
           mockRouteParams = { ...mockRouteParams, slug: "new-store" };
         } else mockRouteParams = { ...mockRouteParams, productId: "product-2" };
-        screen.rerender(<Route />);
+        await screen.rerender(<Route />);
         const label = isStore ? "Buy New Store Bloom Mix" : "Buy Bloom Mix";
         const currentButton = await screen.findByRole("button", { name: label });
         expect(currentButton).toBeDisabled();
@@ -1836,7 +1871,7 @@ describe("public commercial routes", () => {
         expect(screen.queryByText("Checkout started.")).toBeNull();
         expect(screen.getByRole("button", { name: label })).not.toBeDisabled();
         checkout.mockRejectedValueOnce(new Error("New product checkout failed"));
-        fireEvent.press(screen.getByRole("button", { name: label }));
+        await fireEvent.press(screen.getByRole("button", { name: label }));
         expect(await screen.findByText("New product checkout failed")).toBeTruthy();
         expect(checkout).toHaveBeenCalledTimes(2);
         expect(checkout).toHaveBeenLastCalledWith("product-2", {
@@ -1867,25 +1902,27 @@ describe("public commercial routes", () => {
         .slice(0, 2)
         .map((product) => ({ ...product, status: "published", checkoutEnabled: true }))
     });
-    const screen = render(<PublicStorefrontRoute />);
-    fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
-    const secondButton = screen.getByRole("button", { name: "Buy Bloom Mix" });
-    const secondWasDisabled = secondButton.props.accessibilityState?.disabled;
-    fireEvent.press(secondButton);
-    const handler = screen.UNSAFE_root.findAll(
-      (node: { props: { accessibilityLabel?: string; onPress?: unknown } }) =>
-        node.props.accessibilityLabel === "Buy Bloom Mix" &&
-        typeof node.props.onPress === "function"
-    )[0].props.onPress;
-    let directAttempt!: Promise<void>;
-    act(() => {
-      directAttempt = handler();
-    });
-    const callsWhilePending = checkout.mock.calls.length;
-    await act(async () => {
-      reject(new Error("First checkout failed"));
-      await directAttempt;
-    });
+    const screen = await render(<PublicStorefrontRoute />);
+    const heldPress = fireEvent.press(await screen.findByRole("button", { name: "Buy Veg Mix" }));
+    let secondWasDisabled: boolean | undefined;
+    let callsWhilePending: number | undefined;
+    let directAttempt: Promise<void> | undefined;
+    try {
+      await screen.findByText("Opening...");
+      const secondButton = screen.getByRole("button", { name: "Buy Bloom Mix" });
+      secondWasDisabled = secondButton.props.accessibilityState?.disabled;
+      await fireEvent.press(secondButton);
+      const handler = readMountedBuyHandler(screen, "Buy Bloom Mix");
+      await act(async () => {
+        directAttempt = handler();
+      });
+      callsWhilePending = checkout.mock.calls.length;
+    } finally {
+      await act(async () => {
+        reject(new Error("First checkout failed"));
+        await Promise.all([heldPress, directAttempt]);
+      });
+    }
     openUrlSpy.mockRestore();
     alertSpy.mockRestore();
     expect({ secondWasDisabled, callsWhilePending }).toEqual({
@@ -1932,7 +1969,7 @@ describe("public commercial routes", () => {
           { ...publicPayload.products[0], description: full, shortDescription: short }
         ]
       });
-      const screen = render(<PublicProductRoute />);
+      const screen = await render(<PublicProductRoute />);
       await screen.findByRole("header", { name: "Veg Mix" });
 
       // Inspect the real rendered text in order without normalizing whitespace or case.
@@ -1952,7 +1989,7 @@ describe("public commercial routes", () => {
 
   it("loads a public product detail page with storefront navigation", async () => {
     const openUrlSpy = jest.spyOn(Linking, "openURL").mockResolvedValue(true as any);
-    const screen = render(<PublicProductRoute />);
+    const screen = await render(<PublicProductRoute />);
 
     await waitFor(() =>
       expect(mockFetchPublicStorefront).toHaveBeenCalledWith("living-soil-labs")
@@ -2012,7 +2049,7 @@ describe("public commercial routes", () => {
     expect(screen.getByText("Copy Link")).toBeTruthy();
     expect(screen.getByText("Copy Post")).toBeTruthy();
     expect(screen.getByText("Facebook")).toBeTruthy();
-    fireEvent.press(screen.getByRole("link", { name: "Share Veg Mix to Facebook" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Share Veg Mix to Facebook" }));
     expect(decodeURIComponent(String(openUrlSpy.mock.calls[0]?.[0] || ""))).toContain(
       "https://api.growpathai.com/api/commercial/storefront/public/living-soil-labs/products/product-1/share?v=abc123"
     );
@@ -2022,9 +2059,9 @@ describe("public commercial routes", () => {
     expect(
       screen.getByRole("button", { name: "View full image for Veg Mix" })
     ).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "View full image for Veg Mix" }));
+    await fireEvent.press(screen.getByRole("button", { name: "View full image for Veg Mix" }));
     expect(screen.getByLabelText("Full image for Veg Mix")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Close full product image" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Close full product image" }));
     expect(screen.getByText("Report Product")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Report Veg Mix" })).toBeTruthy();
     expect(screen.queryByText("Back to Store")).toBeNull();
@@ -2051,17 +2088,17 @@ describe("public commercial routes", () => {
 
   it("binds product refund support to the exact recorded Storefront order", async () => {
     mockGetProductPurchaseStatus.mockResolvedValue(paidProductPurchaseStatus);
-    const screen = render(<PublicProductRoute />);
+    const screen = await render(<PublicProductRoute />);
 
     await waitFor(() =>
       expect(mockGetProductPurchaseStatus).toHaveBeenCalledWith("product-1")
     );
-    fireEvent.press(screen.getByLabelText("Open payment support"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Open payment support"));
+    await fireEvent.changeText(
       screen.getByLabelText("Refund request reason"),
       "The delivered product did not match the listing."
     );
-    fireEvent.press(screen.getByText("Request refund review"));
+    await fireEvent.press(screen.getByText("Request refund review"));
 
     await waitFor(() =>
       expect(mockRequestProductRefund).toHaveBeenCalledWith("product-1", {
@@ -2080,9 +2117,9 @@ describe("public commercial routes", () => {
       refundStatus: "full",
       refundLifecycleStatus: "full"
     });
-    const screen = render(<PublicProductRoute />);
+    const screen = await render(<PublicProductRoute />);
 
-    fireEvent.press(await screen.findByLabelText("Open payment support"));
+    await fireEvent.press(await screen.findByLabelText("Open payment support"));
     expect(screen.getByText(/provider refund: full/)).toBeTruthy();
     expect(screen.getByText(/This payment is fully refunded/)).toBeTruthy();
     expect(screen.getByLabelText("Submit refund review request")).toBeDisabled();
@@ -2098,7 +2135,7 @@ describe("public commercial routes", () => {
       new Error("Product service unavailable")
     );
 
-    const screen = render(<PublicProductRoute />);
+    const screen = await render(<PublicProductRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Product service unavailable")).toBeTruthy()
@@ -2109,7 +2146,7 @@ describe("public commercial routes", () => {
   });
 
   it("loads the /storefront/:slug/products/:productId alias through the same product route", async () => {
-    const screen = render(<PublicStorefrontProductAliasRoute />);
+    const screen = await render(<PublicStorefrontProductAliasRoute />);
 
     await waitFor(() =>
       expect(mockFetchPublicStorefront).toHaveBeenCalledWith("living-soil-labs")
@@ -2127,7 +2164,7 @@ describe("public commercial routes", () => {
       productId: "product-2",
       courseId: "course-1"
     };
-    const screen = render(<PublicProductRoute />);
+    const screen = await render(<PublicProductRoute />);
 
     await waitFor(() =>
       expect(mockFetchPublicStorefront).toHaveBeenCalledWith("living-soil-labs")
@@ -2144,7 +2181,7 @@ describe("public commercial routes", () => {
       productId: "product-3",
       courseId: "course-1"
     };
-    const screen = render(<PublicProductRoute />);
+    const screen = await render(<PublicProductRoute />);
 
     await waitFor(() =>
       expect(mockFetchPublicStorefront).toHaveBeenCalledWith("living-soil-labs")
@@ -2182,7 +2219,7 @@ describe("public commercial routes", () => {
         }
       ]
     });
-    const screen = render(<PublicProductRoute />);
+    const screen = await render(<PublicProductRoute />);
 
     await waitFor(() =>
       expect(mockFetchPublicStorefront).toHaveBeenCalledWith("example-dispensary")
@@ -2226,18 +2263,18 @@ describe("public commercial routes", () => {
       externalPurchaseUrl: "https://licensed.example.com/flower"
     });
 
-    const screen = render(<PublicProductRoute />);
+    const screen = await render(<PublicProductRoute />);
     await waitFor(() =>
       expect(screen.getAllByText("Licensed Flower").length).toBeGreaterThan(0)
     );
     expect(screen.queryByText("Continue to licensed provider")).toBeNull();
 
-    fireEvent.changeText(screen.getByLabelText("Destination country code"), "us");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Destination country code"), "us");
+    await fireEvent.changeText(
       screen.getByLabelText("Destination state or province code"),
       "ma"
     );
-    fireEvent.press(screen.getByLabelText("Check approved product handoff"));
+    await fireEvent.press(screen.getByLabelText("Check approved product handoff"));
 
     await waitFor(() =>
       expect(mockCheckPublicProductAccess).toHaveBeenCalledWith("flower-1", {
@@ -2271,12 +2308,12 @@ describe("public commercial routes", () => {
       ]
     });
 
-    const screen = render(<PublicProductRoute />);
+    const screen = await render(<PublicProductRoute />);
     await waitFor(() =>
       expect(screen.getAllByText("Licensed Flower").length).toBeGreaterThan(0)
     );
-    fireEvent.changeText(screen.getByLabelText("Destination country code"), "US");
-    fireEvent.press(screen.getByLabelText("Check approved product handoff"));
+    await fireEvent.changeText(screen.getByLabelText("Destination country code"), "US");
+    await fireEvent.press(screen.getByLabelText("Check approved product handoff"));
 
     await waitFor(() =>
       expect(
@@ -2323,10 +2360,10 @@ describe("public commercial routes", () => {
           storefront: savedStorefront,
           courses: [{ ...savedCourse, id: undefined, [field]: savedCourseId }]
         });
-        const screen = render(<PublicStorefrontCourseAliasRoute />);
+        const screen = await render(<PublicStorefrontCourseAliasRoute />);
         const buy = await screen.findByRole("button", { name: "Buy storefront course" });
         expect(mockRouterPush).not.toHaveBeenCalled();
-        fireEvent.press(buy);
+        await fireEvent.press(buy);
 
         expect(mockRouterPush).toHaveBeenCalledTimes(1);
         expect(mockRouterPush).toHaveBeenCalledWith(loginPath);
@@ -2350,8 +2387,8 @@ describe("public commercial routes", () => {
           storefront: { ...savedStorefront, slug: savedSlug },
           courses: [{ ...savedCourse, id: savedId }]
         });
-        const screen = render(<PublicStorefrontCourseRoute />);
-        fireEvent.press(
+        const screen = await render(<PublicStorefrontCourseRoute />);
+        await fireEvent.press(
           await screen.findByRole("button", { name: "Buy storefront course" })
         );
 
@@ -2365,16 +2402,12 @@ describe("public commercial routes", () => {
       "blocks new paid Buy during auth hydration when isAuthed is %s",
       async (isAuthed: boolean) => {
         mockUseAuth.mockReturnValue({ isAuthed, isHydrating: true, user: null });
-        const screen = render(<PublicStorefrontCourseRoute />);
+        const screen = await render(<PublicStorefrontCourseRoute />);
         const buy = await screen.findByRole("button", { name: "Buy storefront course" });
         expect(buy).toBeDisabled();
         expect(buy).toHaveProp("accessibilityState", { disabled: true, busy: false });
-        fireEvent.press(buy);
-        const handler = screen.UNSAFE_root.findAll(
-          (node: { props: { accessibilityLabel?: string; onPress?: unknown } }) =>
-            node.props.accessibilityLabel === "Buy storefront course" &&
-            typeof node.props.onPress === "function"
-        )[0].props.onPress;
+        await fireEvent.press(buy);
+        const handler = readMountedBuyHandler(screen, "Buy storefront course");
         await act(async () => handler());
 
         expect(mockRouterPush).not.toHaveBeenCalled();
@@ -2389,8 +2422,8 @@ describe("public commercial routes", () => {
         url: "https://checkout.example.com/course"
       });
       const openUrlSpy = jest.spyOn(Linking, "openURL").mockResolvedValue(true as any);
-      const screen = render(<PublicStorefrontCourseRoute />);
-      fireEvent.press(
+      const screen = await render(<PublicStorefrontCourseRoute />);
+      await fireEvent.press(
         await screen.findByRole("button", { name: "Buy storefront course" })
       );
       expect(mockRouterPush).toHaveBeenCalledWith(loginPath);
@@ -2400,10 +2433,10 @@ describe("public commercial routes", () => {
         isHydrating: false,
         user: { id: "viewer-1" }
       });
-      screen.rerender(<PublicStorefrontCourseRoute />);
+      await screen.rerender(<PublicStorefrontCourseRoute />);
       expectNoCheckout();
       expect(AsyncStorage.setItem).not.toHaveBeenCalled();
-      fireEvent.press(screen.getByRole("button", { name: "Buy storefront course" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Buy storefront course" }));
 
       await waitFor(() =>
         expect(openUrlSpy).toHaveBeenCalledWith("https://checkout.example.com/course")
@@ -2442,8 +2475,8 @@ describe("public commercial routes", () => {
         courses: [{ ...savedCourse, access: "free", price: 0, stripePriceId: undefined }]
       });
       const openUrlSpy = jest.spyOn(Linking, "openURL").mockResolvedValue(true as any);
-      const screen = render(<PublicStorefrontCourseRoute />);
-      fireEvent.press(
+      const screen = await render(<PublicStorefrontCourseRoute />);
+      await fireEvent.press(
         await screen.findByRole("button", { name: "Open storefront course" })
       );
 
@@ -2464,7 +2497,7 @@ describe("public commercial routes", () => {
           state
         });
         const openUrlSpy = jest.spyOn(Linking, "openURL").mockResolvedValue(true as any);
-        const screen = render(<PublicStorefrontCourseRoute />);
+        const screen = await render(<PublicStorefrontCourseRoute />);
         const label =
           state === "confirmed"
             ? "Open enrolled storefront course"
@@ -2472,7 +2505,7 @@ describe("public commercial routes", () => {
         await waitFor(() =>
           expect(screen.getByRole("button", { name: label })).not.toBeDisabled()
         );
-        fireEvent.press(screen.getByRole("button", { name: label }));
+        await fireEvent.press(screen.getByRole("button", { name: label }));
 
         await waitFor(() => {
           if (state === "confirmed") {
@@ -2488,11 +2521,11 @@ describe("public commercial routes", () => {
 
     it("preserves canceled recovery and requires sign-in only for a new paid Buy", async () => {
       mockRouteParams = { ...mockRouteParams, checkout: "canceled" };
-      const screen = render(<PublicStorefrontCourseRoute />);
+      const screen = await render(<PublicStorefrontCourseRoute />);
       await screen.findByText("Checkout was canceled. Course access was not changed.");
       expect(mockRouterPush).not.toHaveBeenCalled();
       expectNoCheckout();
-      fireEvent.press(screen.getByRole("button", { name: "Buy storefront course" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Buy storefront course" }));
 
       expect(mockRouterPush).toHaveBeenCalledWith(loginPath);
       expectNoCheckout();
@@ -2527,7 +2560,7 @@ describe("public commercial routes", () => {
           }
         ]
       });
-      const screen = render(<PublicStorefrontCourseRoute />);
+      const screen = await render(<PublicStorefrontCourseRoute />);
       expect(await screen.findByText(String(label))).toBeTruthy();
       expect(screen.getByText(paid ? "Paid course" : "Free course")).toBeTruthy();
       expect(
@@ -2545,7 +2578,7 @@ describe("public commercial routes", () => {
   );
 
   it("loads a public storefront course detail with checkout and connected context", async () => {
-    const screen = render(<PublicStorefrontCourseRoute />);
+    const screen = await render(<PublicStorefrontCourseRoute />);
 
     await waitFor(() =>
       expect(mockFetchPublicStorefront).toHaveBeenCalledWith("living-soil-labs")
@@ -2587,7 +2620,7 @@ describe("public commercial routes", () => {
     expect(screen.getByText("Legacy Profile")).toBeTruthy();
     expect(screen.getByText("Course Directory")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Buy storefront course"));
+    await fireEvent.press(screen.getByLabelText("Buy storefront course"));
 
     await waitFor(() =>
       expect(mockStartCourseCheckout).toHaveBeenCalledWith("course-1", {
@@ -2619,7 +2652,7 @@ describe("public commercial routes", () => {
       new Error("Course service unavailable")
     );
 
-    const screen = render(<PublicStorefrontCourseRoute />);
+    const screen = await render(<PublicStorefrontCourseRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Course service unavailable")).toBeTruthy()
@@ -2636,7 +2669,7 @@ describe("public commercial routes", () => {
       checkout: "success",
       course: "course-1"
     };
-    const screen = render(<PublicStorefrontCourseRoute />);
+    const screen = await render(<PublicStorefrontCourseRoute />);
 
     await waitFor(() =>
       expect(mockPollCourseAccessStatus).toHaveBeenCalledWith(
@@ -2664,18 +2697,18 @@ describe("public commercial routes", () => {
       checkout: "success",
       course: "course-1"
     };
-    const screen = render(<PublicStorefrontCourseRoute />);
+    const screen = await render(<PublicStorefrontCourseRoute />);
 
     await waitFor(() => expect(mockPollCourseAccessStatus).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Confirming enrollment")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Check storefront course payment status"));
+    await fireEvent.press(screen.getByLabelText("Check storefront course payment status"));
 
     await waitFor(() => expect(mockPollCourseAccessStatus).toHaveBeenCalledTimes(2));
     expect(mockStartCourseCheckout).not.toHaveBeenCalled();
   });
 
   it("loads the /storefront/:slug/courses/:courseId alias through the same course route", async () => {
-    const screen = render(<PublicStorefrontCourseAliasRoute />);
+    const screen = await render(<PublicStorefrontCourseAliasRoute />);
 
     await waitFor(() =>
       expect(mockFetchPublicStorefront).toHaveBeenCalledWith("living-soil-labs")

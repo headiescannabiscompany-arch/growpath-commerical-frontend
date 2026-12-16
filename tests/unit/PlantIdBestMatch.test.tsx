@@ -13,11 +13,11 @@ const outputs = {
 };
 
 describe("Plant ID best-match display", () => {
-  test("Plant ID absence recovery exposes the saved reason without promoting a stale candidate", () => {
+  test("Plant ID absence recovery exposes the saved reason without promoting a stale candidate", async () => {
     const reason = "Retake required. The review did not record sufficient diagnostic character observations.";
     const rejected = { ...outputs, identificationNotes: reason, imageAnalysis: { performed: true, quality: "unusable", retakeRequired: true } };
     const prior = JSON.stringify(rejected);
-    const view = render(<PlantIdentificationResultDetails outputs={rejected} />);
+    const view = await render(<PlantIdentificationResultDetails outputs={rejected} />);
     expect(view.getByText("Why no identity was accepted")).toBeTruthy();
     expect(view.getByText(reason)).toBeTruthy();
     expect(view.queryByText("Meyer lemon")).toBeNull();
@@ -29,20 +29,20 @@ describe("Plant ID best-match display", () => {
     expect(JSON.stringify(outputs)).toBe(before);
     expect(outputs.confirmationAvailable).toBe(false);
   });
-  test("shows a leading named-type card and collapses alternatives until requested", () => {
-    const view = render(<PlantIdentificationResultDetails outputs={outputs} />);
+  test("shows a leading named-type card and collapses alternatives until requested", async () => {
+    const view = await render(<PlantIdentificationResultDetails outputs={outputs} />);
     expect(view.getByText("Meyer lemon")).toBeTruthy();
     expect(view.queryByText("Harvey lemon")).toBeNull();
     expect(view.getByText(/Named-type suggestion, not a verified cultivar/)).toBeTruthy();
-    fireEvent.press(view.getByRole("button", { name: "Compare other candidates" }));
+    await fireEvent.press(view.getByRole("button", { name: "Compare other candidates" }));
     expect(view.getByText("Harvey lemon")).toBeTruthy();
     expect(view.getByText("Ponderosa lemon")).toBeTruthy();
     expect(view.getByRole("button", { name: "Hide comparison" }).props.accessibilityState.expanded).toBe(true);
   });
-  test("close alternatives show both without choosing a false winner or numeric confidence", () => {
+  test("close alternatives show both without choosing a false winner or numeric confidence", async () => {
     const close = { ...outputs, candidateSelection: { ...outputs.candidateSelection, status: "close_alternatives", candidateIndexes: [0, 1] } };
     expect(plantIdentificationHeadline(close).name).toBe("Close alternatives");
-    const view = render(<PlantIdentificationResultDetails outputs={close} />);
+    const view = await render(<PlantIdentificationResultDetails outputs={close} />);
     expect(view.getByText("Meyer lemon")).toBeTruthy();
     expect(view.getByText("Harvey lemon")).toBeTruthy();
     expect(view.queryByText(/\d+%/)).toBeNull();
@@ -62,15 +62,15 @@ describe("Plant ID best-match display", () => {
       expect(plantIdentificationHeadline(safe).name).not.toMatch(/Meyer|Harvey|Ponderosa/);
     }
   });
-  test("owner identity is distinct from AI history and never demands generic retakes", () => {
+  test("owner identity is distinct from AI history and never demands generic retakes", async () => {
     const corrected = { ...outputs, userCorrection: { source: "user_entry", commonName: "Meyer lemon" } };
     expect(plantIdentificationHeadline(corrected)).toEqual({ name: "Meyer lemon", label: "Identified by you" });
-    const view = render(<PlantIdentificationResultDetails outputs={corrected} />);
+    const view = await render(<PlantIdentificationResultDetails outputs={corrected} />);
     expect(view.getByText("Meyer lemon — identified by you")).toBeTruthy();
     expect(view.getByText("No new photos are required to keep your correction.")).toBeTruthy();
     expect(view.queryByText("Harvey lemon")).toBeNull();
     expect(view.queryByText("One optional way to narrow it down")).toBeNull();
-    fireEvent.press(view.getByRole("button", { name: "View original AI candidates" }));
+    await fireEvent.press(view.getByRole("button", { name: "View original AI candidates" }));
     expect(view.getByText("Harvey lemon")).toBeTruthy();
   });
   test("explicit user entry wins over AI selection", () => {
@@ -82,8 +82,8 @@ describe("Plant ID best-match display", () => {
     expect(plantIdentificationCandidates({ candidates: [same, { ...same, commonNames: ["Common lemon"] }] })).toHaveLength(1);
     expect(plantIdentificationCandidates(outputs)).toHaveLength(3);
   });
-  test("only one optional question is shown and no extra alternative is invented", () => {
-    const view = render(<PlantIdentificationResultDetails outputs={{ ...outputs, candidates: [named("Meyer lemon")], candidateSelection: { ...outputs.candidateSelection, candidateIndexes: [0] } }} />);
+  test("only one optional question is shown and no extra alternative is invented", async () => {
+    const view = await render(<PlantIdentificationResultDetails outputs={{ ...outputs, candidates: [named("Meyer lemon")], candidateSelection: { ...outputs.candidateSelection, candidateIndexes: [0] } }} />);
     expect(view.getAllByText("• Do you have its nursery label?")).toHaveLength(1);
     expect(view.queryByRole("button", { name: "Compare other candidates" })).toBeNull();
   });
@@ -94,8 +94,8 @@ describe("Plant ID best-match display", () => {
     expect(plantIdentificationHeadline(current)).toEqual({ name: "Dog rose", label: "Unranked candidate · unconfirmed" });
     expect(plantIdentificationSelection({ identificationDraft: draft })?.candidateIndexes).toEqual([0]);
   });
-  test("partial reference checks disclose the gap without denying retained matches", () => {
-    const view = render(<PlantIdentificationResultDetails outputs={{ ...outputs,
+  test("partial reference checks disclose the gap without denying retained matches", async () => {
+    const view = await render(<PlantIdentificationResultDetails outputs={{ ...outputs,
       referenceLookup: { status: "matched", partial: true, records: [] } }} />);
     expect(view.getByText(/Matched stored records marked reviewed/)).toBeTruthy();
     expect(view.getByText(/Some reference checks were unavailable/)).toBeTruthy();
@@ -114,45 +114,45 @@ describe("Plant ID candidate trace display", () => {
       { proposedIndex: 1, candidateIndex: 1, outcome: "retained", reason: "Independent broader proposal." },
       { proposedIndex: 2, outcome: "withheld", reason: "No supported diagnostic evidence." }
     ] };
-  test("fresh broad results show no species winner and all five alternatives remain reachable", () => {
+  test("fresh broad results show no species winner and all five alternatives remain reachable", async () => {
     const before = JSON.stringify(result);
-    const view = render(<PlantIdentificationResultDetails outputs={result} />);
+    const view = await render(<PlantIdentificationResultDetails outputs={result} />);
     expect(view.getByText("No reliable species match yet")).toBeTruthy();
     expect(view.queryByText(/Previous|Best candidate/)).toBeNull();
     expect(view.getByText("Carica")).toBeTruthy();
     expect(view.queryByText("Pyrus")).toBeNull();
-    fireEvent.press(view.getByRole("button", { name: "Compare other candidates" }));
+    await fireEvent.press(view.getByRole("button", { name: "Compare other candidates" }));
     for (const item of broader) expect(view.getByText(item.commonNames[0])).toBeTruthy();
     expect(JSON.stringify(result)).toBe(before);
     expect(result.confirmationAvailable).toBe(false);
   });
-  test("each decision is visible without publishing withheld names or treating a merge as agreement", () => {
-    const view = render(<PlantIdentificationResultDetails outputs={result} />);
+  test("each decision is visible without publishing withheld names or treating a merge as agreement", async () => {
+    const view = await render(<PlantIdentificationResultDetails outputs={result} />);
     expect(view.getByText("How the proposals were handled")).toBeTruthy();
     expect(view.getByText("• Proposal 1 — broadened: Species evidence was insufficient; broader evidence retained.")).toBeTruthy();
     expect(view.getByText("• Proposal 2 — retained: Independent broader proposal.")).toBeTruthy();
     expect(view.getByText("• Proposal 3 — withheld: No supported diagnostic evidence.")).toBeTruthy();
   });
-  test("missing ranking is unranked, not evidence the review is previous", () => {
+  test("missing ranking is unranked, not evidence the review is previous", async () => {
     const fresh = { ...result, candidateSelection: undefined };
     expect(plantIdentificationHeadline(fresh)).toEqual({ name: "Carica", label: "Unranked candidate · unconfirmed" });
-    const view = render(<PlantIdentificationResultDetails outputs={fresh} />);
+    const view = await render(<PlantIdentificationResultDetails outputs={fresh} />);
     expect(view.getByText("Candidates — ranking evidence unavailable")).toBeTruthy();
     expect(view.queryByText(/Previous|Best candidate/)).toBeNull();
   });
-  test("limited current and saved-shaped outputs keep low broader labels and no false selected winner", () => {
+  test("limited current and saved-shaped outputs keep low broader labels and no false selected winner", async () => {
     const limited = { ...result, imageAnalysis: { performed: true, quality: "limited" } };
     const prior = JSON.stringify(limited);
     const safe = safePlantIdentificationOutputs(limited);
     expect(safe.candidates.every((item: any) => item.rank === "genus" && item.confidence === "low")).toBe(true);
     expect(plantIdentificationSelection(safe)).toBeNull();
-    const view = render(<PlantIdentificationResultDetails outputs={limited} />);
+    const view = await render(<PlantIdentificationResultDetails outputs={limited} />);
     expect(view.getByText("Candidates — ranking evidence unavailable")).toBeTruthy();
     expect(view.queryByText(/Previous|Best candidate/)).toBeNull();
     expect(JSON.stringify(limited)).toBe(prior);
   });
-  test("malformed decision rows are not rendered and owner corrections keep their separate identity", () => {
-    const view = render(<PlantIdentificationResultDetails outputs={{ ...result,
+  test("malformed decision rows are not rendered and owner corrections keep their separate identity", async () => {
+    const view = await render(<PlantIdentificationResultDetails outputs={{ ...result,
       userCorrection: { source: "user_entry", commonName: "Owner label" },
       candidateAssessment: [{ proposedIndex: 99, outcome: "retained", reason: "Invalid row" },
         { proposedIndex: 0, outcome: "verified", reason: "Invalid authority" }] }} />);

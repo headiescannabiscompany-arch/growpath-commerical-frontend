@@ -65,19 +65,19 @@ function notifySecurity({ accountChanged = false, expiry = null as string | null
 }
 
 async function openPanel() {
-  const screen = render(<AdminPasskeySecurity />);
-  fireEvent.press(screen.getByText("Set up or verify a passkey"));
+  const screen = await render(<AdminPasskeySecurity />);
+  await fireEvent.press(screen.getByText("Set up or verify a passkey"));
   await waitFor(() => expect(mockStatus).toHaveBeenCalledTimes(1));
   return screen;
 }
 
-function enterRegistration(screen: ReturnType<typeof render>, account: string) {
-  fireEvent.changeText(
+async function enterRegistration(screen: Awaited<ReturnType<typeof render>>, account: string) {
+  await fireEvent.changeText(
     screen.getByLabelText("Admin passkey label"),
     ` ${account} phone `
   );
-  fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), `${account}-password`);
-  fireEvent.press(screen.getByText("Add a passkey"));
+  await fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), `${account}-password`);
+  await fireEvent.press(screen.getByText("Add a passkey"));
 }
 
 beforeEach(() => {
@@ -94,14 +94,14 @@ test("keeps the current registration flow, clears its password, and refreshes th
   await waitFor(() => expect(screen.getByLabelText(PASSWORD_LABEL)).toBeTruthy());
   mockStatus.mockResolvedValue(statusFor("A", 1));
 
-  enterRegistration(screen, "A");
+  await enterRegistration(screen, "A");
 
   await waitFor(() => expect(mockRegister).toHaveBeenCalledWith("A-password", "A phone"));
   await waitFor(() => expect(screen.getByText(/A device 0 · added/)).toBeTruthy());
   expect(screen.getByLabelText(PASSWORD_LABEL).props.value).toBe("");
   expect(screen.getByText("Passkey saved")).toBeTruthy();
   expect(screen.queryByText("Passkey verified")).toBeNull();
-  fireEvent.press(screen.getByText("Hide Admin security"));
+  await fireEvent.press(screen.getByText("Hide Admin security"));
   expect(screen.getByText("Passkey saved")).toBeTruthy();
 });
 
@@ -142,7 +142,7 @@ test.each([true, false])(
     mockStatus.mockResolvedValue({ ...statusFor("A", 1), enforcementEnabled });
     mockLock.mockImplementation(async () => notifySecurity());
     const screen = await openPanel();
-    fireEvent.press(screen.getByText("End verified session"));
+    await fireEvent.press(screen.getByText("End verified session"));
     await waitFor(() => expect(mockLock).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(
@@ -152,7 +152,7 @@ test.each([true, false])(
       ).toBeTruthy()
     );
     expect(screen.queryByText(/Verified until/)).toBeNull();
-    expect(screen.getByText("End verified session")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "End verified session" })).toBeDisabled();
     expect(screen.queryByText("Restricted access is locked.")).toBeNull();
   }
 );
@@ -163,23 +163,23 @@ test("switching accounts clears prior device metadata, removal selection, drafts
   mockVerify.mockResolvedValue(VERIFIED_UNTIL);
   const screen = await openPanel();
   await waitFor(() => expect(screen.getByText(/A device 0 · added/)).toBeTruthy());
-  fireEvent.press(screen.getByText("Verify passkey"));
+  await fireEvent.press(screen.getByText("Verify passkey"));
   await waitFor(() => expect(screen.getByText("Passkey verified")).toBeTruthy());
   await waitFor(() => expect(screen.getByText("Verify passkey")).not.toBeDisabled());
-  fireEvent.press(screen.getByText("Review removal of A device 0"));
-  fireEvent.changeText(
+  await fireEvent.press(screen.getByText("Review removal of A device 0"));
+  await fireEvent.changeText(
     screen.getByLabelText("Confirm passkey removal"),
     "REVOKE PASSKEY A-key-0"
   );
-  fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), "A-password");
-  fireEvent.changeText(
+  await fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), "A-password");
+  await fireEvent.changeText(
     screen.getByLabelText("Admin passkey label"),
     "A unfinished label"
   );
   const nextStatus = deferred<AdminPasskeyStatus>();
   mockStatus.mockReturnValueOnce(nextStatus.promise);
 
-  act(() => notifySecurity({ accountChanged: true }));
+  await act(() => notifySecurity({ accountChanged: true }));
 
   expect(screen.queryByText(/A device 0 · added/)).toBeNull();
   expect(screen.queryByLabelText("Confirm passkey removal")).toBeNull();
@@ -199,7 +199,7 @@ test.each(["success", "error"])(
     mockStatus.mockReturnValueOnce(previousStatus.promise);
     const screen = await openPanel();
     mockStatus.mockResolvedValue(statusFor("B"));
-    act(() => notifySecurity({ accountChanged: true }));
+    await act(() => notifySecurity({ accountChanged: true }));
     await waitFor(() => expect(screen.getByText(/B device 0 · added/)).toBeTruthy());
 
     await act(async () => {
@@ -223,12 +223,12 @@ test.each(["success", "error"])(
       .mockReturnValueOnce(currentAction.promise);
     const screen = await openPanel();
     await waitFor(() => expect(screen.getByLabelText(PASSWORD_LABEL)).toBeTruthy());
-    enterRegistration(screen, "A");
+    await enterRegistration(screen, "A");
     mockStatus.mockResolvedValue(statusFor("B", 0));
-    act(() => notifySecurity({ accountChanged: true }));
+    await act(() => notifySecurity({ accountChanged: true }));
     await waitFor(() => expect(mockStatus).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByLabelText(PASSWORD_LABEL)).toBeTruthy());
-    enterRegistration(screen, "B");
+    await enterRegistration(screen, "B");
     expect(mockRegister).toHaveBeenCalledTimes(2);
 
     await act(async () => {
@@ -237,7 +237,7 @@ test.each(["success", "error"])(
     });
 
     expect(mockStatus).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("Add a passkey")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add a passkey" })).toBeDisabled();
     expect(screen.queryByText("A action failed")).toBeNull();
     expect(screen.queryByText("Passkey saved")).toBeNull();
     mockStatus.mockResolvedValue(statusFor("B", 1));
@@ -255,10 +255,10 @@ test.each(["success", "error"])(
     const screen = await openPanel();
     await waitFor(() => expect(screen.getByLabelText(PASSWORD_LABEL)).toBeTruthy());
     mockStatus.mockReturnValueOnce(previousRefresh.promise);
-    enterRegistration(screen, "A");
+    await enterRegistration(screen, "A");
     await waitFor(() => expect(mockStatus).toHaveBeenCalledTimes(2));
     mockStatus.mockResolvedValue(statusFor("B"));
-    act(() => notifySecurity({ accountChanged: true }));
+    await act(() => notifySecurity({ accountChanged: true }));
     await waitFor(() => expect(screen.getByText(/B device 0 · added/)).toBeTruthy());
 
     await act(async () => {
@@ -279,12 +279,12 @@ test("ordinary proof changes do not reset metadata or interrupt the current devi
   mockVerify.mockReturnValue(authentication.promise);
   const screen = await openPanel();
   await waitFor(() => expect(screen.getByText(/A device 0 · added/)).toBeTruthy());
-  fireEvent.changeText(screen.getByLabelText("Admin passkey label"), "My backup device");
-  fireEvent.press(screen.getByText("Verify passkey"));
+  await fireEvent.changeText(screen.getByLabelText("Admin passkey label"), "My backup device");
+  await fireEvent.press(screen.getByText("Verify passkey"));
 
-  act(() => notifySecurity());
+  await act(() => notifySecurity());
 
-  expect(screen.getByText("Verify passkey")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Verify passkey" })).toBeDisabled();
   expect(screen.queryByText("Passkey verified")).toBeNull();
   expect(screen.getByText(/A device 0 · added/)).toBeTruthy();
   expect(screen.getByLabelText("Admin passkey label").props.value).toBe(
@@ -304,18 +304,18 @@ test("ordinary proof changes do not reset metadata or interrupt the current devi
 test("verification remains visible until the proof expires even if refreshing details fails", async () => {
   mockStatus.mockImplementation(async () => statusFor("A", 1));
   mockVerify.mockImplementation(async () => notifySecurity({ expiry: VERIFIED_UNTIL }));
-  const screen = render(<AdminPasskeySecurity verificationOnly />);
-  fireEvent.press(screen.getByText("Verify existing Admin passkey"));
+  const screen = await render(<AdminPasskeySecurity verificationOnly />);
+  await fireEvent.press(screen.getByText("Verify existing Admin passkey"));
   await waitFor(() => expect(screen.getByText("Verify passkey")).not.toBeDisabled());
   mockStatus.mockRejectedValueOnce(new Error("Refresh unavailable"));
-  fireEvent.press(screen.getByText("Verify passkey"));
+  await fireEvent.press(screen.getByText("Verify passkey"));
   await waitFor(() => expect(screen.getByText("Passkey verified")).toBeTruthy());
   await waitFor(() => expect(screen.getByText(/Passkey details could not be refreshed/)).toBeTruthy());
   expect(screen.queryByText(/Passkey verification could not be confirmed/)).toBeNull();
-  fireEvent.press(screen.getByText("Hide Admin security"));
+  await fireEvent.press(screen.getByText("Hide Admin security"));
   expect(screen.getByText("Passkey verified")).toBeTruthy();
   expect(screen.queryByText("Add a passkey")).toBeNull();
-  act(() => notifySecurity());
+  await act(() => notifySecurity());
   expect(screen.queryByText("Passkey verified")).toBeNull();
   expect(screen.getByText("Verify existing Admin passkey")).toBeTruthy();
 });
@@ -326,13 +326,13 @@ test("a current registration failure remains visible and retry succeeds", async 
     .mockResolvedValueOnce({ ok: true });
   const screen = await openPanel();
   await waitFor(() => expect(screen.getByLabelText(PASSWORD_LABEL)).toBeTruthy());
-  enterRegistration(screen, "A");
+  await enterRegistration(screen, "A");
   await waitFor(() =>
     expect(screen.getByText("Current password was not accepted")).toBeTruthy()
   );
   expect(screen.getByLabelText("Admin passkey label").props.value).toBe(" A phone ");
   mockStatus.mockResolvedValue(statusFor("A", 1));
-  enterRegistration(screen, "A");
+  await enterRegistration(screen, "A");
   await waitFor(() => expect(screen.getByText(/A device 0 · added/)).toBeTruthy());
   expect(mockRegister).toHaveBeenCalledTimes(2);
   expect(screen.queryByText("Current password was not accepted")).toBeNull();

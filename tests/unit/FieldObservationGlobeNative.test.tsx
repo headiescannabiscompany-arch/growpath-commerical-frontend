@@ -17,9 +17,9 @@ jest.mock("@/theme/appTheme", () => ({
 }));
 
 describe("FieldObservationGlobe native mapped observations", () => {
-  it("shows and selects only observations with complete bounded coordinates", () => {
+  it("shows and selects only observations with complete bounded coordinates", async () => {
     const onSelectObservations = jest.fn();
-    const screen = render(
+    const screen = await render(
       <FieldObservationGlobe
         observations={
           [
@@ -60,12 +60,12 @@ describe("FieldObservationGlobe native mapped observations", () => {
     expect(screen.queryByText("Also hidden")).toBeNull();
     expect(screen.queryByText("Invalid location")).toBeNull();
 
-    fireEvent.press(screen.getByRole("button", { name: /Virginia creeper/i }));
+    await fireEvent.press(screen.getByRole("button", { name: /Virginia creeper/i }));
     expect(onSelectObservations).toHaveBeenCalledWith(["valid"]);
   });
 
-  it("renders a truthful empty state when no public pin can be mapped", () => {
-    const screen = render(
+  it("renders a truthful empty state when no public pin can be mapped", async () => {
+    const screen = await render(
       <FieldObservationGlobe
         compact
         observations={

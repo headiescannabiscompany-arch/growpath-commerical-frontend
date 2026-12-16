@@ -53,16 +53,16 @@ describe("CreatePlantScreen photo persistence", () => {
   it("uploads selected photos before creating the plant and offers grow attachment", async () => {
     const CreatePlantScreen = require("@/screens/CreatePlantScreen").default;
     const navigation = { replace: jest.fn() };
-    const screen = render(<CreatePlantScreen navigation={navigation} />);
+    const screen = await render(<CreatePlantScreen navigation={navigation} />);
 
-    fireEvent.press(screen.getByText("Add Photos"));
+    await fireEvent.press(screen.getByText("Add Photos"));
     await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalled());
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("e.g., Plant #1, Northern Lights"),
       "Plant 1"
     );
-    fireEvent.changeText(screen.getByPlaceholderText("e.g., Girl Scout Cookies"), "GSC");
-    fireEvent.press(screen.getByText("Create Grow"));
+    await fireEvent.changeText(screen.getByPlaceholderText("e.g., Girl Scout Cookies"), "GSC");
+    await fireEvent.press(screen.getByText("Create Grow"));
 
     await waitFor(() => expect(mockCreatePlant).toHaveBeenCalled());
 

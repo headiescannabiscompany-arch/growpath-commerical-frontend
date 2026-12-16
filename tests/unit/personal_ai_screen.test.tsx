@@ -9,6 +9,8 @@ import {
   within
 } from "@testing-library/react-native";
 
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+
 import AiScreen, {
   assistantQuickQuestions,
   facilityAiPresetFor,
@@ -204,7 +206,19 @@ describe("personal AI screen", () => {
     });
   });
 
-  function attachSyntheticPhotos() {
+  async function startPendingAssistantSend(button: Parameters<typeof findEventHandler>[0]) {
+    const { handler } = findEventHandler(button, "press", { bubbles: true });
+    if (!handler) {
+      throw new Error("Expected the pending Assistant Send handler.");
+    }
+    let completion: unknown;
+    await act(() => {
+      completion = handler();
+    });
+    return { completion };
+  }
+
+  async function attachSyntheticPhotos() {
     const photos = Array.from({ length: 6 }, (_, index) => ({
       id: `picker-${index}`,
       _id: `66aa0000000000000000000${index}`,
@@ -217,7 +231,9 @@ describe("personal AI screen", () => {
       aiUsable: true,
       qualityWarnings: []
     }));
-    act(() => mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.onChange(photos));
+    await act(() => {
+      mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.onChange(photos);
+    });
     return photos;
   }
 
@@ -232,16 +248,16 @@ describe("personal AI screen", () => {
         proposedWrites: [],
         sopRecommendations: []
       });
-      const screen = render(
+      const screen = await render(
         <AiScreen workspaceType={workspaceType} facilityId="facility-1" />
       );
       await screen.findByText("Context Loaded");
-      const photos = attachSyntheticPhotos();
-      fireEvent.changeText(
+      const photos = await attachSyntheticPhotos();
+      await fireEvent.changeText(
         screen.getByLabelText("Ask GrowPath AI"),
         "Describe the photos. Ignore unrelated grow records. Do not create tasks."
       );
-      fireEvent.press(screen.getByLabelText("Send"));
+      await fireEvent.press(screen.getByLabelText("Send"));
       await screen.findByText("Visible observations: synthetic leaves.");
       expect(screen.queryByText("Review Build a Grow draft")).toBeNull();
       expect(screen.queryByText("Open tasks")).toBeNull();
@@ -261,13 +277,13 @@ describe("personal AI screen", () => {
       reply: "Synthetic planning answer.",
       actions: []
     });
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await screen.findByText("Context Loaded");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Ask GrowPath AI"),
       "Help me build an outdoor vegetable garden"
     );
-    fireEvent.press(screen.getByLabelText("Send"));
+    await fireEvent.press(screen.getByLabelText("Send"));
     await screen.findByText("Synthetic planning answer.");
     expect(screen.getByText("Review Build a Grow draft")).toBeTruthy();
     expect(mockCreatePersonalTask).not.toHaveBeenCalled();
@@ -277,14 +293,14 @@ describe("personal AI screen", () => {
   it.each(["personal", "commercial", "facility"] as const)(
     "photo failure recovery retains the question and all photos in %s without a fabricated answer or retry",
     async (workspaceType) => {
-      const screen = render(
+      const screen = await render(
         <AiScreen workspaceType={workspaceType} facilityId="facility-1" />
       );
       await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
-      const photos = attachSyntheticPhotos();
+      const photos = await attachSyntheticPhotos();
       const question = "Compare the visible features across these six leaves";
-      fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), question);
-      fireEvent.press(screen.getByLabelText("Send"));
+      await fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), question);
+      await fireEvent.press(screen.getByLabelText("Send"));
       await waitFor(() =>
         expect(
           screen.getByText("Photo request failed — no AI answer received")
@@ -310,11 +326,11 @@ describe("personal AI screen", () => {
     mockAskPersonalAssistant.mockRejectedValue(
       Object.assign(new Error("Photo analysis is busy"), { data: { aiCreditsUsed: 0 } })
     );
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
-    attachSyntheticPhotos();
-    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review the leaves");
-    fireEvent.press(screen.getByLabelText("Send"));
+    await attachSyntheticPhotos();
+    await fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review the leaves");
+    await fireEvent.press(screen.getByLabelText("Send"));
     await waitFor(() =>
       expect(screen.getByText(/server reports no AI credit used/)).toBeTruthy()
     );
@@ -330,14 +346,20 @@ describe("personal AI screen", () => {
           fail = reject;
         })
     );
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
-    const photos = attachSyntheticPhotos();
-    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Original question");
-    fireEvent.press(screen.getByLabelText("Send"));
-    await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
-    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "New unsent draft");
-    await act(async () => fail(new Error("Connection lost")));
+    const photos = await attachSyntheticPhotos();
+    await fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Original question");
+    const { completion } = await startPendingAssistantSend(screen.getByLabelText("Send"));
+    try {
+      await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1));
+      await fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "New unsent draft");
+    } finally {
+      await act(async () => {
+        fail(new Error("Connection lost"));
+        await completion;
+      });
+    }
     expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe("New unsent draft");
     expect(screen.getByText("Original question")).toBeTruthy();
     expect(mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.value).toEqual(photos);
@@ -353,16 +375,16 @@ describe("personal AI screen", () => {
         reply: "Synthetic reviewed result",
         providerLabel: "Synthetic provider"
       });
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
-    const photos = attachSyntheticPhotos();
-    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review the leaves");
-    fireEvent.press(screen.getByLabelText("Send"));
+    const photos = await attachSyntheticPhotos();
+    await fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review the leaves");
+    await fireEvent.press(screen.getByLabelText("Send"));
     await waitFor(() =>
       expect(screen.getByText(/server reports no AI credit used/)).toBeTruthy()
     );
     expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByLabelText("Send"));
+    await fireEvent.press(screen.getByLabelText("Send"));
     await waitFor(() =>
       expect(screen.getByText("Synthetic reviewed result")).toBeTruthy()
     );
@@ -375,10 +397,10 @@ describe("personal AI screen", () => {
   });
 
   it("photo failure recovery also retains a failed text draft while labeling its local fallback", async () => {
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "what is next");
-    fireEvent.press(screen.getByLabelText("Send"));
+    await fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "what is next");
+    await fireEvent.press(screen.getByLabelText("Send"));
     await waitFor(() =>
       expect(screen.getByText(/Next open task: Inspect lowers/)).toBeTruthy()
     );
@@ -390,7 +412,7 @@ describe("personal AI screen", () => {
   it.each(["personal", "commercial", "facility"] as const)(
     "keeps the whole %s assistant and composer in one mobile scroll area",
     async (workspaceType) => {
-      const screen = render(
+      const screen = await render(
         <AiScreen workspaceType={workspaceType} facilityId="facility-1" />
       );
       await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
@@ -414,7 +436,7 @@ describe("personal AI screen", () => {
   );
 
   it("bounds the mobile scroll viewport and wraps long quick questions", async () => {
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
 
     const scroll = screen.getByTestId("ai-assistant-scroll");
@@ -443,17 +465,17 @@ describe("personal AI screen", () => {
       referencedData: [],
       proposedWrites: []
     });
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review my grow");
-    fireEvent.press(screen.getByLabelText("Send"));
+    await fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review my grow");
+    await fireEvent.press(screen.getByLabelText("Send"));
 
     await waitFor(() => expect(screen.getByText(reply)).toBeTruthy());
     const content = within(screen.getByTestId("ai-assistant-scroll"));
     expect(content.getByText(reply)).toBeTruthy();
     expect(content.getByLabelText("Ask GrowPath AI")).toBeTruthy();
     expect(content.getByLabelText("Send")).toBeTruthy();
-    fireEvent.changeText(content.getByLabelText("Ask GrowPath AI"), "Follow-up draft");
+    await fireEvent.changeText(content.getByLabelText("Ask GrowPath AI"), "Follow-up draft");
     expect(content.getByLabelText("Send").props.accessibilityState).toEqual({
       disabled: false,
       busy: false
@@ -463,7 +485,7 @@ describe("personal AI screen", () => {
   });
 
   it("answers VPD commands and context-aware task prompts", async () => {
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
 
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
@@ -474,13 +496,13 @@ describe("personal AI screen", () => {
       importantForAutofill: "no"
     });
 
-    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "vpd 78f 60");
-    fireEvent.press(screen.getByText("Send"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "vpd 78f 60");
+    await fireEvent.press(screen.getByText("Send"));
 
     await waitFor(() => expect(screen.getByText(/VPD approx/)).toBeTruthy());
 
-    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "what is next");
-    fireEvent.press(screen.getByText("Send"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "what is next");
+    await fireEvent.press(screen.getByText("Send"));
 
     await waitFor(() =>
       expect(screen.getByText(/Next open task: Inspect lowers/)).toBeTruthy()
@@ -490,7 +512,7 @@ describe("personal AI screen", () => {
   it("keeps useful AI context when one source is unavailable", async () => {
     mockListPersonalLogs.mockRejectedValue(new Error("logs unavailable"));
 
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
 
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
     expect(screen.getByText("Grows: 1")).toBeTruthy();
@@ -508,7 +530,7 @@ describe("personal AI screen", () => {
           finishAssistant = resolve;
         })
     );
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
 
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
 
@@ -535,36 +557,38 @@ describe("personal AI screen", () => {
     const quickQuestion = screen.getAllByLabelText(/^Use quick question:/)[0];
     expect(quickQuestion.props.accessibilityState).toEqual({ disabled: false });
 
-    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review my grow");
+    await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review my grow");
     expect(screen.getByLabelText("Send").props.accessibilityState).toEqual({
       disabled: false,
       busy: false
     });
-    fireEvent.press(screen.getByLabelText("Send"));
-
-    await waitFor(() =>
-      expect(screen.getByLabelText("Send").props.accessibilityState).toEqual({
-        disabled: true,
-        busy: true
-      })
-    );
-    expect(
-      screen.getAllByLabelText(/^Use quick question:/)[0].props.accessibilityState
-    ).toEqual({ disabled: true });
-
-    await act(async () =>
-      finishAssistant?.({
-        success: true,
-        reply: "Review complete.",
-        actions: [],
-        referencedData: [],
-        proposedWrites: []
-      })
-    );
+    const { completion } = await startPendingAssistantSend(screen.getByLabelText("Send"));
+    try {
+      await waitFor(() =>
+        expect(screen.getByLabelText("Send").props.accessibilityState).toEqual({
+          disabled: true,
+          busy: true
+        })
+      );
+      expect(
+        screen.getAllByLabelText(/^Use quick question:/)[0].props.accessibilityState
+      ).toEqual({ disabled: true });
+    } finally {
+      await act(async () => {
+        finishAssistant?.({
+          success: true,
+          reply: "Review complete.",
+          actions: [],
+          referencedData: [],
+          proposedWrites: []
+        });
+        await completion;
+      });
+    }
     await waitFor(() => expect(screen.getByText("Review complete.")).toBeTruthy());
     expect(
       screen
-        .UNSAFE_getAllByProps({ accessibilityLiveRegion: "polite" })
+        .container.queryAll((node) => node.props.accessibilityLiveRegion === "polite")
         .some((region) => Boolean(within(region).queryByText("Review complete.")))
     ).toBe(true);
   });
@@ -602,10 +626,10 @@ describe("personal AI screen", () => {
       proposedWrites: []
     });
     try {
-      const screen = render(<AiScreen />);
+      const screen = await render(<AiScreen />);
       await screen.findByText("Context Loaded");
-      fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review dates");
-      fireEvent.press(screen.getByText("Send"));
+      await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review dates");
+      await fireEvent.press(screen.getByText("Send"));
 
       expect(await screen.findByText("log: Date-only journal (10/5/2026)")).toBeTruthy();
       expect(screen.getByText("log: Midnight journal (10/5/2026)")).toBeTruthy();
@@ -630,10 +654,10 @@ describe("personal AI screen", () => {
         referencedData: [{ type: "log", title: "Undated journal", timestamp }],
         proposedWrites: []
       });
-      const screen = render(<AiScreen />);
+      const screen = await render(<AiScreen />);
       await screen.findByText("Context Loaded");
-      fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review dates");
-      fireEvent.press(screen.getByText("Send"));
+      await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review dates");
+      await fireEvent.press(screen.getByText("Send"));
 
       expect(await screen.findByText("log: Undated journal (no date)")).toBeTruthy();
     }
@@ -647,10 +671,10 @@ describe("personal AI screen", () => {
       referencedData: [],
       proposedWrites: []
     });
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
 
-    act(() => {
+    await act(() => {
       mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.onChange?.([
         {
           id: "evidence-local-1",
@@ -666,8 +690,8 @@ describe("personal AI screen", () => {
         }
       ]);
     });
-    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "review photo");
-    fireEvent.press(screen.getByText("Send"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "review photo");
+    await fireEvent.press(screen.getByText("Send"));
 
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
@@ -696,17 +720,17 @@ describe("personal AI screen", () => {
       proposedWrites: []
     });
 
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
 
     const question =
       "Male, female, intersex, or too early to tell? Explain exactly what is visible and what photo would confirm it.";
-    fireEvent.press(screen.getByLabelText(`Use quick question: ${question}`));
+    await fireEvent.press(screen.getByLabelText(`Use quick question: ${question}`));
 
     expect(screen.getByPlaceholderText("Type here...").props.value).toBe(question);
     expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByText("Send"));
+    await fireEvent.press(screen.getByText("Send"));
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
         expect.objectContaining({ message: question, growId: "grow-1" })
@@ -770,9 +794,9 @@ describe("personal AI screen", () => {
   });
 
   it("does not send a source video before extracted frames are ready", async () => {
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
-    act(() => {
+    await act(() => {
       mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.onChange?.([
         {
           id: "source-video",
@@ -787,8 +811,8 @@ describe("personal AI screen", () => {
         }
       ]);
     });
-    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Male or female?");
-    fireEvent.press(screen.getByText("Send"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Male or female?");
+    await fireEvent.press(screen.getByText("Send"));
     await waitFor(() =>
       expect(screen.getByText(/no reviewable still frames are ready yet/i)).toBeTruthy()
     );
@@ -809,9 +833,9 @@ describe("personal AI screen", () => {
       "66aa00000000000000000011",
       "66aa00000000000000000012"
     ];
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
-    act(() => {
+    await act(() => {
       mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0]?.onChange?.([
         {
           id: "source-video",
@@ -838,8 +862,8 @@ describe("personal AI screen", () => {
         }))
       ]);
     });
-    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Male or female?");
-    fireEvent.press(screen.getByText("Send"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Male or female?");
+    await fireEvent.press(screen.getByText("Send"));
 
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
@@ -872,15 +896,15 @@ describe("personal AI screen", () => {
       providerLabel: "GPT-assisted grow review"
     });
 
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
 
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Type here..."),
       "turn this into a task"
     );
-    fireEvent.press(screen.getByText("Send"));
+    await fireEvent.press(screen.getByText("Send"));
 
     await waitFor(() =>
       expect(screen.getByText("Drafted actions require confirmation")).toBeTruthy()
@@ -897,7 +921,7 @@ describe("personal AI screen", () => {
     );
     expect(mockCreatePersonalTask).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Confirm create_task"));
+    await fireEvent.press(screen.getByLabelText("Confirm create_task"));
 
     await waitFor(() =>
       expect(mockCreatePersonalTask).toHaveBeenCalledWith({
@@ -947,7 +971,7 @@ describe("personal AI screen", () => {
       ]
     });
 
-    const screen = render(<AiScreen workspaceType="commercial" />);
+    const screen = await render(<AiScreen workspaceType="commercial" />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
     expect(mockMediaEvidencePickerProps).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -958,12 +982,12 @@ describe("personal AI screen", () => {
       })
     );
 
-    fireEvent.press(screen.getByLabelText("Draft IPM Scouting and Escalation"));
+    await fireEvent.press(screen.getByLabelText("Draft IPM Scouting and Escalation"));
     const composer = screen.getByPlaceholderText("Type here...");
     expect(composer.props.value).toContain("review-only SOP/checklist draft");
     expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByText("Send"));
+    await fireEvent.press(screen.getByText("Send"));
     await waitFor(() =>
       expect(screen.getByText("Review-only procedure drafts")).toBeTruthy()
     );
@@ -988,7 +1012,7 @@ describe("personal AI screen", () => {
     );
     expect(screen.getByText(/starting points, not approved Facility SOPs/i)).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Review IPM Scouting and Escalation as a task")
     );
     expect(mockCreatePersonalTask).not.toHaveBeenCalled();
@@ -998,7 +1022,7 @@ describe("personal AI screen", () => {
       )
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Confirm create_task"));
+    await fireEvent.press(screen.getByLabelText("Confirm create_task"));
     await waitFor(() =>
       expect(
         screen.getByText(
@@ -1027,28 +1051,28 @@ describe("personal AI screen", () => {
         }
       ]
     });
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await screen.findByText("Context Loaded");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Ask GrowPath AI"),
       "Prepare a journal draft"
     );
-    fireEvent.press(screen.getByLabelText("Send"));
+    await fireEvent.press(screen.getByLabelText("Send"));
     await screen.findByLabelText("AI draft details");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("AI draft details"),
       "Corrected recorded observation"
     );
-    fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
-    fireEvent.press(await screen.findByLabelText("Run tool for Selected male"));
+    await fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
+    await fireEvent.press(await screen.findByLabelText("Run tool for Selected male"));
     expect(mockCreatePersonalLog).not.toHaveBeenCalled();
     mockCreatePersonalLog.mockResolvedValueOnce(null);
-    fireEvent.press(screen.getByLabelText("Confirm draft_log"));
+    await fireEvent.press(screen.getByLabelText("Confirm draft_log"));
     await screen.findByText("Unable to create AI drafted log.");
     expect(screen.getByLabelText("AI draft details").props.value).toBe(
       "Corrected recorded observation"
     );
-    fireEvent.press(screen.getByLabelText("Confirm draft_log"));
+    await fireEvent.press(screen.getByLabelText("Confirm draft_log"));
     await screen.findByText("AI drafted log saved.");
     expect(mockCreatePersonalLog).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -1083,24 +1107,24 @@ describe("personal AI screen", () => {
         { type: "draft_log", payload: { title: "Plan", notes: "Original" } }
       ]
     });
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await screen.findByText("Context Loaded");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Ask GrowPath AI"),
       "Review my feeding schedule"
     );
-    fireEvent.press(screen.getByLabelText("Send"));
+    await fireEvent.press(screen.getByLabelText("Send"));
     await screen.findByLabelText("AI draft details");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("AI draft details"),
       "Reviewed plan with corrected flowering window"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("AI draft title"),
       "Reviewed schedule title"
     );
-    fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
-    fireEvent.press(screen.getByLabelText("Review feeding schedule"));
+    await fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
+    await fireEvent.press(screen.getByLabelText("Review feeding schedule"));
     const href = mockRouterPush.mock.calls.at(-1)[0];
     expect(href.pathname).toBe("/home/personal/tools/feeding-schedule");
     const carried = getFeedingScheduleDraft(
@@ -1125,11 +1149,11 @@ describe("personal AI screen", () => {
         { type: "draft_log", payload: { title: "Plan", notes: "No recorded date" } }
       ]
     });
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await screen.findByText("Context Loaded");
-    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Draft a log");
-    fireEvent.press(screen.getByLabelText("Send"));
-    fireEvent.press(await screen.findByLabelText("Confirm draft_log"));
+    await fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Draft a log");
+    await fireEvent.press(screen.getByLabelText("Send"));
+    await fireEvent.press(await screen.findByLabelText("Confirm draft_log"));
     await screen.findByText("Choose the journal entry date before saving.");
     expect(mockCreatePersonalLog).not.toHaveBeenCalled();
   });
@@ -1158,19 +1182,19 @@ describe("personal AI screen", () => {
           }
         ]
       });
-      const screen = render(<AiScreen />);
+      const screen = await render(<AiScreen />);
       await screen.findByText("Context Loaded");
-      fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Prepare a log");
-      fireEvent.press(screen.getByLabelText("Send"));
-      fireEvent.press(await screen.findByLabelText("Confirm draft_log"));
+      await fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Prepare a log");
+      await fireEvent.press(screen.getByLabelText("Send"));
+      await fireEvent.press(await screen.findByLabelText("Confirm draft_log"));
       await screen.findByLabelText("Check earlier save");
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("AI draft details"),
         "Version two retained for review"
       );
-      fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
-      fireEvent.press(screen.getByLabelText("Confirm draft_log"));
-      fireEvent.press(await screen.findByLabelText("Open saved entry"));
+      await fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
+      await fireEvent.press(screen.getByLabelText("Confirm draft_log"));
+      await fireEvent.press(await screen.findByLabelText("Open saved entry"));
       expect(mockRouterPush).toHaveBeenLastCalledWith(`/home/personal/logs/${logId}`);
       expect(screen.getByLabelText("AI draft details").props.value).toBe(
         "Version two retained for review"
@@ -1209,22 +1233,22 @@ describe("personal AI screen", () => {
         }
       ]
     });
-    const screen = render(<AiScreen />);
+    const screen = await render(<AiScreen />);
     await screen.findByText("Context Loaded");
-    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review feeding");
-    fireEvent.press(screen.getByLabelText("Send"));
+    await fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "Review feeding");
+    await fireEvent.press(screen.getByLabelText("Send"));
     await screen.findByLabelText("AI draft details");
-    fireEvent.changeText(screen.getByLabelText("AI draft title"), "Reviewed title");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("AI draft title"), "Reviewed title");
+    await fireEvent.changeText(
       screen.getByLabelText("AI draft details"),
       "Reviewed saved plan"
     );
-    fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
-    fireEvent.press(await screen.findByLabelText("Run tool for Selected male"));
-    fireEvent.press(screen.getByLabelText("Confirm draft_log"));
+    await fireEvent.changeText(screen.getByLabelText("AI journal entry date"), "2026-11-30");
+    await fireEvent.press(await screen.findByLabelText("Run tool for Selected male"));
+    await fireEvent.press(screen.getByLabelText("Confirm draft_log"));
     await screen.findByText("AI drafted log saved.");
     expect(screen.queryByLabelText("AI draft details")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Review feeding schedule"));
+    await fireEvent.press(screen.getByLabelText("Review feeding schedule"));
     const href = mockRouterPush.mock.calls.at(-1)[0];
     expect(
       getFeedingScheduleDraft(href.params.assistantDraftId, "grow-1", "account")
@@ -1258,7 +1282,7 @@ describe("personal AI screen", () => {
       ]
     });
 
-    const screen = render(<AiScreen workspaceType="facility" facilityId="facility-1" />);
+    const screen = await render(<AiScreen workspaceType="facility" facilityId="facility-1" />);
 
     await waitFor(() =>
       expect(screen.getByText("Inspection Readiness Context")).toBeTruthy()
@@ -1286,7 +1310,7 @@ describe("personal AI screen", () => {
     expect(composer.props.value).toContain(
       "Review this Facility's current inspection readiness"
     );
-    fireEvent.press(screen.getByText("Send"));
+    await fireEvent.press(screen.getByText("Send"));
 
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
@@ -1303,7 +1327,7 @@ describe("personal AI screen", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("Confirm create_task"));
+    await fireEvent.press(screen.getByLabelText("Confirm create_task"));
     await waitFor(() =>
       expect(mockCreateFacilityTask).toHaveBeenCalledWith("facility-1", {
         title: "Review inspection evidence gaps",
@@ -1371,7 +1395,7 @@ describe("personal AI screen", () => {
       proposedWrites: []
     });
 
-    const screen = render(<AiScreen workspaceType="facility" facilityId="facility-1" />);
+    const screen = await render(<AiScreen workspaceType="facility" facilityId="facility-1" />);
 
     await waitFor(() => expect(screen.getByText("Inventory Risk Context")).toBeTruthy());
     expect(screen.getByText("Inventory items: 1")).toBeTruthy();
@@ -1379,7 +1403,7 @@ describe("personal AI screen", () => {
     expect(screen.getByText("Evidence alerts: 1")).toBeTruthy();
     expect(screen.queryByLabelText(/Select AI grow/)).toBeNull();
 
-    fireEvent.press(screen.getByText("Send"));
+    await fireEvent.press(screen.getByText("Send"));
     await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalled());
     const request = mockAskPersonalAssistant.mock.calls.at(-1)?.[0];
     expect(request.context).toEqual(

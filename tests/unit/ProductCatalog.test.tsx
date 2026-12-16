@@ -63,7 +63,7 @@ it("uses all returned public products rather than the shortened discovery mix", 
     trials: [],
     items: hats.slice(0, 12)
   });
-  const screen = render(<ProductCatalog />);
+  const screen = await render(<ProductCatalog />);
   await waitFor(() => expect(screen.getByText("24 results")).toBeTruthy());
   expect(screen.getByText("Published hat 24")).toBeTruthy();
   expect(screen.getByLabelText("Open Published hat 24").props.href).toBe(
@@ -72,13 +72,13 @@ it("uses all returned public products rather than the shortened discovery mix", 
   expect(screen.getAllByText("All products from GrowPathAI")).toHaveLength(24);
   expect(screen.getAllByText("Interest only · Not for sale")).toHaveLength(24);
   expect(screen.queryByText("Buy now")).toBeNull();
-  fireEvent.changeText(screen.getByLabelText("Search products"), "sage");
-  fireEvent.press(screen.getByRole("button", { name: "Search products" }));
+  await fireEvent.changeText(screen.getByLabelText("Search products"), "sage");
+  await fireEvent.press(screen.getByRole("button", { name: "Search products" }));
   await waitFor(() =>
     expect(mockDiscover).toHaveBeenLastCalledWith({ q: "sage", limit: 50 })
   );
   expect(mockSetParams).toHaveBeenLastCalledWith({ q: "sage" });
-  fireEvent.press(screen.getByText("Clear search"));
+  await fireEvent.press(screen.getByText("Clear search"));
   expect(mockSetParams).toHaveBeenLastCalledWith({ q: "" });
   await waitFor(() => expect(screen.getByText("24 results")).toBeTruthy());
 });
@@ -86,7 +86,7 @@ it("uses all returned public products rather than the shortened discovery mix", 
 it("restores a catalog search from its navigation URL", async () => {
   mockParams = { q: "sage" };
   mockDiscover.mockResolvedValue({ products: [], trials: [] });
-  const screen = render(<ProductCatalog />);
+  const screen = await render(<ProductCatalog />);
   expect(screen.getByDisplayValue("sage")).toBeTruthy();
   await waitFor(() =>
     expect(screen.getByText(/No matching products or trials/)).toBeTruthy()
@@ -100,9 +100,9 @@ it("offers recovery on failure and a distinct empty search state", async () => {
   mockDiscover
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValue({ products: [], trials: [] });
-  const screen = render(<ProductCatalog />);
+  const screen = await render(<ProductCatalog />);
   await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-  fireEvent.press(screen.getByText("Retry products"));
+  await fireEvent.press(screen.getByText("Retry products"));
   await waitFor(() =>
     expect(screen.getByText(/No matching products or trials/)).toBeTruthy()
   );
@@ -122,7 +122,7 @@ it("labels a single result and preserves the trial section destination", async (
     products: [],
     trials: [{ ...hats[0], discoveryType: "trial" }]
   });
-  const screen = render(<ProductCatalog />);
+  const screen = await render(<ProductCatalog />);
   await waitFor(() => expect(screen.getByText("1 result")).toBeTruthy());
   expect(screen.getByLabelText("Open Published hat 1").props.href).toBe(
     "/store/growpathai#product-trials"

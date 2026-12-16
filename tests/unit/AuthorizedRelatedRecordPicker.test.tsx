@@ -56,14 +56,14 @@ describe("authorized Business Desk related records", () => {
     const second = deferred<BusinessDeskRecord[]>();
     mockList.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
 
-    const screen = render(
+    const screen = await render(
       <Probe workspace={{ workspaceType: "facility", facilityId: "facility-a" }} />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(1));
     expect(mockList.mock.calls[0][1]).toEqual({});
     const firstSignal = mockList.mock.calls[0][2]?.signal;
 
-    screen.rerender(
+    await screen.rerender(
       <Probe workspace={{ workspaceType: "facility", facilityId: "facility-b" }} />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2));
@@ -95,7 +95,7 @@ describe("authorized Business Desk related records", () => {
       }
     ]);
 
-    const screen = render(<Probe workspace={{ workspaceType: "commercial" }} />);
+    const screen = await render(<Probe workspace={{ workspaceType: "commercial" }} />);
     await waitFor(() => expect(screen.getByText("Allowed quote")).toBeTruthy());
     expect(screen.queryByText(/Archived quote/)).toBeNull();
     expect(screen.queryByText(/Wrong kind/)).toBeNull();

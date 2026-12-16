@@ -34,10 +34,10 @@ jest.mock("@/api/grows", () => ({
 
 jest.mock("expo-router", () => {
   const React = require("react");
-  const { View } = require("react-native");
+  const { Text } = require("react-native");
   return {
     Link: ({ children, href }: any) =>
-      React.createElement(View, { accessibilityLabel: `link-${String(href)}` }, children),
+      React.createElement(Text, { accessibilityLabel: `link-${String(href)}` }, children),
     useLocalSearchParams: () => mockSearchParams,
     useRouter: () => ({
       back: jest.fn(),
@@ -97,7 +97,7 @@ describe("personal tools hub", () => {
       .spyOn(featureStatus, "getNavigablePersonalTools")
       .mockReturnValue([calendar, harvest]);
 
-    const screen = render(<ToolsHubScreen />);
+    const screen = await render(<ToolsHubScreen />);
 
     await waitFor(() =>
       expect(
@@ -109,14 +109,14 @@ describe("personal tools hub", () => {
     expect(screen.queryByText("Harvest Readiness Calculator")).toBeNull();
   });
 
-  it("removes cannabis-focused workflows for a fruit-tree grower", () => {
+  it("removes cannabis-focused workflows for a fruit-tree grower", async () => {
     mockGrowInterests = {
       crops: ["Fruit Trees & Bushes"],
       environment: ["Outdoor"],
       methods: ["Organic (Amended Soil)"]
     };
 
-    const screen = render(<ToolsHubScreen />);
+    const screen = await render(<ToolsHubScreen />);
 
     expect(screen.getByText(/Fruit Trees & Bushes/)).toBeTruthy();
     expect(screen.getByText("Soil & Nutrient Mix Builders")).toBeTruthy();
@@ -126,8 +126,8 @@ describe("personal tools hub", () => {
     expect(screen.queryByText("Dry / Cure Guard")).toBeNull();
   });
 
-  it("shows a direct Ask AI entry point from Tools", () => {
-    const screen = render(<ToolsHubScreen />);
+  it("shows a direct Ask AI entry point from Tools", async () => {
+    const screen = await render(<ToolsHubScreen />);
 
     expect(screen.getAllByLabelText("link-/home/personal/ai").length).toBeGreaterThan(0);
     expect(screen.getByText("Start Here")).toBeTruthy();
@@ -160,10 +160,10 @@ describe("personal tools hub", () => {
     expect(screen.queryByText("Harvest Readiness Calculator")).toBeNull();
   });
 
-  it("keeps the harvest calculator in Tools for cannabis growers", () => {
+  it("keeps the harvest calculator in Tools for cannabis growers", async () => {
     mockGrowInterests = { crops: ["Cannabis"] };
 
-    const screen = render(<ToolsHubScreen />);
+    const screen = await render(<ToolsHubScreen />);
 
     expect(screen.getByText("Harvest Readiness Calculator")).toBeTruthy();
     expect(
@@ -171,10 +171,10 @@ describe("personal tools hub", () => {
     ).toBeTruthy();
   });
 
-  it("shows cannabis workflows when the canonical account setting enables them", () => {
+  it("shows cannabis workflows when the canonical account setting enables them", async () => {
     mockCannabisVisibility = "show";
 
-    const screen = render(<ToolsHubScreen />);
+    const screen = await render(<ToolsHubScreen />);
 
     expect(screen.getByText("Harvest Readiness Calculator")).toBeTruthy();
     expect(
@@ -182,11 +182,11 @@ describe("personal tools hub", () => {
     ).toBeTruthy();
   });
 
-  it("keeps Ask AI and Plant Diagnose open for free users with token limits", () => {
+  it("keeps Ask AI and Plant Diagnose open for free users with token limits", async () => {
     mockPlan = "free";
     mockCan.mockReturnValue(false);
 
-    const screen = render(<ToolsHubScreen />);
+    const screen = await render(<ToolsHubScreen />);
 
     expect(screen.getByText(/Ask AI, Plant Diagnose, and Plant ID/)).toBeTruthy();
     expect(screen.getByText("AI Credits 10 / 10")).toBeTruthy();
@@ -201,7 +201,7 @@ describe("personal tools hub", () => {
     expect(screen.queryAllByText("Upgrade to unlock").length).toBeGreaterThan(0);
   });
 
-  it("unlocks the paid tools hub with the dev plan query override", () => {
+  it("unlocks the paid tools hub with the dev plan query override", async () => {
     mockPlan = "free";
     mockCan.mockReturnValue(false);
     mockSearchParams = { devPlan: "pro" };
@@ -210,7 +210,7 @@ describe("personal tools hub", () => {
       value: { hostname: "localhost", search: "?paid=1" }
     });
 
-    const screen = render(<ToolsHubScreen />);
+    const screen = await render(<ToolsHubScreen />);
 
     expect(screen.getByText(/AI-credit balance and usage/)).toBeTruthy();
     expect(screen.getByText("Soil & Nutrient Mix Builders")).toBeTruthy();

@@ -27,8 +27,8 @@ jest.mock("@/features/plants/hooks", () => ({
 }));
 
 describe("Facility grow onboarding access", () => {
-  it("removes plant creation and assignment controls from a Viewer direct route", () => {
-    const screen = render(<AssignPlantsToGrow />);
+  it("removes plant creation and assignment controls from a Viewer direct route", async () => {
+    const screen = await render(<AssignPlantsToGrow />);
 
     expect(
       screen.getByRole("header", { name: "Plant assignment is read-only" })

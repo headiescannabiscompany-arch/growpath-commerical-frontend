@@ -282,20 +282,20 @@ describe("Business Ask UI", () => {
       operation: resultOperation(),
       idempotentReplay: false
     });
-    const screen = render(
+    const screen = await render(
       <BusinessAskTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
         basePath="/home/commercial/business-desk"
       />
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Business Ask question"),
       "Which work needs attention?"
     );
-    fireEvent.press(screen.getByLabelText("Include Quotes"));
-    fireEvent.press(screen.getByLabelText("Include Quotes"));
-    fireEvent.press(screen.getByLabelText("Ask Business Desk AI"));
+    await fireEvent.press(screen.getByLabelText("Include Quotes"));
+    await fireEvent.press(screen.getByLabelText("Include Quotes"));
+    await fireEvent.press(screen.getByLabelText("Ask Business Desk AI"));
 
     await waitFor(() => expect(mockStartBusinessAsk).toHaveBeenCalledTimes(1));
     expect(mockStartBusinessAsk).toHaveBeenCalledWith(
@@ -325,7 +325,7 @@ describe("Business Ask UI", () => {
 
   it("renders cited sections, audit digests, and authorized source-inspector links", async () => {
     mockProviderOperation.mockReturnValue(operationValue(resultOperation()));
-    const screen = render(
+    const screen = await render(
       <BusinessAskTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -359,7 +359,7 @@ describe("Business Ask UI", () => {
       sources: []
     });
     mockProviderOperation.mockReturnValue(operationValue(resultOperation(true)));
-    const screen = render(
+    const screen = await render(
       <BusinessAskTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -377,7 +377,7 @@ describe("Business Ask UI", () => {
       resultDigestSha256: "f".repeat(64)
     });
     mockProviderOperation.mockReturnValue(operationValue(resultOperation()));
-    const screen = render(
+    const screen = await render(
       <BusinessAskTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -422,7 +422,7 @@ describe("Business Ask UI", () => {
       ]
     });
 
-    const screen = render(
+    const screen = await render(
       <BusinessAskTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -447,7 +447,7 @@ describe("Business Ask UI", () => {
         }
       ]
     });
-    const screen = render(
+    const screen = await render(
       <BusinessAskTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -462,20 +462,20 @@ describe("Business Ask UI", () => {
   });
 
   it("clears question, source choices, and prior applicability on workspace change", async () => {
-    const screen = render(
+    const screen = await render(
       <BusinessAskTool
         workspace={{ workspaceType: "facility", facilityId: "facility-a" }}
         workspaceLabel="Facility"
         basePath="/home/facility/business-desk"
       />
     );
-    fireEvent.changeText(screen.getByLabelText("Business Ask question"), "Private A");
-    fireEvent.press(screen.getByLabelText("Include Quotes"));
+    await fireEvent.changeText(screen.getByLabelText("Business Ask question"), "Private A");
+    await fireEvent.press(screen.getByLabelText("Include Quotes"));
     expect(screen.getByLabelText("Include Quotes").props.accessibilityState.checked).toBe(
       false
     );
 
-    screen.rerender(
+    await screen.rerender(
       <BusinessAskTool
         workspace={{ workspaceType: "facility", facilityId: "facility-b" }}
         workspaceLabel="Facility"
@@ -490,8 +490,8 @@ describe("Business Ask UI", () => {
     );
   });
 
-  it("discloses Facility question and draft sharing before submit", () => {
-    const screen = render(
+  it("discloses Facility question and draft sharing before submit", async () => {
+    const screen = await render(
       <BusinessAskTool
         workspace={{ workspaceType: "facility", facilityId: "facility-a" }}
         workspaceLabel="Facility"

@@ -1,5 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 import CommercialCoursesRoute from "@/app/home/commercial/courses";
 
 const mockCourses = jest.fn();
@@ -35,12 +37,12 @@ describe("Commercial course-list read readiness", () => {
         resolve = done;
       })
     );
-    const view = render(<CommercialCoursesRoute />);
+    const view = await render(<CommercialCoursesRoute />);
     expect(view.queryByText("No commercial courses yet.")).toBeNull();
     expect(view.queryAllByText("0")).toHaveLength(0);
     expect(view.getAllByText("—")).toHaveLength(3);
-    fireEvent.changeText(view.getByLabelText("Commercial course title"), "Pending draft");
-    fireEvent.press(view.getByLabelText("Create commercial course"));
+    await fireEvent.changeText(view.getByLabelText("Commercial course title"), "Pending draft");
+    await fireEvent.press(view.getByLabelText("Create commercial course"));
     expect(mockCreate).not.toHaveBeenCalled();
     await act(async () => resolve([]));
     expect(view.getByText("No commercial courses yet.")).toBeTruthy();
@@ -49,7 +51,7 @@ describe("Commercial course-list read readiness", () => {
 
   it("recovers a failed initial read without discarding an unfinished form", async () => {
     mockCourses.mockRejectedValueOnce(new Error("offline"));
-    const view = render(<CommercialCoursesRoute />);
+    const view = await render(<CommercialCoursesRoute />);
     await waitFor(() =>
       expect(
         view.getByText("Commercial courses are unavailable. Retry to load saved courses.")
@@ -57,11 +59,11 @@ describe("Commercial course-list read readiness", () => {
     );
     expect(view.queryByText("No commercial courses yet.")).toBeNull();
     expect(view.queryAllByText("0")).toHaveLength(0);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       view.getByLabelText("Commercial course title"),
       "Unfinished draft"
     );
-    fireEvent.press(view.getByLabelText("Retry commercial courses"));
+    await fireEvent.press(view.getByLabelText("Retry commercial courses"));
     await waitFor(() =>
       expect(view.getByText("No commercial courses yet.")).toBeTruthy()
     );
@@ -80,10 +82,10 @@ describe("Commercial course-list read readiness", () => {
         access: "free"
       }
     ]);
-    const view = render(<CommercialCoursesRoute />);
+    const view = await render(<CommercialCoursesRoute />);
     await waitFor(() => expect(view.getByText("Saved synthetic course")).toBeTruthy());
     mockCourses.mockRejectedValueOnce(new Error("offline"));
-    fireEvent.press(view.getByLabelText("Refresh commercial courses"));
+    await fireEvent.press(view.getByLabelText("Refresh commercial courses"));
     await waitFor(() =>
       expect(
         view.getByText(
@@ -97,7 +99,7 @@ describe("Commercial course-list read readiness", () => {
 
   it("does not hide available courses when optional Product Lines fail", async () => {
     mockLines.mockRejectedValue(new Error("lines offline"));
-    const view = render(<CommercialCoursesRoute />);
+    const view = await render(<CommercialCoursesRoute />);
     await waitFor(() =>
       expect(view.getByText("No commercial courses yet.")).toBeTruthy()
     );
@@ -110,12 +112,12 @@ describe("Commercial course-list read readiness", () => {
   });
 
   it("does not present a previous empty result as current after a failed refresh", async () => {
-    const view = render(<CommercialCoursesRoute />);
+    const view = await render(<CommercialCoursesRoute />);
     await waitFor(() =>
       expect(view.getByText("No commercial courses yet.")).toBeTruthy()
     );
     mockCourses.mockRejectedValue(new Error("offline"));
-    fireEvent.press(view.getByLabelText("Refresh commercial courses"));
+    await fireEvent.press(view.getByLabelText("Refresh commercial courses"));
     await waitFor(() =>
       expect(
         view.getByText(
@@ -124,7 +126,7 @@ describe("Commercial course-list read readiness", () => {
       ).toBeTruthy()
     );
     expect(view.queryByText("No commercial courses yet.")).toBeNull();
-    fireEvent.press(view.getByLabelText("Retry commercial courses"));
+    await fireEvent.press(view.getByLabelText("Retry commercial courses"));
     await waitFor(() => expect(mockCourses).toHaveBeenCalledTimes(3));
     expect(view.queryByText("No commercial courses yet.")).toBeNull();
     expect(mockCreate).not.toHaveBeenCalled();
@@ -132,7 +134,7 @@ describe("Commercial course-list read readiness", () => {
 
   it("coalesces repeated retry presses while a read is pending", async () => {
     mockCourses.mockRejectedValueOnce(new Error("offline"));
-    const view = render(<CommercialCoursesRoute />);
+    const view = await render(<CommercialCoursesRoute />);
     await waitFor(() =>
       expect(view.getByLabelText("Retry commercial courses")).toBeTruthy()
     );
@@ -143,12 +145,22 @@ describe("Commercial course-list read readiness", () => {
       })
     );
     const retry = view.getByLabelText("Retry commercial courses");
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
+    const completions: unknown[] = [];
+    // Start both presses in one act before committing the pending read state.
+    await act(() => {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const handler = isInstanceMounted(retry)
+          ? findEventHandler(retry, "press", { bubbles: true }).handler
+          : null;
+        if (!handler) throw new Error("Expected both retry presses before settlement.");
+        completions.push(handler());
+      }
     });
     expect(mockCourses).toHaveBeenCalledTimes(2);
-    await act(async () => resolve([]));
+    await act(async () => {
+      resolve([]);
+      await Promise.all(completions);
+    });
     expect(view.getByText("No commercial courses yet.")).toBeTruthy();
   });
 });

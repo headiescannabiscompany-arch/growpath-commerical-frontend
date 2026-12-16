@@ -50,7 +50,7 @@ describe("CommercialAlertDetailRoute", () => {
   });
 
   it("creates a source-linked task from an alert", async () => {
-    const screen = render(<CommercialAlertDetailRoute />);
+    const screen = await render(<CommercialAlertDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Product missing Stripe price").length).toBeGreaterThan(
@@ -58,7 +58,7 @@ describe("CommercialAlertDetailRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("Create task from alert"));
+    await fireEvent.press(screen.getByLabelText("Create task from alert"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -85,7 +85,7 @@ describe("CommercialAlertDetailRoute", () => {
   });
 
   it("opens the alert-linked commercial source object", async () => {
-    const screen = render(<CommercialAlertDetailRoute />);
+    const screen = await render(<CommercialAlertDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Product missing Stripe price").length).toBeGreaterThan(
@@ -93,7 +93,7 @@ describe("CommercialAlertDetailRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("View commercial alert linked object"));
+    await fireEvent.press(screen.getByLabelText("View commercial alert linked object"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/commercial/products/product-1");
   });
@@ -108,13 +108,13 @@ describe("CommercialAlertDetailRoute", () => {
       linkedProductBatchId: "batch-linked-1"
     };
 
-    const screen = render(<CommercialAlertDetailRoute />);
+    const screen = await render(<CommercialAlertDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Batch QA review").length).toBeGreaterThan(0)
     );
 
-    fireEvent.press(screen.getByLabelText("Create task from alert"));
+    await fireEvent.press(screen.getByLabelText("Create task from alert"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -138,7 +138,7 @@ describe("CommercialAlertDetailRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("View commercial alert linked object"));
+    await fireEvent.press(screen.getByLabelText("View commercial alert linked object"));
 
     expect(mockPush).toHaveBeenCalledWith(
       "/home/commercial/batch-planner/batch-linked-1"
@@ -155,13 +155,13 @@ describe("CommercialAlertDetailRoute", () => {
       linkedFeedCampaignId: "campaign-linked-1"
     };
 
-    const screen = render(<CommercialAlertDetailRoute />);
+    const screen = await render(<CommercialAlertDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Campaign destination review").length).toBeGreaterThan(0)
     );
 
-    fireEvent.press(screen.getByLabelText("Create task from alert"));
+    await fireEvent.press(screen.getByLabelText("Create task from alert"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -185,7 +185,7 @@ describe("CommercialAlertDetailRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("View commercial alert linked object"));
+    await fireEvent.press(screen.getByLabelText("View commercial alert linked object"));
 
     expect(mockPush).toHaveBeenCalledWith(
       "/home/commercial/feed?campaignId=campaign-linked-1"
@@ -202,13 +202,13 @@ describe("CommercialAlertDetailRoute", () => {
       linkedStorefrontSlug: "living-soil-labs"
     };
 
-    const screen = render(<CommercialAlertDetailRoute />);
+    const screen = await render(<CommercialAlertDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Storefront launch review").length).toBeGreaterThan(0)
     );
 
-    fireEvent.press(screen.getByLabelText("Create task from alert"));
+    await fireEvent.press(screen.getByLabelText("Create task from alert"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -234,7 +234,7 @@ describe("CommercialAlertDetailRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("View commercial alert linked object"));
+    await fireEvent.press(screen.getByLabelText("View commercial alert linked object"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/commercial/storefront");
   });

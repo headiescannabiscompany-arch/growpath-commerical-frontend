@@ -34,10 +34,10 @@ describe("ForgotPasswordScreen", () => {
       emailSent: false
     });
 
-    const screen = render(<ForgotPasswordScreen />);
+    const screen = await render(<ForgotPasswordScreen />);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "free@growpathai.com");
-    fireEvent.press(screen.getByLabelText("Send password reset email"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "free@growpathai.com");
+    await fireEvent.press(screen.getByLabelText("Send password reset email"));
 
     await waitFor(() => {
       expect(mockForgotPassword).toHaveBeenCalledWith("free@growpathai.com");
@@ -55,9 +55,9 @@ describe("ForgotPasswordScreen", () => {
       next: "/claim-gift?token=gift-token-1"
     };
     mockForgotPassword.mockResolvedValueOnce({ ok: true, emailSent: true });
-    const screen = render(<ForgotPasswordScreen />);
+    const screen = await render(<ForgotPasswordScreen />);
 
-    fireEvent.press(screen.getByLabelText("Send password reset email"));
+    await fireEvent.press(screen.getByLabelText("Send password reset email"));
 
     await waitFor(() =>
       expect(mockForgotPassword).toHaveBeenCalledWith("friend@example.com", "/claim-gift")
@@ -69,14 +69,14 @@ describe("ForgotPasswordScreen", () => {
     const next = "/account/gift-checkout/success?session_id=cs_test_valid_session";
     mockParams = { email: "Buyer@Example.com", next };
     mockForgotPassword.mockResolvedValueOnce({ ok: true, emailSent: true });
-    const screen = render(<ForgotPasswordScreen />);
+    const screen = await render(<ForgotPasswordScreen />);
 
-    fireEvent.press(screen.getByLabelText("Send password reset email"));
+    await fireEvent.press(screen.getByLabelText("Send password reset email"));
 
     await waitFor(() =>
       expect(mockForgotPassword).toHaveBeenCalledWith("buyer@example.com", next)
     );
-    fireEvent.press(screen.getByLabelText("Back to sign in"));
+    await fireEvent.press(screen.getByLabelText("Back to sign in"));
     expect(mockReplace).toHaveBeenCalledWith(
       "/login?email=buyer%40example.com&next=%2Faccount%2Fgift-checkout%2Fsuccess%3Fsession_id%3Dcs_test_valid_session"
     );

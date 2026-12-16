@@ -99,7 +99,7 @@ describe("ThemeModeProvider integration", () => {
     storeLocation(savedLocation);
     storedValues.set(PROMPTED_KEY, "1");
 
-    renderProvider();
+    await renderProvider();
 
     await waitFor(() => expect(theme().hydrated).toBe(true));
     expect(theme().mode).toBe("auto");
@@ -119,7 +119,7 @@ describe("ThemeModeProvider integration", () => {
   it("uses local daytime without touching geolocation during startup", async () => {
     (Appearance.getColorScheme as jest.Mock).mockReturnValue("dark");
 
-    renderProvider();
+    await renderProvider();
 
     await waitFor(() => expect(theme().hydrated).toBe(true));
     await waitFor(() => expect(storedValues.get(PROMPTED_KEY)).toBe("0"));
@@ -134,7 +134,7 @@ describe("ThemeModeProvider integration", () => {
   });
 
   it("allows an explicit permission request after silent startup found no permission", async () => {
-    renderProvider();
+    await renderProvider();
 
     await waitFor(() => expect(theme().hydrated).toBe(true));
     await waitFor(() => expect(storedValues.get(PROMPTED_KEY)).toBe("0"));
@@ -163,19 +163,19 @@ describe("ThemeModeProvider integration", () => {
     storedValues.set(STRATEGY_KEY, "device");
     storedValues.set(PROMPTED_KEY, "1");
 
-    const screen = renderProvider();
+    const screen = await renderProvider();
 
     await waitFor(() => expect(theme().hydrated).toBe(true));
     expect(theme().resolvedMode).toBe("day");
     expect(appearanceListener).toBeDefined();
     expect(mockRequestCurrentCoordinates).not.toHaveBeenCalled();
 
-    act(() => {
+    await act(() => {
       appearanceListener?.({ colorScheme: "dark" });
     });
     await waitFor(() => expect(theme().resolvedMode).toBe("day"));
 
-    screen.unmount();
+    await screen.unmount();
     expect(removeAppearanceListener).toHaveBeenCalledTimes(1);
   });
 });

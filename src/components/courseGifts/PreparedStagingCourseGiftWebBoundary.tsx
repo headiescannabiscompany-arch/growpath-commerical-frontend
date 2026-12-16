@@ -39,15 +39,19 @@ export function PreparedCourseGiftWebBoundaryInternal({
 }) {
   // Select synchronously so the existing private-route screen cannot scrub an
   // invitation as "unreleased" before its continuation owner mounts.
-  const [context, setContext] = useState<Context | null>(prepareContext);
+  const [initial] = useState(() => ({
+    context: prepareContext(),
+    prepareContext
+  }));
+  const [context, setContext] = useState<Context | null>(initial.context);
   useLayoutEffect(() => {
-    let current = context;
+    let current = initial.context;
     try {
       current?.assertCurrent();
     } catch {
       // React Strict Mode may replay setup after cleanup. Fresh context only;
       // never reopen the closed one or carry its outstanding work forward.
-      current = prepareContext();
+      current = initial.prepareContext();
       setContext(current);
     }
     if (!current) return;
@@ -63,7 +67,7 @@ export function PreparedCourseGiftWebBoundaryInternal({
       window.removeEventListener("pagehide", hide);
       mounted.close();
     };
-  }, []);
+  }, [initial]);
   if (!context) return <>{children}</>;
   try {
     context.assertCurrent();

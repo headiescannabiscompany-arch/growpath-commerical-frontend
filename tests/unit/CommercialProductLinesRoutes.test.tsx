@@ -28,6 +28,31 @@ jest.mock("@/api/commercialWorkflows", () => ({
   updateProductLine: (...args: any[]) => mockUpdateProductLine(...args)
 }));
 
+const mockMountedSaveHandlers = new Map<symbol, () => Promise<void>>();
+
+jest.mock("react-native/Libraries/Components/Pressable/Pressable", () => {
+  const React = require("react");
+  const actual = jest.requireActual("react-native/Libraries/Components/Pressable/Pressable");
+  const RealPressable = actual.default;
+  return {
+    ...actual,
+    __esModule: true,
+    default: React.forwardRef(function CaptureProductLineSave(props: any, ref: any) {
+      const { accessibilityLabel: label, onPress: handler } = props;
+      const identity = React.useRef(Symbol("mounted-product-line-save"));
+      React.useLayoutEffect(() => {
+        if (label !== "Save commercial product line detail" || typeof handler !== "function") return;
+        const mounted = identity.current;
+        mockMountedSaveHandlers.set(mounted, handler);
+        return () => {
+          mockMountedSaveHandlers.delete(mounted);
+        };
+      }, [label, handler]);
+      return React.createElement(RealPressable, { ...props, ref });
+    })
+  };
+});
+
 jest.mock("expo-router", () => {
   const React = require("react");
   return {
@@ -73,21 +98,27 @@ describe("Commercial product line routes", () => {
           resolveCreate = resolve;
         })
     );
-    const screen = render(<CommercialProductLinesRoute />);
+    const screen = await render(<CommercialProductLinesRoute />);
     await screen.findByText("No product lines yet.");
 
     expect(screen.getByText("Shared Back /home/commercial/storefront")).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Product line name"), "Living Soil");
+    await fireEvent.changeText(screen.getByLabelText("Product line name"), "Living Soil");
     const createAction = screen.getByLabelText("Create product line");
 
-    fireEvent.press(createAction);
-    fireEvent.press(createAction);
+    const createAttempt = fireEvent.press(createAction);
+    try {
+      await screen.findByLabelText("Creating product line in progress");
+      await fireEvent.press(createAction);
 
-    expect(mockCreateProductLine).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText("Creating product line in progress")).toBeTruthy();
-    expect(screen.getByLabelText("Product line name").props.editable).toBe(false);
-
-    resolveCreate?.({ id: "line-2", name: "Living Soil", status: "draft" });
+      expect(mockCreateProductLine).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText("Creating product line in progress")).toBeTruthy();
+      expect(screen.getByLabelText("Product line name").props.editable).toBe(false);
+    } finally {
+      await act(async () => {
+        resolveCreate?.({ id: "line-2", name: "Living Soil", status: "draft" });
+        await createAttempt;
+      });
+    }
     await waitFor(() => expect(screen.getByText("Product line created.")).toBeTruthy());
   });
 
@@ -95,10 +126,10 @@ describe("Commercial product line routes", () => {
     mockCreateProductLine.mockRejectedValue(
       new Error("Product line service unavailable")
     );
-    const screen = render(<CommercialProductLinesRoute />);
+    const screen = await render(<CommercialProductLinesRoute />);
     await screen.findByText("No product lines yet.");
-    fireEvent.changeText(screen.getByLabelText("Product line name"), "Retained Line");
-    fireEvent.press(screen.getByLabelText("Create product line"));
+    await fireEvent.changeText(screen.getByLabelText("Product line name"), "Retained Line");
+    await fireEvent.press(screen.getByLabelText("Create product line"));
 
     await waitFor(() =>
       expect(screen.getByText("Product line service unavailable")).toBeTruthy()
@@ -109,14 +140,14 @@ describe("Commercial product line routes", () => {
 
   it("keeps an unavailable list unknown and preserves the draft through retry", async () => {
     mockFetchProductLines.mockRejectedValueOnce(new Error("Lines unavailable"));
-    const screen = render(<CommercialProductLinesRoute />);
+    const screen = await render(<CommercialProductLinesRoute />);
     await screen.findByText("Lines unavailable");
-    fireEvent.changeText(screen.getByLabelText("Product line name"), "Retained line");
+    await fireEvent.changeText(screen.getByLabelText("Product line name"), "Retained line");
     expect(screen.queryByText("No product lines yet.")).toBeNull();
     expect(screen.getByLabelText("Create product line")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Create product line"));
+    await fireEvent.press(screen.getByLabelText("Create product line"));
     expect(mockCreateProductLine).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Retry product lines"));
+    await fireEvent.press(screen.getByLabelText("Retry product lines"));
     await screen.findByText("No product lines yet.");
     expect(screen.getByLabelText("Product line name").props.value).toBe("Retained line");
     expect(screen.getByLabelText("Create product line")).toBeEnabled();
@@ -130,8 +161,8 @@ describe("Commercial product line routes", () => {
           resolveRead = resolve;
         })
     );
-    const screen = render(<CommercialProductLinesRoute />);
-    fireEvent.changeText(screen.getByLabelText("Product line name"), "Unsaved line");
+    const screen = await render(<CommercialProductLinesRoute />);
+    await fireEvent.changeText(screen.getByLabelText("Product line name"), "Unsaved line");
     expect(screen.getByLabelText("Create product line")).toBeDisabled();
     expect(screen.queryByText("No product lines yet.")).toBeNull();
     await act(async () => resolveRead([savedLine]));
@@ -147,53 +178,59 @@ describe("Commercial product line routes", () => {
           resolveSave = resolve;
         })
     );
-    const screen = render(<CommercialProductLineDetailRoute />);
+    const screen = await render(<CommercialProductLineDetailRoute />);
     await waitFor(() =>
       expect(
         screen.getByLabelText("Commercial product line detail public summary")
       ).toBeTruthy()
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product line detail public summary"),
       "Updated summary"
     );
     const saveAction = screen.getByLabelText("Save commercial product line detail");
 
-    fireEvent.press(saveAction);
-    fireEvent.press(saveAction);
+    const saveAttempt = fireEvent.press(saveAction);
+    try {
+      await screen.findByLabelText("Saving commercial product line in progress");
+      await fireEvent.press(saveAction);
 
-    expect(mockUpdateProductLine).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByLabelText("Saving commercial product line in progress")
-    ).toBeTruthy();
-    expect(
-      screen.getByLabelText("Commercial product line detail public summary").props
-        .editable
-    ).toBe(false);
-
-    resolveSave?.({
-      id: "line-1",
-      name: "Living Soil",
-      status: "draft",
-      publicSummary: "Updated summary",
-      growInterests: ["vegetables"]
-    });
+      expect(mockUpdateProductLine).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByLabelText("Saving commercial product line in progress")
+      ).toBeTruthy();
+      expect(
+        screen.getByLabelText("Commercial product line detail public summary").props
+          .editable
+      ).toBe(false);
+    } finally {
+      await act(async () => {
+        resolveSave?.({
+          id: "line-1",
+          name: "Living Soil",
+          status: "draft",
+          publicSummary: "Updated summary",
+          growInterests: ["vegetables"]
+        });
+        await saveAttempt;
+      });
+    }
     await waitFor(() => expect(screen.getByText("Product line updated.")).toBeTruthy());
   });
 
   it("retains edited details and reports a save failure in page", async () => {
     mockUpdateProductLine.mockRejectedValue(new Error("Product line update failed"));
-    const screen = render(<CommercialProductLineDetailRoute />);
+    const screen = await render(<CommercialProductLineDetailRoute />);
     await waitFor(() =>
       expect(
         screen.getByLabelText("Commercial product line detail public summary")
       ).toBeTruthy()
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product line detail public summary"),
       "Keep this summary"
     );
-    fireEvent.press(screen.getByLabelText("Save commercial product line detail"));
+    await fireEvent.press(screen.getByLabelText("Save commercial product line detail"));
 
     await waitFor(() =>
       expect(screen.getByText("Product line update failed")).toBeTruthy()
@@ -212,7 +249,7 @@ describe("Commercial product line routes", () => {
     ["array ID alias", { ...savedLine, id: ["line-1"], _id: "line-1" }]
   ])("keeps a %s response unavailable and read-only", async (_label, response) => {
     mockFetchProductLine.mockResolvedValue(response);
-    const screen = render(<CommercialProductLineDetailRoute />);
+    const screen = await render(<CommercialProductLineDetailRoute />);
 
     await screen.findByText("This product line is unavailable. Open All Lines or retry.");
 
@@ -237,7 +274,7 @@ describe("Commercial product line routes", () => {
     mockFetchProductLine.mockRejectedValue(
       Object.assign(new Error(apiMessage), { status, code: apiMessage })
     );
-    const screen = render(<CommercialProductLineDetailRoute />);
+    const screen = await render(<CommercialProductLineDetailRoute />);
 
     await screen.findByText(
       status === 503
@@ -261,13 +298,13 @@ describe("Commercial product line routes", () => {
     ["array ID alias", { ...savedLine, id: ["line-1"], _id: "line-1" }]
   ])("retains the draft when a save returns a %s response", async (_label, response) => {
     mockUpdateProductLine.mockResolvedValue(response);
-    const screen = render(<CommercialProductLineDetailRoute />);
+    const screen = await render(<CommercialProductLineDetailRoute />);
     await screen.findByDisplayValue("Draft summary");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product line detail public summary"),
       "Retain unverified edits"
     );
-    fireEvent.press(screen.getByLabelText("Save commercial product line detail"));
+    await fireEvent.press(screen.getByLabelText("Save commercial product line detail"));
 
     await screen.findByText(
       "Unable to verify the saved product line. Your edits have been retained."
@@ -292,17 +329,17 @@ describe("Commercial product line routes", () => {
       ...savedLine,
       ...changes
     }));
-    const screen = render(<CommercialProductLineDetailRoute />);
+    const screen = await render(<CommercialProductLineDetailRoute />);
 
     await screen.findByText("Linked products unavailable");
     expect(screen.queryByLabelText("Save commercial product line detail")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Retry commercial product line"));
+    await fireEvent.press(screen.getByLabelText("Retry commercial product line"));
     await screen.findByDisplayValue("Draft summary");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product line detail public summary"),
       "Recovered summary"
     );
-    fireEvent.press(screen.getByLabelText("Save commercial product line detail"));
+    await fireEvent.press(screen.getByLabelText("Save commercial product line detail"));
 
     await screen.findByText("Product line updated.");
     expect(mockUpdateProductLine).toHaveBeenCalledTimes(1);
@@ -326,11 +363,11 @@ describe("Commercial product line routes", () => {
           })
       )
       .mockResolvedValueOnce({ ...savedLine, id: "line-2", name: "Second Line" });
-    const screen = render(<CommercialProductLineDetailRoute />);
+    const screen = await render(<CommercialProductLineDetailRoute />);
     expect(screen.queryByLabelText("Save commercial product line detail")).toBeNull();
 
     mockRouteParams = { lineId: "line-2" };
-    screen.rerender(<CommercialProductLineDetailRoute />);
+    await screen.rerender(<CommercialProductLineDetailRoute />);
     await screen.findByRole("header", { name: "Second Line" });
     await act(async () => resolveFirstLoad?.(savedLine));
 
@@ -349,40 +386,45 @@ describe("Commercial product line routes", () => {
           resolveSave = resolve;
         })
     );
-    const screen = render(<CommercialProductLineDetailRoute />);
+    const screen = await render(<CommercialProductLineDetailRoute />);
     await screen.findByDisplayValue("Draft summary");
-    const originalSave = screen.UNSAFE_root.findAll(
-      (button: { props: { accessibilityLabel?: string; onPress?: unknown } }) =>
-        button.props.accessibilityLabel === "Save commercial product line detail" &&
-        typeof button.props.onPress === "function"
-    )[0].props.onPress;
-    fireEvent.press(screen.getByLabelText("Save commercial product line detail"));
-
-    mockFetchProductLine.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveNextLoad = resolve;
+    screen.getByRole("button", { name: "Save commercial product line detail" });
+    if (mockMountedSaveHandlers.size !== 1) {
+      throw new Error("Expected one mounted Product Line save callback");
+    }
+    const [originalSave] = mockMountedSaveHandlers.values();
+    const saveAttempt = fireEvent.press(
+      screen.getByLabelText("Save commercial product line detail")
+    );
+    try {
+      await screen.findByLabelText("Saving commercial product line in progress");
+      mockFetchProductLine.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveNextLoad = resolve;
+          })
+      );
+      mockRouteParams = { lineId: "line-2" };
+      await screen.rerender(<CommercialProductLineDetailRoute />);
+      expect(screen.queryByLabelText("Save commercial product line detail")).toBeNull();
+      await act(async () => {
+        await originalSave();
+      });
+      expect(mockUpdateProductLine).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () =>
+        resolveNextLoad?.({
+          ...savedLine,
+          id: "line-2",
+          name: "Second Line",
+          publicSummary: "Second summary"
         })
-    );
-    mockRouteParams = { lineId: "line-2" };
-    screen.rerender(<CommercialProductLineDetailRoute />);
-    expect(screen.queryByLabelText("Save commercial product line detail")).toBeNull();
-    await act(async () => {
-      await originalSave();
-    });
-    expect(mockUpdateProductLine).toHaveBeenCalledTimes(1);
-
-    await act(async () =>
-      resolveNextLoad?.({
-        ...savedLine,
-        id: "line-2",
-        name: "Second Line",
-        publicSummary: "Second summary"
-      })
-    );
-    await act(async () =>
-      resolveSave?.({ ...savedLine, publicSummary: "Late first summary" })
-    );
+      );
+      await act(async () => {
+        resolveSave?.({ ...savedLine, publicSummary: "Late first summary" });
+        await saveAttempt;
+      });
+    }
 
     expect(screen.getByRole("header", { name: "Second Line" })).toBeTruthy();
     expect(screen.getByDisplayValue("Second summary")).toBeTruthy();

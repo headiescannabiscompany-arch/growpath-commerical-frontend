@@ -29,7 +29,11 @@ import {
 } from "@/features/billing/planCopy";
 import GiftCheckoutReviewAction from "@/features/billing/GiftCheckoutReviewAction";
 import { GuestGiftOrder, GuestGiftStatus } from "@/features/billing/GuestGiftCheckout";
-import { loadGuestGiftReceipt, type GuestGiftPlan, type GuestGiftReceipt } from "@/features/billing/guestGiftCheckoutClient";
+import {
+  loadGuestGiftReceipt,
+  type GuestGiftPlan,
+  type GuestGiftReceipt
+} from "@/features/billing/guestGiftCheckoutClient";
 import GiftCheckoutRecoveryAction from "@/features/billing/GiftCheckoutRecoveryAction";
 import { pendingSignupPlan } from "@/features/billing/pendingSignupPlan";
 import { isGiftCampaignLanding } from "@/features/billing/isGiftCampaignLanding";
@@ -149,11 +153,12 @@ export default function Offers() {
   const [subscriptionRead, setSubscriptionRead] = useState<SubscriptionRead | null>(null);
   const [subscriptionAttempt, setSubscriptionAttempt] = useState(0);
 
-  const currentRead = subscriptionRead &&
+  const currentRead =
+    subscriptionRead &&
     subscriptionRead.token === subscriptionToken &&
     subscriptionRead.accountId === subscriptionAccountId
-    ? subscriptionRead
-    : null;
+      ? subscriptionRead
+      : null;
   const subscription = currentRead?.status === "ready" ? currentRead.value : null;
   const subscriptionLoaded = !authenticated || currentRead?.status === "ready";
   const subscriptionReadFailed = currentRead?.status === "failed";
@@ -250,8 +255,12 @@ export default function Offers() {
   const giftRecipientValue = giftRecipientEmail.trim().toLowerCase();
   const giftRecipientValid = isLikelyEmail(giftRecipientValue);
   const signupPlan =
-    authenticated && auth.meStatus === "ready" && !giftMode &&
-    !searchParams.gift && !searchParams.liveSessionId && !searchParams.subscription
+    authenticated &&
+    auth.meStatus === "ready" &&
+    !giftMode &&
+    !searchParams.gift &&
+    !searchParams.liveSessionId &&
+    !searchParams.subscription
       ? pendingSignupPlan(auth.user)
       : null;
   const signupOffer =
@@ -437,7 +446,8 @@ export default function Offers() {
   }
   if (giftContinuationRequested && (!authenticated || guestReceipt || !receiptChecked)) {
     const ready = giftSetupLoaded && giftCheckoutConfigured && !auth.isHydrating;
-    const guestPurchase = guestConfigured && checkoutMode !== "unknown" && !liveGiftSessionId;
+    const guestPurchase =
+      guestConfigured && checkoutMode !== "unknown" && !liveGiftSessionId;
     const waiting = setupReadStatus === "loading" || auth.isHydrating || !receiptChecked;
     return (
       <AppPage routeKey="offers" backFallbackHref="/offers" railOverride={null}>
@@ -449,7 +459,9 @@ export default function Offers() {
             Give a grower one prepaid month or year. Their access starts when they accept
             the gift and ends automatically.
           </Text>
-          {checkoutMode === "test" && <Text style={styles.helper}>Test checkout · simulated payments only</Text>}
+          {checkoutMode === "test" && (
+            <Text style={styles.helper}>Test checkout · simulated payments only</Text>
+          )}
           <View style={styles.segment}>
             {(["monthly", "yearly"] as const).map((term) => (
               <Pressable
@@ -604,14 +616,14 @@ export default function Offers() {
             {signupOffer?.key === "facility"
               ? "Choose or create the Facility workspace you want to subscribe. Its owner can review the price and continue to Stripe from Facility billing."
               : subscription?.checkoutBlockedReason === "protected_identity"
-              ? access.message
-              : setupReadStatus !== "ready" || !subscriptionLoaded
-                ? "Choose a billing interval to compare plans. Trial and billing terms depend on verified plan information."
-              : eligibleTrialPlanTitles.length > 0
-                ? `This account has one ${trialDays}-day introductory trial. Choose which plan to try; using it consumes the account's only trial. Stripe requires a payment method and paid billing begins after the trial unless canceled.`
-                : trialEnabled
-                  ? `This account has already used its one introductory trial. Starting a paid plan will bill the shown price when Stripe checkout completes.`
-                  : "New trials have ended. Stripe checkout begins paid billing immediately."}
+                ? access.message
+                : setupReadStatus !== "ready" || !subscriptionLoaded
+                  ? "Choose a billing interval to compare plans. Trial and billing terms depend on verified plan information."
+                  : eligibleTrialPlanTitles.length > 0
+                    ? `This account has one ${trialDays}-day introductory trial. Choose which plan to try; using it consumes the account's only trial. Stripe requires a payment method and paid billing begins after the trial unless canceled.`
+                    : trialEnabled
+                      ? `This account has already used its one introductory trial. Starting a paid plan will bill the shown price when Stripe checkout completes.`
+                      : "New trials have ended. Stripe checkout begins paid billing immediately."}
           </Text>
           <View style={styles.segment}>
             {(["monthly", "yearly"] as const).map((item) => {
@@ -674,9 +686,9 @@ export default function Offers() {
             ? "Stripe checkout is live. Real cards can be charged."
             : checkoutMode === "test"
               ? "Stripe checkout is in test mode. Test card payments are not real charges."
-            : setupReadFailed
-              ? "Plan pricing could not be loaded."
-              : "Stripe checkout mode is being checked before payment."}
+              : setupReadFailed
+                ? "Plan pricing could not be loaded."
+                : "Stripe checkout mode is being checked before payment."}
         </Text>
       </View>
 
@@ -1112,7 +1124,12 @@ const createStyles = (palette: ThemePalette) =>
       padding: 12
     },
     helpButtonTitle: { color: palette.accent, fontWeight: "900" },
-    retryButton: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44, marginTop: 8 },
+    retryButton: {
+      alignSelf: "flex-start",
+      justifyContent: "center",
+      minHeight: 44,
+      marginTop: 8
+    },
     helpButtonText: { color: palette.textMuted, fontSize: 12, marginTop: 3 },
     historyButton: {
       backgroundColor: palette.surface,

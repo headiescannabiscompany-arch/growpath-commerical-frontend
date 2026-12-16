@@ -94,7 +94,7 @@ it("saves an explicitly confirmed direct task using a scoped reference and the d
     });
     return taskResponse;
   });
-  const { result } = renderRecovery();
+  const { result } = await renderRecovery();
   await act(async () => { await Promise.resolve(); });
   await act(async () => { expect(await result.current.confirm(draft, 1)).toBe(true); });
   expect(mockApi).toHaveBeenCalledTimes(2);
@@ -109,7 +109,7 @@ it("checks and retries the exact original review rather than edits made after un
     .mockResolvedValueOnce(unconfirmed)
     .mockResolvedValueOnce(unconfirmed)
     .mockResolvedValueOnce(taskResponse);
-  const { result } = renderRecovery();
+  const { result } = await renderRecovery();
   await act(async () => { await Promise.resolve(); });
   await act(async () => { await result.current.confirm(draft, 1); });
   expect(result.current.recovery?.phase).toBe("pending");
@@ -134,11 +134,11 @@ it("checks an earlier task after reload without replaying a draft it can no long
     .mockRejectedValueOnce(new Error("Lost response"))
     .mockResolvedValueOnce(unconfirmed)
     .mockResolvedValueOnce(saved);
-  const first = renderRecovery();
+  const first = await renderRecovery();
   await act(async () => { await Promise.resolve(); });
   await act(async () => { await first.result.current.confirm(draft, 1); });
-  first.unmount();
-  const reopened = renderRecovery();
+  await first.unmount();
+  const reopened = await renderRecovery();
   await waitFor(() => expect(reopened.result.current.recovery?.phase).toBe("pending"));
   await act(async () => { await reopened.result.current.check(true); });
   expect(reopened.result.current.recovery?.phase).toBe("unconfirmed");
@@ -153,12 +153,12 @@ it("checks an earlier task after reload without replaying a draft it can no long
 it("does not show the previous account’s receipt or dispatch after an account switch", async () => {
   let finishStatus: ((value: typeof unconfirmed) => void) | undefined;
   mockApi.mockImplementationOnce(() => new Promise((resolve) => { finishStatus = resolve; }));
-  const screen = renderRecovery();
+  const screen = await renderRecovery();
   await act(async () => { await Promise.resolve(); });
   let first: Promise<boolean | undefined>;
   await act(async () => { first = screen.result.current.confirm(draft, 1); });
   await waitFor(() => expect(finishStatus).toBeDefined());
-  screen.rerender({ accountId: "viewer-2", token: "auth-2", growId: "greenhouse" });
+  await screen.rerender({ accountId: "viewer-2", token: "auth-2", growId: "greenhouse" });
   await act(async () => {
     finishStatus?.(unconfirmed);
     await first!;
@@ -175,7 +175,7 @@ it("lets the owner discard a durable reference that never reached the dispatch s
     plantId,
     mayHaveDispatched: false
   }));
-  const { result } = renderRecovery();
+  const { result } = await renderRecovery();
   await waitFor(() => expect(result.current.recovery?.phase).toBe("prepared"));
   await act(async () => { await result.current.dismiss(); });
   expect(mockStorage.size).toBe(0);
@@ -191,7 +191,7 @@ it.each([
   }]
 ])("treats the exact initial %s rejection as unsaved and never falls back", async (_label, failure) => {
   mockApi.mockResolvedValueOnce(unconfirmed).mockRejectedValueOnce(failure);
-  const { result } = renderRecovery();
+  const { result } = await renderRecovery();
   await act(async () => { await Promise.resolve(); });
   await act(async () => { await result.current.confirm(draft, 1); });
   expect(mockApi.mock.calls[0][0]).toMatch(/^\/api\/personal\/tasks\/assistant-save-status\//);
@@ -207,7 +207,7 @@ it("keeps an earlier uncertain POST pending when a subsequent retry has no match
     .mockRejectedValueOnce(new Error("Lost response"))
     .mockResolvedValueOnce(unconfirmed)
     .mockRejectedValueOnce(missingWriter);
-  const { result } = renderRecovery();
+  const { result } = await renderRecovery();
   await act(async () => { await Promise.resolve(); });
   await act(async () => { await result.current.confirm(draft, 1); });
   await act(async () => { await result.current.check(true); });

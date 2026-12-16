@@ -48,8 +48,8 @@ describe("mix builder chooser", () => {
     mockParams = { growId: "grow-1" };
   });
 
-  it("offers only the two canonical science-backed builders and keeps grow context", () => {
-    const screen = render(<UnifiedRecipeBuilderRoute />);
+  it("offers only the two canonical science-backed builders and keeps grow context", async () => {
+    const screen = await render(<UnifiedRecipeBuilderRoute />);
 
     expect(screen.getByText("Nutrient Mix Builder")).toBeTruthy();
     expect(screen.getByText("Soil Mix Builder")).toBeTruthy();
@@ -79,7 +79,7 @@ describe("mix builder chooser", () => {
     expect(screen.queryByText("Ingredient Catalog")).toBeNull();
   });
 
-  it("preserves facility and commercial record context for either builder", () => {
+  it("preserves facility and commercial record context for either builder", async () => {
     mockParams = {
       growId: "grow-1",
       facilityId: "facility-1",
@@ -87,7 +87,7 @@ describe("mix builder chooser", () => {
       source: "batch"
     };
 
-    const screen = render(
+    const screen = await render(
       <UnifiedRecipeBuilderRoute
         basePath="/home/facility/tools"
         backFallbackHref="/home/facility/ai-tools"

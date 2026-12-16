@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getGeneticsRecord } from "@/api/geneticsCatalog";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { Link, useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
@@ -1538,7 +1538,7 @@ export default function SavedToolRunsScreen({
   const [deletingPermanently, setDeletingPermanently] = useState(false);
   const [pendingHarvestDeletion, setPendingHarvestDeletion] =
     useState<PendingHarvestResultDeletion | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const pendingFocusRunIdRef = useRef("");
   const selectedRunIdRef = useRef("");
   const handledTargetRunIdRef = useRef("");

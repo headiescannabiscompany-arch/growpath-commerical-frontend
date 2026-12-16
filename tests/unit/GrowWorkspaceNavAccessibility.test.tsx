@@ -12,8 +12,8 @@ jest.mock("expo-router", () => {
 });
 
 describe("GrowWorkspaceNav accessibility", () => {
-  it("exposes one selected, touch-sized tab in the grow workspace", () => {
-    const screen = render(<GrowWorkspaceNav growId="grow-1" active="tasks" />);
+  it("exposes one selected, touch-sized tab in the grow workspace", async () => {
+    const screen = await render(<GrowWorkspaceNav growId="grow-1" active="tasks" />);
 
     expect(screen.getByLabelText("Grow workspace sections")).toBeTruthy();
     expect(screen.getByLabelText("Tasks grow section").props.accessibilityState).toEqual({

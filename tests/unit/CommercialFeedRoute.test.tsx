@@ -29,17 +29,17 @@ let mockMode = "commercial";
 let mockFacilityRole = "OWNER";
 let mockRouteParams: Record<string, string> = { campaignId: "campaign-1" };
 
-function chooseDateTime(screen: ReturnType<typeof render>, label: string, value: string) {
+async function chooseDateTime(screen: Awaited<ReturnType<typeof render>>, label: string, value: string) {
   const [date, time] = value.split("T");
   const [year, month] = date.split("-").map(Number);
   const [hour, minute] = time.split(":").map(Number);
-  fireEvent.press(screen.getByLabelText(label));
-  fireEvent(screen.getByLabelText(`${label} year`), "valueChange", year);
-  fireEvent(screen.getByLabelText(`${label} month`), "valueChange", month);
-  fireEvent.press(screen.getByLabelText(`${label} day ${date}`));
-  fireEvent(screen.getByLabelText(`${label} hour`), "valueChange", hour);
-  fireEvent(screen.getByLabelText(`${label} minute`), "valueChange", minute);
-  fireEvent.press(screen.getByLabelText(`${label} use selected date`));
+  await fireEvent.press(screen.getByLabelText(label));
+  await fireEvent(screen.getByLabelText(`${label} year`), "valueChange", year);
+  await fireEvent(screen.getByLabelText(`${label} month`), "valueChange", month);
+  await fireEvent.press(screen.getByLabelText(`${label} day ${date}`));
+  await fireEvent(screen.getByLabelText(`${label} hour`), "valueChange", hour);
+  await fireEvent(screen.getByLabelText(`${label} minute`), "valueChange", minute);
+  await fireEvent.press(screen.getByLabelText(`${label} use selected date`));
 }
 
 jest.mock("expo-router", () => ({
@@ -163,13 +163,13 @@ describe("CommercialFeedRoute", () => {
         });
       return baseRequest(path, options);
     });
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByLabelText("Hide Live soil demo");
     expect(
       mockApiRequest.mock.calls.some(([path]) => path === "/api/commercial/feed/mine")
     ).toBe(false);
     expect(screen.queryByText("Unpublished workshop")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Open your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Open your campaigns"));
     await screen.findByText("Unpublished workshop");
     expect(screen.getByText("Unpublished")).toBeTruthy();
     expect(
@@ -205,27 +205,27 @@ describe("CommercialFeedRoute", () => {
         });
       return baseRequest(path, options);
     });
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByLabelText("Hide Live soil demo");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign title"),
       "Keep this unfinished draft"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign body"),
       "Draft details stay here"
     );
-    fireEvent.press(screen.getByLabelText("Open your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Open your campaigns"));
     await screen.findByLabelText("Unpublish Live soil demo");
-    fireEvent.press(screen.getByLabelText("Unpublish Live soil demo"));
-    fireEvent.press(screen.getByLabelText("Cancel unpublish"));
+    await fireEvent.press(screen.getByLabelText("Unpublish Live soil demo"));
+    await fireEvent.press(screen.getByLabelText("Cancel unpublish"));
     expect(mockApiRequest.mock.calls.some(([path]) => path.endsWith("/unpublish"))).toBe(
       false
     );
     holdPublic = true;
-    fireEvent.press(screen.getByLabelText("Refresh campaigns"));
-    fireEvent.press(screen.getByLabelText("Unpublish Live soil demo"));
-    fireEvent.press(screen.getByLabelText("Confirm unpublish Live soil demo"));
+    await fireEvent.press(screen.getByLabelText("Refresh campaigns"));
+    await fireEvent.press(screen.getByLabelText("Unpublish Live soil demo"));
+    await fireEvent.press(screen.getByLabelText("Confirm unpublish Live soil demo"));
     await screen.findByText("Unpublished");
     expect(screen.queryByLabelText("Hide Live soil demo")).toBeNull();
     expect(screen.queryByLabelText("Share Live soil demo")).toBeNull();
@@ -268,11 +268,11 @@ describe("CommercialFeedRoute", () => {
         });
       return baseRequest(path, options);
     });
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByLabelText("Hide Live soil demo");
     expect(screen.queryByLabelText("Feed campaign title")).toBeNull();
     expect(screen.queryByLabelText("Publish feed campaign")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Open your campaigns"));
+    await fireEvent.press(screen.getByLabelText("Open your campaigns"));
     await screen.findByLabelText("Unpublish Prior campaign");
     expect(
       mockApiRequest.mock.calls.some(
@@ -305,7 +305,7 @@ describe("CommercialFeedRoute", () => {
           : {}
       )
     );
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByText("Public workshop");
     expect(screen.queryByText(/private-owner@example.invalid/)).toBeNull();
     expect(screen.getByText("Commercial account")).toBeTruthy();
@@ -313,7 +313,7 @@ describe("CommercialFeedRoute", () => {
 
   it("starts an unsaved product campaign from current owned published data without writing", async () => {
     mockRouteParams = { productId: "product-1" };
-    mockProducts.mockResolvedValue([
+    const products = [
       {
         id: "product-1",
         status: "published",
@@ -323,9 +323,16 @@ describe("CommercialFeedRoute", () => {
         growInterests: ["vegetables"],
         price: 10
       }
-    ]);
-    const screen = render(<CommercialFeedRoute />);
+    ];
+    let resolveProducts!: (value: typeof products) => void;
+    mockProducts.mockResolvedValue(products).mockReturnValueOnce(
+      new Promise<typeof products>((resolve) => {
+        resolveProducts = resolve;
+      })
+    );
+    const screen = await render(<CommercialFeedRoute />);
     expect(screen.queryByLabelText("Publish feed campaign")).toBeNull();
+    await act(async () => resolveProducts(products));
     await screen.findByText(/Started from Saved basil kit/);
     expect(screen.getByLabelText("Feed campaign title").props.value).toBe(
       "Saved basil kit"
@@ -356,17 +363,17 @@ describe("CommercialFeedRoute", () => {
           )
       )
     ).toBe(false);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign title"),
       "My edited campaign"
     );
-    fireEvent.press(screen.getByLabelText("Refresh campaigns"));
+    await fireEvent.press(screen.getByLabelText("Refresh campaigns"));
     await act(async () => {});
     expect(screen.getByLabelText("Feed campaign title").props.value).toBe(
       "My edited campaign"
     );
     expect(mockProducts).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByLabelText("Back"));
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockReplace).toHaveBeenCalledWith("/home/commercial/products");
     expect(mockBack).not.toHaveBeenCalled();
   });
@@ -383,42 +390,42 @@ describe("CommercialFeedRoute", () => {
         imageUrl: "/uploads/missing.jpg"
       }
     ]);
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByText(/Started from Synthetic kit/);
     const publish = () => screen.getByLabelText("Publish feed campaign");
     expect(publish().props.accessibilityState.disabled).toBe(true);
     const oldLoad = screen.getByLabelText("Feed campaign image preview").props.onLoad;
-    fireEvent(screen.getByLabelText("Feed campaign image preview"), "error");
+    await fireEvent(screen.getByLabelText("Feed campaign image preview"), "error");
     expect(
       screen.getAllByText(/The campaign image could not load/).length
     ).toBeGreaterThan(0);
     expect(screen.queryByText("Ready to publish.")).toBeNull();
-    fireEvent.press(publish());
-    fireEvent.press(screen.getByLabelText("Retry campaign image preview"));
+    await fireEvent.press(publish());
+    await fireEvent.press(screen.getByLabelText("Retry campaign image preview"));
     expect(publish().props.accessibilityState.disabled).toBe(true);
-    act(() => oldLoad());
+    await act(() => oldLoad());
     expect(publish().props.accessibilityState.disabled).toBe(true);
-    fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
+    await fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
     expect(publish().props.accessibilityState.disabled).toBe(false);
     const retryError = screen.getByLabelText("Feed campaign image preview").props.onError;
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign image URL"),
       "/uploads/other.jpg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign image URL"),
       "/uploads/missing.jpg"
     );
     expect(publish().props.accessibilityState.disabled).toBe(true);
-    act(() => {
+    await act(() => {
       oldLoad();
       retryError();
     });
     expect(screen.queryByLabelText("Retry campaign image preview")).toBeNull();
     expect(publish().props.accessibilityState.disabled).toBe(true);
-    fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
+    await fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
     expect(publish().props.accessibilityState.disabled).toBe(false);
-    fireEvent.press(screen.getByLabelText("Clear feed campaign image"));
+    await fireEvent.press(screen.getByLabelText("Clear feed campaign image"));
     expect(publish().props.accessibilityState.disabled).toBe(true);
     expect(screen.getByLabelText("Feed campaign body").props.value).toBe(
       "Keep this draft"
@@ -435,10 +442,10 @@ describe("CommercialFeedRoute", () => {
       .mockResolvedValueOnce([
         { id: "product-1", status: "published", name: "Recovered kit" }
       ]);
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByText(/Unable to load the selected product/);
     expect(screen.queryByLabelText("Publish feed campaign")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Retry selected product"));
+    await fireEvent.press(screen.getByLabelText("Retry selected product"));
     await screen.findByText(/Started from Recovered kit/);
     expect(mockProducts).toHaveBeenCalledTimes(2);
   });
@@ -449,17 +456,17 @@ describe("CommercialFeedRoute", () => {
   ])("rejects absent or unpublished selected products", async ({ products }) => {
     mockRouteParams = { productId: "product-1" };
     mockProducts.mockResolvedValue(products);
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByText(/no longer published in your catalog/);
     expect(screen.queryByLabelText("Publish feed campaign")).toBeNull();
   });
 
   it("rejects invalid product references without a catalog read", async () => {
     mockRouteParams = { productId: "../other" };
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByText(/selected product link is invalid/);
     expect(mockProducts).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Back"));
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockReplace).toHaveBeenCalledWith("/home/commercial/products");
   });
 
@@ -474,9 +481,9 @@ describe("CommercialFeedRoute", () => {
           })
       )
       .mockResolvedValueOnce([]);
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     mockUserId = "seller-2";
-    screen.rerender(<CommercialFeedRoute />);
+    await screen.rerender(<CommercialFeedRoute />);
     await screen.findByText(/no longer published in your catalog/);
     await act(async () => {
       finish([{ id: "product-1", status: "published", name: "Other seller kit" }]);
@@ -497,7 +504,7 @@ describe("CommercialFeedRoute", () => {
         price: 25
       }
     ]);
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByText(/Started from Saved product/);
     expect(screen.getByLabelText("Feed campaign body").props.value).toBe(
       "Original description"
@@ -514,7 +521,7 @@ describe("CommercialFeedRoute", () => {
   it("does not apply Commercial product handoff to Facility outreach", async () => {
     mockRouteParams = { productId: "product-1" };
     mockMode = "facility";
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByText("Facility Outreach");
     expect(mockProducts).not.toHaveBeenCalled();
   });
@@ -525,7 +532,7 @@ describe("CommercialFeedRoute", () => {
       { id: "product-1", status: "published", name: "Kit" }
     ]);
     mockStorefront.mockResolvedValue({ slug: "private-store", isPublished: false });
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByText(/A published storefront is needed/);
     expect(screen.queryByLabelText("Publish feed campaign")).toBeNull();
   });
@@ -536,31 +543,31 @@ describe("CommercialFeedRoute", () => {
       { id: "product-1", status: "published", name: "Kit" }
     ]);
     mockStorefront.mockRejectedValue(new Error("offline"));
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await screen.findByText(/Unable to load the selected product/);
     expect(screen.queryByLabelText("Publish feed campaign")).toBeNull();
   });
 
   it("does not call a pending initial feed empty", async () => {
     mockApiRequest.mockImplementation(() => new Promise(() => {}));
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     expect(screen.getByText("Loading feed...")).toBeTruthy();
     expect(screen.queryByText("No campaigns yet")).toBeNull();
     expect(
       screen.getByLabelText("Refresh campaigns").props.accessibilityState.disabled
     ).toBe(true);
-    screen.unmount();
+    await screen.unmount();
   });
 
   it("shows read failure rather than empty and retries without clearing a draft or publishing", async () => {
     mockApiRequest.mockRejectedValueOnce(new Error("Synthetic feed failure"));
-    const screen = render(<CommercialFeedRoute />);
-    fireEvent.changeText(screen.getByLabelText("Feed campaign title"), "Keep my draft");
+    const screen = await render(<CommercialFeedRoute />);
+    await fireEvent.changeText(screen.getByLabelText("Feed campaign title"), "Keep my draft");
     await waitFor(() =>
       expect(screen.getByText("Unable to load campaigns")).toBeTruthy()
     );
     expect(screen.queryByText("No campaigns yet")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Retry campaigns"));
+    await fireEvent.press(screen.getByLabelText("Retry campaigns"));
     await waitFor(() => expect(screen.getByText("Live soil demo")).toBeTruthy());
     expect(screen.queryByText("Unable to load campaigns")).toBeNull();
     expect(screen.getByLabelText("Feed campaign title").props.value).toBe(
@@ -574,7 +581,7 @@ describe("CommercialFeedRoute", () => {
   });
 
   it("retains labeled saved results after a failed refresh", async () => {
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await waitFor(() => expect(screen.getByText("Live soil demo")).toBeTruthy());
     await waitFor(() =>
       expect(
@@ -582,7 +589,7 @@ describe("CommercialFeedRoute", () => {
       ).toBe(false)
     );
     mockApiRequest.mockRejectedValueOnce(new Error("Synthetic refresh failure"));
-    fireEvent.press(screen.getByLabelText("Refresh campaigns"));
+    await fireEvent.press(screen.getByLabelText("Refresh campaigns"));
     await waitFor(() =>
       expect(screen.getByText("Unable to load campaigns")).toBeTruthy()
     );
@@ -597,10 +604,10 @@ describe("CommercialFeedRoute", () => {
 
   it("does not present an old empty result as current after refresh failure", async () => {
     mockApiRequest.mockResolvedValue({ items: [] });
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await waitFor(() => expect(screen.getByText("No campaigns yet")).toBeTruthy());
     mockApiRequest.mockRejectedValueOnce(new Error("Synthetic refresh failure"));
-    fireEvent.press(screen.getByLabelText("Refresh campaigns"));
+    await fireEvent.press(screen.getByLabelText("Refresh campaigns"));
     await waitFor(() =>
       expect(screen.getByText("Unable to load campaigns")).toBeTruthy()
     );
@@ -609,9 +616,9 @@ describe("CommercialFeedRoute", () => {
 
   it("labels a successful filtered empty read as no matches", async () => {
     mockApiRequest.mockResolvedValue({ items: [] });
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await waitFor(() => expect(screen.getByText("No campaigns yet")).toBeTruthy());
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Search campaigns"),
       "No matching synthetic title"
     );
@@ -622,19 +629,19 @@ describe("CommercialFeedRoute", () => {
 
   it("keeps retry single-flight even for repeated immediate presses", async () => {
     mockApiRequest.mockRejectedValueOnce(new Error("Synthetic feed failure"));
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await waitFor(() =>
       expect(screen.getByText("Unable to load campaigns")).toBeTruthy()
     );
     mockApiRequest.mockImplementation(() => new Promise(() => {}));
     const before = mockApiRequest.mock.calls.length;
     const retry = screen.getByLabelText("Retry campaigns");
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
+    await act(async () => {
+      await fireEvent.press(retry);
+      await fireEvent.press(retry);
     });
     expect(mockApiRequest.mock.calls.length).toBe(before + 1);
-    screen.unmount();
+    await screen.unmount();
   });
 
   it("ignores a late result from an older filter", async () => {
@@ -649,8 +656,8 @@ describe("CommercialFeedRoute", () => {
       }
       return Promise.resolve({});
     });
-    const screen = render(<CommercialFeedRoute />);
-    fireEvent.changeText(screen.getByLabelText("Search campaigns"), "new query");
+    const screen = await render(<CommercialFeedRoute />);
+    await fireEvent.changeText(screen.getByLabelText("Search campaigns"), "new query");
     await waitFor(() => expect(screen.getByText("No matching campaigns")).toBeTruthy());
     await act(async () =>
       finishOld({ items: [{ id: "old", title: "Stale campaign", body: "Old result" }] })
@@ -667,8 +674,8 @@ describe("CommercialFeedRoute", () => {
           finishRead = resolve;
         })
     );
-    const screen = render(<CommercialFeedRoute />);
-    screen.unmount();
+    const screen = await render(<CommercialFeedRoute />);
+    await screen.unmount();
     await act(async () => finishRead({ items: [] }));
     expect(
       mockApiRequest.mock.calls.some(
@@ -678,7 +685,7 @@ describe("CommercialFeedRoute", () => {
   });
 
   it("keeps a visible Back control on the campaign workspace", async () => {
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("Feed / Campaigns")).toBeTruthy());
     expect(screen.getByLabelText("Back")).toBeTruthy();
@@ -728,7 +735,7 @@ describe("CommercialFeedRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Owner-reviewed Harvest Readiness")).toBeTruthy()
@@ -749,7 +756,7 @@ describe("CommercialFeedRoute", () => {
   it("keeps a Facility viewer in read-only outreach mode", async () => {
     mockMode = "facility";
     mockFacilityRole = "VIEWER";
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("Facility Outreach")).toBeTruthy());
     expect(screen.queryByText("Create Campaign")).toBeNull();
@@ -757,7 +764,7 @@ describe("CommercialFeedRoute", () => {
   });
 
   it("creates live feed campaigns as outreach with live and Forum/Q&A links", async () => {
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("Feed / Campaigns")).toBeTruthy());
 
@@ -813,7 +820,7 @@ describe("CommercialFeedRoute", () => {
       screen.getByLabelText("Publish feed campaign").props.accessibilityState?.disabled
     ).toBe(true);
 
-    fireEvent.press(screen.getByLabelText("Share Live soil demo"));
+    await fireEvent.press(screen.getByLabelText("Share Live soil demo"));
     await waitFor(() =>
       expect(mockSharePublicLink).toHaveBeenCalledWith(
         "Live soil demo",
@@ -826,7 +833,7 @@ describe("CommercialFeedRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("View Live for Live soil demo"));
+    await fireEvent.press(screen.getByLabelText("View Live for Live soil demo"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -867,28 +874,28 @@ describe("CommercialFeedRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByLabelText("Select Live event ad campaign type"));
-    fireEvent.changeText(screen.getByLabelText("Feed campaign title"), "Friday mix demo");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Select Live event ad campaign type"));
+    await fireEvent.changeText(screen.getByLabelText("Feed campaign title"), "Friday mix demo");
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign body"),
       "RSVP for the live dry amendment recipe build."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign grow interests"),
       "living soil, recipe building"
     );
-    chooseDateTime(screen, "Feed campaign schedule start", "2026-07-17T21:00");
-    chooseDateTime(screen, "Feed campaign schedule end", "2026-07-24T21:00");
-    fireEvent.changeText(
+    await chooseDateTime(screen, "Feed campaign schedule start", "2026-07-17T21:00");
+    await chooseDateTime(screen, "Feed campaign schedule end", "2026-07-24T21:00");
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign reminder"),
       "1 hour before"
     );
-    fireEvent.changeText(screen.getByLabelText("Feed campaign recurrence"), "weekly");
-    fireEvent.changeText(screen.getByLabelText("Linked evidence run"), "trial-demo-1");
+    await fireEvent.changeText(screen.getByLabelText("Feed campaign recurrence"), "weekly");
+    await fireEvent.changeText(screen.getByLabelText("Linked evidence run"), "trial-demo-1");
     expect(
       screen.getByLabelText("Publish feed campaign").props.accessibilityState?.disabled
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Create feed campaign setup task"));
+    await fireEvent.press(screen.getByLabelText("Create feed campaign setup task"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -923,29 +930,29 @@ describe("CommercialFeedRoute", () => {
     expect(
       screen.getByText("Created campaign setup task for Friday mix demo.")
     ).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Feed campaign tags"), "dry amendments");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Feed campaign tags"), "dry amendments");
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign grow interests"),
       "living soil, recipe building"
     );
-    fireEvent.changeText(screen.getByLabelText("Linked live"), "live-demo-1");
-    fireEvent.changeText(screen.getByLabelText("Linked product line"), "line-demo-1");
-    fireEvent.changeText(screen.getByLabelText("Linked forum thread"), "thread-q-and-a");
-    fireEvent.press(screen.getByLabelText("Mark campaign as cannabis content"));
+    await fireEvent.changeText(screen.getByLabelText("Linked live"), "live-demo-1");
+    await fireEvent.changeText(screen.getByLabelText("Linked product line"), "line-demo-1");
+    await fireEvent.changeText(screen.getByLabelText("Linked forum thread"), "thread-q-and-a");
+    await fireEvent.press(screen.getByLabelText("Mark campaign as cannabis content"));
     expect(
       screen.getByLabelText("Mark campaign as cannabis content").props.accessibilityState
         ?.checked
     ).toBe(true);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign image URL"),
       "https://example.com/demo.jpg"
     );
-    fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
+    await fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
     await waitFor(() =>
       expect(screen.getByText("Campaign has destination and creative.")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Add Tools placement"));
-    fireEvent.changeText(screen.getByLabelText("Campaign CTA label"), "Reserve seat");
+    await fireEvent.press(screen.getByLabelText("Add Tools placement"));
+    await fireEvent.changeText(screen.getByLabelText("Campaign CTA label"), "Reserve seat");
     expect(screen.getByLabelText("Campaign review")).toBeTruthy();
     expect(screen.getByText(/Live event ad · 2 placements/)).toBeTruthy();
     expect(screen.getByText(/CTA: Reserve seat/)).toBeTruthy();
@@ -953,7 +960,7 @@ describe("CommercialFeedRoute", () => {
       screen.getByLabelText("Publish feed campaign").props.accessibilityState?.disabled
     ).toBe(false);
 
-    fireEvent.press(screen.getByLabelText("Publish feed campaign"));
+    await fireEvent.press(screen.getByLabelText("Publish feed campaign"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/commercial/feed", {
@@ -991,35 +998,35 @@ describe("CommercialFeedRoute", () => {
     "submits the selected local expiry as an explicit instant for %s",
     async (mode) => {
       mockMode = mode;
-      const screen = render(<CommercialFeedRoute />);
+      const screen = await render(<CommercialFeedRoute />);
       await screen.findByText(
         mode === "facility" ? "Facility Outreach" : "Feed / Campaigns"
       );
       if (mode === "facility") {
-        fireEvent.press(screen.getByLabelText("Show advanced destination references"));
+        await fireEvent.press(screen.getByLabelText("Show advanced destination references"));
       } else {
-        fireEvent.press(screen.getByLabelText("Select General campaign campaign type"));
+        await fireEvent.press(screen.getByLabelText("Select General campaign campaign type"));
       }
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Feed campaign title"),
         "Local education event"
       );
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Feed campaign body"),
         "Learn together."
       );
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("External link URL"),
         "https://example.com/education"
       );
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Feed campaign image URL"),
         "https://example.com/education.jpg"
       );
-      fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
-      chooseDateTime(screen, "Feed campaign schedule end", "2026-10-09T12:58");
+      await fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
+      await chooseDateTime(screen, "Feed campaign schedule end", "2026-10-09T12:58");
       expect(screen.getByText("Ready to publish.")).toBeTruthy();
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByLabelText(
           mode === "facility" ? "Publish facility outreach" : "Publish feed campaign"
         )
@@ -1047,13 +1054,13 @@ describe("CommercialFeedRoute", () => {
   ])(
     "keeps the draft and blocks both writes for clock-change time %s",
     async (value, warning) => {
-      const screen = render(<CommercialFeedRoute />);
+      const screen = await render(<CommercialFeedRoute />);
       await screen.findByText("Feed / Campaigns");
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Feed campaign title"),
         "Keep this schedule draft"
       );
-      chooseDateTime(screen, "Feed campaign schedule start", value);
+      await chooseDateTime(screen, "Feed campaign schedule start", value);
       expect(screen.getAllByText(warning).length).toBeGreaterThan(0);
       expect(
         screen.getByLabelText("Publish feed campaign").props.accessibilityState?.disabled
@@ -1062,8 +1069,8 @@ describe("CommercialFeedRoute", () => {
         screen.getByLabelText("Create feed campaign setup task").props.accessibilityState
           ?.disabled
       ).toBe(true);
-      fireEvent.press(screen.getByLabelText("Publish feed campaign"));
-      fireEvent.press(screen.getByLabelText("Create feed campaign setup task"));
+      await fireEvent.press(screen.getByLabelText("Publish feed campaign"));
+      await fireEvent.press(screen.getByLabelText("Create feed campaign setup task"));
       expect(
         mockApiRequest.mock.calls.some(
           ([path, options]) =>
@@ -1081,7 +1088,7 @@ describe("CommercialFeedRoute", () => {
   it("focuses a linked live campaign from live reminder route params", async () => {
     mockRouteParams = { liveId: "live-1" };
 
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("Live soil demo")).toBeTruthy());
 
@@ -1089,20 +1096,20 @@ describe("CommercialFeedRoute", () => {
   });
 
   it("blocks publishing when destination or schedule setup is broken", async () => {
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("Feed / Campaigns")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Select General campaign campaign type"));
-    fireEvent.changeText(screen.getByLabelText("Feed campaign title"), "Workshop");
-    fireEvent.changeText(screen.getByLabelText("Feed campaign body"), "Join us live.");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Select General campaign campaign type"));
+    await fireEvent.changeText(screen.getByLabelText("Feed campaign title"), "Workshop");
+    await fireEvent.changeText(screen.getByLabelText("Feed campaign body"), "Join us live.");
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign image URL"),
       "https://example.com/workshop.jpg"
     );
-    fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
-    fireEvent.changeText(screen.getByLabelText("External link URL"), "not-a-url");
-    chooseDateTime(screen, "Feed campaign schedule start", "2099-07-25T12:00");
-    chooseDateTime(screen, "Feed campaign schedule end", "2099-07-24T12:00");
+    await fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
+    await fireEvent.changeText(screen.getByLabelText("External link URL"), "not-a-url");
+    await chooseDateTime(screen, "Feed campaign schedule start", "2099-07-25T12:00");
+    await chooseDateTime(screen, "Feed campaign schedule end", "2099-07-24T12:00");
 
     expect(
       screen.getAllByText(/External destination must start with/).length
@@ -1114,11 +1121,11 @@ describe("CommercialFeedRoute", () => {
       screen.getByLabelText("Publish feed campaign").props.accessibilityState?.disabled
     ).toBe(true);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("External link URL"),
       "https://example.com/workshop"
     );
-    chooseDateTime(screen, "Feed campaign schedule end", "2099-07-26T12:00");
+    await chooseDateTime(screen, "Feed campaign schedule end", "2099-07-26T12:00");
 
     expect(screen.getByText("Ready to publish.")).toBeTruthy();
     expect(screen.getByText(/Will publish as: Scheduled/)).toBeTruthy();
@@ -1150,7 +1157,7 @@ describe("CommercialFeedRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Alias storefront campaign")).toBeTruthy()
@@ -1161,7 +1168,7 @@ describe("CommercialFeedRoute", () => {
 
   it("limits facility feed creation to facility outreach", async () => {
     mockMode = "facility";
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("Facility Outreach")).toBeTruthy());
 
@@ -1179,7 +1186,7 @@ describe("CommercialFeedRoute", () => {
 
   it("lets personal users view campaigns without campaign creation controls", async () => {
     mockMode = "personal";
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("Campaigns")).toBeTruthy());
 
@@ -1226,7 +1233,7 @@ describe("CommercialFeedRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("Facility IPM training")).toBeTruthy());
 
@@ -1234,22 +1241,22 @@ describe("CommercialFeedRoute", () => {
     expect(screen.getByText(/Commercial account/)).toBeTruthy();
     expect(screen.queryByText(/GrowPath member/)).toBeNull();
     expect(screen.getAllByText("View Outreach")).toHaveLength(2);
-    fireEvent.press(screen.getByLabelText("View Outreach for Facility IPM training"));
+    await fireEvent.press(screen.getByLabelText("View Outreach for Facility IPM training"));
     expect(mockPush).toHaveBeenCalledWith("/feed?campaignId=facility-outreach");
   });
 
   it("creates facility outreach campaigns with facility author identity", async () => {
     mockMode = "facility";
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("Facility Outreach")).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText("Feed campaign title"), "IPM training");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Feed campaign title"), "IPM training");
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign body"),
       "Public facility training on scout records."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign grow interests"),
       "IPM, facility training"
     );
@@ -1257,16 +1264,16 @@ describe("CommercialFeedRoute", () => {
       screen.getByLabelText("Publish facility outreach").props.accessibilityState
         ?.disabled
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Show advanced destination references"));
-    fireEvent.changeText(screen.getByLabelText("Linked course"), "course-ipm-1");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Show advanced destination references"));
+    await fireEvent.changeText(screen.getByLabelText("Linked course"), "course-ipm-1");
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign image URL"),
       "https://example.com/ipm-training.jpg"
     );
-    fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
+    await fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
     expect(screen.getByLabelText("Campaign review")).toBeTruthy();
     expect(screen.getByText("Ready to publish.")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Publish facility outreach"));
+    await fireEvent.press(screen.getByLabelText("Publish facility outreach"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/commercial/feed", {
@@ -1343,7 +1350,7 @@ describe("CommercialFeedRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Integrated Pest Management Basics")).toBeTruthy()
@@ -1354,25 +1361,25 @@ describe("CommercialFeedRoute", () => {
     expect(screen.queryByText("course-public-ipm-1")).toBeNull();
     expect(screen.queryByLabelText("Linked course")).toBeNull();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Select Course Integrated Pest Management Basics")
     );
     expect(
       screen.getByText("Selected course: Integrated Pest Management Basics")
     ).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Feed campaign title"), "IPM training");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Feed campaign title"), "IPM training");
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign body"),
       "Public facility training on scout records."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Feed campaign image URL"),
       "https://example.com/ipm-training.jpg"
     );
-    fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
+    await fireEvent(screen.getByLabelText("Feed campaign image preview"), "load");
     expect(screen.getByText("Ready to publish.")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Publish facility outreach"));
+    await fireEvent.press(screen.getByLabelText("Publish facility outreach"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -1407,11 +1414,11 @@ describe("CommercialFeedRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("Partner workshop")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Register for Partner workshop"));
+    await fireEvent.press(screen.getByLabelText("Register for Partner workshop"));
 
     expect(mockPush).toHaveBeenCalledWith("https://example.com/workshop");
   });
@@ -1463,13 +1470,13 @@ describe("CommercialFeedRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Feed campaign analytics")).toBeTruthy()
     );
     expect(screen.getByText(/Grow interest vegetables: 8 impressions/)).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Report Analytics campaign"));
+    await fireEvent.press(screen.getByLabelText("Report Analytics campaign"));
     await waitFor(() => expect(screen.queryByText("Analytics campaign")).toBeNull());
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -1516,11 +1523,11 @@ describe("CommercialFeedRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("NPK recipe workshop Q&A")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Open Forum Q&A for NPK recipe workshop Q&A"));
+    await fireEvent.press(screen.getByLabelText("Open Forum Q&A for NPK recipe workshop Q&A"));
 
     expect(mockPush).toHaveBeenCalledWith("/forum/post?id=thread-qna");
   });
@@ -1570,14 +1577,14 @@ describe("CommercialFeedRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialFeedRoute />);
+    const screen = await render(<CommercialFeedRoute />);
 
     await waitFor(() => expect(screen.getByText("3-1-1 Veg Mix")).toBeTruthy());
     expect(screen.getAllByText("Store: living-soil-labs").length).toBeGreaterThan(0);
 
-    fireEvent.press(screen.getByLabelText("View Product for 3-1-1 Veg Mix"));
-    fireEvent.press(screen.getByLabelText("View Course for NPK Recipe Builder"));
-    fireEvent.press(screen.getByLabelText("View Course for Soil Builder Masterclass"));
+    await fireEvent.press(screen.getByLabelText("View Product for 3-1-1 Veg Mix"));
+    await fireEvent.press(screen.getByLabelText("View Course for NPK Recipe Builder"));
+    await fireEvent.press(screen.getByLabelText("View Course for Soil Builder Masterclass"));
 
     expect(mockPush).toHaveBeenCalledWith("/store/living-soil-labs/products/veg-mix-1");
     expect(mockPush).toHaveBeenCalledWith("/store/living-soil-labs/courses/course-npk-1");

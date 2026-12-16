@@ -49,7 +49,7 @@ describe("Commercial Products read readiness", () => {
       { id: "saved-product", name: "Published kit", status: "published" },
       { id: "draft-product", name: "Private kit", status: "draft" }
     ]);
-    const screen = render(<CommercialProductsRoute />);
+    const screen = await render(<CommercialProductsRoute />);
     await screen.findByText("Published kit");
     expect(screen.getAllByText("Create Campaign")).toHaveLength(1);
     expect(
@@ -81,15 +81,15 @@ describe("Commercial Products read readiness", () => {
             resolve = done;
           })
       );
-    const screen = render(<CommercialProductsRoute />);
+    const screen = await render(<CommercialProductsRoute />);
     await screen.findByText("QA private draft");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product name"),
       "Unsaved draft"
     );
     const refresh = screen.getByRole("button", { name: "Refresh products" });
-    fireEvent.press(refresh);
-    fireEvent.press(refresh);
+    await fireEvent.press(refresh);
+    await fireEvent.press(refresh);
     expect(mockFetch).toHaveBeenCalledTimes(2);
     expect(
       screen.getByText("Refreshing products. Showing previously loaded products.")
@@ -117,19 +117,20 @@ describe("Commercial Products read readiness", () => {
           finishCreate = done;
         })
     );
-    const screen = render(<CommercialProductsRoute />);
+    const screen = await render(<CommercialProductsRoute />);
     await screen.findByText("No products yet.");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product name"),
       "QA create draft"
     );
-    fireEvent.press(screen.getByLabelText("Create commercial product"));
-    await act(async () => {});
+    const creating = fireEvent.press(screen.getByLabelText("Create commercial product"));
+    await screen.findByText("Creating...");
     expect(screen.getByRole("button", { name: "Refresh products" })).toBeDisabled();
-    fireEvent.press(screen.getByRole("button", { name: "Refresh products" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Refresh products" }));
     expect(mockFetch).toHaveBeenCalledTimes(1);
     await act(async () => {
       finishCreate({ id: "created-draft" });
+      await creating;
     });
     expect(mockCreate).toHaveBeenCalledTimes(1);
     expect(mockCreate.mock.calls[0][0]).toMatchObject({
@@ -150,13 +151,13 @@ describe("Commercial Products read readiness", () => {
         resolve = done;
       })
     );
-    const screen = render(<CommercialProductsRoute />);
+    const screen = await render(<CommercialProductsRoute />);
     expect(screen.queryByText("No products yet.")).toBeNull();
     expect(
       screen.queryByText("No fully configured private drafts are waiting to publish.")
     ).toBeNull();
     expect(screen.queryAllByText("0")).toHaveLength(0);
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product name"),
       "Unsaved QA draft"
     );
@@ -178,17 +179,17 @@ describe("Commercial Products read readiness", () => {
             resolve = done;
           })
       );
-    const screen = render(<CommercialProductsRoute />);
+    const screen = await render(<CommercialProductsRoute />);
     expect(await screen.findByText("catalog unavailable")).toBeTruthy();
     expect(screen.queryByText("No products yet.")).toBeNull();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial product name"),
       "Unsaved QA draft"
     );
     expect(screen.getByLabelText("Create commercial product")).toBeDisabled();
     const retry = screen.getByRole("button", { name: "Retry products unavailable" });
-    fireEvent.press(retry);
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
+    await fireEvent.press(retry);
     expect(mockFetch).toHaveBeenCalledTimes(2);
     await act(async () => {
       resolve([]);
@@ -205,14 +206,14 @@ describe("Commercial Products read readiness", () => {
       .mockResolvedValueOnce([product])
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce([product]);
-    const screen = render(<CommercialProductsRoute />);
+    const screen = await render(<CommercialProductsRoute />);
     expect(await screen.findByText("QA private draft")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Refresh products" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Refresh products" }));
     expect(
       await screen.findByText("Refresh failed. Showing previously loaded products.")
     ).toBeTruthy();
     expect(screen.getByText("QA private draft")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Retry products unavailable" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry products unavailable" }));
     await act(async () => {});
     expect(
       screen.queryByText("Refresh failed. Showing previously loaded products.")

@@ -7,6 +7,8 @@ import http from "node:http";
 import https from "node:https";
 import { Platform } from "react-native";
 import { act, cleanup, fireEvent, render } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { apiRequest } from "@/api/apiRequest";
 import { getToken } from "@/auth/tokenStore";
@@ -75,20 +77,17 @@ async function verified() {
     await verifyAdminPasskey();
   });
 }
-function open(ui: ReturnType<typeof render>) {
-  fireEvent.press(ui.getByLabelText(OPEN));
+async function open(ui: Awaited<ReturnType<typeof render>>) {
+  await fireEvent.press(ui.getByLabelText(OPEN));
   expect(ui.getByText("Admin security")).toBeTruthy();
 }
-function openCallback(ui: ReturnType<typeof render>): () => void {
-  // Match fireEvent's ancestor/host-handler lookup rather than assuming Expo's
-  // rendered Pressable has the same module identity as the imported component.
-  let element: ReturnType<typeof ui.getByLabelText> | null = ui.getByLabelText(OPEN);
-  while (element) {
-    for (const key of ["onPress", "press", "testOnly_onPress", "testOnly_press"])
-      if (typeof element.props[key] === "function") return element.props[key];
-    element = element.parent;
-  }
-  throw Error("Open callback missing from the rendered fixture");
+function openCallback(ui: Awaited<ReturnType<typeof render>>): () => void {
+  const button = ui.getByLabelText(OPEN);
+  const handler = isInstanceMounted(button)
+    ? findEventHandler(button, "press", { bubbles: true }).handler
+    : null;
+  if (!handler) throw Error("Open callback missing from the rendered fixture");
+  return handler;
 }
 
 beforeEach(() => {
@@ -160,7 +159,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => {
-    cleanup();
+    await cleanup();
     clearAdminStepUp({ accountChanged: true });
   });
   jest.runAllTicks();
@@ -196,45 +195,47 @@ describe("R09 staging Admin support entry", () => {
       'import StagingCourseCheckoutSupportEntry from "@/features/admin/StagingCourseCheckoutSupportEntry"'
     );
     expect(source).toMatch(
-      /<AdminCommercePaymentReviewCard\s*\/>\s*<StagingCourseCheckoutSupportEntry\s*\/>\s*<AdminFacilityDocuments\s*\/>/
+      /<AdminCommercePaymentReviewCard\s*\/>\s*<StagingCourseCheckoutSupportEntry\s*\/>\s*<PreparedProductionCourseGiftFinancialEntry\s*\/>\s*<AdminFacilityDocuments\s*\/>/
     );
-    expect(source.indexOf("if (!isAdmin)")).toBeLessThan(
+    const deniedBranch = source.search(/^ {2}if \(!isAdmin\) \{\s+return \(\s+<View accessibilityRole="alert"/m);
+    expect(deniedBranch).toBeGreaterThanOrEqual(0);
+    expect(deniedBranch).toBeLessThan(
       source.indexOf("<StagingCourseCheckoutSupportEntry />")
     );
   });
 
-  test("Facility-mode admin opens explicitly without calls, then closes and releases privacy", () => {
+  test("Facility-mode admin opens explicitly without calls, then closes and releases privacy", async () => {
     const original = JSON.stringify(mockAuth);
-    const ui = render(<Scene />);
+    const ui = await render(<Scene />);
     expect(ui.getByLabelText(OPEN)).toBeTruthy();
     expect(ui.queryByText("Admin security")).toBeNull();
     expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
     expect(api).not.toHaveBeenCalled();
-    open(ui);
+    await open(ui);
     expect(api).not.toHaveBeenCalled();
     expect(getToken).not.toHaveBeenCalled();
     expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(true);
-    fireEvent.press(ui.getByLabelText(CLOSE));
+    await fireEvent.press(ui.getByLabelText(CLOSE));
     expect(ui.queryByText("Admin security")).toBeNull();
     expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
     expect(JSON.stringify(mockAuth)).toBe(original);
   });
 
-  test("absent staging context and native platforms have no entry or effects", () => {
-    const ui = render(<Scene selected={null} />);
+  test("absent staging context and native platforms have no entry or effects", async () => {
+    const ui = await render(<Scene selected={null} />);
     expect(ui.queryByLabelText(OPEN)).toBeNull();
     for (const platform of ["android", "ios"] as const) {
       jest.replaceProperty(Platform, "OS", platform);
-      ui.rerender(<Scene />);
+      await ui.rerender(<Scene />);
       expect(ui.queryByLabelText(OPEN)).toBeNull();
     }
     expect(api).not.toHaveBeenCalled();
     expect(getToken).not.toHaveBeenCalled();
   });
 
-  test("pending, unverified, signed-out or non-admin authority never mounts support", () => {
+  test("pending, unverified, signed-out or non-admin authority never mounts support", async () => {
     const original = mockAuth;
-    const ui = render(<Scene />);
+    const ui = await render(<Scene />);
     for (const change of [
       { isAuthed: false },
       { isHydrating: true },
@@ -244,50 +245,50 @@ describe("R09 staging Admin support entry", () => {
       { user: { ...original.user, role: "owner" } }
     ]) {
       mockAuth = { ...original, ...change };
-      ui.rerender(<Scene />);
+      await ui.rerender(<Scene />);
       expect(ui.queryByLabelText(OPEN)).toBeNull();
       expect(ui.queryByText("Admin security")).toBeNull();
     }
     mockAuth = original;
-    ui.rerender(<Scene />);
+    await ui.rerender(<Scene />);
     expect(ui.getByLabelText(OPEN)).toBeTruthy();
     expect(api).not.toHaveBeenCalled();
   });
 
-  test("token, actor, role and readiness changes discard admission; restoration stays closed", () => {
+  test("token, actor, role and readiness changes discard admission; restoration stays closed", async () => {
     const original = mockAuth;
-    const ui = render(<Scene />);
+    const ui = await render(<Scene />);
     for (const change of [
       { token: "synthetic-replacement-bearer" },
       { user: { ...original.user, id: "d".repeat(24) } },
       { user: { ...original.user, role: "user" } },
       { isHydrating: true }
     ]) {
-      open(ui);
+      await open(ui);
       mockAuth = { ...original, ...change };
-      ui.rerender(<Scene />);
+      await ui.rerender(<Scene />);
       expect(ui.queryByLabelText(CLOSE)).toBeNull();
       expect(ui.queryByText("Admin security")).toBeNull();
       expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
       mockAuth = original;
-      ui.rerender(<Scene />);
+      await ui.rerender(<Scene />);
       expect(ui.getByLabelText(OPEN)).toBeTruthy();
       expect(ui.queryByText("Admin security")).toBeNull();
     }
     expect(api).not.toHaveBeenCalled();
   });
 
-  test("security identity change closes synchronously and rejects the stale Open callback", () => {
-    const ui = render(<Scene />);
+  test("security identity change closes synchronously and rejects the stale Open callback", async () => {
+    const ui = await render(<Scene />);
     const staleOpen = openCallback(ui);
-    act(() => {
+    await act(() => {
       clearAdminStepUp({ accountChanged: true });
       staleOpen();
     });
     expect(ui.getByLabelText(OPEN)).toBeTruthy();
     expect(ui.queryByText("Admin security")).toBeNull();
-    open(ui);
-    act(() => clearAdminStepUp({ accountChanged: true }));
+    await open(ui);
+    await act(() => clearAdminStepUp({ accountChanged: true }));
     expect(ui.getByLabelText(OPEN)).toBeTruthy();
     expect(ui.queryByText("Admin security")).toBeNull();
     expect(api).not.toHaveBeenCalled();
@@ -295,33 +296,33 @@ describe("R09 staging Admin support entry", () => {
 
   test("same-account proof renewal preserves the original private form without replay", async () => {
     await verified();
-    const ui = render(<Scene />);
-    open(ui);
-    fireEvent.changeText(ui.getByLabelText("Original gift ID"), GIFT);
-    act(() => clearAdminStepUp());
+    const ui = await render(<Scene />);
+    await open(ui);
+    await fireEvent.changeText(ui.getByLabelText("Original gift ID"), GIFT);
+    await act(() => clearAdminStepUp());
     expect(ui.getByLabelText(CLOSE)).toBeTruthy();
     expect(ui.queryByLabelText("Original gift ID")).toBeNull();
     await verified();
     expect(ui.getByLabelText("Original gift ID").props.value).toBe(GIFT);
     expect(supportCalls()).toHaveLength(0);
-    fireEvent.press(ui.getByLabelText(CLOSE));
-    open(ui);
+    await fireEvent.press(ui.getByLabelText(CLOSE));
+    await open(ui);
     expect(ui.getByLabelText("Original gift ID").props.value).toBe("");
   });
 
-  test("context replacement or loss disposes admission and stale callbacks cannot reopen it", () => {
-    const ui = render(<Scene />);
+  test("context replacement or loss disposes admission and stale callbacks cannot reopen it", async () => {
+    const ui = await render(<Scene />);
     const staleOpen = openCallback(ui);
-    open(ui);
-    ui.rerender(<Scene selected={otherTransport} />);
-    act(() => staleOpen());
+    await open(ui);
+    await ui.rerender(<Scene selected={otherTransport} />);
+    await act(() => staleOpen());
     expect(ui.getByLabelText(OPEN)).toBeTruthy();
     expect(ui.queryByText("Admin security")).toBeNull();
-    open(ui);
-    ui.rerender(<Scene selected={null} />);
+    await open(ui);
+    await ui.rerender(<Scene selected={null} />);
     expect(ui.queryByLabelText(OPEN)).toBeNull();
     expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
-    ui.rerender(<Scene />);
+    await ui.rerender(<Scene />);
     expect(ui.getByLabelText(OPEN)).toBeTruthy();
     expect(ui.queryByText("Admin security")).toBeNull();
     expect(api).not.toHaveBeenCalled();
@@ -329,31 +330,31 @@ describe("R09 staging Admin support entry", () => {
 
   test("closing during reference issuance aborts it and drops its late reply on reopen", async () => {
     await verified();
-    const ui = render(<Scene />);
-    open(ui);
+    const ui = await render(<Scene />);
+    await open(ui);
     for (const [label, value] of [
       ["Original gift ID", GIFT],
       ["Original purchaser user ID", BUYER],
       ["Original checkout attempt ID", ATTEMPT],
       ["Original reference request ID", REQUEST]
     ])
-      fireEvent.changeText(ui.getByLabelText(label), value);
+      await fireEvent.changeText(ui.getByLabelText(label), value);
     let resolve!: (value: unknown) => void;
     respond = () =>
       new Promise((done) => {
         resolve = done;
       });
     await act(async () => {
-      fireEvent.press(ui.getByLabelText("Issue or recover support reference"));
+      await fireEvent.press(ui.getByLabelText("Issue or recover support reference"));
     });
     expect(supportCalls()).toHaveLength(1);
     const signal = supportCalls()[0][1].signal;
     expect(signal.aborted).toBe(false);
-    fireEvent.press(ui.getByLabelText(CLOSE));
+    await fireEvent.press(ui.getByLabelText(CLOSE));
     expect(signal.aborted).toBe(true);
     expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
     await act(async () => resolve(referenceReply()));
-    open(ui);
+    await open(ui);
     expect(ui.getByLabelText("Original gift ID").props.value).toBe("");
     expect(ui.getByLabelText("Original support operation ID").props.value).toBe("");
     expect(supportCalls()).toHaveLength(1);

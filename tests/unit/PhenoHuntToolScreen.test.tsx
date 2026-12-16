@@ -147,13 +147,13 @@ describe("PhenoHuntToolRoute", () => {
   });
 
   it("creates keeper and retest tasks from pheno hunt output", async () => {
-    const screen = render(<PhenoHuntToolRoute />);
+    const screen = await render(<PhenoHuntToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Pheno Hunting Project name"),
       "Summer hunt"
     );
-    fireEvent.press(screen.getByLabelText("Run Pheno Hunting"));
+    await fireEvent.press(screen.getByLabelText("Run Pheno Hunting"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -166,7 +166,7 @@ describe("PhenoHuntToolRoute", () => {
     );
     await waitFor(() => expect(screen.getByText("Pheno Hunting result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Pheno Decision Tasks"));
+    await fireEvent.press(screen.getByText("Create Pheno Decision Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -202,11 +202,11 @@ describe("PhenoHuntToolRoute", () => {
   });
 
   it("creates linked genetics records for keeper lanes", async () => {
-    const screen = render(<PhenoHuntToolRoute />);
+    const screen = await render(<PhenoHuntToolRoute />);
 
-    fireEvent.press(screen.getByLabelText("Run Pheno Hunting"));
+    await fireEvent.press(screen.getByLabelText("Run Pheno Hunting"));
     await waitFor(() => expect(screen.getByText("Pheno Hunting result")).toBeTruthy());
-    fireEvent.press(screen.getByText("Create Keeper Genetics Records"));
+    await fireEvent.press(screen.getByText("Create Keeper Genetics Records"));
 
     await waitFor(() =>
       expect(mockCreateGrowpathModuleRecord).toHaveBeenCalledWith(
@@ -234,15 +234,15 @@ describe("PhenoHuntToolRoute", () => {
   });
 
   it("fills the full pheno record from selected grow evidence before calculating", async () => {
-    const screen = render(<PhenoHuntToolRoute />);
+    const screen = await render(<PhenoHuntToolRoute />);
 
-    fireEvent.press(screen.getByText("Fill pheno hunt from grow"));
+    await fireEvent.press(screen.getByText("Fill pheno hunt from grow"));
     await waitFor(() =>
       expect(
         screen.getByText(/AI filled 3 non-empty fields from available evidence/)
       ).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Run Pheno Hunting"));
+    await fireEvent.press(screen.getByLabelText("Run Pheno Hunting"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(

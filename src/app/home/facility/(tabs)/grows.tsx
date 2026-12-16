@@ -255,7 +255,7 @@ function FacilityGrowsTabContent() {
                   </Pressable>
                 ) : null}
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => {
             const id = pickId(item);

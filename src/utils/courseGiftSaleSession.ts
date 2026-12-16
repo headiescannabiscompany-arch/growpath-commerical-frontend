@@ -139,7 +139,10 @@ export function createInternalCourseGiftSaleSession({
       run(async () => {
         creator = null;
         if (sellerFacts !== undefined && !parseGiftSellerFacts(sellerFacts)) fail();
-        const result = await client.requestSale("creatorReview", { courseId, ...(sellerFacts !== undefined ? { sellerFacts } : {}) });
+        const result = await client.requestSale("creatorReview", {
+          courseId,
+          ...(sellerFacts !== undefined ? { sellerFacts } : {})
+        });
         current();
         if (!validCreatorReview(result, courseId)) fail();
         if (result.sellerFacts !== sellerFacts) fail();
@@ -163,8 +166,15 @@ export function createInternalCourseGiftSaleSession({
               }
             : null,
           consent: result.consent ? consentView(result.consent) : null,
-          ...(result.savedSellerFacts !== undefined ? { savedSellerFacts: result.savedSellerFacts } : {}),
-          ...(result.sellerFacts !== undefined ? { sellerFacts: result.sellerFacts, sellerFactsFingerprint: result.sellerFactsFingerprint } : {}),
+          ...(result.savedSellerFacts !== undefined
+            ? { savedSellerFacts: result.savedSellerFacts }
+            : {}),
+          ...(result.sellerFacts !== undefined
+            ? {
+                sellerFacts: result.sellerFacts,
+                sellerFactsFingerprint: result.sellerFactsFingerprint
+              }
+            : {}),
           canAccept:
             result.canAccept &&
             !creatorBlocked &&
@@ -193,7 +203,9 @@ export function createInternalCourseGiftSaleSession({
             policyReference: approved.policy!.reference,
             policyFingerprint: approved.policy!.fingerprint,
             expectedConsentRef: approved.consent?.reference || null,
-            ...(approved.sellerFactsFingerprint ? { sellerFactsFingerprint: approved.sellerFactsFingerprint } : {})
+            ...(approved.sellerFactsFingerprint
+              ? { sellerFactsFingerprint: approved.sellerFactsFingerprint }
+              : {})
           };
         checkRecoveryWrite(creatorHint);
         reloadSaved = client.rememberSale(creatorHint);
@@ -204,7 +216,12 @@ export function createInternalCourseGiftSaleSession({
           policyFingerprint: creatorHint.policyFingerprint,
           expectedConsentRef: creatorHint.expectedConsentRef,
           accepted: true,
-          ...(approved.sellerFacts !== undefined ? { sellerFacts: approved.sellerFacts, sellerFactsFingerprint: approved.sellerFactsFingerprint! } : {})
+          ...(approved.sellerFacts !== undefined
+            ? {
+                sellerFacts: approved.sellerFacts,
+                sellerFactsFingerprint: approved.sellerFactsFingerprint!
+              }
+            : {})
         });
         current();
         if (!validCreatorConsent(result)) fail();
@@ -248,7 +265,13 @@ export function createInternalCourseGiftSaleSession({
         if (!recipientEmail || (market !== undefined && !validGiftMarket(market))) fail();
         // Own a primitive copy before awaiting; caller mutation cannot change
         // the reviewed countries or a later reservation.
-        const declared = market ? { buyerCountry: market.buyerCountry, recipientCountry: market.recipientCountry, ...(market.buyerRegion ? { buyerRegion: market.buyerRegion } : {}) } : undefined;
+        const declared = market
+          ? {
+              buyerCountry: market.buyerCountry,
+              recipientCountry: market.recipientCountry,
+              ...(market.buyerRegion ? { buyerRegion: market.buyerRegion } : {})
+            }
+          : undefined;
         const result = await client.requestSale("buyerReview", {
           courseId,
           checkoutAttemptId: attemptId,
@@ -268,7 +291,9 @@ export function createInternalCourseGiftSaleSession({
           title: result.title,
           amountCents: result.amountCents,
           currency: result.currency,
-          ...(result.sellerFacts !== undefined ? { sellerFacts: result.sellerFacts } : {}),
+          ...(result.sellerFacts !== undefined
+            ? { sellerFacts: result.sellerFacts }
+            : {}),
           reviewFingerprint: result.reviewFingerprint,
           sellerDisclosure: result.sellerDisclosure
             ? {
@@ -318,7 +343,15 @@ export function createInternalCourseGiftSaleSession({
           courseId,
           checkoutAttemptId: attemptId,
           recipientEmail: approved.recipientEmail,
-          ...(approved.market ? { buyerCountry: approved.market.buyerCountry, recipientCountry: approved.market.recipientCountry, ...(approved.market.buyerRegion ? { buyerRegion: approved.market.buyerRegion } : {}) } : {}),
+          ...(approved.market
+            ? {
+                buyerCountry: approved.market.buyerCountry,
+                recipientCountry: approved.market.recipientCountry,
+                ...(approved.market.buyerRegion
+                  ? { buyerRegion: approved.market.buyerRegion }
+                  : {})
+              }
+            : {}),
           reviewFingerprint: approved.reviewFingerprint,
           policyVersion: approved.terms.version,
           accepted: true

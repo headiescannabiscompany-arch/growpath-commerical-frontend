@@ -21,9 +21,9 @@ describe("CommercialProfileScreen", () => {
       }
     };
   });
-  it("renders commercial account identity and billing navigation", () => {
+  it("renders commercial account identity and billing navigation", async () => {
     const navigate = jest.fn();
-    const screen = render(<CommercialProfileScreen navigation={{ navigate }} />);
+    const screen = await render(<CommercialProfileScreen navigation={{ navigate }} />);
 
     expect(screen.getByText("Commercial Brand Profile")).toBeTruthy();
     expect(screen.getByText("Brand")).toBeTruthy();
@@ -31,8 +31,8 @@ describe("CommercialProfileScreen", () => {
     expect(screen.getByText("support@growpathai.com")).toBeTruthy();
     expect(screen.getByText("555-0100")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Open Storefront"));
-    fireEvent.press(screen.getByText("Manage Subscription"));
+    await fireEvent.press(screen.getByText("Open Storefront"));
+    await fireEvent.press(screen.getByText("Manage Subscription"));
 
     expect(navigate).toHaveBeenCalledWith("Storefront");
     expect(screen.queryByText("View Plans and Pricing")).toBeNull();
@@ -40,9 +40,9 @@ describe("CommercialProfileScreen", () => {
     expect(navigate).toHaveBeenCalledWith("SubscriptionStatus");
   });
 
-  it("keeps active Commercial access on management instead of plan checkout", () => {
+  it("keeps active Commercial access on management instead of plan checkout", async () => {
     mockUser = { ...mockUser, plan: "commercial", subscriptionStatus: "active" };
-    const screen = render(
+    const screen = await render(
       <CommercialProfileScreen navigation={{ navigate: jest.fn() }} />
     );
 
@@ -50,3 +50,8 @@ describe("CommercialProfileScreen", () => {
     expect(screen.getByText("Manage Subscription")).toBeTruthy();
   });
 });
+
+// SDK 58 ScreenContainer consumes the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);

@@ -66,7 +66,7 @@ export default function GrowTimelineFlow({
   const selectedIndex = requestedIndex < 0 ? lastIndex : requestedIndex;
   const selected = chronological[selectedIndex];
 
-  const rail = useRef<ScrollView>(null);
+  const rail = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
   const [contentWidth, setContentWidth] = useState(0);
   const revealPoint = useCallback(

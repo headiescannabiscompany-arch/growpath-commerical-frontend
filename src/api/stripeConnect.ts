@@ -19,7 +19,15 @@ export type StripeConnectPayoutStatus = {
   requirements: StripeConnectRequirementSummary;
   payoutManagement: unknown;
   coursePayments?: {
-    status: "unknown" | "payout_setup_required" | "not_requested" | "pending" | "restricted" | "unsupported" | "review_required" | "ready";
+    status:
+      | "unknown"
+      | "payout_setup_required"
+      | "not_requested"
+      | "pending"
+      | "restricted"
+      | "unsupported"
+      | "review_required"
+      | "ready";
     canStart: boolean;
     canResume: boolean;
   };
@@ -65,8 +73,17 @@ export function normalizeStripeConnectStatus(
   const source = unwrap(envelope?.status ?? envelope);
   const requirements = source?.requirements || {};
   const course = source?.coursePayments;
-  const courseState = ["payout_setup_required", "not_requested", "pending", "restricted", "unsupported", "review_required", "ready"].includes(course?.status)
-    ? course.status : "unknown";
+  const courseState = [
+    "payout_setup_required",
+    "not_requested",
+    "pending",
+    "restricted",
+    "unsupported",
+    "review_required",
+    "ready"
+  ].includes(course?.status)
+    ? course.status
+    : "unknown";
 
   return {
     connected: source?.connected === true,
@@ -87,7 +104,8 @@ export function normalizeStripeConnectStatus(
     coursePayments: {
       status: courseState,
       canStart: courseState === "not_requested" && course?.canStart === true,
-      canResume: ["pending", "restricted"].includes(courseState) && course?.canResume === true
+      canResume:
+        ["pending", "restricted"].includes(courseState) && course?.canResume === true
     }
   };
 }

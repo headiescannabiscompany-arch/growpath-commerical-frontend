@@ -68,7 +68,7 @@ export default function FacilityAuditLogsIndexRoute() {
           </>
         }
         ListEmptyComponent={
-          hasLoaded ? <Text style={styles.empty}>No audit logs yet.</Text> : null
+          hasLoaded ? <Text style={styles.empty}>No audit logs yet.</Text> : undefined
         }
         renderItem={({ item, index }) => {
           const id = pickId(item, index);

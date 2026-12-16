@@ -10,6 +10,8 @@ jest.mock("@/components/learning/FacilityLessonDocument", () => {
   };
 });
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { buildTouchEvent } from "@testing-library/react-native/dist/events/builders/common";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 import { StyleSheet } from "react-native";
 
 import EditLessonScreen, { createStyles } from "@/screens/EditLessonScreen";
@@ -78,7 +80,7 @@ describe("EditLessonScreen theme", () => {
     const pdf = "/api/course-media/64f000000000000000000710/file";
     const old = "/api/course-media/64f000000000000000000711/file";
     const url = "/api/course-media/64f000000000000000000712/file";
-    const screen = render(
+    const screen = await render(
       <FacilityEditor
         route={{
           params: {
@@ -96,7 +98,7 @@ describe("EditLessonScreen theme", () => {
       />
     );
     await screen.findByDisplayValue("Office lesson");
-    act(() => {
+    await act(() => {
       mockDocumentProps.onReady(url, {
         mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
       });
@@ -104,7 +106,7 @@ describe("EditLessonScreen theme", () => {
         mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
       });
     });
-    fireEvent.press(screen.getByLabelText("Save lesson changes"));
+    await fireEvent.press(screen.getByLabelText("Save lesson changes"));
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith(
         "course-1",
@@ -120,7 +122,7 @@ describe("EditLessonScreen theme", () => {
       const save = jest.fn().mockResolvedValue({});
       const original = "/api/course-media/64f000000000000000000710/file";
       const replacement = "/api/course-media/64f000000000000000000712/file";
-      const screen = render(
+      const screen = await render(
         <FacilityEditor
           route={{
             params: {
@@ -138,8 +140,8 @@ describe("EditLessonScreen theme", () => {
         />
       );
       await screen.findByDisplayValue("PDF lesson");
-      if (replace) act(() => mockDocumentProps.onReady(replacement));
-      fireEvent.press(screen.getByLabelText("Save lesson changes"));
+      if (replace) await act(() => mockDocumentProps.onReady(replacement));
+      await fireEvent.press(screen.getByLabelText("Save lesson changes"));
       await waitFor(() =>
         expect(save).toHaveBeenCalledWith(
           "course-1",
@@ -152,7 +154,7 @@ describe("EditLessonScreen theme", () => {
   it("renders loaded lesson fields with the Night palette and derives Day styles", async () => {
     const nightPalette = getThemePalette("night", "dark");
     const dayPalette = getThemePalette("day", "light");
-    const screen = render(
+    const screen = await render(
       <EditLessonScreen
         route={{
           params: {
@@ -200,14 +202,14 @@ describe("EditLessonScreen theme", () => {
       content: "Saved body"
     };
     const route = { params: { lessonId: "lesson-1", lesson } };
-    const screen = render(
+    const screen = await render(
       <EditLessonScreen route={route} navigation={{ goBack: jest.fn() }} />
     );
 
-    fireEvent.changeText(await screen.findByDisplayValue("Saved title"), "Unsaved title");
+    await fireEvent.changeText(await screen.findByDisplayValue("Saved title"), "Unsaved title");
     expect(screen.getByDisplayValue("Unsaved title")).toBeTruthy();
 
-    screen.rerender(
+    await screen.rerender(
       <EditLessonScreen route={route} navigation={{ goBack: jest.fn() }} />
     );
 
@@ -216,7 +218,7 @@ describe("EditLessonScreen theme", () => {
   });
 
   it("does not offer unscanned document authoring in a Facility lesson", async () => {
-    const screen = render(
+    const screen = await render(
       <EditLessonScreen
         route={{
           params: {
@@ -257,7 +259,7 @@ describe("EditLessonScreen media selection", () => {
       const Screen = require("@/screens/EditLessonScreen").default;
       const save = require("@/api/courses").updateLesson;
       save.mockResolvedValue({});
-      const screen = render(
+      const screen = await render(
         <Screen
           route={{
             params: {
@@ -270,7 +272,7 @@ describe("EditLessonScreen media selection", () => {
         />
       );
       await screen.findByDisplayValue("Linked lesson");
-      act(() =>
+      await act(() =>
         mockVideoLibraryProps.onSelect({
           id: "library-alias",
           mediaSource: {
@@ -283,7 +285,7 @@ describe("EditLessonScreen media selection", () => {
         })
       );
       const original = mockMediaProps.value;
-      act(() =>
+      await act(() =>
         mockMediaProps.onChange(
           {
             ...original,
@@ -295,13 +297,13 @@ describe("EditLessonScreen media selection", () => {
         )
       );
       if (finish === "alias")
-        act(() =>
+        await act(() =>
           mockMediaProps.onChange(
             { ...original, originalUrl: "https://www.youtube.com/watch?v=abcdefghijk" },
             { preserveSelection: true }
           )
         );
-      fireEvent.press(screen.getByLabelText("Save lesson changes"));
+      await fireEvent.press(screen.getByLabelText("Save lesson changes"));
       await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
       const payload = save.mock.calls[0][1];
       expect(payload.videoAssetId).toBe(finish === "alias" ? "library-alias" : "");
@@ -313,6 +315,13 @@ describe("EditLessonScreen media selection", () => {
       else expect(payload.mediaSource).toBeFalsy();
     }
   );
+
+  // Dispatch the enabled press without waiting for the deliberately held request.
+  function dispatchPendingPress(target: ReturnType<Awaited<ReturnType<typeof render>>["getByLabelText"]>) {
+    const { handler } = findEventHandler(target, "press", { bubbles: true });
+    if (!handler) throw new Error("Expected an enabled handler for the pending action");
+    void handler(buildTouchEvent());
+  }
 
   it("save boundary locks media callbacks until the pending save settles", async () => {
     const Screen = require("@/screens/EditLessonScreen").default;
@@ -326,7 +335,7 @@ describe("EditLessonScreen media selection", () => {
         })
     );
     const navigation = { goBack: jest.fn() };
-    const screen = render(
+    const screen = await render(
       <Screen
         route={{
           params: {
@@ -339,7 +348,7 @@ describe("EditLessonScreen media selection", () => {
       />
     );
     await screen.findByDisplayValue("Saved title");
-    act(() =>
+    await act(() =>
       mockMediaProps.onChange({
         ...mockMediaProps.value,
         sourceType: "youtube",
@@ -347,12 +356,12 @@ describe("EditLessonScreen media selection", () => {
       })
     );
     const original = mockMediaProps.value;
-    fireEvent.press(screen.getByLabelText("Save lesson changes"));
+    await act(() => dispatchPendingPress(screen.getByLabelText("Save lesson changes")));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     try {
       expect(mockMediaProps.disabled).toBe(true);
       expect(mockVideoLibraryProps.disabled).toBe(true);
-      act(() => {
+      await act(() => {
         mockMediaProps.onChange({
           ...original,
           originalUrl: "https://youtu.be/lmnopqrstuv"
@@ -395,7 +404,7 @@ describe("EditLessonScreen media selection", () => {
           finishPicker = resolve;
         })
     );
-    const screen = render(
+    const screen = await render(
       <Screen
         route={{
           params: {
@@ -408,7 +417,7 @@ describe("EditLessonScreen media selection", () => {
       />
     );
     await screen.findByDisplayValue("Saved title");
-    act(() =>
+    await act(() =>
       mockMediaProps.onChange({
         ...mockMediaProps.value,
         sourceType: "youtube",
@@ -417,10 +426,10 @@ describe("EditLessonScreen media selection", () => {
     );
     const original = mockMediaProps.value;
     let picking!: Promise<void>;
-    act(() => {
+    await act(() => {
       picking = mockMediaProps.onPickUpload();
     });
-    fireEvent.press(screen.getByLabelText("Save lesson changes"));
+    await act(() => dispatchPendingPress(screen.getByLabelText("Save lesson changes")));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     try {
       await act(async () => {
@@ -442,7 +451,7 @@ describe("EditLessonScreen media selection", () => {
   it("replacement evidence keeps the library association for an equivalent URL", async () => {
     const { updateLesson } = require("@/api/courses");
     updateLesson.mockResolvedValue({});
-    const screen = render(
+    const screen = await render(
       <EditLessonScreen
         route={{
           params: {
@@ -466,13 +475,13 @@ describe("EditLessonScreen media selection", () => {
       />
     );
     await screen.findByDisplayValue("Same source");
-    act(() =>
+    await act(() =>
       mockMediaProps.onChange({
         ...mockMediaProps.value,
         originalUrl: "https://www.youtube.com/watch?v=abcdefghijk"
       })
     );
-    fireEvent.press(screen.getByLabelText("Save lesson changes"));
+    await fireEvent.press(screen.getByLabelText("Save lesson changes"));
     await waitFor(() => expect(updateLesson).toHaveBeenCalledTimes(1));
     expect(updateLesson.mock.calls[0][1]).toEqual(
       expect.objectContaining({
@@ -496,7 +505,7 @@ describe("EditLessonScreen media selection", () => {
       canceled: false,
       assets: [{ uri: "file:///replacement.mp4", fileName: "replacement.mp4" }]
     });
-    const screen = render(
+    const screen = await render(
       <EditLessonScreen
         route={{
           params: {
@@ -530,7 +539,7 @@ describe("EditLessonScreen media selection", () => {
     await act(async () => {
       await mockMediaProps.onPickUpload();
     });
-    fireEvent.press(screen.getByLabelText("Save lesson changes"));
+    await fireEvent.press(screen.getByLabelText("Save lesson changes"));
     await waitFor(() => expect(updateLesson).toHaveBeenCalledTimes(1));
     const saved = updateLesson.mock.calls[0][1];
     expect(saved).toEqual(
@@ -573,7 +582,7 @@ describe("EditLessonScreen media selection", () => {
         canceled: false,
         assets: [{ uri: "file:///old.mp4", fileName: "old.mp4" }]
       });
-      const screen = render(
+      const screen = await render(
         <EditLessonScreen
           route={{
             params: {
@@ -595,14 +604,14 @@ describe("EditLessonScreen media selection", () => {
         await act(async () => {
           await mockMediaProps.onPickUpload();
         });
-      act(() =>
+      await act(() =>
         mockMediaProps.onChange({
           ...mockMediaProps.value,
           sourceType: "youtube",
           originalUrl: "https://www.youtube.com/watch?v=abcdefghijk"
         })
       );
-      fireEvent.press(screen.getByLabelText("Save lesson changes"));
+      await fireEvent.press(screen.getByLabelText("Save lesson changes"));
       await waitFor(() => expect(updateLesson).toHaveBeenCalledTimes(1));
       expect(uploadCourseMedia).not.toHaveBeenCalled();
       expect(updateLesson.mock.calls[0][1]).toEqual(
@@ -627,7 +636,7 @@ describe("EditLessonScreen media selection", () => {
         canceled: false,
         assets: [{ uri: "file:///old.mp4", fileName: "old.mp4" }]
       });
-      const screen = render(
+      const screen = await render(
         <EditLessonScreen
           route={{
             params: {
@@ -649,13 +658,13 @@ describe("EditLessonScreen media selection", () => {
         await act(async () => {
           await mockMediaProps.onPickUpload();
         });
-      act(() =>
+      await act(() =>
         mockMediaProps.onChange({
           ...mockMediaProps.value,
           textSummary: "Revised summary"
         })
       );
-      fireEvent.press(screen.getByLabelText("Save lesson changes"));
+      await fireEvent.press(screen.getByLabelText("Save lesson changes"));
       await waitFor(() => expect(updateLesson).toHaveBeenCalledTimes(1));
       expect(updateLesson.mock.calls[0][1].videoAssetId).toBe(
         source === "library" ? "library-1" : ""

@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+import "../fixtures/scopedJestDom";
 
 import React, { act, useState } from "react";
 import { Platform, TouchableOpacity } from "react-native";

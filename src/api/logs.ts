@@ -99,7 +99,9 @@ function scopedJournalRequest(
   return session
     ? requestForJournalSession(
         path,
-        session.foreground ? options : { ...options, timeoutMs: 12000, notifyTransport: false },
+        session.foreground
+          ? options
+          : { ...options, timeoutMs: 12000, notifyTransport: false },
         session
       )
     : apiRequest(path, options);

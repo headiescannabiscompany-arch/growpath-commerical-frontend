@@ -31,6 +31,11 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useRouter: () => ({ push: mockPush, replace: mockReplace })
 }));
+// SDK 58 ScreenContainer consumes the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 jest.mock("@/api/marketplace", () => ({
   browseMarketplace: (...args: unknown[]) => mockBrowse(...args),
   searchContent: (...args: unknown[]) => mockBrowse(...args),
@@ -78,22 +83,22 @@ describe("existing Marketplace web route", () => {
   });
 
   it("opens the existing purchase-aware detail from a web directory card", async () => {
-    const screen = render(<MarketplaceRoute />);
-    fireEvent.press(await screen.findByText("Open details"));
+    const screen = await render(<MarketplaceRoute />);
+    await fireEvent.press(await screen.findByText("Open details"));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/marketplace",
       params: { content: "offer-web-1" }
     });
 
     mockParams = { content: "offer-web-1" };
-    screen.rerender(<MarketplaceRoute />);
+    await screen.rerender(<MarketplaceRoute />);
     await screen.findByLabelText("Download storefront offer");
     expect(screen.getByLabelText("Open payment support")).toBeTruthy();
     expect(screen.queryByLabelText("Start storefront offer checkout")).toBeNull();
     expect(mockPurchase).not.toHaveBeenCalled();
     expect(mockStatus).toHaveBeenCalledWith("offer-web-1");
 
-    fireEvent.press(screen.getByLabelText("Download storefront offer"));
+    await fireEvent.press(screen.getByLabelText("Download storefront offer"));
     await waitFor(() =>
       expect(mockDownload).toHaveBeenCalledWith("offer-web-1", {
         signal: expect.any(AbortSignal),
@@ -101,13 +106,13 @@ describe("existing Marketplace web route", () => {
       })
     );
     expect(mockOpen).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByText("Back to offers"));
+    await fireEvent.press(screen.getByText("Back to offers"));
     expect(mockReplace).toHaveBeenCalledWith("/marketplace");
   });
 
   it("opens a bookmarked paid offer without starting another checkout", async () => {
     mockParams = { content: "offer-web-1" };
-    const screen = render(<MarketplaceRoute />);
+    const screen = await render(<MarketplaceRoute />);
     await screen.findByLabelText("Open payment support");
     expect(mockPurchase).not.toHaveBeenCalled();
     expect(mockOpen).not.toHaveBeenCalled();
@@ -125,13 +130,13 @@ describe("existing Marketplace web route", () => {
       canDownload: true,
       isPurchased: true
     });
-    const screen = render(<MarketplaceRoute />);
-    fireEvent.press(await screen.findByLabelText("Open payment support"));
-    fireEvent.changeText(
+    const screen = await render(<MarketplaceRoute />);
+    await fireEvent.press(await screen.findByLabelText("Open payment support"));
+    await fireEvent.changeText(
       screen.getByLabelText("Refund request reason"),
       "QA remaining purchase refund review."
     );
-    fireEvent.press(screen.getByLabelText("Submit refund review request"));
+    await fireEvent.press(screen.getByLabelText("Submit refund review request"));
     await waitFor(() =>
       expect(mockRefund).toHaveBeenCalledWith("offer-web-1", {
         recordId: "purchase-web-1",
@@ -153,10 +158,10 @@ describe("existing Marketplace web route", () => {
       canDownload: false,
       isPurchased: false
     });
-    const screen = render(<MarketplaceRoute />);
+    const screen = await render(<MarketplaceRoute />);
     await screen.findByText("QA paid grow guide");
     expect(screen.queryByLabelText("Download storefront offer")).toBeNull();
-    fireEvent.press(await screen.findByLabelText("Open payment support"));
+    await fireEvent.press(await screen.findByLabelText("Open payment support"));
     expect(screen.getByText(/This payment is fully refunded/)).toBeTruthy();
     expect(screen.getByLabelText("Submit refund review request")).toBeDisabled();
     expect(screen.getByLabelText("Submit payment issue report")).toBeDisabled();
@@ -184,7 +189,7 @@ describe("existing Marketplace web route", () => {
 
   it("preserves the existing read-only successful Checkout return", async () => {
     mockParams = { content: "offer-web-1", checkout: "success" };
-    const screen = render(<MarketplaceRoute />);
+    const screen = await render(<MarketplaceRoute />);
     await screen.findByText(
       "Payment confirmed. This storefront offer is available in your library."
     );
@@ -194,7 +199,7 @@ describe("existing Marketplace web route", () => {
 
   it("preserves the canceled Checkout return without another payment", async () => {
     mockParams = { content: "offer-web-1", checkout: "canceled" };
-    const screen = render(<MarketplaceRoute />);
+    const screen = await render(<MarketplaceRoute />);
     await screen.findByText("Checkout canceled. No new payment was confirmed.");
     expect(mockPurchase).not.toHaveBeenCalled();
   });

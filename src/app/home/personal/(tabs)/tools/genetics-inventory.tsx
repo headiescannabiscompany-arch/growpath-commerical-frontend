@@ -72,7 +72,11 @@ export default function GeneticsInventoryToolRoute() {
   const { canOpen, lockedNotice } = useContext(GeneticsInventoryAccess);
   if (!canOpen) {
     return (
-      <ScreenBoundary title="Genetics Inventory" showBack backFallbackHref="/home/personal/tools">
+      <ScreenBoundary
+        title="Genetics Inventory"
+        showBack
+        backFallbackHref="/home/personal/tools"
+      >
         <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
           <PinkMagicFamilyTree />
           {lockedNotice}

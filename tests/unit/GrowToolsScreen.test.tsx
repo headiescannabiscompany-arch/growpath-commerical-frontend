@@ -97,13 +97,13 @@ describe("GrowToolsScreen", () => {
 
   it("retries unavailable recent runs in the same grow without reloading grow metadata", async () => {
     mockListToolRuns.mockRejectedValueOnce(new Error("read unavailable"));
-    const screen = render(<GrowToolsScreen />);
+    const screen = await render(<GrowToolsScreen />);
     expect(screen.queryByText("No saved runs yet.")).toBeNull();
     await screen.findByText("Recent tool runs are unavailable.");
     expect(screen.queryByText("No saved runs yet.")).toBeNull();
     expect(screen.getByText("Harvest readiness calculator")).toBeTruthy();
 
-    fireEvent.press(screen.getByRole("button", { name: "Retry recent tool runs" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry recent tool runs" }));
 
     await screen.findByText("dew_point_guard | 2026-06-30");
     expect(screen.queryByText("Recent tool runs are unavailable.")).toBeNull();
@@ -116,7 +116,7 @@ describe("GrowToolsScreen", () => {
   });
 
   it("reloads and renders saved tool run results from the grow workspace", async () => {
-    const screen = render(<GrowToolsScreen />);
+    const screen = await render(<GrowToolsScreen />);
 
     await waitFor(() =>
       expect(mockListToolRuns).toHaveBeenCalledWith({
@@ -140,7 +140,7 @@ describe("GrowToolsScreen", () => {
     expect(screen.getByText("dew_point_guard | 2026-06-30")).toBeTruthy();
     expect(screen.getByText("Blueberry #1 | Blueberry")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("View result"));
+    await fireEvent.press(screen.getByText("View result"));
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", {
@@ -157,7 +157,7 @@ describe("GrowToolsScreen", () => {
       screen.getByText("- Dew point spread compares canopy temp to dew point.")
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Save to Grow Log"));
+    await fireEvent.press(screen.getByText("Save to Grow Log"));
     await waitFor(() =>
       expect(mockSaveToolRunToLog).toHaveBeenCalledWith(
         "run-1",
@@ -167,7 +167,7 @@ describe("GrowToolsScreen", () => {
     );
     await waitFor(() => expect(screen.getByText("Saved to grow log.")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Task"));
+    await fireEvent.press(screen.getByText("Create Task"));
     await waitFor(() =>
       expect(mockCreateTaskFromToolRun).toHaveBeenCalledWith(
         "run-1",
@@ -186,7 +186,7 @@ describe("GrowToolsScreen", () => {
       }
     ]);
 
-    const screen = render(<GrowToolsScreen />);
+    const screen = await render(<GrowToolsScreen />);
 
     await waitFor(() => expect(mockListPersonalGrows).toHaveBeenCalled());
     expect(screen.queryByText("Harvest readiness calculator")).toBeNull();
@@ -210,7 +210,7 @@ describe("GrowToolsScreen", () => {
       }
     ]);
 
-    const screen = render(<GrowToolsScreen />);
+    const screen = await render(<GrowToolsScreen />);
 
     await waitFor(() =>
       expect(screen.getByText("Harvest readiness calculator")).toBeTruthy()
@@ -218,3 +218,8 @@ describe("GrowToolsScreen", () => {
     expect(screen.getByText("Dry / cure")).toBeTruthy();
   });
 });
+
+// SDK 58 routes consume the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);

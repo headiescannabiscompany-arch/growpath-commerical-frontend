@@ -45,8 +45,8 @@ beforeEach(() => {
   });
 });
 
-test("security section is compact until explicitly opened", () => {
-  const screen = render(<AdminPasskeySecurity />);
+test("security section is compact until explicitly opened", async () => {
+  const screen = await render(<AdminPasskeySecurity />);
   expect(screen.getByText("Admin security")).toBeTruthy();
   expect(
     screen.queryByLabelText("Current Admin password for passkey changes")
@@ -55,16 +55,16 @@ test("security section is compact until explicitly opened", () => {
 });
 
 test("first enrollment clears the password field during the device ceremony", async () => {
-  const screen = render(<AdminPasskeySecurity />);
-  fireEvent.press(screen.getByText("Set up or verify a passkey"));
+  const screen = await render(<AdminPasskeySecurity />);
+  await fireEvent.press(screen.getByText("Set up or verify a passkey"));
   await waitFor(() => screen.getByLabelText("Admin passkey label"));
-  fireEvent.changeText(screen.getByLabelText("Admin passkey label"), "My phone");
-  fireEvent.changeText(
+  await fireEvent.changeText(screen.getByLabelText("Admin passkey label"), "My phone");
+  await fireEvent.changeText(
     screen.getByLabelText("Current Admin password for passkey changes"),
     "synthetic-password"
   );
   (registerAdminPasskey as jest.Mock).mockResolvedValue({ ok: true });
-  fireEvent.press(screen.getByText("Add a passkey"));
+  await fireEvent.press(screen.getByText("Add a passkey"));
   await waitFor(() =>
     expect(registerAdminPasskey).toHaveBeenCalledWith("synthetic-password", "My phone")
   );
@@ -79,11 +79,11 @@ test("first enrollment clears the password field during the device ceremony", as
 
 test("unsupported browser explains the secure path without a password fallback", async () => {
   (adminPasskeysSupported as jest.Mock).mockReturnValue(false);
-  const screen = render(<AdminPasskeySecurity />);
-  fireEvent.press(screen.getByText("Set up or verify a passkey"));
+  const screen = await render(<AdminPasskeySecurity />);
+  await fireEvent.press(screen.getByText("Set up or verify a passkey"));
   await waitFor(() => expect(getAdminPasskeyStatus).toHaveBeenCalled());
   expect(screen.getByText(/No password-only bypass/)).toBeTruthy();
   expect(screen.queryByText("Add a passkey")).toBeNull();
-  fireEvent.press(screen.getByText("Verify passkey"));
+  await fireEvent.press(screen.getByText("Verify passkey"));
   expect(verifyAdminPasskey).not.toHaveBeenCalled();
 });

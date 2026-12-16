@@ -33,11 +33,11 @@ jest.mock("expo-router", () => ({
 describe("public Updates page", () => {
   it.each(["personal-more", undefined, "https://example.invalid"])(
     "only overrides ordinary Back for the Personal More source (%s)",
-    (from) => {
+    async (from) => {
       mockUpdatesFrom = from;
       try {
-        const screen = render(<UpdatesPage />);
-        fireEvent.press(screen.getByRole("button", { name: "Back" }));
+        const screen = await render(<UpdatesPage />);
+        await fireEvent.press(screen.getByRole("button", { name: "Back" }));
         if (from === "personal-more") {
           expect(mockReplace).toHaveBeenCalledWith("/home/personal/more");
           expect(mockBack).not.toHaveBeenCalled();
@@ -138,14 +138,14 @@ describe("public Updates page", () => {
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.find(e => e.id === "course-documents-delivery-check")?.dateLabel).toBe("Verified");
   });
 
-  it("shows the Assistant and Genetics releases in their existing partial milestones", () => {
-    const screen = render(<UpdatesPage />);
+  it("shows the Assistant and Genetics releases in their existing partial milestones", async () => {
+    const screen = await render(<UpdatesPage />);
     for (const [tab, id, latestId] of [
       ["AI Assistant", "assistant", "assistant-feeding-schedule-review"],
       ["Plant ID", "plant-id", "genetics-catalogs-cross-planning"]
     ]) {
-      fireEvent.press(screen.getByRole("tab", { name: tab }));
-      fireEvent.press(screen.getByRole("button", { name: `Show ${tab} detailed history` }));
+      await fireEvent.press(screen.getByRole("tab", { name: tab }));
+      await fireEvent.press(screen.getByRole("button", { name: `Show ${tab} detailed history` }));
       const group = PUBLIC_UPDATE_GROUPS.find(g => g.id === id)!;
       expect(group.status).toBe("partial");
       const note = updateGroupSections(group)[0].entries.find(entry => entry.id === latestId)!;
@@ -201,11 +201,11 @@ describe("public Updates page", () => {
     );
   });
 
-  it("removes the provider-switch roadmap while preserving existing commerce scopes", () => {
+  it("removes the provider-switch roadmap while preserving existing commerce scopes", async () => {
     const ids = PUBLIC_UPDATE_SECTIONS.flatMap(section => section.entries.map(entry => entry.id));
     expect(ids).not.toContain("payment-continuity-plan");
     expect(PUBLIC_UPDATE_GROUPS.map(group => group.id)).not.toContain("payment-roadmap");
-    const screen = render(<UpdatesPage />);
+    const screen = await render(<UpdatesPage />);
     expect(screen.queryByRole("tab", { name: "Payment roadmap" })).toBeNull();
     expect(screen.getByRole("tab", { name: "Billing & checkout" })).toBeTruthy();
     expect(ids).toEqual(expect.arrayContaining([
@@ -427,18 +427,26 @@ describe("public Updates page", () => {
     );
   });
 
-  it("shows release age, updates after midnight and leaves unreleased plans undated", () => {
-    jest.useFakeTimers().setSystemTime(new Date(2026, 9, 5, 23, 59, 30));
-    const screen = render(<UpdatesPage />);
-    expect(screen.getAllByText(/Released today · 0 days ago/).length).toBeGreaterThan(0);
-    act(() => jest.advanceTimersByTime(60_000));
-    expect(screen.getAllByText(/Released 1 day ago/).length).toBeGreaterThan(0);
-    fireEvent.press(screen.getByRole("tab", { name: "Course gifts" }));
-    expect(screen.queryByText(/Latest release:/)).toBeNull();
-    expect(screen.getAllByText("Not released yet").length).toBeGreaterThan(0);
-    screen.unmount();
-    expect(jest.getTimerCount()).toBe(0);
-    jest.useRealTimers();
+  it("shows release age, updates after midnight and leaves unreleased plans undated", async () => {
+    jest.useFakeTimers({ doNotFake: ["queueMicrotask", "setImmediate"] }).setSystemTime(new Date(2026, 9, 5, 23, 59, 30));
+    try {
+      const screen = await render(<UpdatesPage />);
+      try {
+        expect(screen.getAllByText(/Released today · 0 days ago/).length).toBeGreaterThan(0);
+        await act(() => {
+          jest.advanceTimersByTime(60_000);
+        });
+        expect(screen.getAllByText(/Released 1 day ago/).length).toBeGreaterThan(0);
+        await fireEvent.press(screen.getByRole("tab", { name: "Course gifts" }));
+        expect(screen.queryByText(/Latest release:/)).toBeNull();
+        expect(screen.getAllByText("Not released yet").length).toBeGreaterThan(0);
+      } finally {
+        await screen.unmount();
+      }
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
   it("groups the audit delta without claiming missing customer proof is complete", () => {
     const group = PUBLIC_UPDATE_GROUPS.find((entry) => entry.id === "public-website");
@@ -633,7 +641,7 @@ describe("public Updates page", () => {
       "orders, payments, prices and the layout stay unchanged"
     );
   });
-  it("keeps ongoing Lives development and later additions out of released work", () => {
+  it("keeps ongoing Lives development and later additions out of released work", async () => {
     const later = PUBLIC_UPDATE_SECTIONS[PUBLIC_UPDATE_SECTIONS.length - 1];
     expect(later.id).toBe("lives-planned");
     expect(later.description).toContain(
@@ -653,9 +661,9 @@ describe("public Updates page", () => {
         entry.id
       );
     }
-    const screen = render(<UpdatesPage />);
-    fireEvent.press(screen.getByRole("tab", { name: "Future Lives" }));
-    fireEvent.press(
+    const screen = await render(<UpdatesPage />);
+    await fireEvent.press(screen.getByRole("tab", { name: "Future Lives" }));
+    await fireEvent.press(
       screen.getByRole("button", { name: "Show Future Lives detailed history" })
     );
     expect(screen.getByRole("header", { name: "Lives · Development and later roadmap" })).toBeTruthy();
@@ -686,8 +694,8 @@ describe("public Updates page", () => {
     expect(note?.summary).toContain("does not publish anything");
     expect(note?.summary).toContain("server publication rules stay unchanged");
   });
-  it("shows milestone summaries first and retains dated history within each tab", () => {
-    const screen = render(<UpdatesPage />);
+  it("shows milestone summaries first and retains dated history within each tab", async () => {
+    const screen = await render(<UpdatesPage />);
     expect(screen.getByRole("header", { name: "Updates" })).toBeTruthy();
     expect(screen.getByText(`Last updated ${PUBLIC_UPDATES_REVIEWED}`)).toBeTruthy();
     expect(
@@ -706,7 +714,7 @@ describe("public Updates page", () => {
       "course-gifting"
     );
     for (const group of PUBLIC_UPDATE_GROUPS) {
-      fireEvent.press(screen.getByRole("tab", { name: group.tab }));
+      await fireEvent.press(screen.getByRole("tab", { name: group.tab }));
       expect(screen.getByText(UPDATE_STATUS_LABELS[group.status])).toBeTruthy();
       expect(screen.getByText(group.next)).toBeTruthy();
       const history = screen.getByRole("button", {
@@ -716,7 +724,7 @@ describe("public Updates page", () => {
       expect(
         screen.getByRole("tab", { name: group.tab }).props.accessibilityState.selected
       ).toBe(true);
-      fireEvent.press(history);
+      await fireEvent.press(history);
       expect(
         screen.getByRole("button", { name: `Hide ${group.tab} detailed history` }).props
           .accessibilityState.expanded
@@ -748,26 +756,26 @@ describe("public Updates page", () => {
     );
   });
 
-  it("collapses history when switching groups and supports overview shortcuts", () => {
-    const screen = render(<UpdatesPage />);
-    fireEvent.press(screen.getByRole("button", { name: "View Courses milestone" }));
+  it("collapses history when switching groups and supports overview shortcuts", async () => {
+    const screen = await render(<UpdatesPage />);
+    await fireEvent.press(screen.getByRole("button", { name: "View Courses milestone" }));
     expect(
       screen.getByRole("tab", { name: "Courses" }).props.accessibilityState.selected
     ).toBe(true);
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Show Courses detailed history" })
     );
     const courseTitle = PUBLIC_UPDATE_SECTIONS[0].entries.find(
       (entry) => entry.id === "course-media-playback-recovery"
     )!.title;
     expect(screen.getByText(courseTitle)).toBeTruthy();
-    fireEvent.press(screen.getByRole("tab", { name: "Billing & checkout" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Billing & checkout" }));
     expect(screen.queryByText(courseTitle)).toBeNull();
     expect(
       screen.getByRole("button", { name: "Show Billing & checkout detailed history" })
         .props.accessibilityState.expanded
     ).toBe(false);
-    fireEvent.press(screen.getByRole("tab", { name: "Courses" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Courses" }));
     expect(
       screen.getByRole("button", { name: "Show Courses detailed history" }).props
         .accessibilityState.expanded
@@ -1225,7 +1233,15 @@ describe("public Updates page", () => {
   });
 
   it("keeps unverified date and sharing follow-ups separate from live fixes", () => {
-    const live = JSON.stringify(PUBLIC_UPDATE_SECTIONS[0].entries);
+    const released = PUBLIC_UPDATE_SECTIONS[0].entries;
+    const timelineId = "timeline-calendar-date-exports";
+    expect(released.find((entry) => entry.id === timelineId)?.summary).toContain(
+      "Timeline HTML downloads on the website now preserve saved calendar dates."
+    );
+    // The released slug contains "calendar-date". Still check every public word.
+    const live = JSON.stringify(
+      released.map((entry) => (entry.id === timelineId ? { ...entry, id: "" } : entry))
+    );
     const planned = PUBLIC_UPDATE_SECTIONS[2].entries.find(
       (entry) => entry.id === "timeline-improvements"
     );

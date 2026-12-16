@@ -50,7 +50,7 @@ describe("BillingHome complimentary access", () => {
       canStartCheckout: false
     });
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(screen.getByText("Access type: Complimentary")).toBeTruthy()
@@ -82,7 +82,7 @@ describe("BillingHome complimentary access", () => {
 
   it("shows a scheduled gift separately without changing paid billing controls", async () => {
     (getSubscription as jest.Mock).mockResolvedValue(paidSubscription);
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
     expect(await screen.findByText("Scheduled complimentary gift")).toBeTruthy();
     expect(screen.getByText("One year of Personal Pro")).toBeTruthy();
     expect(
@@ -112,7 +112,7 @@ describe("BillingHome complimentary access", () => {
         blockCode: "PRIVATE_PROVIDER_REASON"
       }
     });
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
     expect(
       await screen.findByText(/This gift needs Admin review before it can start/)
     ).toBeTruthy();
@@ -135,7 +135,7 @@ describe("BillingHome complimentary access", () => {
       ...paidSubscription,
       scheduledComplimentaryAccess: { ...scheduled, ...override }
     });
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
     await waitFor(() => expect(screen.getByText("Status: active")).toBeTruthy());
     expect(screen.queryByText("Scheduled complimentary gift")).toBeNull();
     expect(
@@ -148,9 +148,9 @@ describe("BillingHome complimentary access", () => {
     (getSubscription as jest.Mock)
       .mockResolvedValueOnce(paidSubscription)
       .mockResolvedValueOnce({ ...paidSubscription, scheduledComplimentaryAccess: null });
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
     expect(await screen.findByText("Scheduled complimentary gift")).toBeTruthy();
-    fireEvent.press(screen.getByText("Refresh Status"));
+    await fireEvent.press(screen.getByText("Refresh Status"));
     await waitFor(() => expect(getSubscription).toHaveBeenCalledTimes(2));
     expect(screen.queryByText("Scheduled complimentary gift")).toBeNull();
     expect(

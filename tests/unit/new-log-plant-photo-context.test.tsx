@@ -1,14 +1,12 @@
 import React from "react";
 import { AppState, Platform, StyleSheet } from "react-native";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 
 import NewLogScreen, { createNewLogStyles } from "@/app/home/personal/(tabs)/logs/new";
-import CalendarDateField from "@/components/forms/CalendarDateField";
 import { localCalendarDate } from "@/features/grows/routeUtils";
-import {
-  createToolPlantContextPickerStyles,
-  ToolPlantContextPicker
-} from "@/features/personal/tools/ToolPlantContextPicker";
+import { createToolPlantContextPickerStyles } from "@/features/personal/tools/ToolPlantContextPicker";
 import { getThemePalette } from "@/theme/appTheme";
 import * as photoStorage from "@/features/personal/logs/journalPhotoDraft";
 import * as nativePhotoStorage from "@/features/personal/logs/journalNativePhotoDraft";
@@ -35,11 +33,11 @@ const mockDeviceRead = jest.fn();
 const mockDeviceWrite = jest.fn();
 const mockDeviceRemove = jest.fn();
 
-type TestScreen = ReturnType<typeof render>;
+type TestScreen = Awaited<ReturnType<typeof render>>;
 
 async function pressCreateLog(screen: TestScreen) {
   await waitFor(() => expect(screen.getByLabelText("Create log")).toBeEnabled());
-  fireEvent.press(screen.getByLabelText("Create log"));
+  await fireEvent.press(screen.getByLabelText("Create log"));
 }
 
 function webPhotoFixture() {
@@ -70,15 +68,45 @@ function deferred<T = any>() {
   return { promise, resolve, reject };
 }
 
-function fillDraft(screen: TestScreen, title = "Draft canopy check") {
-  fireEvent.changeText(screen.getByLabelText("Log title"), title);
-  fireEvent.changeText(screen.getByLabelText("Log notes"), "Keep these draft notes.");
-  act(() => screen.UNSAFE_getByType(CalendarDateField).props.onChange("2026-01-12"));
-  fireEvent.press(screen.getByLabelText("Log type feed"));
+async function selectCalendarDay(screen: TestScreen, date: string) {
+  const [year, month] = date.split("-").map(Number);
+  await fireEvent.press(screen.getByLabelText("Log date"));
+  if (Platform.OS === "web") {
+    // The native test host omits web selects. The 15th is always in the visible month.
+    const middle = screen.getByLabelText(/^Log date day \d{4}-\d{2}-15$/);
+    const visible = String(middle.props.accessibilityLabel).slice(-10);
+    const [currentYear, currentMonth] = visible.split("-").map(Number);
+    const delta = (year - currentYear) * 12 + month - currentMonth;
+    const arrow = delta < 0 ? "Log date previous month" : "Log date next month";
+    for (let i = 0; i < Math.abs(delta); i++) {
+      await fireEvent.press(screen.getByLabelText(arrow));
+    }
+  } else {
+    await fireEvent(screen.getByLabelText("Log date year"), "valueChange", year);
+    await fireEvent(screen.getByLabelText("Log date month"), "valueChange", month);
+  }
+  await fireEvent.press(screen.getByLabelText(`Log date day ${date}`));
+}
+
+function displayedLogDate(screen: TestScreen, date: string) {
+  const display = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
+  return within(screen.getByLabelText("Log date")).getByText(display, { exact: true });
+}
+
+async function fillDraft(screen: TestScreen, title = "Draft canopy check") {
+  await fireEvent.changeText(screen.getByLabelText("Log title"), title);
+  await fireEvent.changeText(screen.getByLabelText("Log notes"), "Keep these draft notes.");
+  await selectCalendarDay(screen, "2026-01-12");
+  await fireEvent.press(screen.getByLabelText("Log date use selected date"));
+  await fireEvent.press(screen.getByLabelText("Log type feed"));
 }
 
 async function attachPhoto(screen: TestScreen) {
-  fireEvent.press(screen.getByLabelText("Attach log photos"));
+  await fireEvent.press(screen.getByLabelText("Attach log photos"));
   await waitFor(() =>
     expect(screen.getByLabelText("Remove attached photo 1")).toBeTruthy()
   );
@@ -88,9 +116,7 @@ function expectEmptyDraft(screen: TestScreen) {
   expect(screen.getByLabelText("Log title").props.value).toBe("");
   expect(screen.getByLabelText("Log notes").props.value).toBe("");
   expect(screen.getByLabelText("Photo URL").props.value).toBe("");
-  expect(screen.UNSAFE_getByType(CalendarDateField).props.value).toBe(
-    localCalendarDate()
-  );
+  expect(displayedLogDate(screen, localCalendarDate())).toBeTruthy();
   expect(screen.queryByLabelText("Remove attached photo 1")).toBeNull();
   expect(screen.queryByText(/Suggestions \|/)).toBeNull();
 }
@@ -98,15 +124,24 @@ function expectEmptyDraft(screen: TestScreen) {
 function expectRetainedDraft(screen: TestScreen) {
   expect(screen.getByLabelText("Log title").props.value).toBe("Draft canopy check");
   expect(screen.getByLabelText("Log notes").props.value).toBe("Keep these draft notes.");
-  expect(screen.UNSAFE_getByType(CalendarDateField).props.value).toBe("2026-01-12");
+  expect(displayedLogDate(screen, "2026-01-12")).toBeTruthy();
   expect(screen.getByLabelText("Remove attached photo 1")).toBeTruthy();
 }
 
-function pressCallback(screen: TestScreen, label: string): () => unknown {
-  let node: any = screen.getByLabelText(label);
-  while (node && typeof node.props.onPress !== "function") node = node.parent;
-  if (!node) throw new Error(`No press callback for ${label}`);
-  return node.props.onPress;
+function actionHandler(screen: TestScreen, label: string, event = "press") {
+  const target = screen.getByLabelText(label);
+  const handler = isInstanceMounted(target)
+    ? findEventHandler(target, event, { bubbles: true }).handler
+    : null;
+  if (!handler) throw new Error(`No enabled ${event} handler for ${label}`);
+  return handler;
+}
+
+async function startPendingPress(screen: TestScreen, label: string) {
+  await act(() => {
+    // Commit the press while the test still controls when the request settles.
+    void actionHandler(screen, label)();
+  });
 }
 
 jest.mock("expo-router", () => ({
@@ -303,10 +338,10 @@ describe("NewLogScreen plant/photo context", () => {
 
   describe("Discard text draft", () => {
     async function withDraft() {
-      const form = render(<NewLogScreen />);
-      fillDraft(form);
+      const form = await render(<NewLogScreen />);
+      await fillDraft(form);
       await waitFor(() => expect(form.getByText("Save text draft on this device")).toBeEnabled());
-      fireEvent.press(form.getByText("Save text draft on this device"));
+      await fireEvent.press(form.getByText("Save text draft on this device"));
       await form.findByText("Text draft saved on this device.");
       const key = [...mockDeviceStorage.keys()].find((id) =>
         id.startsWith("personal-journal-device-v2:")
@@ -318,11 +353,11 @@ describe("NewLogScreen plant/photo context", () => {
 
     it("cancels without changing saved text or current edits", async () => {
       const { form, key, raw } = await withDraft();
-      fireEvent.changeText(form.getByLabelText("Log title"), "Unsaved edit");
-      fireEvent.press(form.getByText("Discard text draft"));
+      await fireEvent.changeText(form.getByLabelText("Log title"), "Unsaved edit");
+      await fireEvent.press(form.getByText("Discard text draft"));
       expect(form.getByText("Discard this text draft?")).toBeTruthy();
       expect(form.getByText(/Draft canopy check · 2026-01-12/)).toBeTruthy();
-      fireEvent.press(form.getByText("Cancel"));
+      await fireEvent.press(form.getByText("Cancel"));
       expect(form.queryByText("Confirm discard")).toBeNull();
       expect(form.getByLabelText("Log title").props.value).toBe("Unsaved edit");
       expect(mockDeviceStorage.get(key)).toBe(raw);
@@ -336,9 +371,9 @@ describe("NewLogScreen plant/photo context", () => {
       expect(other).not.toBe(key);
       mockDeviceStorage.set(other, raw);
       await attachPhoto(form);
-      fireEvent.changeText(form.getByLabelText("Log notes"), "Keep my newer form text");
-      fireEvent.press(form.getByText("Discard text draft"));
-      fireEvent.press(form.getByText("Confirm discard"));
+      await fireEvent.changeText(form.getByLabelText("Log notes"), "Keep my newer form text");
+      await fireEvent.press(form.getByText("Discard text draft"));
+      await fireEvent.press(form.getByText("Confirm discard"));
       await form.findByText("Text draft discarded from this device.");
       expect(mockDeviceRemove).toHaveBeenCalledTimes(1);
       expect(mockDeviceRemove).toHaveBeenCalledWith(key);
@@ -349,14 +384,14 @@ describe("NewLogScreen plant/photo context", () => {
       expect(form.getByLabelText("Remove attached photo 1")).toBeTruthy();
       expect(mockPersistImageUris).not.toHaveBeenCalled();
       expect(mockCreatePersonalLog).not.toHaveBeenCalled();
-      fireEvent.press(form.getByText("Save text draft on this device"));
+      await fireEvent.press(form.getByText("Save text draft on this device"));
       await form.findByText("Text draft saved on this device.");
       expect(JSON.parse(mockDeviceStorage.get(key)!).saveKey).not.toBe(JSON.parse(raw).saveKey);
     });
 
     it.each(["revision", "attempt"] as const)("protects a concurrent %s change", async (change) => {
       const { form, key, raw } = await withDraft();
-      fireEvent.press(form.getByText("Discard text draft"));
+      await fireEvent.press(form.getByText("Discard text draft"));
       const updated = JSON.parse(raw);
       if (change === "attempt") updated.attempted = true;
       else {
@@ -364,12 +399,12 @@ describe("NewLogScreen plant/photo context", () => {
         updated.title = "Newer draft from another tab";
       }
       mockDeviceStorage.set(key, JSON.stringify(updated));
-      fireEvent.press(form.getByText("Confirm discard"));
+      await fireEvent.press(form.getByText("Confirm discard"));
       await form.findByText("The saved draft changed. Review it again before discarding.");
       expect(form.queryByText("Confirm discard")).toBeNull();
       expect(mockDeviceRemove).not.toHaveBeenCalled();
       expect(mockDeviceStorage.get(key)).toBe(JSON.stringify(updated));
-      fireEvent.press(form.getByText("Reopen text draft"));
+      await fireEvent.press(form.getByText("Reopen text draft"));
       expect(form.getByLabelText("Log title").props.value).toBe(updated.title);
       if (change === "attempt") expect(form.queryByText("Discard text draft")).toBeNull();
     });
@@ -377,8 +412,8 @@ describe("NewLogScreen plant/photo context", () => {
     it("preserves the copy on a storage failure and requires fresh confirmation", async () => {
       const { form, key, raw } = await withDraft();
       mockDeviceRemove.mockRejectedValueOnce(new Error("Storage busy"));
-      fireEvent.press(form.getByText("Discard text draft"));
-      fireEvent.press(form.getByText("Confirm discard"));
+      await fireEvent.press(form.getByText("Discard text draft"));
+      await fireEvent.press(form.getByText("Confirm discard"));
       await form.findByText("Couldn’t discard the text draft. Please try again.");
       expect(mockDeviceStorage.get(key)).toBe(raw);
       expect(form.queryByText("Confirm discard")).toBeNull();
@@ -388,14 +423,14 @@ describe("NewLogScreen plant/photo context", () => {
 
     it("does not expose confirmation to another grow or an unverified session", async () => {
       const { form, key, raw } = await withDraft();
-      fireEvent.press(form.getByText("Discard text draft"));
+      await fireEvent.press(form.getByText("Discard text draft"));
       mockVerifiedJournalSession = false;
-      form.rerender(<NewLogScreen />);
+      await form.rerender(<NewLogScreen />);
       expect(form.queryByText("Confirm discard")).toBeNull();
       expect(form.queryByText("Discard text draft")).toBeNull();
       mockVerifiedJournalSession = true;
       mockSearchParams = { growId: "grow-2" };
-      form.rerender(<NewLogScreen />);
+      await form.rerender(<NewLogScreen />);
       await act(async () => {});
       expect(form.queryByText("Confirm discard")).toBeNull();
       expect(form.queryByText("Discard text draft")).toBeNull();
@@ -418,34 +453,34 @@ describe("NewLogScreen plant/photo context", () => {
     mockJournalAccount = "private-account-a";
     mockListPersonalPlants.mockRejectedValue(new Error("Offline"));
     mockListToolRuns.mockRejectedValue(new Error("Offline"));
-    const screen = render(<NewLogScreen />);
-    fillDraft(screen);
+    const screen = await render(<NewLogScreen />);
+    await fillDraft(screen);
     await attachPhoto(screen);
-    fireEvent.press(screen.getByText("Save text draft on this device"));
+    await fireEvent.press(screen.getByText("Save text draft on this device"));
     await screen.findByText("Text draft saved on this device.");
     expect(mockCreatePersonalLog).not.toHaveBeenCalled();
     expect(mockPersistImageUris).not.toHaveBeenCalled();
     expect([...mockDeviceStorage.values()].join("")).not.toContain("olive-leaf");
-    screen.unmount();
+    await screen.unmount();
 
     mockJournalAccount = "private-account-b";
-    const other = render(<NewLogScreen />);
+    const other = await render(<NewLogScreen />);
     await act(async () => {});
     expect(other.queryByText("Reopen text draft")).toBeNull();
     expect(other.getByLabelText("Log notes").props.value).toBe("");
 
     mockJournalAccount = "private-account-a";
     mockSearchParams = { growId: "grow-other" };
-    other.rerender(<NewLogScreen />);
+    await other.rerender(<NewLogScreen />);
     await act(async () => {});
     expect(other.queryByText("Reopen text draft")).toBeNull();
 
     mockSearchParams = { growId: "grow-1" };
-    other.rerender(<NewLogScreen />);
-    fireEvent.press(await other.findByText("Reopen text draft"));
+    await other.rerender(<NewLogScreen />);
+    await fireEvent.press(await other.findByText("Reopen text draft"));
     expect(other.getByLabelText("Log title").props.value).toBe("Draft canopy check");
     expect(other.getByLabelText("Log notes").props.value).toBe("Keep these draft notes.");
-    expect(other.UNSAFE_getByType(CalendarDateField).props.value).toBe("2026-01-12");
+    expect(displayedLogDate(other, "2026-01-12")).toBeTruthy();
     expect(other.queryByLabelText("Remove attached photo 1")).toBeNull();
     expect(mockCreatePersonalLog).not.toHaveBeenCalled();
   });
@@ -453,21 +488,21 @@ describe("NewLogScreen plant/photo context", () => {
   it("reuses a reopened device-draft save key after a lost response and clears it on confirmation", async () => {
     mockJournalAccount = "private-account-a";
     mockCreatePersonalLog.mockRejectedValueOnce(new Error("Lost response"));
-    const original = render(<NewLogScreen />);
-    fillDraft(original);
+    const original = await render(<NewLogScreen />);
+    await fillDraft(original);
     await act(async () => {});
-    fireEvent.press(original.getByText("Save text draft on this device"));
+    await fireEvent.press(original.getByText("Save text draft on this device"));
     await original.findByText("Text draft saved on this device.");
     await pressCreateLog(original);
     await original.findByText("Check earlier save");
     const first = mockCreatePersonalLog.mock.calls[0][0];
-    original.unmount();
+    await original.unmount();
     for (const key of mockDeviceStorage.keys()) {
       if (key.startsWith("personal-journal-save-v1:")) mockDeviceStorage.delete(key);
     }
 
-    const reopened = render(<NewLogScreen />);
-    fireEvent.press(await reopened.findByText("Reopen text draft"));
+    const reopened = await render(<NewLogScreen />);
+    await fireEvent.press(await reopened.findByText("Reopen text draft"));
     await reopened.findByText("Check earlier save");
     await pressCreateLog(reopened);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
@@ -484,28 +519,29 @@ describe("NewLogScreen plant/photo context", () => {
     mockJournalAccount = "private-account-a";
     const earlierSave = deferred();
     mockCreatePersonalLog.mockReturnValueOnce(earlierSave.promise);
-    const previous = render(<NewLogScreen />);
-    fillDraft(previous, "First draft");
+    const previous = await render(<NewLogScreen />);
+    await fillDraft(previous, "First draft");
     await act(async () => {});
-    fireEvent.press(previous.getByText("Save text draft on this device"));
+    await fireEvent.press(previous.getByText("Save text draft on this device"));
     await previous.findByText("Text draft saved on this device.");
-    await pressCreateLog(previous);
+    await waitFor(() => expect(previous.getByLabelText("Create log")).toBeEnabled());
+    await startPendingPress(previous, "Create log");
     await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1));
-    previous.unmount();
+    await previous.unmount();
 
-    const replacement = render(<NewLogScreen />);
-    fillDraft(replacement, "Replacement draft");
-    fireEvent.press(
+    const replacement = await render(<NewLogScreen />);
+    await fillDraft(replacement, "Replacement draft");
+    await fireEvent.press(
       await replacement.findByText("Replace the text draft on this device")
     );
     await replacement.findByText("Text draft saved on this device.");
     await act(async () => {
       earlierSave.resolve({ id: "log-1" });
     });
-    replacement.unmount();
+    await replacement.unmount();
 
-    const later = render(<NewLogScreen />);
-    fireEvent.press(await later.findByText("Reopen text draft"));
+    const later = await render(<NewLogScreen />);
+    await fireEvent.press(await later.findByText("Reopen text draft"));
     expect(later.getByLabelText("Log title").props.value).toBe("Replacement draft");
   });
 
@@ -532,8 +568,8 @@ describe("NewLogScreen plant/photo context", () => {
           revision,
           attachments: attachments.map((photo, index) => ({
             uri: "file:///documents/" + revision + "/photo-" + index + ".jpg",
-            width: photo.width,
-            height: photo.height,
+            width: photo.width ?? null,
+            height: photo.height ?? null,
             mimeType: "image/jpeg",
             nativePickerFile: true,
             sizeBytes: 10
@@ -546,9 +582,9 @@ describe("NewLogScreen plant/photo context", () => {
       .spyOn(nativePhotoStorage, "openNativeJournalPhotoStore")
       .mockResolvedValue({ read, write, clear });
     try {
-      const initial = render(<NewLogScreen />);
+      const initial = await render(<NewLogScreen />);
       await attachPhoto(initial);
-      fireEvent.press(initial.getByText("Save selected photos on this device"));
+      await fireEvent.press(initial.getByText("Save selected photos on this device"));
       await initial.findByText("Photo draft saved on this device.");
       expect(open).toHaveBeenCalledWith({
         accountId: "private-account-a",
@@ -559,28 +595,28 @@ describe("NewLogScreen plant/photo context", () => {
         initial.getByLabelText("Attached journal photo 1").props.source.uri
       ).toContain("file:///documents/");
       expect(mockPersistImageUris).not.toHaveBeenCalled();
-      initial.unmount();
+      await initial.unmount();
 
       mockVerifiedJournalSession = false;
-      const inactive = render(<NewLogScreen />);
+      const inactive = await render(<NewLogScreen />);
       await act(async () => {});
       expect(inactive.queryByText("Reopen saved photos")).toBeNull();
       expect(open).toHaveBeenCalledTimes(1);
-      inactive.unmount();
+      await inactive.unmount();
       mockVerifiedJournalSession = true;
 
-      const active = render(<NewLogScreen />);
-      fireEvent.press(await active.findByText("Reopen saved photos"));
+      const active = await render(<NewLogScreen />);
+      await fireEvent.press(await active.findByText("Reopen saved photos"));
       await active.findByLabelText("Remove attached photo 1");
       expect(read).toHaveBeenCalledWith(true);
       const previousRevision = write.mock.calls[0][0];
-      fireEvent.press(active.getByText("Discard saved photos"));
+      await fireEvent.press(active.getByText("Discard saved photos"));
       await active.findByText("Saved photo draft discarded.");
       expect(clear).toHaveBeenCalledWith(previousRevision);
       expect(active.queryByLabelText("Remove attached photo 1")).toBeNull();
 
       await attachPhoto(active);
-      fireEvent.press(active.getByText("Save selected photos on this device"));
+      await fireEvent.press(active.getByText("Save selected photos on this device"));
       await active.findByText("Photo draft saved on this device.");
       const secondRevision = write.mock.calls[1][0];
       const stableUri = "file:///documents/" + secondRevision + "/photo-0.jpg";
@@ -589,12 +625,12 @@ describe("NewLogScreen plant/photo context", () => {
         options.onUploaded(stableUri, "/uploads/approved.png", {});
         return ["/uploads/approved.png"];
       });
-      fillDraft(active);
+      await fillDraft(active);
       await pressCreateLog(active);
       await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
       expect(clear).toHaveBeenLastCalledWith(secondRevision);
       expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1);
-      active.unmount();
+      await active.unmount();
     } finally {
       open.mockRestore();
       Object.defineProperty(Platform, "OS", platform);
@@ -640,22 +676,22 @@ describe("NewLogScreen plant/photo context", () => {
       assets: [{ uri: "blob:ephemeral-picker", file: bytes, width: 2, height: 3 }]
     });
     try {
-      const screen = render(<NewLogScreen />);
+      const screen = await render(<NewLogScreen />);
       await attachPhoto(screen);
-      fireEvent.press(screen.getByText("Save selected photos on this device"));
+      await fireEvent.press(screen.getByText("Save selected photos on this device"));
       await screen.findByText("Photo draft saved on this device.");
       expect([...saved.values()][0].photos[0].bytes).toBe(bytes);
       expect(mockCreatePersonalLog).not.toHaveBeenCalled();
       expect(mockPersistImageUris).not.toHaveBeenCalled();
-      screen.unmount();
+      await screen.unmount();
 
       mockJournalAccount = "private-account-b";
-      const reopened = render(<NewLogScreen />);
+      const reopened = await render(<NewLogScreen />);
       await act(async () => {});
       expect(reopened.queryByText("Reopen saved photos")).toBeNull();
       mockJournalAccount = "private-account-a";
-      reopened.rerender(<NewLogScreen />);
-      fireEvent.press(await reopened.findByText("Reopen saved photos"));
+      await reopened.rerender(<NewLogScreen />);
+      await fireEvent.press(await reopened.findByText("Reopen saved photos"));
       await reopened.findByLabelText("Remove attached photo 1");
       expect(previews).toHaveBeenCalledTimes(1);
       expect(mockPersistImageUris).not.toHaveBeenCalled();
@@ -664,7 +700,7 @@ describe("NewLogScreen plant/photo context", () => {
         options.onUploaded("blob:reopened-attachment", "/uploads/logo.png", {});
         return ["/uploads/logo.png"];
       });
-      fillDraft(reopened);
+      await fillDraft(reopened);
       await pressCreateLog(reopened);
       await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
       expect(mockCreatePersonalLog).toHaveBeenCalledWith(
@@ -675,7 +711,7 @@ describe("NewLogScreen plant/photo context", () => {
       );
       expect(clear).toHaveBeenCalledTimes(1);
       expect(saved.size).toBe(0);
-      reopened.unmount();
+      await reopened.unmount();
     } finally {
       capable.mockRestore();
       read.mockRestore();
@@ -713,15 +749,15 @@ describe("NewLogScreen plant/photo context", () => {
         saved.get(key)?.revision === revision && saved.delete(key)
       );
     try {
-      const screen = render(<NewLogScreen />);
+      const screen = await render(<NewLogScreen />);
       await screen.findByText("Discard saved photos");
       saved.set(ownerKey, makeDraft("replacement"));
-      fireEvent.press(screen.getByText("Discard saved photos"));
+      await fireEvent.press(screen.getByText("Discard saved photos"));
       await screen.findByText("The saved photo draft changed. Check it before discarding.");
       expect(clear).toHaveBeenNthCalledWith(1, ownerKey, "observed");
       expect(saved.get(ownerKey)?.revision).toBe("replacement");
 
-      fireEvent.press(screen.getByText("Discard saved photos"));
+      await fireEvent.press(screen.getByText("Discard saved photos"));
       await screen.findByText("Saved photo draft discarded.");
       expect(clear).toHaveBeenNthCalledWith(2, ownerKey, "replacement");
       expect([...saved.keys()]).toEqual([anotherOwnerKey, anotherEnvironmentKey, legacyKey]);
@@ -729,7 +765,7 @@ describe("NewLogScreen plant/photo context", () => {
       expect(read.mock.calls).toEqual([[ownerKey], [ownerKey]]);
       expect(mockCreatePersonalLog).not.toHaveBeenCalled();
       expect(mockPersistImageUris).not.toHaveBeenCalled();
-      screen.unmount();
+      await screen.unmount();
     } finally {
       capable.mockRestore();
       read.mockRestore();
@@ -741,22 +777,23 @@ describe("NewLogScreen plant/photo context", () => {
   it("stops the explicit journal write when the originating photo session leaves", async () => {
     const upload = deferred<string[]>();
     mockPersistImageUris.mockReturnValueOnce(upload.promise);
-    const screen = render(<NewLogScreen />);
-    fillDraft(screen);
+    const screen = await render(<NewLogScreen />);
+    await fillDraft(screen);
     await attachPhoto(screen);
-    await pressCreateLog(screen);
+    await waitFor(() => expect(screen.getByLabelText("Create log")).toBeEnabled());
+    await startPendingPress(screen, "Create log");
     await waitFor(() => expect(mockPersistImageUris).toHaveBeenCalledTimes(1));
     const session = mockPersistImageUris.mock.calls[0][1].journalSession;
     expect(session.bearer).toBe("synthetic-owner-token");
 
     mockJournalAccount = "private-account-b";
     mockJournalBearer = "replacement-owner-token";
-    screen.rerender(<NewLogScreen />);
+    await screen.rerender(<NewLogScreen />);
     expect(session.signal.aborted).toBe(true);
     await act(async () => upload.resolve(["/uploads/old-account.jpg"]));
     expect(mockCreatePersonalLog).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
-    screen.unmount();
+    await screen.unmount();
   });
 
   it("keeps a saved draft private until explicit queueing and syncs the queued text when the app returns", async () => {
@@ -775,10 +812,10 @@ describe("NewLogScreen plant/photo context", () => {
       });
     AppState.currentState = "background";
     try {
-      const screen = render(<NewLogScreen />);
-      fillDraft(screen);
+      const screen = await render(<NewLogScreen />);
+      await fillDraft(screen);
       await act(async () => {});
-      fireEvent.press(screen.getByText("Save text draft on this device"));
+      await fireEvent.press(screen.getByText("Save text draft on this device"));
       await screen.findByText("Text draft saved on this device.");
       expect(mockCreatePersonalLog).not.toHaveBeenCalled();
       const saved = [...mockDeviceStorage].find(([key]) =>
@@ -786,12 +823,12 @@ describe("NewLogScreen plant/photo context", () => {
       );
       const saveKey = JSON.parse(saved![1]).saveKey;
 
-      fireEvent.press(screen.getByText("Queue text entry"));
+      await fireEvent.press(screen.getByText("Queue text entry"));
       await screen.findByText("Draft canopy check · Pending");
       expect(mockCreatePersonalLog).not.toHaveBeenCalled();
-      screen.unmount();
+      await screen.unmount();
 
-      const reopened = render(<NewLogScreen />);
+      const reopened = await render(<NewLogScreen />);
       await reopened.findByText("Draft canopy check · Pending");
       expect(reopened.queryByText("Reopen text draft")).toBeNull();
       await act(async () => {
@@ -808,7 +845,7 @@ describe("NewLogScreen plant/photo context", () => {
         date: "2026-01-12"
       });
       expect(mockPersistImageUris).not.toHaveBeenCalled();
-      reopened.unmount();
+      await reopened.unmount();
     } finally {
       AppState.currentState = before;
       event.mockRestore();
@@ -818,10 +855,10 @@ describe("NewLogScreen plant/photo context", () => {
   it("reports local storage failure and keeps the draft and online save available", async () => {
     mockJournalAccount = "private-account-a";
     mockDeviceWrite.mockRejectedValueOnce(new Error("Storage full"));
-    const screen = render(<NewLogScreen />);
-    fillDraft(screen);
+    const screen = await render(<NewLogScreen />);
+    await fillDraft(screen);
     await act(async () => {});
-    fireEvent.press(screen.getByText("Save text draft on this device"));
+    await fireEvent.press(screen.getByText("Save text draft on this device"));
     await screen.findByText("Couldn’t save the text draft on this device.");
     expect(screen.getByLabelText("Log notes").props.value).toBe(
       "Keep these draft notes."
@@ -832,8 +869,8 @@ describe("NewLogScreen plant/photo context", () => {
 
   it("reuses the save reference after a lost reply and renews it after a confirmed save", async () => {
     mockCreatePersonalLog.mockRejectedValueOnce(new Error("Reply lost"));
-    const screen = render(<NewLogScreen />);
-    fillDraft(screen);
+    const screen = await render(<NewLogScreen />);
+    await fillDraft(screen);
     await attachPhoto(screen);
     await pressCreateLog(screen);
     await screen.findByText("Check earlier save");
@@ -843,7 +880,7 @@ describe("NewLogScreen plant/photo context", () => {
     await pressCreateLog(screen);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
     expect(mockCreatePersonalLog.mock.calls[1][0]).toEqual(first);
-    fillDraft(screen);
+    await fillDraft(screen);
     await attachPhoto(screen);
     await pressCreateLog(screen);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(2));
@@ -856,12 +893,12 @@ describe("NewLogScreen plant/photo context", () => {
     mockCreatePersonalLog.mockRejectedValueOnce(new Error("Reply lost"));
     const logId = "a".repeat(24);
     mockCheckSave.mockResolvedValue({ status: "saved", logId });
-    const screen = render(<NewLogScreen />);
-    fillDraft(screen);
+    const screen = await render(<NewLogScreen />);
+    await fillDraft(screen);
     await pressCreateLog(screen);
-    fireEvent.press(await screen.findByText("Check earlier save"));
+    await fireEvent.press(await screen.findByText("Check earlier save"));
     const firstKey = mockCreatePersonalLog.mock.calls[0][0].clientSaveKey;
-    fireEvent.press(await screen.findByText("Open saved entry"));
+    await fireEvent.press(await screen.findByText("Open saved entry"));
     expect(mockCheckSave).toHaveBeenCalledWith(
       "grow-1",
       firstKey,
@@ -869,8 +906,8 @@ describe("NewLogScreen plant/photo context", () => {
     );
     expect(mockPush).toHaveBeenCalledWith("/home/personal/logs/" + logId);
     expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1);
-    fireEvent.changeText(screen.getByLabelText("Log notes"), "Another watering");
-    fireEvent.press(screen.getByText("Start a separate entry"));
+    await fireEvent.changeText(screen.getByLabelText("Log notes"), "Another watering");
+    await fireEvent.press(screen.getByText("Start a separate entry"));
     await pressCreateLog(screen);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
     expect(mockCreatePersonalLog.mock.calls[1][0]).toMatchObject({
@@ -888,8 +925,8 @@ describe("NewLogScreen plant/photo context", () => {
       })
     );
     mockCreatePersonalLog.mockRejectedValueOnce(new Error("Temporary save failure"));
-    const screen = render(<NewLogScreen />);
-    fillDraft(screen);
+    const screen = await render(<NewLogScreen />);
+    await fillDraft(screen);
     await attachPhoto(screen);
     expect(screen.getByLabelText("Attached journal photo 1").props.source).toEqual({
       uri: "file:///tmp/olive-leaf.jpg"
@@ -918,8 +955,8 @@ describe("NewLogScreen plant/photo context", () => {
       })
     );
     mockCreatePersonalLog.mockRejectedValueOnce(new Error("Temporary save failure"));
-    const screen = render(<NewLogScreen />);
-    fillDraft(screen);
+    const screen = await render(<NewLogScreen />);
+    await fillDraft(screen);
     await attachPhoto(screen);
     await pressCreateLog(screen);
     await waitFor(() => expect(screen.getByText("Temporary save failure")).toBeTruthy());
@@ -943,7 +980,7 @@ describe("NewLogScreen plant/photo context", () => {
       (capability) => capability !== "LOGS_PERSONAL_WRITE"
     );
 
-    const { getByLabelText, getByText, queryByText } = render(<NewLogScreen />);
+    const { getByLabelText, getByText, queryByText } = await render(<NewLogScreen />);
 
     expect(getByText("Shared Back /home/personal/grows/grow-1/journal")).toBeTruthy();
     expect(queryByText("Create journal entries with Pro")).toBeNull();
@@ -953,10 +990,10 @@ describe("NewLogScreen plant/photo context", () => {
         workspaceType: "personal"
       })
     );
-    fireEvent.changeText(getByLabelText("Log title"), "Free grow journal");
-    fireEvent.changeText(getByLabelText("Log notes"), "Basic grow log for free plan.");
+    await fireEvent.changeText(getByLabelText("Log title"), "Free grow journal");
+    await fireEvent.changeText(getByLabelText("Log notes"), "Basic grow log for free plan.");
     await waitFor(() => expect(getByLabelText("Create log")).toBeEnabled());
-    fireEvent.press(getByLabelText("Create log"));
+    await fireEvent.press(getByLabelText("Create log"));
 
     await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalled());
     expect(mockCreatePersonalLog).toHaveBeenCalledWith(
@@ -974,7 +1011,7 @@ describe("NewLogScreen plant/photo context", () => {
     const palette = getThemePalette("night", "dark");
     const styles = createNewLogStyles(palette);
     const plantPickerStyles = createToolPlantContextPickerStyles(palette);
-    const screen = render(<NewLogScreen />);
+    const screen = await render(<NewLogScreen />);
 
     expect(styles.container.backgroundColor).toBe(palette.page);
     expect(styles.input).toEqual(
@@ -1031,19 +1068,17 @@ describe("NewLogScreen plant/photo context", () => {
       StyleSheet.flatten(screen.getByText("Olive patio tree").props.style).color
     ).toBe(palette.accentText);
 
-    fireEvent.press(screen.getByLabelText("Attach log photos"));
+    await fireEvent.press(screen.getByLabelText("Attach log photos"));
     const remove = await screen.findByText("Remove");
     expect(remove).toBeTruthy();
   });
 
   it("creates logs and photo metadata with selected plant context", async () => {
-    const { getByLabelText, getByText } = render(<NewLogScreen />);
+    const { getByLabelText, getByText } = await render(<NewLogScreen />);
 
     expect(getByText("Shared Back /home/personal/grows/grow-1/journal")).toBeTruthy();
     await waitFor(() =>
-      expect(mockListPersonalPlants).toHaveBeenCalledWith(
-        expect.objectContaining({ growId: "grow-1" })
-      )
+      expect(mockListPersonalPlants).toHaveBeenCalledWith({ growId: "grow-1", throwOnError: true })
     );
     await waitFor(() =>
       expect(mockListToolRuns).toHaveBeenCalledWith({
@@ -1052,16 +1087,16 @@ describe("NewLogScreen plant/photo context", () => {
       })
     );
 
-    fireEvent.changeText(getByLabelText("Log title"), "Olive canopy check");
-    fireEvent.changeText(
+    await fireEvent.changeText(getByLabelText("Log title"), "Olive canopy check");
+    await fireEvent.changeText(
       getByLabelText("Log notes"),
       "Checked leaf color and canopy size."
     );
-    fireEvent.press(getByLabelText("Attach log photos"));
+    await fireEvent.press(getByLabelText("Attach log photos"));
     await waitFor(() => expect(getByText("Remove")).toBeTruthy());
 
     await waitFor(() => expect(getByLabelText("Create log")).toBeEnabled());
-    fireEvent.press(getByLabelText("Create log"));
+    await fireEvent.press(getByLabelText("Create log"));
 
     await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalled());
     expect(mockPersistImageUris).toHaveBeenCalledWith(
@@ -1097,17 +1132,17 @@ describe("NewLogScreen plant/photo context", () => {
   it.each(["personal", "commercial"] as const)(
     "clears a saved %s draft on the retained screen and submits the next entry cleanly",
     async (workspace) => {
-      const screen = render(<NewLogScreen workspace={workspace} />);
+      const screen = await render(<NewLogScreen workspace={workspace} />);
       const create =
         workspace === "personal" ? mockCreatePersonalLog : mockCreateCommercialLog;
       await screen.findByText("Olive patio tree");
-      fillDraft(screen);
+      await fillDraft(screen);
       await attachPhoto(screen);
-      fireEvent.changeText(screen.getByLabelText("Photo URL"), "/uploads/not-added.jpg");
-      fireEvent.press(screen.getByLabelText("Suggest tags and summary"));
+      await fireEvent.changeText(screen.getByLabelText("Photo URL"), "/uploads/not-added.jpg");
+      await fireEvent.press(screen.getByLabelText("Suggest tags and summary"));
       await screen.findByText("Reviewed draft summary");
-      fireEvent.press(screen.getByLabelText("Accept tag reviewed-tag"));
-      fireEvent.press(screen.getByLabelText("Reject tag rejected-tag"));
+      await fireEvent.press(screen.getByLabelText("Accept tag reviewed-tag"));
+      await fireEvent.press(screen.getByLabelText("Reject tag rejected-tag"));
       await pressCreateLog(screen);
 
       await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
@@ -1126,9 +1161,9 @@ describe("NewLogScreen plant/photo context", () => {
         })
       );
       // Navigation deliberately does not unmount this instance.
-      screen.rerender(<NewLogScreen workspace={workspace} />);
+      await screen.rerender(<NewLogScreen workspace={workspace} />);
       expectEmptyDraft(screen);
-      fireEvent.changeText(screen.getByLabelText("Log title"), "Next photo-free entry");
+      await fireEvent.changeText(screen.getByLabelText("Log title"), "Next photo-free entry");
       await pressCreateLog(screen);
 
       await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
@@ -1159,10 +1194,10 @@ describe("NewLogScreen plant/photo context", () => {
   it.each(["upload", "create", "empty result"])(
     "preserves the completed input for retry after %s failure",
     async (failure) => {
-      const screen = render(<NewLogScreen />);
-      fillDraft(screen);
+      const screen = await render(<NewLogScreen />);
+      await fillDraft(screen);
       await attachPhoto(screen);
-      fireEvent.changeText(screen.getByLabelText("Photo URL"), "/uploads/not-added.jpg");
+      await fireEvent.changeText(screen.getByLabelText("Photo URL"), "/uploads/not-added.jpg");
       if (failure === "upload") {
         mockPersistImageUris.mockRejectedValueOnce(new Error("Upload unavailable"));
       } else if (failure === "create") {
@@ -1179,7 +1214,7 @@ describe("NewLogScreen plant/photo context", () => {
             ? "Save unavailable"
             : "Failed to create log."
       );
-      screen.rerender(<NewLogScreen />);
+      await screen.rerender(<NewLogScreen />);
       expectRetainedDraft(screen);
       expect(screen.getByLabelText("Photo URL").props.value).toBe(
         "/uploads/not-added.jpg"
@@ -1201,13 +1236,13 @@ describe("NewLogScreen plant/photo context", () => {
   );
 
   it("preserves an unfinished draft across ordinary rerenders", async () => {
-    const screen = render(<NewLogScreen />);
-    fillDraft(screen);
+    const screen = await render(<NewLogScreen />);
+    await fillDraft(screen);
     await attachPhoto(screen);
-    fireEvent.press(screen.getByLabelText("Suggest tags and summary"));
+    await fireEvent.press(screen.getByLabelText("Suggest tags and summary"));
     await screen.findByText("Reviewed draft summary");
-    fireEvent.press(screen.getByLabelText("Accept tag reviewed-tag"));
-    screen.rerender(<NewLogScreen />);
+    await fireEvent.press(screen.getByLabelText("Accept tag reviewed-tag"));
+    await screen.rerender(<NewLogScreen />);
 
     expectRetainedDraft(screen);
     expect(screen.getByText("Reviewed draft summary")).toBeTruthy();
@@ -1218,28 +1253,20 @@ describe("NewLogScreen plant/photo context", () => {
   it("guards duplicate in-flight saves and locks draft changes until a failed save finishes", async () => {
     const pendingCreate = deferred();
     mockCreatePersonalLog.mockReturnValueOnce(pendingCreate.promise);
-    const screen = render(<NewLogScreen />);
+    const screen = await render(<NewLogScreen />);
     await screen.findByText("Olive patio tree");
-    fillDraft(screen);
+    await fillDraft(screen);
     await attachPhoto(screen);
-    fireEvent.changeText(screen.getByLabelText("Photo URL"), "/uploads/not-added.jpg");
-    const submit = pressCallback(screen, "Create log");
-    act(() => {
-      void submit();
-      void submit();
-    });
-    await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1));
-    expect(mockPersistImageUris).toHaveBeenCalledTimes(1);
-    for (const label of ["Log title", "Log notes", "Photo URL"]) {
-      expect(screen.getByLabelText(label).props.editable).toBe(false);
-      act(() =>
-        screen.getByLabelText(label).props.onChangeText("Must not replace draft")
-      );
-    }
-    const calendar = screen.UNSAFE_getByType(CalendarDateField);
-    expect(calendar.props.disabled).toBe(true);
-    act(() => calendar.props.onChange("2026-08-08"));
-    for (const label of [
+    await fireEvent.changeText(screen.getByLabelText("Photo URL"), "/uploads/not-added.jpg");
+    // Capture enabled handlers so stale actions still reach the save guard after the controls lock.
+    await selectCalendarDay(screen, "2026-08-08");
+    const commitDate = actionHandler(screen, "Log date use selected date");
+    await fireEvent.press(screen.getByLabelText("Log date cancel"));
+    const selectWholeGrow = actionHandler(screen, "Run tool for whole grow");
+    const textActions = ["Log title", "Log notes", "Photo URL"].map(
+      (label) => [label, actionHandler(screen, label, "changeText")] as const
+    );
+    const pressActions = [
       "Log type watering",
       "Attach log photos",
       "Remove attached photo 1",
@@ -1247,18 +1274,36 @@ describe("NewLogScreen plant/photo context", () => {
       "Suggest tags and summary",
       "Attach no tool result",
       "Create log"
-    ]) {
-      expect(screen.getByLabelText(label)).toBeDisabled();
-      act(() => {
-        void pressCallback(screen, label)();
+    ].map((label) => [label, actionHandler(screen, label)] as const);
+    const submit = actionHandler(screen, "Create log");
+    await act(() => {
+      void submit();
+      void submit();
+    });
+    await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1));
+    expect(mockPersistImageUris).toHaveBeenCalledTimes(1);
+    for (const [label, changeText] of textActions) {
+      expect(screen.getByLabelText(label).props.editable).toBe(false);
+      await act(() => {
+        void changeText("Must not replace draft");
       });
     }
-    act(() => screen.UNSAFE_getByType(ToolPlantContextPicker).props.onSelect(""));
+    expect(screen.getByLabelText("Log date")).toBeDisabled();
+    await act(() => {
+      void commitDate();
+    });
+    for (const [label, press] of pressActions) {
+      expect(screen.getByLabelText(label)).toBeDisabled();
+      await act(() => {
+        void press();
+      });
+    }
+    await act(() => {
+      void selectWholeGrow();
+    });
     expectRetainedDraft(screen);
     expect(screen.getByLabelText("Photo URL").props.value).toBe("/uploads/not-added.jpg");
-    expect(screen.UNSAFE_getByType(ToolPlantContextPicker).props.plantId).toBe(
-      "plant-olive-1"
-    );
+    expect(screen.getByLabelText("Run tool for Olive patio tree")).toBeSelected();
     expect(mockRequestMediaLibraryPermissionsAsync).toHaveBeenCalledTimes(1);
     expect(mockSuggestLogInsights).not.toHaveBeenCalled();
     expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1);
@@ -1266,7 +1311,7 @@ describe("NewLogScreen plant/photo context", () => {
     await act(async () => pendingCreate.reject(new Error("Save unavailable")));
     expectRetainedDraft(screen);
     expect(screen.getByLabelText("Log title").props.editable).toBe(true);
-    expect(screen.UNSAFE_getByType(CalendarDateField).props.disabled).toBe(false);
+    expect(screen.getByLabelText("Log date")).toBeEnabled();
     await pressCreateLog(screen);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
     expect(mockCreatePersonalLog).toHaveBeenLastCalledWith(
@@ -1288,13 +1333,13 @@ describe("NewLogScreen plant/photo context", () => {
     async (outcome) => {
       const permission = deferred();
       mockRequestMediaLibraryPermissionsAsync.mockReturnValueOnce(permission.promise);
-      const screen = render(<NewLogScreen />);
-      fillDraft(screen);
-      fireEvent.press(screen.getByLabelText("Attach log photos"));
+      const screen = await render(<NewLogScreen />);
+      await fillDraft(screen);
+      await startPendingPress(screen, "Attach log photos");
       await pressCreateLog(screen);
       await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
       expectEmptyDraft(screen);
-      fireEvent.changeText(screen.getByLabelText("Log title"), "Next draft");
+      await fireEvent.changeText(screen.getByLabelText("Log title"), "Next draft");
 
       await act(async () => {
         if (outcome === "rejected") permission.reject(new Error("Old permission error"));
@@ -1315,14 +1360,14 @@ describe("NewLogScreen plant/photo context", () => {
     async (outcome) => {
       const picker = deferred();
       mockLaunchImageLibraryAsync.mockReturnValueOnce(picker.promise);
-      const screen = render(<NewLogScreen />);
-      fillDraft(screen);
-      fireEvent.press(screen.getByLabelText("Attach log photos"));
+      const screen = await render(<NewLogScreen />);
+      await fillDraft(screen);
+      await startPendingPress(screen, "Attach log photos");
       await waitFor(() => expect(mockLaunchImageLibraryAsync).toHaveBeenCalledTimes(1));
       await pressCreateLog(screen);
       await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
       expectEmptyDraft(screen);
-      fireEvent.changeText(screen.getByLabelText("Log title"), "Next draft");
+      await fireEvent.changeText(screen.getByLabelText("Log title"), "Next draft");
 
       await act(async () => {
         if (outcome === "rejected") picker.reject(new Error("Old picker error"));
@@ -1350,15 +1395,15 @@ describe("NewLogScreen plant/photo context", () => {
       mockSuggestLogInsights
         .mockReturnValueOnce(oldAnalysis.promise)
         .mockReturnValueOnce(nextAnalysis.promise);
-      const screen = render(<NewLogScreen />);
-      fillDraft(screen);
-      fireEvent.press(screen.getByLabelText("Suggest tags and summary"));
+      const screen = await render(<NewLogScreen />);
+      await fillDraft(screen);
+      await startPendingPress(screen, "Suggest tags and summary");
       await waitFor(() => expect(mockSuggestLogInsights).toHaveBeenCalledTimes(1));
       await pressCreateLog(screen);
       await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
       expectEmptyDraft(screen);
-      fillDraft(screen, "Next draft");
-      fireEvent.press(screen.getByLabelText("Suggest tags and summary"));
+      await fillDraft(screen, "Next draft");
+      await startPendingPress(screen, "Suggest tags and summary");
       await waitFor(() => expect(mockSuggestLogInsights).toHaveBeenCalledTimes(2));
 
       await act(async () => {
@@ -1384,10 +1429,10 @@ describe("NewLogScreen plant/photo context", () => {
     const analysis = deferred();
     mockSuggestLogInsights.mockReturnValueOnce(analysis.promise);
     mockCreatePersonalLog.mockRejectedValueOnce(new Error("Save unavailable"));
-    const screen = render(<NewLogScreen />);
-    fillDraft(screen);
+    const screen = await render(<NewLogScreen />);
+    await fillDraft(screen);
     await attachPhoto(screen);
-    fireEvent.press(screen.getByLabelText("Suggest tags and summary"));
+    await startPendingPress(screen, "Suggest tags and summary");
     await pressCreateLog(screen);
     await screen.findByText("Save unavailable");
     await act(async () =>
@@ -1406,18 +1451,19 @@ describe("NewLogScreen plant/photo context", () => {
       const result = deferred();
       const create = deferred();
       mockCreatePersonalLog.mockReturnValueOnce(create.promise);
-      const screen = render(<NewLogScreen />);
-      fillDraft(screen);
+      const screen = await render(<NewLogScreen />);
+      await fillDraft(screen);
       if (operation === "photo") {
         mockLaunchImageLibraryAsync.mockReturnValueOnce(result.promise);
-        fireEvent.press(screen.getByLabelText("Attach log photos"));
+        await startPendingPress(screen, "Attach log photos");
         await waitFor(() => expect(mockLaunchImageLibraryAsync).toHaveBeenCalledTimes(1));
       } else {
         mockSuggestLogInsights.mockReturnValueOnce(result.promise);
-        fireEvent.press(screen.getByLabelText("Suggest tags and summary"));
+        await startPendingPress(screen, "Suggest tags and summary");
         await waitFor(() => expect(mockSuggestLogInsights).toHaveBeenCalledTimes(1));
       }
-      await pressCreateLog(screen);
+    await waitFor(() => expect(screen.getByLabelText("Create log")).toBeEnabled());
+      await startPendingPress(screen, "Create log");
       await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1));
       await act(async () => {
         result.resolve(
@@ -1435,7 +1481,7 @@ describe("NewLogScreen plant/photo context", () => {
         expect(screen.getByLabelText("Remove attached photo 1")).toBeTruthy();
       } else {
         expect(screen.getByText("Analysis returned during save")).toBeTruthy();
-        fireEvent.press(screen.getByLabelText("Accept tag retained-tag"));
+        await fireEvent.press(screen.getByLabelText("Accept tag retained-tag"));
       }
       await pressCreateLog(screen);
       await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
@@ -1459,8 +1505,8 @@ describe("NewLogScreen plant/photo context", () => {
     mockReplace.mockImplementationOnce(() => {
       throw new Error("Navigation unavailable");
     });
-    const screen = render(<NewLogScreen />);
-    fillDraft(screen);
+    const screen = await render(<NewLogScreen />);
+    await fillDraft(screen);
     await attachPhoto(screen);
     await pressCreateLog(screen);
 
@@ -1469,7 +1515,7 @@ describe("NewLogScreen plant/photo context", () => {
     expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Create log")).toBeDisabled();
     expect(screen.queryByText("Failed to create log.")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Create log"));
+    await fireEvent.press(screen.getByLabelText("Create log"));
     expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1);
   });
 });

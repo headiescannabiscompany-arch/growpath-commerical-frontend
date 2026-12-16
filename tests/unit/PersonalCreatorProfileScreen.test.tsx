@@ -1,5 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { buildTouchEvent } from "@testing-library/react-native/dist/events/builders/common";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 import PersonalCreatorProfileScreen from "@/screens/PersonalCreatorProfileScreen";
 
 const mockGet = jest.fn();
@@ -105,11 +107,11 @@ describe("PersonalCreatorProfileScreen", () => {
     };
   });
 
-  it("does not fetch a private draft before sign-in and offers the exact return route", () => {
+  it("does not fetch a private draft before sign-in and offers the exact return route", async () => {
     mockAuth = { ...mockAuth, isAuthed: false, user: null };
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     expect(mockGet).not.toHaveBeenCalled();
-    press("Sign in");
+    await press("Sign in");
     expect(mockPush).toHaveBeenCalledWith(
       "/login?next=%2Fhome%2Fpersonal%2Fmore%2Flinks"
     );
@@ -117,9 +119,9 @@ describe("PersonalCreatorProfileScreen", () => {
 
   it.each([{ isHydrating: true }, { meStatus: "loading" }])(
     "waits for auth readiness %#",
-    (status) => {
+    async (status) => {
       mockAuth = { ...mockAuth, ...status };
-      render(<PersonalCreatorProfileScreen />);
+      await render(<PersonalCreatorProfileScreen />);
       expect(screen.getByText("Checking your sign-in")).toBeTruthy();
       expect(mockGet).not.toHaveBeenCalled();
     }
@@ -129,14 +131,22 @@ describe("PersonalCreatorProfileScreen", () => {
     const pending = deferred();
     mockRetryMe.mockReturnValue(pending.promise);
     mockAuth.meStatus = "error";
-    const view = render(<PersonalCreatorProfileScreen />);
-    press("Retry sign-in check");
-    press("Retry sign-in check");
+    const view = await render(<PersonalCreatorProfileScreen />);
+    const { handler } = findEventHandler(button("Retry sign-in check"), "press", { bubbles: true });
+    if (!handler) throw new Error("Expected an enabled sign-in retry action");
+    let firstRetry: unknown;
+    await act(() => {
+      firstRetry = handler(buildTouchEvent());
+      void handler(buildTouchEvent());
+    });
     expect(mockRetryMe).toHaveBeenCalledTimes(1);
     expect(mockGet).not.toHaveBeenCalled();
-    await act(async () => pending.resolve(undefined));
+    await act(async () => {
+      pending.resolve(undefined);
+      await firstRetry;
+    });
     mockAuth.meStatus = "ready";
-    view.rerender(<PersonalCreatorProfileScreen />);
+    await view.rerender(<PersonalCreatorProfileScreen />);
     await ready();
     expect(mockGet).toHaveBeenCalledTimes(1);
   });
@@ -146,7 +156,7 @@ describe("PersonalCreatorProfileScreen", () => {
     async (plan) => {
       mockAuth.user.plan = plan;
       mockGet.mockResolvedValue(state({ draft: emptyDraft }));
-      render(<PersonalCreatorProfileScreen />);
+      await render(<PersonalCreatorProfileScreen />);
       await ready();
       expect(screen.getByLabelText("Public name").props.value).toBe("");
       expect(screen.queryByText("Private Account Name")).toBeNull();
@@ -159,10 +169,10 @@ describe("PersonalCreatorProfileScreen", () => {
 
   it("keeps a failed owner read distinct from an empty editable draft and retries read-only", async () => {
     mockGet.mockRejectedValueOnce(new Error("Network unavailable"));
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await waitFor(() => expect(button("Retry loading profile")).toBeTruthy());
     expect(screen.queryByLabelText("Public name")).toBeNull();
-    press("Retry loading profile");
+    await press("Retry loading profile");
     await ready();
     expect(mockGet).toHaveBeenCalledTimes(2);
     expect(mockSave).not.toHaveBeenCalled();
@@ -175,7 +185,7 @@ describe("PersonalCreatorProfileScreen", () => {
         draft: { ...draft, displayName: "Someone else's private draft" }
       })
     );
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await waitFor(() => expect(button("Retry loading profile")).toBeTruthy());
     expect(screen.queryByLabelText("Public name")).toBeNull();
     expect(screen.queryByText("Someone else's private draft")).toBeNull();
@@ -189,10 +199,10 @@ describe("PersonalCreatorProfileScreen", () => {
         draft: { ...draft, displayName: "Someone else's private draft" }
       })
     );
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    fireEvent.changeText(screen.getByLabelText("Public name"), "My intended draft");
-    press("Save private draft");
+    await fireEvent.changeText(screen.getByLabelText("Public name"), "My intended draft");
+    await press("Save private draft");
     await waitFor(() =>
       expect(screen.getByText(/result could not be confirmed/)).toBeTruthy()
     );
@@ -202,10 +212,10 @@ describe("PersonalCreatorProfileScreen", () => {
   });
 
   it("cancels publication review without publishing, saving or losing the draft", async () => {
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    press("Review publication");
-    press("Cancel publication");
+    await press("Review publication");
+    await press("Cancel publication");
     expect(screen.queryByRole("button", { name: "Publish reviewed profile" })).toBeNull();
     expect(screen.getByLabelText("Public name").props.value).toBe(draft.displayName);
     expect(mockPublish).not.toHaveBeenCalled();
@@ -213,11 +223,11 @@ describe("PersonalCreatorProfileScreen", () => {
   });
 
   it("saves privately, then requires explicit review and publication of that stored revision", async () => {
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    fireEvent.changeText(screen.getByLabelText("Public name"), "Reviewed public name");
+    await fireEvent.changeText(screen.getByLabelText("Public name"), "Reviewed public name");
     expect(button("Review publication")).toBeDisabled();
-    press("Save private draft");
+    await press("Save private draft");
     await waitFor(() =>
       expect(
         screen.getByText("Draft saved. Your public profile has not changed.")
@@ -228,18 +238,18 @@ describe("PersonalCreatorProfileScreen", () => {
       displayName: "Reviewed public name"
     });
     expect(mockPublish).not.toHaveBeenCalled();
-    press("Review publication");
+    await press("Review publication");
     expect(screen.getByText("Review exactly what becomes public")).toBeTruthy();
     expect(mockPublish).not.toHaveBeenCalled();
-    press("Publish reviewed profile");
+    await press("Publish reviewed profile");
     await waitFor(() => expect(mockPublish).toHaveBeenCalledWith(5));
   });
 
   it("invalidates publication review when the private draft changes", async () => {
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    press("Review publication");
-    fireEvent.changeText(screen.getByLabelText("About you"), "New unsaved text");
+    await press("Review publication");
+    await fireEvent.changeText(screen.getByLabelText("About you"), "New unsaved text");
     expect(screen.queryByRole("button", { name: "Publish reviewed profile" })).toBeNull();
     expect(button("Review publication")).toBeDisabled();
     expect(mockPublish).not.toHaveBeenCalled();
@@ -248,12 +258,12 @@ describe("PersonalCreatorProfileScreen", () => {
   it("serializes a pending save and prevents competing publish or repeated save actions", async () => {
     const pending = deferred();
     mockSave.mockReturnValue(pending.promise);
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    fireEvent.changeText(screen.getByLabelText("Public name"), "Updated");
-    act(() => {
-      press("Save private draft");
-      press("Save private draft");
+    await fireEvent.changeText(screen.getByLabelText("Public name"), "Updated");
+    await act(async () => {
+      await press("Save private draft");
+      await press("Save private draft");
     });
     expect(mockSave).toHaveBeenCalledTimes(1);
     expect(button("Review publication")).toBeDisabled();
@@ -266,12 +276,12 @@ describe("PersonalCreatorProfileScreen", () => {
   it("serializes publication even when pressed twice immediately", async () => {
     const pending = deferred();
     mockPublish.mockReturnValue(pending.promise);
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    press("Review publication");
-    act(() => {
-      press("Publish reviewed profile");
-      press("Publish reviewed profile");
+    await press("Review publication");
+    await act(async () => {
+      await press("Publish reviewed profile");
+      await press("Publish reviewed profile");
     });
     expect(mockPublish).toHaveBeenCalledTimes(1);
     await act(async () => pending.resolve(state({ revision: 5, published: snapshot })));
@@ -279,20 +289,20 @@ describe("PersonalCreatorProfileScreen", () => {
 
   it("retains a stale-save draft and demands explicit discard before reloading server state", async () => {
     mockSave.mockRejectedValue(Object.assign(new Error("Conflict"), { status: 409 }));
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    fireEvent.changeText(screen.getByLabelText("About you"), "Keep this unsaved text");
-    press("Save private draft");
+    await fireEvent.changeText(screen.getByLabelText("About you"), "Keep this unsaved text");
+    await press("Save private draft");
     await waitFor(() => expect(screen.getByText(/changed in another tab/)).toBeTruthy());
     expect(screen.getByLabelText("About you").props.value).toBe("Keep this unsaved text");
     expect(button("Save private draft")).toBeDisabled();
     expect(button("Review publication")).toBeDisabled();
-    press("Reload saved draft");
+    await press("Reload saved draft");
     expect(mockGet).toHaveBeenCalledTimes(1);
-    press("Keep editing");
+    await press("Keep editing");
     expect(screen.getByLabelText("About you").props.value).toBe("Keep this unsaved text");
-    press("Reload saved draft");
-    press("Discard unsaved edits and reload");
+    await press("Reload saved draft");
+    await press("Discard unsaved edits and reload");
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
     await ready();
     expect(screen.getByLabelText("About you").props.value).toBe(draft.bio);
@@ -300,15 +310,15 @@ describe("PersonalCreatorProfileScreen", () => {
 
   it("allows explicit withdrawal after uncertain publication without assuming success or retrying publish", async () => {
     mockPublish.mockRejectedValue(new Error("Response lost"));
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    press("Review publication");
-    press("Publish reviewed profile");
+    await press("Review publication");
+    await press("Publish reviewed profile");
     await waitFor(() =>
       expect(screen.getByText(/Publication status needs checking/)).toBeTruthy()
     );
     expect(button("Review publication")).toBeDisabled();
-    press("Unpublish creator profile");
+    await press("Unpublish creator profile");
     await waitFor(() => expect(mockUnpublish).toHaveBeenCalledTimes(1));
     expect(mockPublish).toHaveBeenCalledTimes(1);
     await waitFor(() =>
@@ -318,10 +328,10 @@ describe("PersonalCreatorProfileScreen", () => {
 
   it("withdraws the published snapshot without losing unsaved local edits or changing videos", async () => {
     mockGet.mockResolvedValue(state({ published: snapshot }));
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    fireEvent.changeText(screen.getByLabelText("About you"), "Private work in progress");
-    press("Unpublish creator profile");
+    await fireEvent.changeText(screen.getByLabelText("About you"), "Private work in progress");
+    await press("Unpublish creator profile");
     await waitFor(() =>
       expect(screen.getByText(/Creator profile withdrawn/)).toBeTruthy()
     );
@@ -341,34 +351,34 @@ describe("PersonalCreatorProfileScreen", () => {
       .mockResolvedValueOnce(state({ published: snapshot }))
       .mockResolvedValue(withdrawn);
     mockUnpublish.mockResolvedValue(withdrawn);
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    fireEvent.changeText(screen.getByLabelText("About you"), "My unsaved local work");
-    press("Unpublish creator profile");
+    await fireEvent.changeText(screen.getByLabelText("About you"), "My unsaved local work");
+    await press("Unpublish creator profile");
     await waitFor(() =>
       expect(screen.getByText(/another tab changed the saved draft/)).toBeTruthy()
     );
     expect(screen.getByLabelText("About you").props.value).toBe("My unsaved local work");
     expect(button("Save private draft")).toBeDisabled();
     expect(button("Review publication")).toBeDisabled();
-    press("Save private draft");
+    await press("Save private draft");
     expect(mockSave).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "View public creator page" })).toBeNull();
-    press("Reload saved draft");
+    await press("Reload saved draft");
     expect(mockGet).toHaveBeenCalledTimes(1);
-    press("Keep editing");
-    fireEvent.changeText(
+    await press("Keep editing");
+    await fireEvent.changeText(
       screen.getByLabelText("About you"),
       "Still my unsaved local work"
     );
     expect(button("Save private draft")).toBeDisabled();
-    press("Reload saved draft");
-    press("Discard unsaved edits and reload");
+    await press("Reload saved draft");
+    await press("Discard unsaved edits and reload");
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
     await ready();
     expect(screen.getByLabelText("About you").props.value).toBe(remoteDraft.bio);
-    fireEvent.changeText(screen.getByLabelText("About you"), "Reviewed replacement");
-    press("Save private draft");
+    await fireEvent.changeText(screen.getByLabelText("About you"), "Reviewed replacement");
+    await press("Save private draft");
     await waitFor(() =>
       expect(mockSave).toHaveBeenCalledWith(7, {
         ...remoteDraft,
@@ -381,11 +391,11 @@ describe("PersonalCreatorProfileScreen", () => {
     const pending = deferred();
     mockGet.mockResolvedValue(state({ published: snapshot }));
     mockUnpublish.mockReturnValueOnce(pending.promise);
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    act(() => {
-      press("Unpublish creator profile");
-      press("Unpublish creator profile");
+    await act(async () => {
+      await press("Unpublish creator profile");
+      await press("Unpublish creator profile");
     });
     expect(mockUnpublish).toHaveBeenCalledTimes(1);
     await act(async () => pending.reject(new Error("Response lost")));
@@ -400,9 +410,9 @@ describe("PersonalCreatorProfileScreen", () => {
 
   it("opens only the published creator route with the fixed editor return marker", async () => {
     mockGet.mockResolvedValue(state({ published: snapshot }));
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    press("View public creator page");
+    await press("View public creator page");
     expect(mockPush).toHaveBeenCalledWith(
       "/creators/owner-1?from=creator-profile-editor"
     );
@@ -411,24 +421,24 @@ describe("PersonalCreatorProfileScreen", () => {
 
   it("bounds links and blocks invalid link saves", async () => {
     mockGet.mockResolvedValue(state({ draft: { ...draft, links: [] } }));
-    render(<PersonalCreatorProfileScreen />);
+    await render(<PersonalCreatorProfileScreen />);
     await ready();
-    press("Add link");
-    fireEvent.changeText(screen.getByLabelText("Link 1 label"), "Website");
-    fireEvent.changeText(screen.getByLabelText("Link 1 address"), "javascript:alert(1)");
+    await press("Add link");
+    await fireEvent.changeText(screen.getByLabelText("Link 1 label"), "Website");
+    await fireEvent.changeText(screen.getByLabelText("Link 1 address"), "javascript:alert(1)");
     expect(button("Save private draft")).toBeDisabled();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Link 1 address"),
       "https://name:password@example.com"
     );
     expect(button("Save private draft")).toBeDisabled();
-    fireEvent.changeText(screen.getByLabelText("Link 1 address"), "https://example.com");
+    await fireEvent.changeText(screen.getByLabelText("Link 1 address"), "https://example.com");
     expect(button("Save private draft")).not.toBeDisabled();
-    for (let i = 1; i < 8; i++) press("Add link");
+    for (let i = 1; i < 8; i++) await press("Add link");
     expect(button("Add link")).toBeDisabled();
     expect(screen.getByLabelText("Link 8 label")).toBeTruthy();
     expect(screen.queryByLabelText("Link 9 label")).toBeNull();
-    press("Remove link 8");
+    await press("Remove link 8");
     expect(button("Add link")).not.toBeDisabled();
   });
 
@@ -439,13 +449,13 @@ describe("PersonalCreatorProfileScreen", () => {
       .mockResolvedValueOnce(
         state({ ownerId: "owner-2", draft: { ...draft, displayName: "Second account" } })
       );
-    const view = render(<PersonalCreatorProfileScreen />);
+    const view = await render(<PersonalCreatorProfileScreen />);
     mockAuth = {
       ...mockAuth,
       token: "session-two",
       user: { id: "owner-2", plan: "free" }
     };
-    view.rerender(<PersonalCreatorProfileScreen />);
+    await view.rerender(<PersonalCreatorProfileScreen />);
     await ready();
     await act(async () =>
       oldRead.resolve(state({ draft: { ...draft, displayName: "First account secret" } }))
@@ -457,10 +467,10 @@ describe("PersonalCreatorProfileScreen", () => {
   it("ignores an old account's late save response after a session change", async () => {
     const oldSave = deferred();
     mockSave.mockReturnValue(oldSave.promise);
-    const view = render(<PersonalCreatorProfileScreen />);
+    const view = await render(<PersonalCreatorProfileScreen />);
     await ready();
-    fireEvent.changeText(screen.getByLabelText("About you"), "Old account private edit");
-    press("Save private draft");
+    await fireEvent.changeText(screen.getByLabelText("About you"), "Old account private edit");
+    await press("Save private draft");
     mockGet.mockResolvedValue(
       state({
         ownerId: "owner-2",
@@ -468,7 +478,7 @@ describe("PersonalCreatorProfileScreen", () => {
       })
     );
     mockAuth = { ...mockAuth, token: "session-two", user: { id: "owner-2" } };
-    view.rerender(<PersonalCreatorProfileScreen />);
+    await view.rerender(<PersonalCreatorProfileScreen />);
     await ready();
     await act(async () =>
       oldSave.resolve(

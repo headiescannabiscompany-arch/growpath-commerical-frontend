@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { Link, useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
@@ -62,7 +62,7 @@ function SharedTimeline({ path, signedIn }: { path: string; signedIn: boolean })
   const [showSignIn, setShowSignIn] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      let active = true;
+      let activeAttempt: number | null = attempt;
       setCopy(null);
       setError("");
       setShowSignIn(false);
@@ -75,7 +75,7 @@ function SharedTimeline({ path, signedIn }: { path: string; signedIn: boolean })
       async function load() {
         try {
           const result = await getPublicGrowTimelineCopy(token);
-          if (!active) return;
+          if (activeAttempt !== attempt) return;
           if (!result || result.token !== token || result.status !== "published") {
             setError(
               "This grow timeline is unavailable, withdrawn, or restricted by your content settings."
@@ -85,7 +85,7 @@ function SharedTimeline({ path, signedIn }: { path: string; signedIn: boolean })
             setCopy(result);
           }
         } catch (caught) {
-          if (!active) return;
+          if (activeAttempt !== attempt) return;
           const status = (caught as { status?: number } | null)?.status;
           const unavailable =
             status === 401 || status === 403 || status === 404 || status === 410;
@@ -96,12 +96,12 @@ function SharedTimeline({ path, signedIn }: { path: string; signedIn: boolean })
           );
           setShowSignIn(unavailable);
         } finally {
-          if (active) setLoading(false);
+          if (activeAttempt === attempt) setLoading(false);
         }
       }
       void load();
       return () => {
-        active = false;
+        activeAttempt = null;
       };
     }, [token, attempt])
   );

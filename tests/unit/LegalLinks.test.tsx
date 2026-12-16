@@ -4,8 +4,8 @@ import { render } from "@testing-library/react-native";
 import LegalLinks from "@/components/LegalLinks";
 
 describe("LegalLinks", () => {
-  it("shows release-required legal, support, and account deletion links", () => {
-    const screen = render(<LegalLinks />);
+  it("shows release-required legal, support, and account deletion links", async () => {
+    const screen = await render(<LegalLinks />);
 
     expect(screen.getByText("Privacy")).toBeTruthy();
     expect(screen.getByText("Terms")).toBeTruthy();

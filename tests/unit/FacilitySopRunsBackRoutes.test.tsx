@@ -1,6 +1,7 @@
 import React from "react";
 import * as DocumentPicker from "expo-document-picker";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import FacilitySopRunDetailRoute, {
   createFacilitySopRunDetailStyles
@@ -46,7 +47,8 @@ jest.mock("expo-router", () => ({
     push: mockPush,
     replace: mockReplace
   }),
-  Link: ({ children }: any) => children
+  Link: ({ asChild, children, ...props }: any) =>
+    asChild ? children : require("react").createElement(require("react-native").Text, props, children)
 }));
 
 jest.mock("@/components/ScreenBoundary", () => {
@@ -121,7 +123,7 @@ describe("facility SOP run nested back behavior", () => {
     jest.useFakeTimers();
     try {
       mockParams = { growId: "grow-1" };
-      const screen = render(<FacilitySopRunsIndexRoute />);
+      const screen = await render(<FacilitySopRunsIndexRoute />);
       expect(mockBoundaryProps).toMatchObject({
         preferBackFallback: true,
         backFallbackHref: "/home/facility/grows/grow-1"
@@ -129,7 +131,7 @@ describe("facility SOP run nested back behavior", () => {
       await act(async () => {
         await Promise.resolve();
       });
-      act(() => {
+      await act(() => {
         jest.runOnlyPendingTimers();
       });
       expect(screen.getByText("Daily room check")).toBeTruthy();
@@ -139,7 +141,7 @@ describe("facility SOP run nested back behavior", () => {
       });
       expect(mockApiRequest.mock.calls[0][0]).not.toContain("growId");
     } finally {
-      act(() => {
+      await act(() => {
         jest.runOnlyPendingTimers();
       });
       jest.useRealTimers();
@@ -210,7 +212,7 @@ describe("facility SOP run nested back behavior", () => {
   it("uses shared back behavior on SOP run detail", async () => {
     mockParams = { id: "run-1" };
 
-    const screen = render(<FacilitySopRunDetailRoute />);
+    const screen = await render(<FacilitySopRunDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Shared Back /home/facility/sop-runs")).toBeTruthy()
@@ -221,7 +223,7 @@ describe("facility SOP run nested back behavior", () => {
   it("keeps the SOP Runs index read-only for viewers", async () => {
     mockCanWriteSopRuns = false;
 
-    const screen = render(<FacilitySopRunsIndexRoute />);
+    const screen = await render(<FacilitySopRunsIndexRoute />);
 
     expect(screen.getAllByText("Shared Back /home/facility/dashboard")).toHaveLength(1);
     await waitFor(() => expect(screen.getByText("Daily room check")).toBeTruthy());
@@ -242,10 +244,10 @@ describe("facility SOP run nested back behavior", () => {
     );
   });
 
-  it("keeps the SOP Library start action read-only for viewers", () => {
+  it("keeps the SOP Library start action read-only for viewers", async () => {
     mockCanWriteSopRuns = false;
 
-    const screen = render(<FacilitySopRunsPresetsRoute />);
+    const screen = await render(<FacilitySopRunsPresetsRoute />);
 
     expect(screen.getByText("Read-only SOP access")).toBeTruthy();
     expect(
@@ -256,10 +258,10 @@ describe("facility SOP run nested back behavior", () => {
     expect(screen.queryByText("Start run")).toBeNull();
   });
 
-  it("blocks the direct SOP start route for viewers", () => {
+  it("blocks the direct SOP start route for viewers", async () => {
     mockCanWriteSopRuns = false;
 
-    const screen = render(<FacilitySopRunsStartRoute />);
+    const screen = await render(<FacilitySopRunsStartRoute />);
 
     expect(screen.getByText("SOP runs are read-only")).toBeTruthy();
     expect(
@@ -274,7 +276,7 @@ describe("facility SOP run nested back behavior", () => {
     mockCanWriteSopRuns = false;
     mockParams = { id: "run-1" };
 
-    const screen = render(<FacilitySopRunDetailRoute />);
+    const screen = await render(<FacilitySopRunDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Daily room check")).toBeTruthy());
     expect(
@@ -293,7 +295,7 @@ describe("facility SOP run nested back behavior", () => {
 
   it("shows readable SOP evidence and blocks completion while a step is pending", async () => {
     mockParams = { id: "run-1" };
-    const screen = render(<FacilitySopRunDetailRoute />);
+    const screen = await render(<FacilitySopRunDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Daily room check")).toBeTruthy());
 
@@ -312,10 +314,10 @@ describe("facility SOP run nested back behavior", () => {
 
   it("gives every active SOP step a direct Facility Journal evidence path", async () => {
     mockParams = { id: "run-1" };
-    const screen = render(<FacilitySopRunDetailRoute />);
+    const screen = await render(<FacilitySopRunDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Daily room check")).toBeTruthy());
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Record journal evidence for SOP step Inspect room")
     );
 
@@ -331,7 +333,7 @@ describe("facility SOP run nested back behavior", () => {
 
   it("locks completed SOP evidence against checklist changes", async () => {
     mockParams = { id: "run-2" };
-    const screen = render(<FacilitySopRunDetailRoute />);
+    const screen = await render(<FacilitySopRunDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Night room check")).toBeTruthy());
 
@@ -350,12 +352,12 @@ describe("facility SOP run nested back behavior", () => {
     ).toBeTruthy();
   });
 
-  it("uses shared back behavior on SOP run start and presets", () => {
-    const start = render(<FacilitySopRunsStartRoute />);
+  it("uses shared back behavior on SOP run start and presets", async () => {
+    const start = await render(<FacilitySopRunsStartRoute />);
     expect(start.getByText("Shared Back /home/facility/sop-runs")).toBeTruthy();
     expect(start.getByText("Start SOP Run")).toBeTruthy();
 
-    const presets = render(<FacilitySopRunsPresetsRoute />);
+    const presets = await render(<FacilitySopRunsPresetsRoute />);
     expect(presets.getByText("Shared Back /home/facility/sop-runs")).toBeTruthy();
     expect(presets.getByText("SOP Library")).toBeTruthy();
     expect(presets.getByText("SOP Library").props["aria-level"]).toBe(1);
@@ -440,12 +442,12 @@ describe("facility SOP run nested back behavior", () => {
   });
 
   it("uses shared back behavior on SOP compare routes", async () => {
-    const compare = render(<FacilitySopRunsCompareRoute />);
+    const compare = await render(<FacilitySopRunsCompareRoute />);
     expect(compare.getByText("Shared Back /home/facility/sop-runs")).toBeTruthy();
     expect(compare.getByText("Compare SOP Runs")).toBeTruthy();
 
     mockParams = { leftId: "run-1", rightId: "run-2" };
-    const result = render(<FacilitySopRunsCompareResultRoute />);
+    const result = await render(<FacilitySopRunsCompareResultRoute />);
     await waitFor(() =>
       expect(result.getByText("Shared Back /home/facility/sop-runs/compare")).toBeTruthy()
     );
@@ -455,7 +457,7 @@ describe("facility SOP run nested back behavior", () => {
 
   it("compares SOP outcomes with readable summaries instead of ids or JSON", async () => {
     mockParams = { leftId: "run-1", rightId: "run-2" };
-    const screen = render(<FacilitySopRunsCompareResultRoute />);
+    const screen = await render(<FacilitySopRunsCompareResultRoute />);
 
     await waitFor(() => expect(screen.getByText("Night room check")).toBeTruthy());
 
@@ -474,23 +476,23 @@ describe("facility SOP run nested back behavior", () => {
 
   it("opens both compared runs and the Facility follow-up task queue", async () => {
     mockParams = { leftId: "run-1", rightId: "run-2" };
-    const screen = render(<FacilitySopRunsCompareResultRoute />);
+    const screen = await render(<FacilitySopRunsCompareResultRoute />);
 
     await waitFor(() => expect(screen.getByText("Night room check")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Open reference run Daily room check"));
+    await fireEvent.press(screen.getByLabelText("Open reference run Daily room check"));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: "/home/facility/sop-runs/[id]",
       params: { id: "run-1" }
     });
 
-    fireEvent.press(screen.getByLabelText("Open comparison run Night room check"));
+    await fireEvent.press(screen.getByLabelText("Open comparison run Night room check"));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: "/home/facility/sop-runs/[id]",
       params: { id: "run-2" }
     });
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Open Facility Tasks for SOP comparison follow-up")
     );
     expect(mockPush).toHaveBeenLastCalledWith("/home/facility/tasks");
@@ -498,7 +500,7 @@ describe("facility SOP run nested back behavior", () => {
 
   it("does not present empty comparison evidence when run selection is missing", async () => {
     mockParams = {};
-    const screen = render(<FacilitySopRunsCompareResultRoute />);
+    const screen = await render(<FacilitySopRunsCompareResultRoute />);
 
     await waitFor(() =>
       expect(
@@ -512,7 +514,7 @@ describe("facility SOP run nested back behavior", () => {
   });
 
   it("selects two saved SOP runs without exposing internal id inputs", async () => {
-    const screen = render(<FacilitySopRunsCompareRoute />);
+    const screen = await render(<FacilitySopRunsCompareRoute />);
 
     await waitFor(() => expect(screen.getByText("Night room check")).toBeTruthy());
     expect(screen.queryByPlaceholderText("Left run ID")).toBeNull();
@@ -521,9 +523,9 @@ describe("facility SOP run nested back behavior", () => {
       screen.getByLabelText("Compare selected SOP runs").props.accessibilityState
     ).toEqual({ disabled: true });
 
-    fireEvent.press(screen.getByLabelText("Select Daily room check as reference run"));
-    fireEvent.press(screen.getByLabelText("Select Night room check as comparison run"));
-    fireEvent.press(screen.getByLabelText("Compare selected SOP runs"));
+    await fireEvent.press(screen.getByLabelText("Select Daily room check as reference run"));
+    await fireEvent.press(screen.getByLabelText("Select Night room check as comparison run"));
+    await fireEvent.press(screen.getByLabelText("Compare selected SOP runs"));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/home/facility/sop-runs/compare-result",
@@ -539,7 +541,7 @@ describe("facility SOP run nested back behavior", () => {
       ]
     });
 
-    const screen = render(<FacilitySopRunsCompareRoute />);
+    const screen = await render(<FacilitySopRunsCompareRoute />);
 
     await waitFor(() => expect(screen.getByText("Daily room check")).toBeTruthy());
     expect(screen.getByText("Night room check")).toBeTruthy();
@@ -551,19 +553,19 @@ describe("facility SOP run nested back behavior", () => {
   });
 
   it("requires procedure content and explicit review before creating an SOP", async () => {
-    const screen = render(<FacilitySopRunsPresetsRoute />);
+    const screen = await render(<FacilitySopRunsPresetsRoute />);
     const createButton = screen.getByLabelText("Save facility SOP");
 
     expect(createButton.props.accessibilityState).toEqual({ disabled: true });
-    fireEvent.changeText(screen.getByLabelText("SOP title"), "Room opening");
+    await fireEvent.changeText(screen.getByLabelText("SOP title"), "Room opening");
     expect(createButton.props.accessibilityState).toEqual({ disabled: true });
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("SOP checklist steps"),
       "Inspect room\nRecord temperature"
     );
     expect(createButton.props.accessibilityState).toEqual({ disabled: true });
-    fireEvent.press(screen.getByLabelText("Confirm SOP facility review"));
-    fireEvent.press(createButton);
+    await fireEvent.press(screen.getByLabelText("Confirm SOP facility review"));
+    await fireEvent.press(createButton);
 
     await waitFor(() =>
       expect(mockCreateTemplate).toHaveBeenCalledWith(
@@ -581,10 +583,10 @@ describe("facility SOP run nested back behavior", () => {
     );
   });
 
-  it("loads a standard SOP for review instead of silently installing it", () => {
-    const screen = render(<FacilitySopRunsPresetsRoute />);
+  it("loads a standard SOP for review instead of silently installing it", async () => {
+    const screen = await render(<FacilitySopRunsPresetsRoute />);
 
-    fireEvent.press(screen.getByLabelText("Use Daily Room Opening Check starter"));
+    await fireEvent.press(screen.getByLabelText("Use Daily Room Opening Check starter"));
 
     expect(screen.getByDisplayValue("Daily Room Opening Check")).toBeTruthy();
     expect(screen.getByLabelText("SOP checklist steps").props.value).toContain(
@@ -611,19 +613,19 @@ describe("facility SOP run nested back behavior", () => {
         }
       ]
     });
-    const screen = render(<FacilitySopRunsPresetsRoute />);
+    const screen = await render(<FacilitySopRunsPresetsRoute />);
 
-    fireEvent.changeText(screen.getByLabelText("SOP title"), "Uploaded room SOP");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("SOP title"), "Uploaded room SOP");
+    await fireEvent.changeText(
       screen.getByLabelText("SOP checklist steps"),
       "Review attached SOP\nRecord completion"
     );
-    fireEvent.press(screen.getByLabelText("Choose SOP document"));
+    await fireEvent.press(screen.getByLabelText("Choose SOP document"));
     await waitFor(() =>
       expect(screen.getByText(/room-opening.pdf · ready to upload/i)).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Confirm SOP facility review"));
-    fireEvent.press(screen.getByLabelText("Save facility SOP"));
+    await fireEvent.press(screen.getByLabelText("Confirm SOP facility review"));
+    await fireEvent.press(screen.getByLabelText("Save facility SOP"));
 
     await waitFor(() =>
       expect(mockUploadSopDocument).toHaveBeenCalledWith("facility-1", {
@@ -646,9 +648,9 @@ describe("facility SOP run nested back behavior", () => {
   });
 
   it("requires explicit confirmation before retiring an SOP without deleting history", async () => {
-    const screen = render(<FacilitySopRunsPresetsRoute />);
+    const screen = await render(<FacilitySopRunsPresetsRoute />);
 
-    fireEvent.press(screen.getByLabelText("Retire SOP Daily room check"));
+    await fireEvent.press(screen.getByLabelText("Retire SOP Daily room check"));
 
     expect(screen.getByText("Retire Daily room check?")).toBeTruthy();
     expect(
@@ -658,11 +660,11 @@ describe("facility SOP run nested back behavior", () => {
     ).toBeTruthy();
     expect(mockDeleteTemplate).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Cancel retirement Daily room check"));
+    await fireEvent.press(screen.getByLabelText("Cancel retirement Daily room check"));
     expect(screen.queryByText("Retire Daily room check?")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Retire SOP Daily room check"));
-    fireEvent.press(screen.getByLabelText("Confirm retire SOP Daily room check"));
+    await fireEvent.press(screen.getByLabelText("Retire SOP Daily room check"));
+    await fireEvent.press(screen.getByLabelText("Confirm retire SOP Daily room check"));
 
     await waitFor(() => expect(mockDeleteTemplate).toHaveBeenCalledWith("template-1"));
     expect(mockRefetchTemplates).toHaveBeenCalled();
@@ -674,16 +676,16 @@ describe("facility SOP run nested back behavior", () => {
   });
 
   it("creates a one-off SOP run only after checklist steps are entered", async () => {
-    const screen = render(<FacilitySopRunsStartRoute />);
+    const screen = await render(<FacilitySopRunsStartRoute />);
     const startButton = screen.getByLabelText("Start SOP run");
 
     expect(startButton.props.accessibilityState).toEqual({ disabled: true });
-    fireEvent.changeText(screen.getByLabelText("SOP run title"), "One-off room check");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("SOP run title"), "One-off room check");
+    await fireEvent.changeText(
       screen.getByLabelText("One-off SOP checklist steps"),
       "1. Inspect canopy\n2. Record environment"
     );
-    fireEvent.press(startButton);
+    await fireEvent.press(startButton);
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -705,20 +707,30 @@ describe("facility SOP run nested back behavior", () => {
     mockApiRequest.mockImplementation(
       () => new Promise((resolve) => (resolveCreate = resolve))
     );
-    const screen = render(<FacilitySopRunsStartRoute />);
+    const screen = await render(<FacilitySopRunsStartRoute />);
 
-    fireEvent.changeText(screen.getByLabelText("SOP run title"), "Opening check");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("SOP run title"), "Opening check");
+    await fireEvent.changeText(
       screen.getByLabelText("One-off SOP checklist steps"),
       "Inspect room"
     );
     const start = screen.getByLabelText("Start SOP run");
-    fireEvent.press(start);
-    fireEvent.press(start);
-
-    expect(mockApiRequest).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Starting this SOP run...")).toBeTruthy();
-    resolveCreate?.({ created: { id: "run-created" } });
+    const { handler: begin } = findEventHandler(start, "press", { bubbles: true });
+    if (!begin) throw new Error("The real SOP start button must have a press handler.");
+    let pending: unknown;
+    try {
+      await act(() => {
+        pending = begin();
+      });
+      await fireEvent.press(start);
+      expect(mockApiRequest).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Starting this SOP run...")).toBeTruthy();
+    } finally {
+      await act(async () => {
+        resolveCreate?.({ created: { id: "run-created" } });
+        await pending;
+      });
+    }
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith({
         pathname: "/home/facility/sop-runs/[id]",
@@ -732,18 +744,28 @@ describe("facility SOP run nested back behavior", () => {
     mockCreateTemplate.mockImplementation(
       () => new Promise((resolve) => (resolveCreate = resolve))
     );
-    const screen = render(<FacilitySopRunsPresetsRoute />);
+    const screen = await render(<FacilitySopRunsPresetsRoute />);
 
-    fireEvent.changeText(screen.getByLabelText("SOP title"), "Room opening");
-    fireEvent.changeText(screen.getByLabelText("SOP checklist steps"), "Inspect room");
-    fireEvent.press(screen.getByLabelText("Confirm SOP facility review"));
+    await fireEvent.changeText(screen.getByLabelText("SOP title"), "Room opening");
+    await fireEvent.changeText(screen.getByLabelText("SOP checklist steps"), "Inspect room");
+    await fireEvent.press(screen.getByLabelText("Confirm SOP facility review"));
     const save = screen.getByLabelText("Save facility SOP");
-    fireEvent.press(save);
-    fireEvent.press(save);
-
-    expect(mockCreateTemplate).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Saving this reviewed SOP...")).toBeTruthy();
-    resolveCreate?.({ id: "template-created" });
+    const { handler: begin } = findEventHandler(save, "press", { bubbles: true });
+    if (!begin) throw new Error("The real SOP save button must have a press handler.");
+    let pending: unknown;
+    try {
+      await act(() => {
+        pending = begin();
+      });
+      await fireEvent.press(save);
+      expect(mockCreateTemplate).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Saving this reviewed SOP...")).toBeTruthy();
+    } finally {
+      await act(async () => {
+        resolveCreate?.({ id: "template-created" });
+        await pending;
+      });
+    }
     await waitFor(() => expect(mockRefetchTemplates).toHaveBeenCalledTimes(1));
   });
 
@@ -764,12 +786,12 @@ describe("facility SOP run nested back behavior", () => {
       }
       return Promise.resolve({ runs: [] });
     });
-    const screen = render(<FacilitySopRunDetailRoute />);
+    const screen = await render(<FacilitySopRunDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Daily room check")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("SOP step title"), "Record humidity");
-    fireEvent.changeText(screen.getByLabelText("SOP step note"), "Meter unavailable");
-    fireEvent.press(screen.getByLabelText("Add SOP evidence step"));
+    await fireEvent.changeText(screen.getByLabelText("SOP step title"), "Record humidity");
+    await fireEvent.changeText(screen.getByLabelText("SOP step note"), "Meter unavailable");
+    await fireEvent.press(screen.getByLabelText("Add SOP evidence step"));
 
     await waitFor(() =>
       expect(screen.getByText("Step evidence could not be saved.")).toBeTruthy()

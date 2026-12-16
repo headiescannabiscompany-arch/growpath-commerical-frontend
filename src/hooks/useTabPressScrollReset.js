@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation } from "expo-router/react-navigation";
 
 export default function useTabPressScrollReset(resetFn) {
   const navigation = useNavigation();

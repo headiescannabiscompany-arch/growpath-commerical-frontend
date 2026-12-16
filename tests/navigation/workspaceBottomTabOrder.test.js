@@ -23,17 +23,22 @@ function screenBlock(contents, name) {
   return match[0];
 }
 
+const detailOptions =
+  /options=\s*\{\s*(?:detailTabOptions\s*\}|\{[^}]*\.\.\.detailTabOptions\b)/;
+
 function visibleScreenNames(contents) {
   return Array.from(contents.matchAll(/<Tabs\.Screen\s+name="([^"]+)"[\s\S]*?\/>/g))
-    .filter((match) => !match[0].includes("href: null"))
+    .filter((match) => !detailOptions.test(match[0]))
     .map((match) => match[1]);
 }
 
 describe("workspace bottom-tab order", () => {
   it("keeps Personal compact navigation in release order", () => {
     const contents = source("src/app/home/personal/(tabs)/_layout.tsx");
-    expectOrder(contents, ["index", "grows", "community", "discover", "more", "profile"]);
-    expect(contents).toContain('name="courses" options={{ href: null }}');
+    const tabs = ["index", "grows", "community", "discover", "more", "profile"];
+    expectOrder(contents, tabs);
+    expect(visibleScreenNames(contents)).toEqual(tabs);
+    expect(screenBlock(contents, "courses")).toMatch(detailOptions);
   });
 
   it("keeps Commercial compact navigation with Profile last", () => {
@@ -73,7 +78,7 @@ describe("workspace bottom-tab order", () => {
       "tools/saved-runs",
       "tools/species-crop-id"
     ]) {
-      expect(screenBlock(contents, name)).toContain("href: null");
+      expect(screenBlock(contents, name)).toMatch(detailOptions);
     }
     expect(screenBlock(contents, "social-tools")).toContain("headerShown: false");
     expect(screenBlock(contents, "links")).toContain("headerShown: false");
@@ -85,9 +90,8 @@ describe("workspace bottom-tab order", () => {
       "more",
       "profile"
     ]) {
-      expect(screenBlock(contents, name)).not.toContain("href: null");
+      expect(screenBlock(contents, name)).not.toMatch(detailOptions);
     }
-    expect(contents).not.toContain("tabBarButton");
     expect(contents).toContain('tabBarLabel: compactTabs ? "Feed" : "Feed / Campaigns"');
     expect(contents).toContain('tabBarLabel: "Forum"');
     expect(contents).toContain('tabBarLabel: "More"');
@@ -159,22 +163,27 @@ describe("workspace bottom-tab order", () => {
       "tools/ph-ec",
       "tools/auto-grow-calendar"
     ]) {
-      expect(screenBlock(contents, name)).toContain("href: null");
+      expect(screenBlock(contents, name)).toMatch(detailOptions);
     }
     for (const name of ["dashboard", "grows", "tasks", "compliance", "more", "profile"]) {
-      expect(screenBlock(contents, name)).not.toContain("href: null");
+      expect(screenBlock(contents, name)).not.toMatch(detailOptions);
     }
-    expect(contents).not.toContain("tabBarButton");
   });
 
-  it("uses Expo Router route exclusion instead of empty tab buttons", () => {
+  it("keeps Expo Router detail screens registered without tab buttons or reserved space", () => {
     for (const relativePath of [
+      "src/app/home/personal/(tabs)/_layout.tsx",
       "src/app/home/commercial/_layout.tsx",
       "src/app/home/facility/(tabs)/_layout.tsx"
     ]) {
       const contents = source(relativePath);
-      expect(contents).toContain("href: null");
-      expect(contents).not.toContain("tabBarButton");
+      expect(contents).toMatch(
+        /tabBarLabelStyle:\s*\{[^}]*marginStart: 0[^}]*marginEnd: 0/
+      );
+      expect(contents).not.toMatch(/\bhref\s*:\s*null\b/);
+      expect(contents).toMatch(
+        /\bconst detailTabOptions\s*=\s*\{\s*tabBarButton:\s*\(\)\s*=>\s*null,\s*tabBarItemStyle:\s*\{\s*display:\s*"none"\s*\}\s*,?\s*\}\s*as const\b/
+      );
     }
   });
 

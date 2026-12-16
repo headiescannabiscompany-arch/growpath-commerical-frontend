@@ -141,10 +141,10 @@ describe("B-03 canonical combined frontend acceptance", () => {
 
   it.each(["STAFF", "VIEWER", "QA"])(
     "denies a direct Facility route to %s before private children load",
-    (facilityRole) => {
+    async (facilityRole) => {
       mockEntitlements.facilityRole = facilityRole;
 
-      const screen = render(<FacilitySubject />);
+      const screen = await render(<FacilitySubject />);
 
       expect(screen.getByRole("header", { name: "Access denied" })).toBeTruthy();
       expect(screen.queryByLabelText("Business Desk draft")).toBeNull();
@@ -153,10 +153,10 @@ describe("B-03 canonical combined frontend acceptance", () => {
     }
   );
 
-  it("allows only owner/manager Facility scopes and invalidates state and action after workspace or role changes", () => {
-    const screen = render(<FacilitySubject />);
+  it("allows only owner/manager Facility scopes and invalidates state and action after workspace or role changes", async () => {
+    const screen = await render(<FacilitySubject />);
     expect(privateLoad).toHaveBeenLastCalledWith("facility-a");
-    fireEvent.changeText(screen.getByLabelText("Business Desk draft"), "Facility A only");
+    await fireEvent.changeText(screen.getByLabelText("Business Desk draft"), "Facility A only");
 
     mockEntitlements = {
       ...mockEntitlements,
@@ -165,26 +165,26 @@ describe("B-03 canonical combined frontend acceptance", () => {
     };
     mockSelectedFacilityId = "facility-b";
     mockSelectedFacilityRecordId = "facility-b";
-    screen.rerender(<FacilitySubject />);
+    await screen.rerender(<FacilitySubject />);
 
     expect(privateLoad).toHaveBeenLastCalledWith("facility-b");
     expect(screen.getByText("Private workspace facility-b")).toBeTruthy();
     expect(screen.getByLabelText("Business Desk draft").props.value).toBe("");
     expect(screen.queryByDisplayValue("Facility A only")).toBeNull();
 
-    fireEvent.changeText(screen.getByLabelText("Business Desk draft"), "Facility B only");
+    await fireEvent.changeText(screen.getByLabelText("Business Desk draft"), "Facility B only");
     mockEntitlements = { ...mockEntitlements, facilityRole: "STAFF" };
-    screen.rerender(<FacilitySubject />);
+    await screen.rerender(<FacilitySubject />);
     expect(screen.getByRole("header", { name: "Access denied" })).toBeTruthy();
     expect(screen.queryByLabelText("Business Desk draft")).toBeNull();
     expect(privateAction).not.toHaveBeenCalled();
 
     mockEntitlements = { ...mockEntitlements, facilityRole: "OWNER" };
-    screen.rerender(<FacilitySubject />);
+    await screen.rerender(<FacilitySubject />);
     expect(screen.getByLabelText("Business Desk draft").props.value).toBe("");
   });
 
-  it("allows an owner or admin in their own Commercial workspace and denies Personal or staff capability snapshots before load", () => {
+  it("allows an owner or admin in their own Commercial workspace and denies Personal or staff capability snapshots before load", async () => {
     mockPathname = "/home/commercial/business-desk/ask-ai";
     mockEntitlements = {
       ready: true,
@@ -193,22 +193,22 @@ describe("B-03 canonical combined frontend acceptance", () => {
       capabilities: { [BUSINESS_DESK_READ]: true }
     };
     mockAuth.user = { id: "commercial-owner-a", role: "owner" };
-    const screen = render(
+    const screen = await render(
       <RouteAccessGuard>
         <CommercialProbe />
       </RouteAccessGuard>
     );
     expect(screen.getByText("Commercial private workspace loaded")).toBeTruthy();
     expect(privateLoad).toHaveBeenCalledWith("commercial-owner-a");
-    screen.unmount();
+    await screen.unmount();
 
     privateLoad.mockClear();
     mockAuth.user = { id: "admin-owned-commercial", role: "admin" };
-    render(
+    await (await render(
       <RouteAccessGuard>
         <CommercialProbe />
       </RouteAccessGuard>
-    ).unmount();
+    )).unmount();
     expect(privateLoad).toHaveBeenCalledWith("admin-owned-commercial");
 
     for (const denied of [
@@ -217,14 +217,14 @@ describe("B-03 canonical combined frontend acceptance", () => {
     ]) {
       privateLoad.mockClear();
       mockEntitlements = { ready: true, bootstrapError: "", ...denied };
-      const deniedScreen = render(
+      const deniedScreen = await render(
         <RouteAccessGuard>
           <CommercialProbe />
         </RouteAccessGuard>
       );
       expect(deniedScreen.getByRole("header", { name: "Access denied" })).toBeTruthy();
       expect(privateLoad).not.toHaveBeenCalled();
-      deniedScreen.unmount();
+      await deniedScreen.unmount();
     }
   });
 });

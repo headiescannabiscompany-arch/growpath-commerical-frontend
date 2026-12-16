@@ -544,7 +544,7 @@ function FacilityPlantsContent() {
                     : "Ask a facility owner or manager to create or link plants from a grow or room to start tracking room and batch coverage."}
                 </Text>
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => {
             const id = pickId(item);

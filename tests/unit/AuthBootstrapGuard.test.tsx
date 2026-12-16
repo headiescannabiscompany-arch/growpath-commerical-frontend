@@ -59,8 +59,8 @@ describe("auth bootstrap route guards", () => {
     };
   });
 
-  it("keeps RequireAuth on a retryable /api/me failure instead of redirecting", () => {
-    const screen = render(
+  it("keeps RequireAuth on a retryable /api/me failure instead of redirecting", async () => {
+    const screen = await render(
       <RequireAuth>
         <></>
       </RequireAuth>
@@ -74,7 +74,7 @@ describe("auth bootstrap route guards", () => {
     expect(screen.getByLabelText("Retry /api/me")).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Retry /api/me"));
+    await fireEvent.press(screen.getByLabelText("Retry /api/me"));
     expect(mockRetryMe).toHaveBeenCalledTimes(1);
   });
 
@@ -97,7 +97,7 @@ describe("auth bootstrap route guards", () => {
       meError: ""
     };
 
-    const screen = render(
+    const screen = await render(
       <RequireAuth>
         <ProtectedChild />
       </RequireAuth>
@@ -132,7 +132,7 @@ describe("auth bootstrap route guards", () => {
       meError: ""
     };
 
-    render(
+    await render(
       <RequireAuth>
         <ProtectedChild />
       </RequireAuth>
@@ -159,7 +159,7 @@ describe("auth bootstrap route guards", () => {
       meError: ""
     };
 
-    render(
+    await render(
       <RequireAuth>
         <></>
       </RequireAuth>
@@ -168,7 +168,7 @@ describe("auth bootstrap route guards", () => {
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/login"));
   });
 
-  it("presents wrong-workspace denial as an H1 with safe navigation actions", () => {
+  it("presents wrong-workspace denial as an H1 with safe navigation actions", async () => {
     mockPathname = "/home/commercial/orders";
     mockAuth = {
       ...mockAuth,
@@ -184,7 +184,7 @@ describe("auth bootstrap route guards", () => {
       facilityId: "facility-1"
     };
 
-    const screen = render(
+    const screen = await render(
       <RouteAccessGuard>
         <></>
       </RouteAccessGuard>
@@ -202,7 +202,7 @@ describe("auth bootstrap route guards", () => {
     expect(screen.getByLabelText("Contact support")).toBeTruthy();
   });
 
-  it("never mounts a direct Facility Business Desk route for a denied role", () => {
+  it("never mounts a direct Facility Business Desk route for a denied role", async () => {
     const mounted = jest.fn();
     function BusinessDeskChild() {
       React.useEffect(() => mounted(), []);
@@ -224,7 +224,7 @@ describe("auth bootstrap route guards", () => {
       facilityRole: "STAFF"
     };
 
-    const screen = render(
+    const screen = await render(
       <RouteAccessGuard>
         <BusinessDeskChild />
       </RouteAccessGuard>
@@ -237,8 +237,8 @@ describe("auth bootstrap route guards", () => {
     expect(mounted).not.toHaveBeenCalled();
   });
 
-  it("shows the bootstrap error on protected deep routes instead of an infinite spinner", () => {
-    const screen = render(
+  it("shows the bootstrap error on protected deep routes instead of an infinite spinner", async () => {
+    const screen = await render(
       <RouteAccessGuard>
         <></>
       </RouteAccessGuard>
@@ -251,7 +251,7 @@ describe("auth bootstrap route guards", () => {
       )
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Retry /api/me"));
+    await fireEvent.press(screen.getByLabelText("Retry /api/me"));
     expect(mockRetryMe).toHaveBeenCalledTimes(1);
   });
 });

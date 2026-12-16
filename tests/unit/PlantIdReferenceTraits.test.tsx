@@ -25,13 +25,13 @@ function outputs(): Record<string, any> {
 const profileOf = (value: Record<string, any>) => value.referenceLookup.records[0].identificationProfile;
 
 describe("Plant ID reviewed trait context", () => {
-  test("is collapsed by default and shows reference, photo description and applicability separately", () => {
+  test("is collapsed by default and shows reference, photo description and applicability separately", async () => {
     const value = outputs(); const original = JSON.stringify(value);
-    const screen = render(<PlantIdentificationResultDetails outputs={value} />);
+    const screen = await render(<PlantIdentificationResultDetails outputs={value} />);
     expect(screen.queryByText(/Reference describes:/)).toBeNull();
     const button = screen.getByRole("button", { name: "Compare reference traits: Citrus limon" });
     expect(button.props.accessibilityState.expanded).toBe(false);
-    fireEvent.press(button);
+    await fireEvent.press(button);
     expect(screen.getByText("Reference describes: Synthetic reference description")).toBeTruthy();
     expect(screen.getByText("AI photo description: Simple leaves reported")).toBeTruthy();
     expect(screen.getByText("Applies to: Mature true leaves only")).toBeTruthy();
@@ -41,72 +41,72 @@ describe("Plant ID reviewed trait context", () => {
     expect(screen.getByText(/Saved reference version 1.*No new AI call/)).toBeTruthy();
     expect(screen.getByText("Best candidate · tentative")).toBeTruthy();
     expect(JSON.stringify(value)).toBe(original);
-    fireEvent.press(screen.getByRole("button", { name: "Hide reference traits: Citrus limon" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Hide reference traits: Citrus limon" }));
     expect(screen.queryByText(/Reference describes:/)).toBeNull();
   });
 
-  test("shows missing features as unrecorded rather than conflicts or additional required questions", () => {
+  test("shows missing features as unrecorded rather than conflicts or additional required questions", async () => {
     const value = outputs(); profileOf(value).traits[0].observation = null;
     profileOf(value).traits[0].observationOrigin = "not_recorded";
-    const screen = render(<PlantIdentificationResultDetails outputs={value} />);
-    fireEvent.press(screen.getByRole("button", { name: "Compare reference traits: Citrus limon" }));
+    const screen = await render(<PlantIdentificationResultDetails outputs={value} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Compare reference traits: Citrus limon" }));
     expect(screen.getByText("Photo description: not recorded for this feature.")).toBeTruthy();
     expect(screen.getByText(/Missing or unseen features are not evidence against/)).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByText("Optional next photo")).toBeNull();
   });
 
-  test("does not present a related named-type reference as the selected species or a verified cultivar", () => {
+  test("does not present a related named-type reference as the selected species or a verified cultivar", async () => {
     const value = outputs(); profileOf(value).horticulturalName = "Meyer lemon";
     value.referenceLookup.records[0].matchType = "related_genus";
-    const screen = render(<PlantIdentificationResultDetails outputs={value} />);
-    fireEvent.press(screen.getByRole("button", { name: "Compare reference traits: Meyer lemon" }));
+    const screen = await render(<PlantIdentificationResultDetails outputs={value} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Compare reference traits: Meyer lemon" }));
     expect(screen.getByText("This named-type reference is not a selected AI candidate.")).toBeTruthy();
     expect(screen.getByText(/Related genus record — not a photo match/)).toBeTruthy();
     expect(screen.getByText("Best candidate · tentative")).toBeTruthy();
     expect(screen.queryByText("Meyer lemon — identified by you")).toBeNull();
   });
 
-  test.each(["limited", "unusable", "not performed", "corrected", "lookup not performed"])("hides trait comparisons for %s results", (kind) => {
+  test.each(["limited", "unusable", "not performed", "corrected", "lookup not performed"])("hides trait comparisons for %s results", async (kind) => {
     const value = outputs();
     if (["limited", "unusable"].includes(kind)) value.imageAnalysis.quality = kind;
     if (kind === "not performed") value.imageAnalysis.performed = false;
     if (kind === "corrected") value.userCorrection = { source: "user_entry", commonName: "User's plant" };
     if (kind === "lookup not performed") value.referenceLookup.performed = false;
-    const screen = render(<PlantIdentificationResultDetails outputs={value} />);
+    const screen = await render(<PlantIdentificationResultDetails outputs={value} />);
     expect(screen.queryByText(/Compare reference traits:/)).toBeNull();
   });
 
-  test("keeps legacy records usable without inventing trait coverage", () => {
+  test("keeps legacy records usable without inventing trait coverage", async () => {
     const value = outputs(); delete value.referenceLookup.records[0].identificationProfile;
-    const screen = render(<PlantIdentificationResultDetails outputs={value} />);
+    const screen = await render(<PlantIdentificationResultDetails outputs={value} />);
     expect(screen.queryByText(/Compare reference traits:/)).toBeNull();
     expect(screen.getByText(/A name match does not confirm/)).toBeTruthy();
   });
 
-  test("refuses an incompatible snapshot and an unsupported automatic-match claim", () => {
+  test("refuses an incompatible snapshot and an unsupported automatic-match claim", async () => {
     const value = outputs(); profileOf(value).scientificName = "Rosa canina";
-    const screen = render(<PlantIdentificationResultDetails outputs={value} />);
+    const screen = await render(<PlantIdentificationResultDetails outputs={value} />);
     expect(screen.queryByText(/Compare reference traits:/)).toBeNull();
     const altered = outputs(); profileOf(altered).traits[0].comparisonStatus = "confirmed_match";
-    screen.rerender(<PlantIdentificationResultDetails outputs={altered} />);
+    await screen.rerender(<PlantIdentificationResultDetails outputs={altered} />);
     expect(screen.queryByText(/Compare reference traits:/)).toBeNull();
   });
 
-  test("resets expansion for a different saved receipt without refreshing its reference version", () => {
-    const screen = render(<PlantIdentificationResultDetails outputs={outputs()} />);
-    fireEvent.press(screen.getByRole("button", { name: "Compare reference traits: Citrus limon" }));
+  test("resets expansion for a different saved receipt without refreshing its reference version", async () => {
+    const screen = await render(<PlantIdentificationResultDetails outputs={outputs()} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Compare reference traits: Citrus limon" }));
     const old = outputs(); profileOf(old).version = 2;
-    screen.rerender(<PlantIdentificationResultDetails outputs={old} />);
+    await screen.rerender(<PlantIdentificationResultDetails outputs={old} />);
     expect(screen.queryByText(/Reference describes:/)).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Compare reference traits: Citrus limon" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Compare reference traits: Citrus limon" }));
     expect(screen.getByText(/Saved reference version 2/)).toBeTruthy();
   });
 
-  test("reports size-omitted trait context while preserving original candidate display", () => {
+  test("reports size-omitted trait context while preserving original candidate display", async () => {
     const value = outputs(); delete value.referenceLookup.records[0].identificationProfile;
     value.referenceLookup.traitProfilesOmitted = 1;
-    const screen = render(<PlantIdentificationResultDetails outputs={value} />);
+    const screen = await render(<PlantIdentificationResultDetails outputs={value} />);
     expect(screen.getByText(/Some reference details were omitted/)).toBeTruthy();
     expect(screen.getByText("Best candidate · tentative")).toBeTruthy();
   });

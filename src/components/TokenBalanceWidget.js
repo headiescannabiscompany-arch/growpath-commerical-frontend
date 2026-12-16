@@ -10,10 +10,8 @@ import { subscribeToTokenBalanceChange } from "../utils/tokenBalanceEvents";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const readCreditAmount = (value) => {
-  if (
-    typeof value !== "number" &&
-    (typeof value !== "string" || !value.trim())
-  ) return null;
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim()))
+    return null;
   const amount = Number(value);
   return Number.isFinite(amount) && amount >= 0 ? amount : null;
 };
@@ -164,27 +162,27 @@ export default function TokenBalanceWidget({
     commercialScoped
   ]);
 
-  const { aiTokens, maxTokens, percentage, isLow, missingMax, hasBalance } = useMemo(() => {
-    const rawMax = readCreditAmount(balance?.maxTokens);
-    const hasValidMax = rawMax !== null && rawMax > 0;
-    const resolvedMax = hasValidMax ? rawMax : null;
-    const resolvedCurrent = readCreditAmount(balance?.aiTokens);
-    const hasValidBalance = resolvedCurrent !== null && hasValidMax;
+  const { aiTokens, maxTokens, percentage, isLow, missingMax, hasBalance } =
+    useMemo(() => {
+      const rawMax = readCreditAmount(balance?.maxTokens);
+      const hasValidMax = rawMax !== null && rawMax > 0;
+      const resolvedMax = hasValidMax ? rawMax : null;
+      const resolvedCurrent = readCreditAmount(balance?.aiTokens);
+      const hasValidBalance = resolvedCurrent !== null && hasValidMax;
 
-    const pct =
-      hasValidBalance
+      const pct = hasValidBalance
         ? clamp((resolvedCurrent / resolvedMax) * 100, 0, 100)
         : 0;
 
-    return {
-      aiTokens: resolvedCurrent,
-      maxTokens: resolvedMax,
-      percentage: pct,
-      isLow: hasValidBalance && pct < 30,
-      missingMax: !hasValidMax,
-      hasBalance: hasValidBalance
-    };
-  }, [balance]);
+      return {
+        aiTokens: resolvedCurrent,
+        maxTokens: resolvedMax,
+        percentage: pct,
+        isLow: hasValidBalance && pct < 30,
+        missingMax: !hasValidMax,
+        hasBalance: hasValidBalance
+      };
+    }, [balance]);
 
   useEffect(() => {
     if (balance && missingMax) {

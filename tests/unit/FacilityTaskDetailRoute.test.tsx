@@ -144,7 +144,7 @@ describe("FacilityTaskDetail", () => {
   });
 
   it("shows and patches facility task workflow context", async () => {
-    const screen = render(<FacilityTaskDetail />);
+    const screen = await render(<FacilityTaskDetail />);
 
     await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
     expect(screen.getByText("IPM scout").props).toMatchObject({
@@ -186,13 +186,13 @@ describe("FacilityTaskDetail", () => {
       accessibilityState: { checked: true }
     });
 
-    fireEvent.press(screen.getByLabelText("Set task detail source sop"));
-    fireEvent.press(screen.getByLabelText("Toggle advanced task linkage"));
-    fireEvent.changeText(screen.getByLabelText("Task detail source object"), "sop-7");
-    fireEvent.press(screen.getByLabelText("Set task detail room Veg Room"));
-    fireEvent.press(screen.getByLabelText("Toggle task detail proof required"));
-    fireEvent.press(screen.getByLabelText("Toggle task detail approval required"));
-    fireEvent.press(screen.getByLabelText("Save task workflow context"));
+    await fireEvent.press(screen.getByLabelText("Set task detail source sop"));
+    await fireEvent.press(screen.getByLabelText("Toggle advanced task linkage"));
+    await fireEvent.changeText(screen.getByLabelText("Task detail source object"), "sop-7");
+    await fireEvent.press(screen.getByLabelText("Set task detail room Veg Room"));
+    await fireEvent.press(screen.getByLabelText("Toggle task detail proof required"));
+    await fireEvent.press(screen.getByLabelText("Toggle task detail approval required"));
+    await fireEvent.press(screen.getByLabelText("Save task workflow context"));
 
     await waitFor(() =>
       expect(mockUpdateTask).toHaveBeenCalledWith("facility-1", "task-1", {
@@ -208,15 +208,15 @@ describe("FacilityTaskDetail", () => {
   });
 
   it("assigns facility tasks through named team choices", async () => {
-    const screen = render(<FacilityTaskDetail />);
+    const screen = await render(<FacilityTaskDetail />);
 
     await waitFor(() =>
       expect(screen.getByText("Facility Manager · manager")).toBeTruthy()
     );
 
     expect(screen.queryByPlaceholderText("user id")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Assign facility task to Facility Manager"));
-    fireEvent.press(screen.getByLabelText("Save task assignment"));
+    await fireEvent.press(screen.getByLabelText("Assign facility task to Facility Manager"));
+    await fireEvent.press(screen.getByLabelText("Save task assignment"));
 
     await waitFor(() =>
       expect(mockUpdateTask).toHaveBeenCalledWith("facility-1", "task-1", {
@@ -227,10 +227,22 @@ describe("FacilityTaskDetail", () => {
   });
 
   it("names loading progress and serializes pull-to-refresh requests", async () => {
-    const screen = render(<FacilityTaskDetail />);
+    let finishInitialLoad!: () => void;
+    const initialLoad = new Promise<void>((resolve) => {
+      finishInitialLoad = resolve;
+    });
+    const initialRead = mockGetTask.getMockImplementation()!;
+    mockGetTask.mockImplementationOnce(async (...args: unknown[]) => {
+      await initialLoad;
+      return initialRead(...args);
+    });
+    const screen = await render(<FacilityTaskDetail />);
 
     expect(screen.getByLabelText("Loading facility task details").props).toMatchObject({
       accessibilityRole: "progressbar"
+    });
+    await act(async () => {
+      finishInitialLoad();
     });
     await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
 
@@ -238,10 +250,16 @@ describe("FacilityTaskDetail", () => {
     mockGetTask.mockImplementationOnce(
       () => new Promise((resolve) => (finishRefresh = resolve))
     );
-    const refreshControl = screen.UNSAFE_getByType(RefreshControl);
-    act(() => {
-      refreshControl.props.onRefresh();
-      refreshControl.props.onRefresh();
+    const refreshHosts = screen.container.queryAll(
+      (node) => node.type === "RCTScrollView" &&
+        React.isValidElement(node.props.refreshControl) &&
+        node.props.refreshControl.type === RefreshControl
+    );
+    expect(refreshHosts).toHaveLength(1);
+    const { onRefresh } = refreshHosts[0].props.refreshControl.props;
+    await act(async () => {
+      void onRefresh();
+      void onRefresh();
     });
 
     expect(mockGetTask).toHaveBeenCalledTimes(2);
@@ -251,7 +269,7 @@ describe("FacilityTaskDetail", () => {
   });
 
   it("prevents duplicate task updates while a save is in progress", async () => {
-    const screen = render(<FacilityTaskDetail />);
+    const screen = await render(<FacilityTaskDetail />);
     await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
 
     let finishSave: ((value: unknown) => void) | undefined;
@@ -259,8 +277,11 @@ describe("FacilityTaskDetail", () => {
       () => new Promise((resolve) => (finishSave = resolve))
     );
     const saveButton = screen.getByLabelText("Save task details");
-    fireEvent.press(saveButton);
-    fireEvent.press(saveButton);
+    const clickEvent = { nativeEvent: {}, target: saveButton, currentTarget: saveButton };
+    await act(async () => {
+      saveButton.props.onClick(clickEvent);
+      saveButton.props.onClick(clickEvent);
+    });
 
     expect(mockUpdateTask).toHaveBeenCalledTimes(1);
     expect(saveButton.props.accessibilityState).toMatchObject({
@@ -276,15 +297,15 @@ describe("FacilityTaskDetail", () => {
     taskOverrides = {
       linkedProductId: "input-1"
     };
-    const screen = render(<FacilityTaskDetail />);
+    const screen = await render(<FacilityTaskDetail />);
 
     await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("View facility task source"));
+    await fireEvent.press(screen.getByLabelText("View facility task source"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/alerts?alertId=alert-1");
 
-    fireEvent.press(screen.getByLabelText("View facility task linked object"));
+    await fireEvent.press(screen.getByLabelText("View facility task linked object"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/facility/inventory/input-1");
   });
@@ -295,7 +316,7 @@ describe("FacilityTaskDetail", () => {
       sourceObjectId: "input-1",
       linkedProductId: "input-1"
     };
-    const screen = render(<FacilityTaskDetail />);
+    const screen = await render(<FacilityTaskDetail />);
 
     await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
 
@@ -309,14 +330,14 @@ describe("FacilityTaskDetail", () => {
       sourceId: "",
       linkedSensorAlertId: "sensor-alert-linked-1"
     };
-    const screen = render(<FacilityTaskDetail />);
+    const screen = await render(<FacilityTaskDetail />);
 
     await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
     expect(
       screen.getByText("Source: Sensor Alert · Linked record available")
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("View facility task source"));
+    await fireEvent.press(screen.getByLabelText("View facility task source"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/alerts?alertId=sensor-alert-linked-1");
   });
@@ -328,12 +349,12 @@ describe("FacilityTaskDetail", () => {
       sourceId: "",
       linkedForumThreadId: "thread-facility"
     };
-    const screen = render(<FacilityTaskDetail />);
+    const screen = await render(<FacilityTaskDetail />);
 
     await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
     expect(screen.getByText("Source: Forum · Linked record available")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("View facility task source"));
+    await fireEvent.press(screen.getByLabelText("View facility task source"));
 
     expect(mockPush).toHaveBeenCalledWith("/forum/post?id=thread-facility");
   });
@@ -346,11 +367,11 @@ describe("FacilityTaskDetail", () => {
       linkedLessonId: "lesson-1",
       linkedCourseAssignmentId: "assignment-1"
     };
-    const screen = render(<FacilityTaskDetail />);
+    const screen = await render(<FacilityTaskDetail />);
 
     await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("View facility task source"));
+    await fireEvent.press(screen.getByLabelText("View facility task source"));
 
     expect(mockPush).toHaveBeenCalledWith(
       "/home/facility/sop-runs/course-1?lessonId=lesson-1&assignmentId=assignment-1"
@@ -365,13 +386,13 @@ describe("FacilityTaskDetail", () => {
       linkedCourseId: "course-linked-1",
       linkedRoomId: "room-linked-1"
     };
-    const screen = render(<FacilityTaskDetail />);
+    const screen = await render(<FacilityTaskDetail />);
 
     await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
     expect(screen.getByText("Source: Course · Linked record available")).toBeTruthy();
     expect(screen.getByText("Room: Linked room")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("View facility task source"));
+    await fireEvent.press(screen.getByLabelText("View facility task source"));
 
     expect(mockPush).toHaveBeenCalledWith("/home/facility/sop-runs/course-linked-1");
   });
@@ -390,11 +411,11 @@ describe("FacilityTaskDetail", () => {
     "keeps %s-backed facility task sources out of commercial admin routes",
     async (sourceType, sourceObjectId, expectedRoute) => {
       taskOverrides = { sourceType, sourceObjectId };
-      const screen = render(<FacilityTaskDetail />);
+      const screen = await render(<FacilityTaskDetail />);
 
       await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
 
-      fireEvent.press(screen.getByLabelText("View facility task source"));
+      await fireEvent.press(screen.getByLabelText("View facility task source"));
 
       expect(mockPush).toHaveBeenCalledWith(expectedRoute);
       expect(mockPush).not.toHaveBeenCalledWith(
@@ -404,18 +425,18 @@ describe("FacilityTaskDetail", () => {
   );
 
   it("saves facility task workflow context with feed campaign links", async () => {
-    const screen = render(<FacilityTaskDetail />);
+    const screen = await render(<FacilityTaskDetail />);
 
     await waitFor(() => expect(screen.getByText("IPM scout")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Set task detail source feed_campaign"));
-    fireEvent.press(screen.getByLabelText("Toggle advanced task linkage"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Set task detail source feed_campaign"));
+    await fireEvent.press(screen.getByLabelText("Toggle advanced task linkage"));
+    await fireEvent.changeText(
       screen.getByLabelText("Task detail source object"),
       "campaign-7"
     );
-    fireEvent.press(screen.getByLabelText("Set task detail room Media Room"));
-    fireEvent.press(screen.getByLabelText("Save task workflow context"));
+    await fireEvent.press(screen.getByLabelText("Set task detail room Media Room"));
+    await fireEvent.press(screen.getByLabelText("Save task workflow context"));
 
     await waitFor(() =>
       expect(mockUpdateTask).toHaveBeenCalledWith(

@@ -155,7 +155,7 @@ function CompareContent() {
               <Text style={styles.empty}>
                 Complete at least two SOP runs before comparing recorded outcomes.
               </Text>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => {
             const id = pickId(item);

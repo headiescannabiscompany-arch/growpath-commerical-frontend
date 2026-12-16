@@ -103,7 +103,8 @@ function VerificationResult({ token, safeNext }: { token: string; safeNext: stri
                 ? COMPLIMENTARY_CLAIM_PATH
                 : "");
             const loginPath = safeLoginPath(accountEmail, next);
-            const reviewSignup = !next && accountEmail.trim() && pendingSignupPlan(verifiedUser);
+            const reviewSignup =
+              !next && accountEmail.trim() && pendingSignupPlan(verifiedUser);
             router.replace(
               (reviewSignup ? `${loginPath}&reviewSignup=1` : loginPath) as any
             );

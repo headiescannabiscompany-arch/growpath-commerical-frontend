@@ -1,5 +1,7 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 
 import StorefrontProductImportRoute from "@/app/home/commercial/products/import";
 
@@ -60,6 +62,24 @@ const readyBatch = {
   ]
 };
 
+// Commit both original press attempts before the test releases its pending request.
+async function startDeferredDuplicatePress(button: Parameters<typeof findEventHandler>[0]) {
+  const completions: unknown[] = [];
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const handler = isInstanceMounted(button)
+      ? findEventHandler(button, "press", { bubbles: true }).handler
+      : null;
+    if (!handler) {
+      if (attempt === 0) throw new Error("Expected the enabled first press.");
+      continue;
+    }
+    await act(() => {
+      completions.push(handler());
+    });
+  }
+  return { completions };
+}
+
 describe("Commercial product catalog import", () => {
   beforeEach(() => {
     mockGetDocumentAsync.mockReset();
@@ -76,19 +96,21 @@ describe("Commercial product catalog import", () => {
         resolvePreview = resolve;
       })
     );
-    const screen = render(<StorefrontProductImportRoute />);
+    const screen = await render(<StorefrontProductImportRoute />);
     const csvInput = screen.getByLabelText("Paste storefront CSV");
 
-    fireEvent.changeText(csvInput, "name,sku,price\nField Blend,FIELD-1,12.99");
+    await fireEvent.changeText(csvInput, "name,sku,price\nField Blend,FIELD-1,12.99");
     const previewAction = screen.getByText("Preview Import");
-    fireEvent.press(previewAction);
-    fireEvent.press(previewAction);
+    const presses = await startDeferredDuplicatePress(previewAction);
 
     expect(mockPreviewStorefrontImport).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Preparing CSV preview in progress")).toBeTruthy();
     expect(screen.getByLabelText("Paste storefront CSV").props.editable).toBe(false);
 
-    resolvePreview?.(readyBatch);
+    await act(async () => {
+      resolvePreview?.(readyBatch);
+      await Promise.all(presses.completions);
+    });
 
     await waitFor(() =>
       expect(
@@ -104,9 +126,9 @@ describe("Commercial product catalog import", () => {
       canceled: false,
       assets: [{ name: "mobile-products.csv", uri: "file://mobile-products.csv" }]
     });
-    const screen = render(<StorefrontProductImportRoute />);
+    const screen = await render(<StorefrontProductImportRoute />);
 
-    fireEvent.press(screen.getByText("Choose CSV File"));
+    await fireEvent.press(screen.getByText("Choose CSV File"));
 
     await waitFor(() =>
       expect(
@@ -124,9 +146,9 @@ describe("Commercial product catalog import", () => {
       assets: [{ name: "catalog.pdf", uri: "file://catalog.pdf" }]
     });
     mockUploadCourseMedia.mockResolvedValue({});
-    const screen = render(<StorefrontProductImportRoute />);
+    const screen = await render(<StorefrontProductImportRoute />);
 
-    fireEvent.press(screen.getByText("Choose PDF Catalog"));
+    await fireEvent.press(screen.getByText("Choose PDF Catalog"));
 
     await waitFor(() =>
       expect(
@@ -145,25 +167,27 @@ describe("Commercial product catalog import", () => {
         resolveApply = resolve;
       })
     );
-    const screen = render(<StorefrontProductImportRoute />);
+    const screen = await render(<StorefrontProductImportRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Paste storefront CSV"),
       "name,sku,price\nField Blend,FIELD-1,12.99"
     );
-    fireEvent.press(screen.getByText("Preview Import"));
+    await fireEvent.press(screen.getByText("Preview Import"));
     await screen.findByText("Field Blend");
 
     const applyAction = screen.getByText("Create Selected Drafts");
-    fireEvent.press(applyAction);
-    fireEvent.press(applyAction);
+    const presses = await startDeferredDuplicatePress(applyAction);
 
     expect(mockApplyStorefrontImport).toHaveBeenCalledTimes(1);
     expect(
       screen.getByLabelText("Creating selected draft products in progress")
     ).toBeTruthy();
 
-    resolveApply?.({ importBatch: readyBatch, products: [{ id: "product-1" }] });
+    await act(async () => {
+      resolveApply?.({ importBatch: readyBatch, products: [{ id: "product-1" }] });
+      await Promise.all(presses.completions);
+    });
     await waitFor(() =>
       expect(
         screen.getByText(

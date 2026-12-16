@@ -1,3 +1,5 @@
+import "../fixtures/scopedJestDom";
+
 const mockInit = jest.fn();
 const mockCaptureException = jest.fn();
 const mockWithScope = jest.fn((fn) => fn({ setExtra: jest.fn() }));
@@ -65,8 +67,10 @@ describe("frontend monitoring", () => {
       })
     );
 
+    mockWithScope.mockImplementation((fn) => fn({ setExtra: jest.fn() }));
     const err = new Error("screen crash");
     expect(monitoring.captureException(err, { screen: "Profile" })).toBe(true);
     expect(mockWithScope).toHaveBeenCalled();
+    expect(mockCaptureException).toHaveBeenCalledWith(err);
   });
 });

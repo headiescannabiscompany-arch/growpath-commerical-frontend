@@ -13,6 +13,11 @@ jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ addListener: jest.fn(() => jest.fn()) })
 }));
 
+// SDK 58 ScreenContainer consumes the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);
+
 jest.mock("@/api/subscribe", () => ({
   cancelSubscription: jest.fn()
 }));
@@ -37,7 +42,7 @@ describe("SubscriptionStatusScreen cancellation state", () => {
       trialPlansUsed: ["commercial"]
     });
 
-    const screen = render(
+    const screen = await render(
       <SubscriptionStatusScreen navigation={{ navigate: jest.fn() }} />
     );
 
@@ -63,7 +68,7 @@ describe("SubscriptionStatusScreen cancellation state", () => {
       canCancelSubscription: true
     });
 
-    const screen = render(
+    const screen = await render(
       <SubscriptionStatusScreen navigation={{ navigate: jest.fn() }} />
     );
 
@@ -83,12 +88,12 @@ describe("SubscriptionStatusScreen cancellation state", () => {
         canCancelSubscription: true
       });
 
-      const screen = render(
+      const screen = await render(
         <SubscriptionStatusScreen navigation={{ navigate: jest.fn() }} />
       );
       await waitFor(() => expect(screen.getByText("Pro paid confirmed")).toBeTruthy());
       expect(screen.queryByText("Cancel Subscription")).toBeNull();
-      screen.unmount();
+      await screen.unmount();
     }
   );
 
@@ -107,14 +112,14 @@ describe("SubscriptionStatusScreen cancellation state", () => {
       }
     });
 
-    const eligible = render(
+    const eligible = await render(
       <SubscriptionStatusScreen navigation={{ navigate: jest.fn() }} />
     );
     await waitFor(() =>
       expect(eligible.getByText(/one 30-day introductory trial/i)).toBeTruthy()
     );
     expect(eligible.queryByText(/separate.*trial/i)).toBeNull();
-    eligible.unmount();
+    await eligible.unmount();
 
     (getSubscription as jest.Mock).mockResolvedValue({
       plan: "free",
@@ -129,7 +134,7 @@ describe("SubscriptionStatusScreen cancellation state", () => {
         policy: "one_per_account"
       }
     });
-    const used = render(
+    const used = await render(
       <SubscriptionStatusScreen navigation={{ navigate: jest.fn() }} />
     );
     await waitFor(() =>

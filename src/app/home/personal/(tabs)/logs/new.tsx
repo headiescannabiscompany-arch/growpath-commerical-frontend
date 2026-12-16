@@ -493,7 +493,8 @@ function JournalForm({
     setCheckingSave(true);
     try {
       const result = await checkJournalSave(growId, key, session);
-      if (!mounted.current || session.signal.aborted || key !== requestKey.current) return;
+      if (!mounted.current || session.signal.aborted || key !== requestKey.current)
+        return;
       setSavedLogId(result.status === "saved" ? result.logId : "");
       setReceiptNotice(
         result.status === "saved"
@@ -554,7 +555,7 @@ function JournalForm({
       .catch(() => null)
       .then((grow) => {
         if (!current) return;
-        const matches = grow?.id === growId || grow?._id === growId;
+        const matches = grow?.id === growId;
         const name = matches && typeof grow?.name === "string" ? grow.name.trim() : "";
         setGrowNameRead({ scope: growNameScope, name });
       });

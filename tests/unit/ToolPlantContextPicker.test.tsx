@@ -47,14 +47,14 @@ describe("useToolPlantContext workspace isolation", () => {
   });
 
   it("does not load or expose Personal plants when the caller disables Personal context", async () => {
-    const screen = render(<ContextProbe enabled={false} />);
+    const screen = await render(<ContextProbe enabled={false} />);
 
     await waitFor(() => expect(screen.getByText("0|none|none")).toBeTruthy());
     expect(mockListPersonalPlants).not.toHaveBeenCalled();
   });
 
   it("still loads Personal plant context for an explicitly Personal workflow", async () => {
-    const screen = render(<ContextProbe enabled />);
+    const screen = await render(<ContextProbe enabled />);
 
     await waitFor(() =>
       expect(mockListPersonalPlants).toHaveBeenCalledWith({
@@ -69,14 +69,14 @@ describe("useToolPlantContext workspace isolation", () => {
 
   it("offers Whole grow and retries a failed plant read without inventing a plant", async () => {
     mockListPersonalPlants.mockRejectedValueOnce(new Error("offline"));
-    const screen = render(<PickerProbe />);
+    const screen = await render(<PickerProbe />);
     await screen.findByLabelText("Retry plant list");
-    fireEvent.press(screen.getByLabelText("Run tool for whole grow"));
+    await fireEvent.press(screen.getByLabelText("Run tool for whole grow"));
     expect(
       screen.getByLabelText("Run tool for whole grow").props.accessibilityState.selected
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Retry plant list"));
-    fireEvent.press(await screen.findByLabelText("Run tool for Private plant"));
+    await fireEvent.press(screen.getByLabelText("Retry plant list"));
+    await fireEvent.press(await screen.findByLabelText("Run tool for Private plant"));
     expect(
       screen.getByLabelText("Run tool for Private plant").props.accessibilityState
         .selected

@@ -72,10 +72,10 @@ function deferred() {
 function directCalls() {
   return mockApiRequest.mock.calls.filter(([path]) => /\/courses\//.test(path));
 }
-async function loaded(screen: ReturnType<typeof render>) {
+async function loaded(screen: Awaited<ReturnType<typeof render>>) {
   await waitFor(() => expect(screen.queryByText("Loading course...")).toBeNull());
 }
-function noActions(screen: ReturnType<typeof render>) {
+function noActions(screen: Awaited<ReturnType<typeof render>>) {
   expect(screen.queryByLabelText("Buy storefront course")).toBeNull();
   expect(screen.queryByLabelText("Open storefront course")).toBeNull();
   expect(screen.queryByText("Share Course")).toBeNull();
@@ -122,8 +122,8 @@ describe("R09-04V direct course landing", () => {
     openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     before = JSON.stringify(mockAuth);
   });
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
     expect(mockPayment).not.toHaveBeenCalled();
     expect(mockWrite).not.toHaveBeenCalled();
     expect(fetchGuard).not.toHaveBeenCalled();
@@ -133,7 +133,7 @@ describe("R09-04V direct course landing", () => {
   });
 
   test("opens an exact unlisted preview absent from the public directory without granting access", async () => {
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
     expect(screen.getAllByText(preview.title).length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Buy storefront course")).toBeTruthy();
@@ -143,7 +143,7 @@ describe("R09-04V direct course landing", () => {
   });
   test("storefront alias uses the same exact reader", async () => {
     expect(Alias).toBe(Page);
-    const screen = render(<Alias />);
+    const screen = await render(<Alias />);
     await loaded(screen);
     expect(screen.getByLabelText("Buy storefront course")).toBeTruthy();
     expect(directCalls()[0][0]).toBe(`${base}/courses/${ID}`);
@@ -155,7 +155,7 @@ describe("R09-04V direct course landing", () => {
         ? Promise.reject(new Error("Course not found"))
         : Promise.resolve(store)
     );
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
     expect(screen.getByText("Course not found")).toBeTruthy();
     noActions(screen);
@@ -170,7 +170,7 @@ describe("R09-04V direct course landing", () => {
   ])("rejects %s without using directory fallback", async (_label, changes) => {
     store.courses = [{ ...preview }];
     Object.assign(preview, changes);
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
     expect(screen.getByText("Course preview unavailable.")).toBeTruthy();
     noActions(screen);
@@ -183,12 +183,12 @@ describe("R09-04V direct course landing", () => {
       calls++;
       return calls === 1 ? Promise.reject(new Error("Offline")) : pending.promise;
     });
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
     const retry = screen.getByLabelText("Retry course preview");
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
+    await act(async () => {
+      await fireEvent.press(retry);
+      await fireEvent.press(retry);
     });
     expect(directCalls()).toHaveLength(2);
     noActions(screen);
@@ -207,7 +207,7 @@ describe("R09-04V direct course landing", () => {
           path.includes("/courses/") ? { course: { ...preview } } : store
         );
       });
-      const screen = render(<Page />);
+      const screen = await render(<Page />);
       await waitFor(() => expect(directCalls()).toHaveLength(1));
       preview = {
         ...preview,
@@ -221,7 +221,7 @@ describe("R09-04V direct course landing", () => {
         ...store,
         storefront: { ...store.storefront, slug: preview.storefrontSlug }
       };
-      screen.rerender(<Page />);
+      await screen.rerender(<Page />);
       await loaded(screen);
       await act(async () => old.resolve({ course: oldPreview }));
       expect(screen.getAllByText("Next preview").length).toBeGreaterThan(0);
@@ -238,8 +238,8 @@ describe("R09-04V direct course landing", () => {
   test("unmount ignores pending preview and does not start access or analytics", async () => {
     const pending = deferred();
     mockApiRequest.mockReturnValue(pending.promise);
-    const screen = render(<Page />);
-    screen.unmount();
+    const screen = await render(<Page />);
+    await screen.unmount();
     await act(async () => pending.resolve({ ...store, course: preview }));
     expect(mockAnalytics).not.toHaveBeenCalled();
     expect(mockPending).not.toHaveBeenCalled();
@@ -247,7 +247,7 @@ describe("R09-04V direct course landing", () => {
   test("legacy public title alias still resolves from the directory only", async () => {
     mockParams.courseId = "public-course";
     store.courses = [{ ...preview, title: "Public course", visibility: "public" }];
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
     expect(screen.getAllByText("Public course").length).toBeGreaterThan(0);
     expect(directCalls()).toHaveLength(0);
@@ -256,7 +256,7 @@ describe("R09-04V direct course landing", () => {
     "invalid route value %j produces no reads or actions",
     async (value) => {
       mockParams.courseId = value;
-      const screen = render(<Page />);
+      const screen = await render(<Page />);
       await loaded(screen);
       expect(screen.getByText("Invalid course link.")).toBeTruthy();
       expect(mockApiRequest).not.toHaveBeenCalled();
@@ -264,9 +264,9 @@ describe("R09-04V direct course landing", () => {
     }
   );
   test("signed-out paid action retains login return and never starts checkout from a preview", async () => {
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
-    fireEvent.press(screen.getByLabelText("Buy storefront course"));
+    await fireEvent.press(screen.getByLabelText("Buy storefront course"));
     expect(mockPush).toHaveBeenCalledWith(
       expect.stringContaining(encodeURIComponent(`/store/direct-fixture/courses/${ID}`))
     );
@@ -274,9 +274,9 @@ describe("R09-04V direct course landing", () => {
   });
   test("free action delegates to the existing course reader rather than granting enrollment", async () => {
     Object.assign(preview, { access: "free", priceCents: 0 });
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
-    fireEvent.press(screen.getByLabelText("Open storefront course"));
+    await fireEvent.press(screen.getByLabelText("Open storefront course"));
     await waitFor(() => expect(openUrl).toHaveBeenCalledWith(`/courses?courseId=${ID}`));
   });
   test("direct API read is anonymous, bounded and balance-silent", async () => {
@@ -293,11 +293,11 @@ describe("R09-04V direct course landing", () => {
   });
   test("paused dispensary offers a separate validated course continuation without store or payment actions", async () => {
     store.storefront.storefrontType = "dispensary";
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
     expect(screen.getByText("Open this course in Courses")).toBeTruthy();
     noActions(screen);
-    fireEvent.press(screen.getByLabelText("Continue to course learning page"));
+    await fireEvent.press(screen.getByLabelText("Continue to course learning page"));
     expect(mockPush).toHaveBeenCalledWith(`/courses?courseId=${ID}`);
     expect(mockAnalytics).not.toHaveBeenCalled();
     expect(openUrl).not.toHaveBeenCalled();
@@ -308,7 +308,7 @@ describe("R09-04V direct course landing", () => {
         ? Promise.resolve({ course: preview })
         : Promise.reject({ code: "DISPENSARY_DISCOVERY_UNAVAILABLE" })
     );
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
     expect(screen.getByLabelText("Continue to course learning page")).toBeTruthy();
     noActions(screen);
@@ -321,7 +321,7 @@ describe("R09-04V direct course landing", () => {
   ])("paused store does not bypass exact course checks: %j", async (changes) => {
     store.storefront.storefrontType = "dispensary";
     Object.assign(preview, changes);
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
     expect(screen.queryByLabelText("Continue to course learning page")).toBeNull();
     expect(screen.getByText("Course preview unavailable.")).toBeTruthy();
@@ -333,7 +333,7 @@ describe("R09-04V direct course landing", () => {
         ? Promise.resolve({ course: preview })
         : Promise.reject(new Error("Store unavailable"))
     );
-    const screen = render(<Page />);
+    const screen = await render(<Page />);
     await loaded(screen);
     expect(screen.getByText("Store unavailable")).toBeTruthy();
     noActions(screen);

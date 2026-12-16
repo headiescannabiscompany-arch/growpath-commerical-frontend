@@ -113,12 +113,12 @@ describe("StoreIndex", () => {
   });
 
   it("opens public storefront first and keeps profile secondary from a slug", async () => {
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
     await screen.findByText("Living Soil Labs");
 
-    fireEvent.changeText(screen.getByLabelText("Public brand slug"), "living-soil-labs");
-    fireEvent.press(screen.getByText("Open Storefront"));
-    fireEvent.press(screen.getByText("Open Profile"));
+    await fireEvent.changeText(screen.getByLabelText("Public brand slug"), "living-soil-labs");
+    await fireEvent.press(screen.getByText("Open Storefront"));
+    await fireEvent.press(screen.getByText("Open Profile"));
 
     expect(mockPush).toHaveBeenNthCalledWith(1, "/store/living-soil-labs");
     expect(mockPush).toHaveBeenNthCalledWith(2, "/brands/living-soil-labs");
@@ -126,7 +126,7 @@ describe("StoreIndex", () => {
 
   it("loads similar public brands from a storefront context", async () => {
     mockParams = { similarTo: "triple-bag-genetics" };
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
 
     await waitFor(() =>
       expect(mockSearchPublicStorefronts).toHaveBeenCalledWith({
@@ -143,11 +143,11 @@ describe("StoreIndex", () => {
   });
 
   it("searches public brands by query", async () => {
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
     await screen.findByText("Living Soil Labs");
 
-    fireEvent.changeText(screen.getByLabelText("Search public brands"), "soil");
-    fireEvent.press(screen.getByText("Search Storefronts"));
+    await fireEvent.changeText(screen.getByLabelText("Search public brands"), "soil");
+    await fireEvent.press(screen.getByText("Search Storefronts"));
 
     await waitFor(() =>
       expect(mockSearchPublicStorefronts).toHaveBeenCalledWith({
@@ -174,10 +174,10 @@ describe("StoreIndex", () => {
         }
       ]
     });
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
 
-    fireEvent.changeText(screen.getByLabelText("Dispensary state"), "ma");
-    fireEvent.press(screen.getByText("Search by State"));
+    await fireEvent.changeText(screen.getByLabelText("Dispensary state"), "ma");
+    await fireEvent.press(screen.getByText("Search by State"));
 
     await waitFor(() =>
       expect(mockSearchPublicStorefronts).toHaveBeenCalledWith({
@@ -211,9 +211,9 @@ describe("StoreIndex", () => {
         }
       ]
     });
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
 
-    fireEvent.press(screen.getByLabelText("Use my location to find dispensaries"));
+    await fireEvent.press(screen.getByLabelText("Use my location to find dispensaries"));
 
     await waitFor(() =>
       expect(mockSearchPublicStorefronts).toHaveBeenCalledWith({
@@ -238,7 +238,7 @@ describe("StoreIndex", () => {
         latitude: "42",
         q: "soil"
       };
-      const screen = render(<StoreIndex />);
+      const screen = await render(<StoreIndex />);
       await screen.findByText("Living Soil Labs");
       expect(screen.queryByText("Find Dispensaries")).toBeNull();
       expect(screen.queryByLabelText("Dispensary state")).toBeNull();
@@ -260,7 +260,7 @@ describe("StoreIndex", () => {
         { name: "Paused inventory", slug: "paused", storefrontType: "dispensary" }
       ]
     });
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
     await screen.findByText("Garden store");
     expect(screen.queryByText("Paused inventory")).toBeNull();
     expect(mockLinkHrefs).not.toContain("/store/paused");
@@ -268,7 +268,7 @@ describe("StoreIndex", () => {
 
   it("links commercial storefront management to the canonical commercial workspace", async () => {
     mockMode = "commercial";
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
     await screen.findByText("Living Soil Labs");
 
     expect(mockLinkHrefs).toContain("/home/commercial/storefront");
@@ -276,7 +276,7 @@ describe("StoreIndex", () => {
   });
 
   it("does not expose owner controls or GrowPath plan offers to personal users", async () => {
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
     await screen.findByText("Living Soil Labs");
 
     expect(screen.queryByText("Storefront offers")).toBeNull();
@@ -287,7 +287,7 @@ describe("StoreIndex", () => {
   });
 
   it("loads public stores on entry without a query or requesting location", async () => {
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
     await screen.findByText("Living Soil Labs");
     expect(mockSearchPublicStorefronts).toHaveBeenCalledTimes(1);
     expect(mockSearchPublicStorefronts).toHaveBeenCalledWith({
@@ -303,10 +303,10 @@ describe("StoreIndex", () => {
 
   it("restores a URL search and clears it back to public browsing", async () => {
     mockParams = { q: "soil" };
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
     await screen.findByText("Living Soil Labs");
     expect(screen.getByLabelText("Search public brands").props.value).toBe("soil");
-    fireEvent.press(screen.getByText("Clear store search"));
+    await fireEvent.press(screen.getByText("Clear store search"));
     await waitFor(() =>
       expect(mockSearchPublicStorefronts).toHaveBeenLastCalledWith({
         q: undefined,
@@ -320,21 +320,21 @@ describe("StoreIndex", () => {
   });
 
   it("supports keyboard search and distinguishes empty results from a failed request", async () => {
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
     await screen.findByText("Living Soil Labs");
     mockSearchPublicStorefronts.mockResolvedValueOnce({ storefronts: [] });
-    fireEvent.changeText(screen.getByLabelText("Search public brands"), "missing");
-    fireEvent(screen.getByLabelText("Search public brands"), "submitEditing");
+    await fireEvent.changeText(screen.getByLabelText("Search public brands"), "missing");
+    await fireEvent(screen.getByLabelText("Search public brands"), "submitEditing");
     await screen.findByText("No matching public stores found yet.");
     expect(screen.queryByText("Living Soil Labs")).toBeNull();
     mockSearchPublicStorefronts.mockRejectedValueOnce(
       new Error("PRIVATE_TRANSPORT_DETAILS")
     );
-    fireEvent.press(screen.getByText("Search Storefronts"));
+    await fireEvent.press(screen.getByText("Search Storefronts"));
     await screen.findByText("Stores could not load. Please try again.");
     expect(screen.queryByText("No matching public stores found yet.")).toBeNull();
     expect(screen.queryByText("PRIVATE_TRANSPORT_DETAILS")).toBeNull();
-    fireEvent.press(screen.getByText("Retry stores"));
+    await fireEvent.press(screen.getByText("Retry stores"));
     await screen.findByText("Living Soil Labs");
     expect(screen.queryByText("Retry stores")).toBeNull();
   });
@@ -346,9 +346,9 @@ describe("StoreIndex", () => {
         resolveOld = resolve;
       })
     );
-    const screen = render(<StoreIndex />);
+    const screen = await render(<StoreIndex />);
     mockParams = { q: "soil" };
-    screen.rerender(<StoreIndex />);
+    await screen.rerender(<StoreIndex />);
     await screen.findByText("Living Soil Labs");
     await act(async () =>
       resolveOld({ storefronts: [{ name: "Stale store", slug: "stale" }] })

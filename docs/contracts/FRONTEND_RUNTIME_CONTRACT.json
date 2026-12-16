@@ -10,7 +10,7 @@
       "more",
       "profile"
     ],
-    "hiddenTabs": ["tools", "courses", "ai", "forum", "diagnose", "logs", "tasks"],
+    "hiddenTabs": ["tools", "courses", "field-studies/index", "field-studies/[studyId]", "ai", "forum", "diagnose", "logs", "tasks"],
     "requiredRoutes": [
       "/home/personal",
       "/home/personal/grows",

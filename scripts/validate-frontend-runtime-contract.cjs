@@ -59,12 +59,10 @@ function collectAppRoutes() {
 function parseVisibleHiddenTabNames(layoutSource) {
   const visible = new Set();
   const hidden = new Set();
-  const screenRegex = /<Tabs\.Screen\s+name="([^"]+)"[\s\S]*?options=\{\{([\s\S]*?)\}\}[\s\S]*?\/>/g;
-  let match = null;
-  while ((match = screenRegex.exec(layoutSource)) !== null) {
-    const name = match[1];
-    const options = match[2] || "";
-    if (/href\s*:\s*null/.test(options)) hidden.add(name);
+  // Match one registration at a time, including direct options and object spreads.
+  const screens = layoutSource.matchAll(/<Tabs\.Screen\s+name="([^"]+)"[\s\S]*?\/>/g);
+  for (const [screen, name] of screens) {
+    if (/\bdetailTabOptions\b/.test(screen)) hidden.add(name);
     else visible.add(name);
   }
   return { visible, hidden };
@@ -118,6 +116,12 @@ function main() {
     const expectedVisible = new Set(contract.personal.visibleTabs || []);
     const expectedHidden = new Set(contract.personal.hiddenTabs || []);
 
+    if (/href\s*:\s*null|hidden\s*:\s*true/.test(tabsLayout)) {
+      failures.push("Router 58 redirects hidden screens. Keep secondary routes navigable.");
+    }
+    for (const tab of hidden) {
+      if (!expectedHidden.has(tab)) failures.push(`Unexpected secondary tab: ${tab}`);
+    }
     for (const tab of expectedVisible) {
       if (!visible.has(tab)) failures.push(`Expected visible tab missing: ${tab}`);
     }

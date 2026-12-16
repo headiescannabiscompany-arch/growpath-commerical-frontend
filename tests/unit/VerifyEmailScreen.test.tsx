@@ -51,7 +51,7 @@ describe("VerifyEmailScreen", () => {
       }
     });
 
-    const screen = render(<VerifyEmailScreen />);
+    const screen = await render(<VerifyEmailScreen />);
 
     await waitFor(() => {
       expect(mockConfirmEmailVerification).toHaveBeenCalledWith("verify-token-1");
@@ -60,7 +60,7 @@ describe("VerifyEmailScreen", () => {
       ).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
 
     expect(mockReplace).toHaveBeenCalledWith("/login?email=grower%40example.com");
   });
@@ -68,7 +68,7 @@ describe("VerifyEmailScreen", () => {
   it("does not call the backend when the verification token is missing", async () => {
     mockParams = {};
 
-    const screen = render(<VerifyEmailScreen />);
+    const screen = await render(<VerifyEmailScreen />);
 
     await waitFor(() => {
       expect(screen.getByText("This verification link is missing a token.")).toBeTruthy();
@@ -82,7 +82,7 @@ describe("VerifyEmailScreen", () => {
       ok: true,
       user: { email: "first@example.com" }
     });
-    const screen = render(<VerifyEmailScreen />);
+    const screen = await render(<VerifyEmailScreen />);
     await screen.findByText("Your email is verified. You can sign in to GrowPath.");
 
     let rejectNext!: (error: Error) => void;
@@ -93,17 +93,17 @@ describe("VerifyEmailScreen", () => {
         })
     );
     mockParams = { token: "second-token" };
-    screen.rerender(<VerifyEmailScreen />);
+    await screen.rerender(<VerifyEmailScreen />);
     expect(
       screen.queryByText("Your email is verified. You can sign in to GrowPath.")
     ).toBeNull();
     expect(screen.getByText("Verifying your email address...")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
     expect(mockReplace).toHaveBeenLastCalledWith("/login");
 
     await act(async () => rejectNext(new Error("This verification link has expired.")));
     expect(screen.getByText("This verification link has expired.")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
     expect(mockReplace).toHaveBeenLastCalledWith("/login");
   });
 
@@ -112,12 +112,12 @@ describe("VerifyEmailScreen", () => {
       ok: true,
       user: { email: "first@example.com" }
     });
-    const screen = render(<VerifyEmailScreen />);
+    const screen = await render(<VerifyEmailScreen />);
     await screen.findByText("Your email is verified. You can sign in to GrowPath.");
     mockParams = {};
-    screen.rerender(<VerifyEmailScreen />);
+    await screen.rerender(<VerifyEmailScreen />);
     expect(screen.getByText("This verification link is missing a token.")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
     expect(mockReplace).toHaveBeenCalledWith("/login");
     expect(mockConfirmEmailVerification).toHaveBeenCalledTimes(1);
   });
@@ -130,22 +130,22 @@ describe("VerifyEmailScreen", () => {
           resolveFirst = resolve;
         })
     );
-    const screen = render(<VerifyEmailScreen />);
+    const screen = await render(<VerifyEmailScreen />);
     mockConfirmEmailVerification.mockResolvedValueOnce({
       ok: true,
       user: { email: "second@example.com" }
     });
     mockParams = { token: "second-token", next: "/feedback" };
-    screen.rerender(<VerifyEmailScreen />);
+    await screen.rerender(<VerifyEmailScreen />);
     await screen.findByText("Your email is verified. You can sign in to GrowPath.");
     await act(async () =>
       resolveFirst({ ok: true, user: { email: "first@example.com" } })
     );
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
     expect(mockReplace).toHaveBeenCalledWith(
       "/login?email=second%40example.com&next=%2Ffeedback"
     );
-    screen.rerender(<VerifyEmailScreen />);
+    await screen.rerender(<VerifyEmailScreen />);
     expect(mockConfirmEmailVerification).toHaveBeenCalledTimes(2);
   });
 
@@ -158,14 +158,14 @@ describe("VerifyEmailScreen", () => {
       ok: true,
       user: { email: "friend@example.com" }
     });
-    const screen = render(<VerifyEmailScreen />);
+    const screen = await render(<VerifyEmailScreen />);
 
     await waitFor(() =>
       expect(
         screen.getByText("Your email is verified. You can sign in to GrowPath.")
       ).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
 
     expect(mockReplace).toHaveBeenCalledWith(
       "/login?email=friend%40example.com&next=%2Fclaim-gift"
@@ -196,7 +196,7 @@ describe("VerifyEmailScreen", () => {
       user: { email: "recipient@example.com" }
     });
 
-    const screen = render(<VerifyEmailScreen />);
+    const screen = await render(<VerifyEmailScreen />);
 
     await waitFor(() =>
       expect(
@@ -205,7 +205,7 @@ describe("VerifyEmailScreen", () => {
         )
       ).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Go to sign in"));
+    await fireEvent.press(screen.getByLabelText("Go to sign in"));
 
     expect(mockReplace).toHaveBeenCalledWith(
       "/login?email=recipient%40example.com&next=%2Fclaim-complimentary-access"

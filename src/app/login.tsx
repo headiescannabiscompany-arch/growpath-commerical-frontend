@@ -209,7 +209,8 @@ export default function LoginScreen() {
           ? signupPlan
           : null;
       const destination =
-        savedPath || (reviewPlan ? `/offers?signupPlan=${reviewPlan}` : "/account/workspace");
+        savedPath ||
+        (reviewPlan ? `/offers?signupPlan=${reviewPlan}` : "/account/workspace");
       finish();
       router.replace(destination as any);
     })();

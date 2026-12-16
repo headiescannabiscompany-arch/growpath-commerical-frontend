@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 import Plants from "@/app/home/facility/(tabs)/plants";
 import Journal from "@/app/home/facility/(tabs)/logs";
 
@@ -48,6 +49,16 @@ jest.mock("@/components/InlineError", () => ({
     require("react").createElement(require("react-native").Text, null, error?.message)
 }));
 
+async function startPendingSave(button: Parameters<typeof findEventHandler>[0]) {
+  const { handler } = findEventHandler(button, "press", { bubbles: true });
+  if (!handler) throw new Error("Expected the enabled Facility save action.");
+  let completion: unknown;
+  await act(() => {
+    completion = handler();
+  });
+  return { completion };
+}
+
 describe.each([
   {
     name: "plants",
@@ -94,20 +105,29 @@ describe.each([
     });
 
     it("keeps initial and failed counts unknown, maps errors and offers Retry", async () => {
-      mockApi.mockRejectedValue(new Error("offline"));
-      const screen = render(<Component />);
-      expect(screen.getByText(unknown)).toBeTruthy();
-      expect(screen.queryByText(empty)).toBeNull();
+      const failure = new Error("offline");
+      let rejectInitial!: (reason: Error) => void;
+      const initialRead = new Promise((_resolve, reject) => {
+        rejectInitial = reject;
+      });
+      mockApi.mockRejectedValue(failure).mockReturnValueOnce(initialRead);
+      const screen = await render(<Component />);
+      try {
+        expect(screen.getByText(unknown)).toBeTruthy();
+        expect(screen.queryByText(empty)).toBeNull();
+      } finally {
+        await act(async () => rejectInitial(failure));
+      }
       await screen.findByText(unavailable);
       expect(screen.getByText("Mapped request error")).toBeTruthy();
       expect(mockMap).toHaveBeenCalled();
-      fireEvent.changeText(screen.getByLabelText(input), "Unsaved draft");
+      await fireEvent.changeText(screen.getByLabelText(input), "Unsaved draft");
       expect(screen.getByLabelText(save).props.accessibilityState.disabled).toBe(true);
-      fireEvent.press(screen.getByLabelText(save));
+      await fireEvent.press(screen.getByLabelText(save));
       expect(mockCreate).not.toHaveBeenCalled();
       expect(mockApi.mock.calls.some(([, opts]) => opts?.method === "POST")).toBe(false);
       mockApi.mockResolvedValue(rows());
-      fireEvent.press(screen.getByLabelText(refresh));
+      await fireEvent.press(screen.getByLabelText(refresh));
       await screen.findByText("Saved record");
       expect(screen.getByLabelText(input).props.value).toBe("Unsaved draft");
       expect(screen.queryByText(unknown)).toBeNull();
@@ -115,17 +135,17 @@ describe.each([
     });
 
     it("labels retained data on refresh failure and preserves unfinished input", async () => {
-      const screen = render(<Component />);
+      const screen = await render(<Component />);
       await screen.findByText("Saved record");
-      fireEvent.changeText(screen.getByLabelText(input), "Draft retained");
+      await fireEvent.changeText(screen.getByLabelText(input), "Draft retained");
       mockApi.mockRejectedValue(new Error("offline"));
-      fireEvent.press(screen.getByLabelText(refresh));
+      await fireEvent.press(screen.getByLabelText(refresh));
       await screen.findByText(stale);
       expect(screen.getByText("Saved record")).toBeTruthy();
       expect(screen.getByLabelText(input).props.value).toBe("Draft retained");
       expect(screen.getByLabelText(save).props.accessibilityState.disabled).toBe(true);
       mockApi.mockResolvedValue(rows("Recovered record"));
-      fireEvent.press(screen.getByLabelText(refresh));
+      await fireEvent.press(screen.getByLabelText(refresh));
       await screen.findByText("Recovered record");
       expect(screen.queryByText(stale)).toBeNull();
     });
@@ -133,9 +153,9 @@ describe.each([
     it.each(["facility", "role", "session", "grow"])(
       "clears drafts and ignores late reads across %s changes",
       async (change) => {
-        const screen = render(<Component />);
+        const screen = await render(<Component />);
         await screen.findByText("Saved record");
-        fireEvent.changeText(screen.getByLabelText(input), "Old draft");
+        await fireEvent.changeText(screen.getByLabelText(input), "Old draft");
         let finishOld!: (value: any) => void;
         mockApi.mockImplementationOnce(
           () =>
@@ -143,25 +163,32 @@ describe.each([
               finishOld = resolve;
             })
         );
-        fireEvent.press(screen.getByLabelText(refresh));
-        if (change === "facility") mockFacility = "facility-2";
-        if (change === "role") mockRole = "VIEWER";
-        if (change === "session") mockToken = "session-2";
-        if (change === "grow") mockParams = { growId: "grow-2" };
-        mockApi.mockResolvedValue(rows("Current record"));
-        screen.rerender(<Component />);
-        await screen.findByText("Current record");
-        await act(async () => finishOld(rows("Late old record")));
+        try {
+          await fireEvent.press(screen.getByLabelText(refresh));
+          if (change === "facility") mockFacility = "facility-2";
+          if (change === "role") mockRole = "VIEWER";
+          if (change === "session") mockToken = "session-2";
+          if (change === "grow") mockParams = { growId: "grow-2" };
+          mockApi.mockResolvedValue(rows("Current record"));
+          await screen.rerender(<Component />);
+          await screen.findByText("Current record");
+        } finally {
+          await act(async () => finishOld?.(rows("Late old record")));
+        }
         expect(screen.queryByText("Late old record")).toBeNull();
         expect(screen.queryByText("Saved record")).toBeNull();
-        expect(screen.queryByLabelText(input)?.props.value || "").toBe("");
+        if (change === "role") {
+          expect(screen.queryByLabelText(input)).toBeNull();
+        } else {
+          expect(screen.getByLabelText(input).props.value).toBe("");
+        }
       }
     );
 
     it("serializes reads and writes without clearing a failed-save draft", async () => {
-      const screen = render(<Component />);
+      const screen = await render(<Component />);
       await screen.findByText("Saved record");
-      fireEvent.changeText(screen.getByLabelText(input), "Keep failed draft");
+      await fireEvent.changeText(screen.getByLabelText(input), "Keep failed draft");
       let failSave!: (reason: Error) => void;
       const pendingSave = new Promise((_resolve, reject) => {
         failSave = reject;
@@ -171,21 +198,27 @@ describe.each([
         mockApi.mockImplementation((_url, opts) =>
           opts?.method === "POST" ? pendingSave : Promise.resolve(rows())
         );
-      fireEvent.press(screen.getByLabelText(save));
-      const count = mockApi.mock.calls.length;
-      expect(screen.getByLabelText(refresh).props.accessibilityState.disabled).toBe(true);
-      fireEvent.press(screen.getByLabelText(refresh));
-      expect(mockApi).toHaveBeenCalledTimes(count);
-      await act(async () => failSave(new Error("save unavailable")));
+      const saving = await startPendingSave(screen.getByLabelText(save));
+      try {
+        const count = mockApi.mock.calls.length;
+        expect(screen.getByLabelText(refresh).props.accessibilityState.disabled).toBe(true);
+        await fireEvent.press(screen.getByLabelText(refresh));
+        expect(mockApi).toHaveBeenCalledTimes(count);
+      } finally {
+        await act(async () => {
+          failSave(new Error("save unavailable"));
+          await saving.completion;
+        });
+      }
       await screen.findByText("Mapped request error");
       expect(screen.getByLabelText(input).props.value).toBe("Keep failed draft");
       expect(screen.getByLabelText(input).props.editable).toBe(true);
     });
 
     it("blocks writes during a pending refresh", async () => {
-      const screen = render(<Component />);
+      const screen = await render(<Component />);
       await screen.findByText("Saved record");
-      fireEvent.changeText(screen.getByLabelText(input), "Draft");
+      await fireEvent.changeText(screen.getByLabelText(input), "Draft");
       let finish!: (value: any) => void;
       mockApi.mockImplementationOnce(
         () =>
@@ -193,21 +226,24 @@ describe.each([
             finish = resolve;
           })
       );
-      fireEvent.press(screen.getByLabelText(refresh));
-      expect(screen.getByLabelText(save).props.accessibilityState.disabled).toBe(true);
-      fireEvent.press(screen.getByLabelText(save));
-      expect(mockCreate).not.toHaveBeenCalled();
-      expect(mockApi.mock.calls.some(([, opts]) => opts?.method === "POST")).toBe(false);
-      await act(async () => finish(rows()));
+      try {
+        await fireEvent.press(screen.getByLabelText(refresh));
+        expect(screen.getByLabelText(save).props.accessibilityState.disabled).toBe(true);
+        await fireEvent.press(screen.getByLabelText(save));
+        expect(mockCreate).not.toHaveBeenCalled();
+        expect(mockApi.mock.calls.some(([, opts]) => opts?.method === "POST")).toBe(false);
+      } finally {
+        await act(async () => finish?.(rows()));
+      }
       await waitFor(() =>
         expect(screen.getByLabelText(save).props.accessibilityState.disabled).toBe(false)
       );
     });
 
     it("ignores an old save completion after changing grow context", async () => {
-      const screen = render(<Component />);
+      const screen = await render(<Component />);
       await screen.findByText("Saved record");
-      fireEvent.changeText(screen.getByLabelText(input), "Old save");
+      await fireEvent.changeText(screen.getByLabelText(input), "Old save");
       let finish!: (value: any) => void;
       const pending = new Promise((resolve) => {
         finish = resolve;
@@ -217,13 +253,20 @@ describe.each([
         mockApi.mockImplementation((_url, opts) =>
           opts?.method === "POST" ? pending : Promise.resolve(rows())
         );
-      fireEvent.press(screen.getByLabelText(save));
-      mockParams = { growId: "grow-2" };
-      screen.rerender(<Component />);
-      await screen.findByText("Saved record");
-      fireEvent.changeText(screen.getByLabelText(input), "New context draft");
-      const requests = mockApi.mock.calls.length;
-      await act(async () => finish({ id: "saved" }));
+      const saving = await startPendingSave(screen.getByLabelText(save));
+      let requests = 0;
+      try {
+        mockParams = { growId: "grow-2" };
+        await screen.rerender(<Component />);
+        await screen.findByText("Saved record");
+        await fireEvent.changeText(screen.getByLabelText(input), "New context draft");
+        requests = mockApi.mock.calls.length;
+      } finally {
+        await act(async () => {
+          finish({ id: "saved" });
+          await saving.completion;
+        });
+      }
       expect(screen.getByLabelText(input).props.value).toBe("New context draft");
       expect(mockApi).toHaveBeenCalledTimes(requests);
       expect(screen.queryByText(/Plant created\.|Journal entry saved/)).toBeNull();

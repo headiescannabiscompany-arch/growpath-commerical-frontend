@@ -1,6 +1,6 @@
 import React from "react";
 import { Alert } from "react-native";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, userEvent, waitFor } from "@testing-library/react-native";
 
 import CreateCourseScreen from "@/screens/commercial/CreateCourseScreen";
 let mockDocumentProps: any;
@@ -13,17 +13,21 @@ jest.mock("@/components/learning/FacilityLessonDocument", () => {
   };
 });
 
-function chooseDateTime(screen: ReturnType<typeof render>, label: string, value: string) {
+async function chooseDateTime(
+  screen: Awaited<ReturnType<typeof render>>,
+  label: string,
+  value: string
+) {
   const [date, time] = value.split("T");
   const [year, month] = date.split("-").map(Number);
   const [hour, minute] = time.split(":").map(Number);
-  fireEvent.press(screen.getByLabelText(label));
-  fireEvent(screen.getByLabelText(`${label} year`), "valueChange", year);
-  fireEvent(screen.getByLabelText(`${label} month`), "valueChange", month);
-  fireEvent.press(screen.getByLabelText(`${label} day ${date}`));
-  fireEvent(screen.getByLabelText(`${label} hour`), "valueChange", hour);
-  fireEvent(screen.getByLabelText(`${label} minute`), "valueChange", minute);
-  fireEvent.press(screen.getByLabelText(`${label} use selected date`));
+  await fireEvent.press(screen.getByLabelText(label));
+  await fireEvent(screen.getByLabelText(`${label} year`), "valueChange", year);
+  await fireEvent(screen.getByLabelText(`${label} month`), "valueChange", month);
+  await fireEvent.press(screen.getByLabelText(`${label} day ${date}`));
+  await fireEvent(screen.getByLabelText(`${label} hour`), "valueChange", hour);
+  await fireEvent(screen.getByLabelText(`${label} minute`), "valueChange", minute);
+  await fireEvent.press(screen.getByLabelText(`${label} use selected date`));
 }
 
 const mockCreateCourse = jest.fn();
@@ -172,7 +176,7 @@ describe("CreateCourseScreen", () => {
     "adds verified Facility %s without reuploading or publishing; pending checks block Save",
     async (extension, mimeType) => {
       const facilityCreate = jest.fn().mockResolvedValue({ id: "synthetic-course" });
-      const s = render(
+      const s = await render(
         <CreateCourseScreen
           facilityWorkspace={{
             facilityId: "facility-1",
@@ -181,11 +185,11 @@ describe("CreateCourseScreen", () => {
           }}
         />
       );
-      fireEvent.changeText(s.getByLabelText("Course title"), "Synthetic PDF course");
-      act(() => mockDocumentProps.onBusy(true));
-      fireEvent.press(s.getByText("Create Draft"));
+      await fireEvent.changeText(s.getByLabelText("Course title"), "Synthetic PDF course");
+      await act(async () => mockDocumentProps.onBusy(true));
+      await fireEvent.press(s.getByText("Create Draft"));
       expect(facilityCreate).not.toHaveBeenCalled();
-      act(() => {
+      await act(async () => {
         mockDocumentProps.onReady("/api/course-media/64f000000000000000000712/file", {
           name: `Synthetic handout.${extension}`,
           size: 100,
@@ -196,10 +200,10 @@ describe("CreateCourseScreen", () => {
       expect(
         s.getByText(`Verified document selected: Synthetic handout.${extension}`)
       ).toBeTruthy();
-      fireEvent.press(s.getByText("Choose another document"));
+      await fireEvent.press(s.getByText("Choose another document"));
       // Cannot abandon a second pending upload through another choose action.
       expect(s.queryByText("Choose another document")).toBeNull();
-      fireEvent.press(s.getByText("Create Draft"));
+      await fireEvent.press(s.getByText("Create Draft"));
       await waitFor(() =>
         expect(facilityCreate).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -264,8 +268,8 @@ describe("CreateCourseScreen", () => {
     jest.restoreAllMocks();
   });
 
-  it("shows the full course builder workflow", () => {
-    const screen = render(<CreateCourseScreen />);
+  it("shows the full course builder workflow", async () => {
+    const screen = await render(<CreateCourseScreen />);
 
     expect(
       screen.getByRole("header", { name: "Create Course" }).props["aria-level"]
@@ -301,51 +305,51 @@ describe("CreateCourseScreen", () => {
 
   it("creates structured draft payloads for lessons, documents, lives, and links", async () => {
     mockGetTwitchConnection.mockResolvedValue(CONNECTED_TWITCH);
-    const screen = render(<CreateCourseScreen />);
+    const screen = await render(<CreateCourseScreen />);
 
     await waitFor(() =>
       expect(screen.getByText("Connected as GrowPath. EventSub connected.")).toBeTruthy()
     );
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Living Soil 101");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Living Soil 101");
+    await fireEvent.changeText(
       screen.getByLabelText("Course summary"),
       "Build a reusable soil."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course description"),
       "A practical course."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course curriculum lessons"),
       "Basics\nAmendments"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course quiz outline"),
       "What controls nutrient availability? | pH | Pot color"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course documents"),
       "Worksheet PDF\nSoil checklist"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course media plan"),
       "Two 20 minute videos"
     );
-    fireEvent.changeText(screen.getByLabelText("Live session title"), "Live Q&A");
-    chooseDateTime(screen, "Live session start", "2026-07-20T19:00");
-    chooseDateTime(screen, "Live session end", "2026-07-20T20:00");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Live session title"), "Live Q&A");
+    await chooseDateTime(screen, "Live session start", "2026-07-20T19:00");
+    await chooseDateTime(screen, "Live session end", "2026-07-20T20:00");
+    await fireEvent.changeText(
       screen.getByLabelText("Live session Twitch channel"),
       "https://www.twitch.tv/growpath"
     );
-    fireEvent.press(screen.getByLabelText("Add scheduled Twitch session"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Add scheduled Twitch session"));
+    await fireEvent.changeText(
       screen.getByLabelText("Linked product ids"),
       "product-1\nproduct-2"
     );
-    fireEvent.changeText(screen.getByLabelText("Linked grow ids"), "grow-1");
-    fireEvent.changeText(screen.getByLabelText("Linked forum thread ids"), "thread-1");
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.changeText(screen.getByLabelText("Linked grow ids"), "grow-1");
+    await fireEvent.changeText(screen.getByLabelText("Linked forum thread ids"), "thread-1");
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() => expect(mockCreateCourse).toHaveBeenCalled());
     expect(mockCreateCourse).toHaveBeenCalledWith(
@@ -421,21 +425,21 @@ describe("CreateCourseScreen", () => {
 
   it("creates Commercial drafts through the Commercial course workflow", async () => {
     mockWorkspaceMode.value = "commercial";
-    const screen = render(<CreateCourseScreen />);
+    const screen = await render(<CreateCourseScreen />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course title"),
       "Commercial Living Soil 101"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course summary"),
       "A Commercial workspace draft."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course curriculum lessons"),
       "Formula evidence"
     );
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() => expect(mockCreateCommercialCourse).toHaveBeenCalled());
     expect(mockCreateCommercialCourse).toHaveBeenCalledWith(
@@ -472,7 +476,7 @@ describe("CreateCourseScreen", () => {
         limits: { maxPaidCourses: 5, maxLessonsPerCourse: 100 },
         api: { create: facilityCreate }
       };
-      const screen = render(
+      const screen = await render(
         <CreateCourseScreen
           showBackToCourses={false}
           facilityWorkspace={facilityWorkspace}
@@ -491,10 +495,10 @@ describe("CreateCourseScreen", () => {
       ).toBeTruthy();
       expect(screen.getByText("Upload Audio")).toBeTruthy();
 
-      fireEvent.changeText(screen.getByLabelText("Course title"), "Facility Training");
-      fireEvent.press(screen.getByRole("radio", { name: "Set a paid course fee" }));
-      fireEvent.changeText(screen.getByLabelText("Course price USD"), "25.00");
-      fireEvent.press(screen.getByText("Create Draft"));
+      await fireEvent.changeText(screen.getByLabelText("Course title"), "Facility Training");
+      await fireEvent.press(screen.getByRole("radio", { name: "Set a paid course fee" }));
+      await fireEvent.changeText(screen.getByLabelText("Course price USD"), "25.00");
+      await fireEvent.press(screen.getByText("Create Draft"));
 
       expect(Alert.alert).toHaveBeenCalledWith(
         "Choose a paid-course audience",
@@ -502,10 +506,10 @@ describe("CreateCourseScreen", () => {
       );
       expect(facilityCreate).not.toHaveBeenCalled();
 
-      fireEvent.press(
+      await fireEvent.press(
         screen.getByRole("radio", { name: "Set course audience to Unlisted Link" })
       );
-      fireEvent.press(screen.getByText("Create Draft"));
+      await fireEvent.press(screen.getByText("Create Draft"));
 
       await waitFor(() => expect(facilityCreate).toHaveBeenCalled());
       expect(facilityCreate).toHaveBeenCalledWith(
@@ -534,7 +538,7 @@ describe("CreateCourseScreen", () => {
       limits: { maxPaidCourses: 5, maxLessonsPerCourse: 100 },
       api: { create: facilityCreate }
     };
-    const screen = render(
+    const screen = await render(
       <CreateCourseScreen
         showBackToCourses={false}
         facilityWorkspace={facilityWorkspace}
@@ -545,15 +549,15 @@ describe("CreateCourseScreen", () => {
       screen.getByRole("radio", { name: "Make course free" }).props.accessibilityState
         ?.checked
     ).toBe(true);
-    fireEvent.press(screen.getByRole("radio", { name: "Set a paid course fee" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Set a paid course fee" }));
     expect(
       screen.getByRole("radio", { name: "Set a paid course fee" }).props
         .accessibilityState?.checked
     ).toBe(false);
     expect(screen.queryByLabelText("Course price USD")).toBeNull();
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Staff Training");
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Staff Training");
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() => expect(facilityCreate).toHaveBeenCalledTimes(1));
     const payload = facilityCreate.mock.calls[0][0];
@@ -624,32 +628,32 @@ describe("CreateCourseScreen", () => {
           : "914";
       return { url: `/api/course-media/64f000000000000000000${id}/file` };
     });
-    const screen = render(
+    const screen = await render(
       <CreateCourseScreen
         showBackToCourses={false}
         facilityWorkspace={facilityWorkspace}
       />
     );
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Facility Media");
-    fireEvent.press(screen.getByLabelText("Upload course cover image"));
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Facility Media");
+    await fireEvent.press(screen.getByLabelText("Upload course cover image"));
     await waitFor(() =>
       expect(screen.getByLabelText("Course cover image preview")).toBeTruthy()
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course curriculum lessons"),
       "Protected lesson"
     );
-    fireEvent.press(screen.getByLabelText("Edit video source for Protected lesson"));
+    await fireEvent.press(screen.getByLabelText("Edit video source for Protected lesson"));
     expect(screen.queryByLabelText("Choose GrowPath lesson video upload")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Select protected course library video"));
-    fireEvent.press(screen.getByLabelText("Upload course media files"));
+    await fireEvent.press(screen.getByLabelText("Select protected course library video"));
+    await fireEvent.press(screen.getByLabelText("Upload course media files"));
     await waitFor(() => expect(screen.getByText("1 Media File")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Upload course image set"));
+    await fireEvent.press(screen.getByLabelText("Upload course image set"));
     await waitFor(() =>
       expect(screen.getByLabelText("Course media image 1")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() => expect(facilityCreate).toHaveBeenCalled());
     expect(mockPersistImageUri).not.toHaveBeenCalled();
@@ -709,19 +713,19 @@ describe("CreateCourseScreen", () => {
       assetId: "64f000000000000000000899",
       url: "/api/course-media/64f000000000000000000899/file"
     });
-    const screen = render(
+    const screen = await render(
       <CreateCourseScreen
         showBackToCourses={false}
         facilityWorkspace={facilityWorkspace}
       />
     );
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Failed Facility Draft");
-    fireEvent.press(screen.getByLabelText("Upload course image set"));
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Failed Facility Draft");
+    await fireEvent.press(screen.getByLabelText("Upload course image set"));
     await waitFor(() =>
       expect(screen.getByLabelText("Course media image 1")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() =>
       expect(mockDeleteCourseMediaAsset).toHaveBeenCalledWith("64f000000000000000000899")
@@ -762,19 +766,19 @@ describe("CreateCourseScreen", () => {
         resolveSlowUpload = resolve;
       });
     });
-    const screen = render(
+    const screen = await render(
       <CreateCourseScreen
         showBackToCourses={false}
         facilityWorkspace={facilityWorkspace}
       />
     );
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Partial upload");
-    fireEvent.press(screen.getByLabelText("Upload course image set"));
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Partial upload");
+    await fireEvent.press(screen.getByLabelText("Upload course image set"));
     await waitFor(() =>
       expect(screen.getByLabelText("Course media image 2")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Create Draft"));
+    await userEvent.setup().press(screen.getByText("Create Draft"));
     await waitFor(() => expect(mockUploadCourseMedia).toHaveBeenCalledTimes(2));
     expect(mockDeleteCourseMediaAsset).not.toHaveBeenCalled();
 
@@ -792,28 +796,28 @@ describe("CreateCourseScreen", () => {
   });
 
   it("uses the shared provider-aware video workflow in the initial course builder", async () => {
-    const screen = render(<CreateCourseScreen />);
+    const screen = await render(<CreateCourseScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Provider Course");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Provider Course");
+    await fireEvent.changeText(
       screen.getByLabelText("Course curriculum lessons"),
       "Provider-aware lesson"
     );
-    fireEvent.press(screen.getByLabelText("Edit video source for Provider-aware lesson"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Edit video source for Provider-aware lesson"));
+    await fireEvent.changeText(
       screen.getByLabelText("Lesson video page URL"),
       "https://www.youtube.com/watch?v=CUIifOqeS1Q"
     );
-    fireEvent.press(screen.getByLabelText("Current availability: Available"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Current availability: Available"));
+    await fireEvent.press(
       screen.getByLabelText("Confirm rights or permission for lesson video")
     );
-    fireEvent.press(screen.getByLabelText("Captions: Provided"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Captions: Provided"));
+    await fireEvent.changeText(
       screen.getByLabelText("Learner-visible lesson video summary"),
       "Learners can follow the provider-aware lesson without loading the video."
     );
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() => expect(mockCreateCourse).toHaveBeenCalled());
     expect(mockCreateCourse).toHaveBeenCalledWith(
@@ -837,20 +841,20 @@ describe("CreateCourseScreen", () => {
     );
   });
 
-  it("rejects unsafe lesson video markup before creating the course", () => {
-    const screen = render(<CreateCourseScreen />);
+  it("rejects unsafe lesson video markup before creating the course", async () => {
+    const screen = await render(<CreateCourseScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Safe Media Course");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Safe Media Course");
+    await fireEvent.changeText(
       screen.getByLabelText("Course curriculum lessons"),
       "Unsafe lesson"
     );
-    fireEvent.press(screen.getByLabelText("Edit video source for Unsafe lesson"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Edit video source for Unsafe lesson"));
+    await fireEvent.changeText(
       screen.getByLabelText("Lesson video page URL"),
       '<iframe src="https://example.com/video"></iframe>'
     );
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     expect(Alert.alert).toHaveBeenCalledWith(
       "Video source needs attention: Unsafe lesson",
@@ -862,14 +866,14 @@ describe("CreateCourseScreen", () => {
   it.each(["blank", "alias"])(
     "clear-and-paste builder payload keeps only visible media: %s",
     async (finish) => {
-      const screen = render(<CreateCourseScreen />);
-      fireEvent.changeText(screen.getByLabelText("Course title"), "Linked course");
-      fireEvent.changeText(
+      const screen = await render(<CreateCourseScreen />);
+      await fireEvent.changeText(screen.getByLabelText("Course title"), "Linked course");
+      await fireEvent.changeText(
         screen.getByLabelText("Course curriculum lessons"),
         "Linked lesson"
       );
-      fireEvent.press(screen.getByLabelText("Edit video source for Linked lesson"));
-      act(() =>
+      await fireEvent.press(screen.getByLabelText("Edit video source for Linked lesson"));
+      await act(() =>
         mockVideoLibraryProps.onSelect({
           id: "library-alias",
           mediaSource: {
@@ -881,13 +885,13 @@ describe("CreateCourseScreen", () => {
           }
         })
       );
-      fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), "");
+      await fireEvent.changeText(screen.getByLabelText("Lesson video page URL"), "");
       if (finish === "alias")
-        fireEvent.changeText(
+        await fireEvent.changeText(
           screen.getByLabelText("Lesson video page URL"),
           "https://www.youtube.com/watch?v=abcdefghijk"
         );
-      fireEvent.press(screen.getByText("Create Draft"));
+      await fireEvent.press(screen.getByText("Create Draft"));
       await waitFor(() => expect(mockCreateCourse).toHaveBeenCalledTimes(1));
       const lesson = mockCreateCourse.mock.calls[0][0].lessons[0];
       expect(mockCreateCourse.mock.calls[0][0].authoringPlan.limits).toEqual(
@@ -922,26 +926,26 @@ describe("CreateCourseScreen", () => {
         ]
       });
       mockUploadCourseMedia.mockResolvedValue({ url: "/uploads/old.mp4" });
-      const screen = render(<CreateCourseScreen />);
-      fireEvent.changeText(screen.getByLabelText("Course title"), "Replacement source");
-      fireEvent.changeText(
+      const screen = await render(<CreateCourseScreen />);
+      await fireEvent.changeText(screen.getByLabelText("Course title"), "Replacement source");
+      await fireEvent.changeText(
         screen.getByLabelText("Course curriculum lessons"),
         "Lesson one"
       );
-      fireEvent.press(screen.getByLabelText("Edit video source for Lesson one"));
+      await fireEvent.press(screen.getByLabelText("Edit video source for Lesson one"));
       if (source === "upload") {
-        fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
-        fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+        await fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
+        await fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
         await waitFor(() => expect(screen.getByText("Selected: old.mp4")).toBeTruthy());
       } else {
-        fireEvent.press(screen.getByLabelText("Select protected course library video"));
+        await fireEvent.press(screen.getByLabelText("Select protected course library video"));
       }
-      fireEvent.press(screen.getByLabelText("Video provider: YouTube"));
-      fireEvent.changeText(
+      await fireEvent.press(screen.getByLabelText("Video provider: YouTube"));
+      await fireEvent.changeText(
         screen.getByLabelText("Lesson video page URL"),
         "https://www.youtube.com/watch?v=abcdefghijk"
       );
-      fireEvent.press(screen.getByText("Create Draft"));
+      await fireEvent.press(screen.getByText("Create Draft"));
       await waitFor(() => expect(mockCreateCourse).toHaveBeenCalledTimes(1));
       expect(mockUploadCourseMedia).not.toHaveBeenCalled();
       expect(mockCreateCourse.mock.calls[0][0].lessons[0]).toEqual(
@@ -975,40 +979,40 @@ describe("CreateCourseScreen", () => {
         ]
       });
       mockUploadCourseMedia.mockResolvedValue({ url: "/uploads/replacement.mp4" });
-      const screen = render(<CreateCourseScreen />);
-      fireEvent.changeText(screen.getByLabelText("Course title"), "Keep course title");
-      fireEvent.changeText(
+      const screen = await render(<CreateCourseScreen />);
+      await fireEvent.changeText(screen.getByLabelText("Course title"), "Keep course title");
+      await fireEvent.changeText(
         screen.getByLabelText("Course curriculum lessons"),
         "First lesson\nSecond lesson"
       );
-      fireEvent.press(screen.getByLabelText("Edit video source for First lesson"));
-      fireEvent.changeText(
+      await fireEvent.press(screen.getByLabelText("Edit video source for First lesson"));
+      await fireEvent.changeText(
         screen.getByLabelText("Lesson video page URL"),
         "https://youtu.be/abcdefghijk"
       );
       if (source === "upload") {
-        fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
-        fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+        await fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
+        await fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
         await waitFor(() => expect(screen.getByText("Selected: old.mp4")).toBeTruthy());
       }
-      fireEvent.press(screen.getByLabelText("Current availability: Available"));
-      fireEvent.press(
+      await fireEvent.press(screen.getByLabelText("Current availability: Available"));
+      await fireEvent.press(
         screen.getByLabelText("Confirm rights or permission for lesson video")
       );
-      fireEvent.press(screen.getByLabelText("Captions: Provided"));
-      fireEvent.changeText(
+      await fireEvent.press(screen.getByLabelText("Captions: Provided"));
+      await fireEvent.changeText(
         screen.getByLabelText("Learner-visible lesson video summary"),
         "Old summary"
       );
       if (source === "upload") {
-        fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+        await fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
         await waitFor(() =>
           expect(screen.getByText("Selected: replacement.mp4")).toBeTruthy()
         );
       } else {
-        fireEvent.press(screen.getByLabelText("Select protected course library video"));
+        await fireEvent.press(screen.getByLabelText("Select protected course library video"));
       }
-      fireEvent.press(screen.getByText("Create Draft"));
+      await fireEvent.press(screen.getByText("Create Draft"));
       await waitFor(() => expect(mockCreateCourse).toHaveBeenCalledTimes(1));
       const saved = mockCreateCourse.mock.calls[0][0];
       expect(saved.title).toBe("Keep course title");
@@ -1028,16 +1032,16 @@ describe("CreateCourseScreen", () => {
   );
 
   it("selects a protected GrowPath lesson video from Video Library", async () => {
-    const screen = render(<CreateCourseScreen />);
+    const screen = await render(<CreateCourseScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Upload Lesson Course");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Upload Lesson Course");
+    await fireEvent.changeText(
       screen.getByLabelText("Course curriculum lessons"),
       "Uploaded lesson"
     );
-    fireEvent.press(screen.getByLabelText("Edit video source for Uploaded lesson"));
-    fireEvent.press(screen.getByLabelText("Select protected course library video"));
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.press(screen.getByLabelText("Edit video source for Uploaded lesson"));
+    await fireEvent.press(screen.getByLabelText("Select protected course library video"));
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() => expect(mockCreateCourse).toHaveBeenCalled());
     expect(mockUploadCourseMedia).not.toHaveBeenCalled();
@@ -1079,20 +1083,20 @@ describe("CreateCourseScreen", () => {
     });
     mockUploadCourseMedia.mockReset();
     mockUploadCourseMedia.mockResolvedValue({ url: "/uploads/lesson-video.mp4" });
-    const screen = render(<CreateCourseScreen />);
+    const screen = await render(<CreateCourseScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Upload Lesson Course");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Upload Lesson Course");
+    await fireEvent.changeText(
       screen.getByLabelText("Course curriculum lessons"),
       "Uploaded lesson"
     );
-    fireEvent.press(screen.getByLabelText("Edit video source for Uploaded lesson"));
-    fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
-    fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+    await fireEvent.press(screen.getByLabelText("Edit video source for Uploaded lesson"));
+    await fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
+    await fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
     await waitFor(() =>
       expect(screen.getByText("Selected: lesson-video.mp4")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() => expect(mockCreateCourse).toHaveBeenCalled());
     expect(mockUploadCourseMedia).toHaveBeenCalledWith(
@@ -1122,18 +1126,18 @@ describe("CreateCourseScreen", () => {
   });
 
   it("creates a paid draft with a visible USD fee", async () => {
-    const screen = render(<CreateCourseScreen />);
+    const screen = await render(<CreateCourseScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Paid Soil Course");
-    fireEvent.press(screen.getByLabelText("Set a paid course fee"));
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Paid Soil Course");
+    await fireEvent.press(screen.getByLabelText("Set a paid course fee"));
     expect(
       screen.getByRole("radio", { name: "Set a paid course fee" }).props
         .accessibilityState?.checked
     ).toBe(true);
-    fireEvent.changeText(screen.getByLabelText("Course price USD"), "19.00");
+    await fireEvent.changeText(screen.getByLabelText("Course price USD"), "19.00");
 
     expect(screen.getByText("Learners will see: $19.00")).toBeTruthy();
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() => expect(mockCreateCourse).toHaveBeenCalled());
     expect(mockCreateCourse).toHaveBeenCalledWith(
@@ -1148,16 +1152,16 @@ describe("CreateCourseScreen", () => {
   });
 
   it("uploads a selected course cover image before creating the draft", async () => {
-    const screen = render(<CreateCourseScreen />);
+    const screen = await render(<CreateCourseScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Media Course");
-    fireEvent.press(screen.getByLabelText("Upload course cover image"));
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Media Course");
+    await fireEvent.press(screen.getByLabelText("Upload course cover image"));
 
     await waitFor(() =>
       expect(screen.getByLabelText("Course cover image preview")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() =>
       expect(mockPersistImageUri).toHaveBeenCalledWith("local-cover.jpg")
@@ -1207,21 +1211,21 @@ describe("CreateCourseScreen", () => {
       assets: [{ uri: "file:///tmp/course-gallery.jpg", fileName: "gallery.jpg" }]
     });
 
-    const screen = render(<CreateCourseScreen />);
+    const screen = await render(<CreateCourseScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("Course title"), "Upload Workflow");
-    fireEvent.press(screen.getByLabelText("Upload course documents"));
+    await fireEvent.changeText(screen.getByLabelText("Course title"), "Upload Workflow");
+    await fireEvent.press(screen.getByLabelText("Upload course documents"));
     await waitFor(() => expect(screen.getByText("1 Document Selected")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Upload course media files"));
+    await fireEvent.press(screen.getByLabelText("Upload course media files"));
     await waitFor(() => expect(screen.getByText("1 Media File")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Upload course image set"));
+    await fireEvent.press(screen.getByLabelText("Upload course image set"));
     await waitFor(() =>
       expect(screen.getByLabelText("Course media image 1")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Draft"));
+    await fireEvent.press(screen.getByText("Create Draft"));
 
     await waitFor(() => expect(mockCreateCourse).toHaveBeenCalled());
     expect(mockUploadCourseMedia).toHaveBeenCalledTimes(3);

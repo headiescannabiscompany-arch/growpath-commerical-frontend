@@ -56,7 +56,7 @@ describe("Regulated commerce route", () => {
   });
 
   it("keeps informational presence separate from transaction permission", async () => {
-    const screen = render(<RegulatedCommerceRoute />);
+    const screen = await render(<RegulatedCommerceRoute />);
 
     expect(await screen.findByText("Regulated commerce")).toBeTruthy();
     expect(screen.getByText(/paid plan or business label never proves/i)).toBeTruthy();
@@ -69,7 +69,7 @@ describe("Regulated commerce route", () => {
       Object.assign(new Error("Set up a storefront first"), { code: "HTTP_ERROR" })
     );
 
-    const screen = render(<RegulatedCommerceRoute />);
+    const screen = await render(<RegulatedCommerceRoute />);
 
     expect(await screen.findByText("Storefront setup required")).toBeTruthy();
     expect(
@@ -80,21 +80,21 @@ describe("Regulated commerce route", () => {
   });
 
   it("submits a multi-role, product-specific authorization for review", async () => {
-    const screen = render(<RegulatedCommerceRoute />);
+    const screen = await render(<RegulatedCommerceRoute />);
 
     await screen.findByText("Business authorization evidence");
-    fireEvent.press(screen.getByLabelText("Nursery"));
-    fireEvent.press(screen.getByLabelText("Cultivator / grower"));
-    fireEvent.press(screen.getByLabelText("Cannabis seed"));
-    fireEvent.changeText(screen.getByLabelText("Country code"), "US");
-    fireEvent.changeText(screen.getByLabelText("State / province code"), "MA");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Nursery"));
+    await fireEvent.press(screen.getByLabelText("Cultivator / grower"));
+    await fireEvent.press(screen.getByLabelText("Cannabis seed"));
+    await fireEvent.changeText(screen.getByLabelText("Country code"), "US");
+    await fireEvent.changeText(screen.getByLabelText("State / province code"), "MA");
+    await fireEvent.changeText(
       screen.getByLabelText("Authorization type"),
       "Cannabis establishment license"
     );
-    fireEvent.changeText(screen.getByLabelText("Authorization identifier"), "LIC-123");
-    fireEvent.changeText(screen.getByLabelText("Issuing authority"), "Massachusetts CCC");
-    fireEvent.press(screen.getByLabelText("Submit business authorization for review"));
+    await fireEvent.changeText(screen.getByLabelText("Authorization identifier"), "LIC-123");
+    await fireEvent.changeText(screen.getByLabelText("Issuing authority"), "Massachusetts CCC");
+    await fireEvent.press(screen.getByLabelText("Submit business authorization for review"));
 
     await waitFor(() =>
       expect(mockSubmit).toHaveBeenCalledWith(

@@ -32,7 +32,7 @@ const alerts = {
 };
 
 describe("BusinessInventoryAlerts", () => {
-  it("renders only canonical server flags with their record evidence", () => {
+  it("renders only canonical server flags with their record evidence", async () => {
     const entries = businessInventoryAlertEntries(alerts);
 
     expect(entries.map((entry) => entry.key)).toEqual([
@@ -48,7 +48,7 @@ describe("BusinessInventoryAlerts", () => {
       "2 lots expire within 30 days"
     );
 
-    const screen = render(<BusinessInventoryAlerts item={{ alerts }} />);
+    const screen = await render(<BusinessInventoryAlerts item={{ alerts }} />);
     expect(
       screen.getByRole("header", { name: "Evidence-linked inventory alerts" }).props[
         "aria-level"

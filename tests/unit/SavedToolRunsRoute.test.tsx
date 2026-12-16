@@ -50,7 +50,7 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockSearchParams
 }));
 
-jest.mock("@react-navigation/native", () => {
+jest.mock("expo-router/react-navigation", () => {
   const React = require("react");
   return {
     useFocusEffect: (callback: any) => {
@@ -338,11 +338,11 @@ describe("SavedToolRunsRoute", () => {
     mockSearchParams = { toolRunId: "signed-harvest-run-1" };
     mockListToolRuns.mockResolvedValue([harvestRun]);
     mockGetToolRun.mockResolvedValue(harvestRun);
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     const shareAction = await screen.findByLabelText("Share signed Harvest result");
     await act(async () => {
-      fireEvent.press(shareAction);
+      await fireEvent.press(shareAction);
     });
 
     expect(mockShareSignedHarvestResult).toHaveBeenCalledWith(
@@ -372,7 +372,7 @@ describe("SavedToolRunsRoute", () => {
     mockSearchParams = { toolRunId: "unattested-harvest-run-1" };
     mockListToolRuns.mockResolvedValue([harvestRun]);
     mockGetToolRun.mockResolvedValue(harvestRun);
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("unattested-harvest-run-1", {
@@ -443,22 +443,18 @@ describe("SavedToolRunsRoute", () => {
         completedAt: "2026-08-23T12:02:00.000Z",
         cleanupErrorCode: null
       });
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText("Permanently delete this Harvest result")
     );
-    expect(
-      screen.getByLabelText("Keep the private source video")
-    ).toHaveAccessibilityState({
-      checked: true
-    });
+    expect(screen.getByLabelText("Keep the private source video")).toBeChecked();
     expect(screen.getByLabelText("Confirm permanent Harvest deletion")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Delete the private source video"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Delete the private source video"));
+    await fireEvent.press(
       screen.getByLabelText("I understand permanent Harvest deletion cannot be undone")
     );
-    fireEvent.press(screen.getByLabelText("Confirm permanent Harvest deletion"));
+    await fireEvent.press(screen.getByLabelText("Confirm permanent Harvest deletion"));
 
     await waitFor(() => expect(mockPermanentlyDeleteToolRun).toHaveBeenCalledTimes(1));
     expect(mockPermanentlyDeleteToolRun).toHaveBeenCalledWith(
@@ -470,7 +466,7 @@ describe("SavedToolRunsRoute", () => {
       await screen.findByLabelText("Pending Harvest result deletion cleanup")
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Retry pending Harvest deletion cleanup"));
+    await fireEvent.press(screen.getByLabelText("Retry pending Harvest deletion cleanup"));
     await waitFor(() => expect(mockPermanentlyDeleteToolRun).toHaveBeenCalledTimes(2));
     await waitFor(() =>
       expect(
@@ -491,7 +487,7 @@ describe("SavedToolRunsRoute", () => {
       deleteSourceVideo: false,
       requestedAt: "2026-08-23T12:00:00.000Z"
     });
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(await screen.findByText(/saved source-video choice is.*keep/i)).toBeTruthy();
     expect(screen.getByLabelText("Retry pending Harvest deletion cleanup")).toBeTruthy();
@@ -531,9 +527,9 @@ describe("SavedToolRunsRoute", () => {
       completedAt: "2026-08-23T12:02:00.000Z",
       cleanupErrorCode: null
     });
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByLabelText("Retry pending Harvest deletion cleanup")
     );
     expect(
@@ -573,7 +569,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([inspectionRun]);
     mockGetToolRun.mockResolvedValue(inspectionRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(await screen.findByLabelText("Saved AI inspection views")).toHaveTextContent(
       "Saved AI inspection views: 1"
@@ -593,7 +589,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([diagnosisRun]);
     mockGetToolRun.mockResolvedValue(diagnosisRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(
       await screen.findByLabelText("Re-run Diagnosis with saved evidence")
@@ -628,7 +624,7 @@ describe("SavedToolRunsRoute", () => {
       observations: []
     });
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
     const href = personalPlantIdRetryHref({
       toolRunId: "plant-run-retry",
       growId: "grow-1",
@@ -661,7 +657,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([cropRun]);
     mockGetToolRun.mockResolvedValue(cropRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
     const href = personalGrowFromSavedPlantIdHref(cropRun as any);
 
     expect(await screen.findByText("Review & Create Grow")).toBeTruthy();
@@ -724,20 +720,20 @@ describe("SavedToolRunsRoute", () => {
       limitations: ["No sharp leaf-underside macro was included."]
     });
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     const compareSuggestion = await screen.findByLabelText(
       "Use suggested question: Compare thrips, mites, and powdery mildew."
     );
-    fireEvent.press(compareSuggestion);
+    await fireEvent.press(compareSuggestion);
     const questionInput = screen.getByLabelText("Ask about this result");
     expect(questionInput.props.value).toBe("Compare thrips, mites, and powdery mildew.");
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       questionInput,
       "Compare thrips and powdery mildew using only the saved photo evidence."
     );
-    fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
+    await fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
 
     await waitFor(() =>
       expect(mockAskPersonalAssistant).toHaveBeenCalledWith({
@@ -838,7 +834,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([harvestRun]);
     mockGetToolRun.mockResolvedValue(harvestRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(
       await screen.findByText(
@@ -901,7 +897,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([magnoliaRun]);
     mockGetToolRun.mockResolvedValue(magnoliaRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(
       await screen.findByLabelText(
@@ -934,7 +930,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([legacyRun]);
     mockGetToolRun.mockResolvedValue(legacyRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("legacy-ipm-run", {
@@ -965,7 +961,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([cannabisRun]);
     mockGetToolRun.mockResolvedValue(cannabisRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(
       await screen.findByLabelText(
@@ -1006,12 +1002,12 @@ describe("SavedToolRunsRoute", () => {
     mockGetToolRun.mockResolvedValue(cropRun);
     mockUpdateToolRun.mockResolvedValueOnce(locatedRun).mockResolvedValueOnce(clearedRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(await screen.findByText("Private plant location")).toBeTruthy();
     expect(screen.getByText("No device location saved")).toBeTruthy();
     expect(screen.queryByText("Add this identification to a Field Study")).toBeNull();
-    fireEvent.press(screen.getByText("Include Current Location Privately"));
+    await fireEvent.press(screen.getByText("Include Current Location Privately"));
 
     await waitFor(() =>
       expect(mockUpdateToolRun).toHaveBeenCalledWith(
@@ -1038,7 +1034,7 @@ describe("SavedToolRunsRoute", () => {
     expect(mockGetFieldStudy).not.toHaveBeenCalled();
     expect(mockCreateFieldObservation).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByText("Remove Private Location"));
+    await fireEvent.press(screen.getByText("Remove Private Location"));
     await waitFor(() =>
       expect(mockUpdateToolRun).toHaveBeenLastCalledWith(
         "run-1",
@@ -1096,9 +1092,9 @@ describe("SavedToolRunsRoute", () => {
     });
     mockUpdateToolRun.mockResolvedValue(locatedRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
     expect(await screen.findByText("Use Photo / Video Location")).toBeTruthy();
-    fireEvent.press(screen.getByText("Use Photo / Video Location"));
+    await fireEvent.press(screen.getByText("Use Photo / Video Location"));
 
     expect(await screen.findByText("Private source-media location found")).toBeTruthy();
     expect(mockUpdateToolRun).not.toHaveBeenCalled();
@@ -1108,7 +1104,7 @@ describe("SavedToolRunsRoute", () => {
       )
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Apply Privately"));
+    await fireEvent.press(screen.getByText("Apply Privately"));
     await waitFor(() =>
       expect(mockUpdateToolRun).toHaveBeenCalledWith(
         "run-1",
@@ -1174,14 +1170,14 @@ describe("SavedToolRunsRoute", () => {
     });
     mockUpdateToolRun.mockResolvedValue(locatedRun);
 
-    const screen = render(<SavedToolRunsRoute />);
-    fireEvent.press(await screen.findByText("Use Photo / Video Location"));
+    const screen = await render(<SavedToolRunsRoute />);
+    await fireEvent.press(await screen.findByText("Use Photo / Video Location"));
 
     expect(await screen.findByText("Private source-media location found")).toBeTruthy();
     expect(screen.getByText(/original video contains GPS/i)).toBeTruthy();
     expect(mockUpdateToolRun).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByText("Apply Privately"));
+    await fireEvent.press(screen.getByText("Apply Privately"));
     await waitFor(() =>
       expect(mockUpdateToolRun).toHaveBeenCalledWith(
         "run-1",
@@ -1231,13 +1227,13 @@ describe("SavedToolRunsRoute", () => {
       ...patch
     }));
 
-    const screen = render(<SavedToolRunsRoute />);
-    fireEvent.press(await screen.findByText("Use Photo / Video Location"));
+    const screen = await render(<SavedToolRunsRoute />);
+    await fireEvent.press(await screen.findByText("Use Photo / Video Location"));
 
     expect(
       await screen.findByText("Private source-media capture date found")
     ).toBeTruthy();
-    fireEvent.press(screen.getByText("Apply Privately"));
+    await fireEvent.press(screen.getByText("Apply Privately"));
 
     await waitFor(() => expect(mockUpdateToolRun).toHaveBeenCalled());
     const patch = mockUpdateToolRun.mock.calls[0][1];
@@ -1264,8 +1260,8 @@ describe("SavedToolRunsRoute", () => {
     mockGetToolRun.mockResolvedValue(cropRun);
     mockGetEvidenceSourceMetadata.mockRejectedValue(new Error("Network unavailable"));
 
-    const screen = render(<SavedToolRunsRoute />);
-    fireEvent.press(await screen.findByText("Use Photo / Video Location"));
+    const screen = await render(<SavedToolRunsRoute />);
+    await fireEvent.press(await screen.findByText("Use Photo / Video Location"));
 
     expect(
       await screen.findByText(
@@ -1303,15 +1299,15 @@ describe("SavedToolRunsRoute", () => {
     mockGetToolRun.mockResolvedValue(cropRun);
     mockUpdateToolRun.mockResolvedValue(locatedRun);
 
-    const screen = render(<SavedToolRunsRoute />);
-    fireEvent.press(await screen.findByText("Place Pin on Map"));
-    fireEvent.press(screen.getByText("Stage Test Map Pin"));
+    const screen = await render(<SavedToolRunsRoute />);
+    await fireEvent.press(await screen.findByText("Place Pin on Map"));
+    await fireEvent.press(screen.getByText("Stage Test Map Pin"));
 
     expect(screen.getByText("Save Private Pin")).toBeTruthy();
     expect(mockUpdateToolRun).not.toHaveBeenCalled();
     expect(mockCreateFieldObservation).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByText("Save Private Pin"));
+    await fireEvent.press(screen.getByText("Save Private Pin"));
     await waitFor(() =>
       expect(mockUpdateToolRun).toHaveBeenCalledWith(
         "run-1",
@@ -1389,21 +1385,21 @@ describe("SavedToolRunsRoute", () => {
       observation: { id: "observation-1", sourceToolRunId: "run-1" }
     });
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
     expect(await screen.findByText("Share this saved Plant ID to Nature")).toBeTruthy();
     expect(
       screen.getByText(
         "Public description only: do not include names, a home address, private property details, or precise directions to a sensitive species."
       )
     ).toBeTruthy();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Nature public description"),
       "Observed beside the park path."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByText(/Share an approximate public pin, photos, identity, date/)
     );
-    fireEvent.press(screen.getByText("Publish to Nature"));
+    await fireEvent.press(screen.getByText("Publish to Nature"));
 
     await waitFor(() =>
       expect(mockCreateFieldObservation).toHaveBeenCalledWith(
@@ -1452,12 +1448,12 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([cropRun]);
     mockGetToolRun.mockResolvedValue(cropRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
     await screen.findByText("Share this saved Plant ID to Nature");
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByText(/Share an approximate public pin, photos, identity, date/)
     );
-    fireEvent.press(screen.getByText("Publish to Nature"));
+    await fireEvent.press(screen.getByText("Publish to Nature"));
 
     expect(
       await screen.findByText(
@@ -1488,16 +1484,16 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([cropRun]);
     mockGetToolRun.mockResolvedValue(cropRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
     await screen.findByText("Share this saved Plant ID to Nature");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Nature public description"),
       "Observed beside a public trail."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByText(/Share an approximate public pin, photos, identity, date/)
     );
-    fireEvent.press(screen.getByText("Publish to Nature"));
+    await fireEvent.press(screen.getByText("Publish to Nature"));
 
     expect(
       await screen.findByText("Choose a valid observation date before publishing.")
@@ -1539,7 +1535,7 @@ describe("SavedToolRunsRoute", () => {
       ]
     });
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(await screen.findByText("Nature status: Draft")).toBeTruthy();
     expect(screen.getByLabelText("Nature public description").props.value).toBe("");
@@ -1603,16 +1599,16 @@ describe("SavedToolRunsRoute", () => {
       })
     );
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(await screen.findByText("Nature status: Published")).toBeTruthy();
     expect(screen.getByLabelText("Nature public description").props.value).toBe(
       "Existing public note."
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByText(/Share an approximate public pin, photos, identity, date/)
     );
-    fireEvent.press(screen.getByText("Publish to Nature"));
+    await fireEvent.press(screen.getByText("Publish to Nature"));
 
     await waitFor(() => expect(mockUpdateFieldObservation).toHaveBeenCalledTimes(1));
     expect(mockUpdateFieldObservation).toHaveBeenNthCalledWith(
@@ -1629,7 +1625,7 @@ describe("SavedToolRunsRoute", () => {
     );
     expect(mockCreateFieldObservation).not.toHaveBeenCalled();
 
-    fireEvent.press(await screen.findByText("Withdraw Nature Pin"));
+    await fireEvent.press(await screen.findByText("Withdraw Nature Pin"));
     await waitFor(() => expect(mockUpdateFieldObservation).toHaveBeenCalledTimes(2));
     expect(mockUpdateFieldObservation).toHaveBeenNthCalledWith(
       2,
@@ -1690,22 +1686,25 @@ describe("SavedToolRunsRoute", () => {
       })
     );
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
     expect(await screen.findByLabelText("Selected saved tool run run-1")).toBeTruthy();
-    fireEvent.press(screen.getByText("Include Current Location Privately"));
-    await waitFor(() => expect(mockUpdateToolRun).toHaveBeenCalledTimes(1));
-    expect(screen.getByLabelText("Saved tool run run-2")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Saved tool run run-2"));
-    expect(screen.queryByLabelText("Selected saved tool run run-2")).toBeNull();
-    // In-page selection is serialized with the write. A new source route can still
-    // replace the context while that old request is settling.
-    mockSearchParams = { toolRunId: "run-2", toolType: "species_crop_id" };
-    screen.rerender(<SavedToolRunsRoute />);
-    expect(await screen.findByLabelText("Selected saved tool run run-2")).toBeTruthy();
-
-    await act(async () => {
-      resolveUpdate?.(locatedRunOne);
-    });
+    try {
+      await fireEvent.press(screen.getByText("Include Current Location Privately"));
+      await waitFor(() => expect(mockUpdateToolRun).toHaveBeenCalledTimes(1));
+      await screen.findByRole("button", { name: "Saved tool run run-2", disabled: true });
+      expect(screen.getByLabelText("Saved tool run run-2")).toBeDisabled();
+      await fireEvent.press(screen.getByLabelText("Saved tool run run-2"));
+      expect(screen.queryByLabelText("Selected saved tool run run-2")).toBeNull();
+      // In-page selection is serialized with the write. A new source route can still
+      // replace the context while that old request is settling.
+      mockSearchParams = { toolRunId: "run-2", toolType: "species_crop_id" };
+      await screen.rerender(<SavedToolRunsRoute />);
+      expect(await screen.findByLabelText("Selected saved tool run run-2")).toBeTruthy();
+    } finally {
+      await act(async () => {
+        resolveUpdate?.(locatedRunOne);
+      });
+    }
     expect(screen.getByLabelText("Selected saved tool run run-2")).toBeTruthy();
     expect(screen.getByText("No device location saved")).toBeTruthy();
   });
@@ -1774,12 +1773,12 @@ describe("SavedToolRunsRoute", () => {
       }
     });
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(
       await screen.findByText("Add this identification to a Field Study")
     ).toBeTruthy();
-    fireEvent.press(screen.getByText("Include Current Location Privately"));
+    await fireEvent.press(screen.getByText("Include Current Location Privately"));
     await waitFor(() => expect(mockRequestCurrentCoordinates).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(mockUpdateToolRun).toHaveBeenCalledWith(
@@ -1797,7 +1796,7 @@ describe("SavedToolRunsRoute", () => {
         { workspaceType: "personal" }
       )
     );
-    fireEvent.press(screen.getByText("Save Private Observation"));
+    await fireEvent.press(screen.getByText("Save Private Observation"));
 
     await waitFor(() =>
       expect(mockCreateFieldObservation).toHaveBeenCalledWith(
@@ -1907,10 +1906,10 @@ describe("SavedToolRunsRoute", () => {
         precision: "exact"
       }
     });
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(await screen.findByText("Already Linked")).toBeTruthy();
-    fireEvent.press(screen.getByText("Include Current Location Privately"));
+    await fireEvent.press(screen.getByText("Include Current Location Privately"));
 
     await waitFor(() =>
       expect(mockUpdateToolRun).toHaveBeenCalledWith(
@@ -1936,7 +1935,7 @@ describe("SavedToolRunsRoute", () => {
     expect(mockUpdateFieldObservation).not.toHaveBeenCalled();
     expect(mockCreateFieldObservation).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByText("Copy Exact Location to Private Field Study Draft"));
+    await fireEvent.press(screen.getByText("Copy Exact Location to Private Field Study Draft"));
     await waitFor(() =>
       expect(mockUpdateFieldObservation).toHaveBeenCalledWith(
         "study-1",
@@ -1960,7 +1959,7 @@ describe("SavedToolRunsRoute", () => {
       )
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Remove Private Location"));
+    await fireEvent.press(screen.getByText("Remove Private Location"));
     expect(
       await screen.findByText(
         "Private location removed from this Plant ID only. Field Studies and Nature were not changed."
@@ -1970,7 +1969,7 @@ describe("SavedToolRunsRoute", () => {
   });
 
   it("selects the saved ToolRun from the route query", async () => {
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockListToolRuns).toHaveBeenCalledWith({
@@ -2010,7 +2009,7 @@ describe("SavedToolRunsRoute", () => {
     mockGetToolRun.mockResolvedValue(savedComparison);
     mockSaveToolRunToLog.mockResolvedValue({ ok: true });
     mockCreateTaskFromToolRun.mockResolvedValue({ ok: true });
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await screen.findByText("run comparison result: Synthetic saved grow comparison.");
     expect(mockListToolRuns).toHaveBeenCalledWith({
@@ -2019,7 +2018,7 @@ describe("SavedToolRunsRoute", () => {
       workspaceType: "personal"
     });
     expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" });
-    fireEvent.press(screen.getByLabelText("Save to Grow Log"));
+    await fireEvent.press(screen.getByLabelText("Save to Grow Log"));
     await waitFor(() =>
       expect(mockSaveToolRunToLog).toHaveBeenCalledWith(
         "run-1",
@@ -2028,7 +2027,7 @@ describe("SavedToolRunsRoute", () => {
       )
     );
     await waitFor(() => expect(screen.getByLabelText("Create Task")).not.toBeDisabled());
-    fireEvent.press(screen.getByLabelText("Create Task"));
+    await fireEvent.press(screen.getByLabelText("Create Task"));
     await waitFor(() =>
       expect(mockCreateTaskFromToolRun).toHaveBeenCalledWith(
         "run-1",
@@ -2074,7 +2073,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([cropRun]);
     mockGetToolRun.mockResolvedValue(cropRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" })
@@ -2132,7 +2131,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([cropRun]);
     mockGetToolRun.mockResolvedValue(cropRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" })
@@ -2166,7 +2165,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([cropRun]);
     mockGetToolRun.mockResolvedValue(cropRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" })
@@ -2221,7 +2220,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([cropRun]);
     mockGetToolRun.mockResolvedValue(cropRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-limited-cannabis", {
@@ -2262,7 +2261,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([cropRun]);
     mockGetToolRun.mockResolvedValue(cropRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" })
@@ -2315,17 +2314,17 @@ describe("SavedToolRunsRoute", () => {
     mockGetToolRun.mockResolvedValue(originalRun);
     mockUpdatePlantIdCorrection.mockResolvedValue(correctedRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" })
     );
     expect(screen.getByLabelText("Ask about this result")).toBeTruthy();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Corrected plant or crop name"),
       "Rose bush"
     );
-    fireEvent.press(screen.getByText("Save Identification Correction"));
+    await fireEvent.press(screen.getByText("Save Identification Correction"));
 
     await waitFor(() =>
       expect(mockUpdatePlantIdCorrection).toHaveBeenCalledWith(
@@ -2389,7 +2388,7 @@ describe("SavedToolRunsRoute", () => {
     mockGetToolRun.mockResolvedValue(originalRun);
     mockUpdatePlantIdCorrection.mockResolvedValue(correctedRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockListToolRuns).toHaveBeenCalledWith(
@@ -2412,11 +2411,11 @@ describe("SavedToolRunsRoute", () => {
     ).toBeTruthy();
     expect(screen.queryByText("Add this identification to a Field Study")).toBeNull();
     expect(screen.queryByText("Re-run with Saved Evidence")).toBeNull();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Corrected plant or crop name"),
       "Rose bush"
     );
-    fireEvent.press(screen.getByText("Save Identification Correction"));
+    await fireEvent.press(screen.getByText("Save Identification Correction"));
 
     await waitFor(() =>
       expect(mockUpdatePlantIdCorrection).toHaveBeenCalledWith(
@@ -2464,7 +2463,7 @@ describe("SavedToolRunsRoute", () => {
     mockGetToolRun.mockResolvedValue(originalRun);
     mockUpdatePlantIdCorrection.mockResolvedValue(correctedRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockListToolRuns).toHaveBeenCalledWith({
@@ -2490,11 +2489,11 @@ describe("SavedToolRunsRoute", () => {
       "untrusted-brand-route"
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Corrected plant or crop name"),
       "Rose bush"
     );
-    fireEvent.press(screen.getByText("Save Identification Correction"));
+    await fireEvent.press(screen.getByText("Save Identification Correction"));
 
     await waitFor(() =>
       expect(mockUpdatePlantIdCorrection).toHaveBeenCalledWith(
@@ -2537,7 +2536,7 @@ describe("SavedToolRunsRoute", () => {
       observations: []
     });
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     expect(await screen.findByText("Displayed output: Rose")).toBeTruthy();
     expect(
@@ -2550,7 +2549,7 @@ describe("SavedToolRunsRoute", () => {
     mockGetToolRun.mockClear();
     mockGetFieldStudy.mockClear();
     mockListToolRuns.mockResolvedValue([]);
-    screen.rerender(<SavedToolRunsRoute />);
+    await screen.rerender(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockListToolRuns).toHaveBeenCalledWith({
@@ -2602,7 +2601,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([dryCureRun]);
     mockGetToolRun.mockResolvedValue(dryCureRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" })
@@ -2663,7 +2662,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([cloneRun]);
     mockGetToolRun.mockResolvedValue(cloneRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" })
@@ -2749,7 +2748,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([tissueCultureRun]);
     mockGetToolRun.mockResolvedValue(tissueCultureRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" })
@@ -2794,7 +2793,7 @@ describe("SavedToolRunsRoute", () => {
     mockListToolRuns.mockResolvedValue([legacyCloneRun]);
     mockGetToolRun.mockResolvedValue(legacyCloneRun);
 
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
 
     await waitFor(() =>
       expect(mockGetToolRun).toHaveBeenCalledWith("run-1", { workspaceType: "personal" })
@@ -2833,7 +2832,7 @@ describe("saved Soil batch measurements", () => {
     };
     mockGetToolRun.mockResolvedValue(saved);
     mockListToolRuns.mockResolvedValue([saved]);
-    const screen = render(<SavedToolRunsRoute />);
+    const screen = await render(<SavedToolRunsRoute />);
     await waitFor(() => expect(screen.getByText("Measure for this batch")).toBeTruthy());
     expect(screen.getByText("Coco")).toBeTruthy();
     expect(screen.getByText("10 gallons · volume")).toBeTruthy();

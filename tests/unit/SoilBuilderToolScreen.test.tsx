@@ -97,7 +97,7 @@ describe("SoilBuilderToolScreen", () => {
   });
 
   it("shows the canonical soil mix builder and its evidence limits", async () => {
-    const screen = render(<SoilBuilderToolScreen />);
+    const screen = await render(<SoilBuilderToolScreen />);
     await act(async () => {});
 
     expect(screen.getAllByText("Soil Mix Builder").length).toBeGreaterThan(0);
@@ -114,11 +114,11 @@ describe("SoilBuilderToolScreen", () => {
   });
 
   it("converts the calculated soil formula into a production batch", async () => {
-    const screen = render(<SoilBuilderToolScreen />);
-    fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
+    const screen = await render(<SoilBuilderToolScreen />);
+    await fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
     await waitFor(() => expect(screen.getByText("Soil Mix Builder result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Production Batch"));
+    await fireEvent.press(screen.getByText("Create Production Batch"));
 
     await waitFor(() =>
       expect(mockCreateSoilNutrientBatch).toHaveBeenCalledWith(
@@ -133,23 +133,23 @@ describe("SoilBuilderToolScreen", () => {
   });
 
   it("sends target profile, release timing, and rest/cook assumptions to the soil calculator", async () => {
-    const screen = render(<SoilBuilderToolScreen />);
+    const screen = await render(<SoilBuilderToolScreen />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Soil Mix Builder Target label N-P2O5-K2O"),
       "3-1-1"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Soil Mix Builder Target release curve"),
       "1-1-1 slow base plus fast nitrogen"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Soil Mix Builder Compost uncertainty"),
       "high - compost only estimated"
     );
-    fireEvent.changeText(screen.getByLabelText("Soil Mix Builder Rest/cook days"), "28");
+    await fireEvent.changeText(screen.getByLabelText("Soil Mix Builder Rest/cook days"), "28");
 
-    fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
+    await fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -195,7 +195,7 @@ describe("SoilBuilderToolScreen", () => {
       )
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Convert to Product Draft"));
+    await fireEvent.press(screen.getByText("Convert to Product Draft"));
 
     await waitFor(() =>
       expect(mockCreateProduct).toHaveBeenCalledWith(
@@ -235,18 +235,18 @@ describe("SoilBuilderToolScreen", () => {
   });
 
   it("creates a soil recipe task timeline from the saved ToolRun", async () => {
-    const screen = render(<SoilBuilderToolScreen />);
+    const screen = await render(<SoilBuilderToolScreen />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Soil Mix Builder Target label N-P2O5-K2O"),
       "3-1-1"
     );
-    fireEvent.changeText(screen.getByLabelText("Soil Mix Builder Rest/cook days"), "28");
-    fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
+    await fireEvent.changeText(screen.getByLabelText("Soil Mix Builder Rest/cook days"), "28");
+    await fireEvent.press(screen.getByLabelText("Run Soil Mix Builder"));
 
     await waitFor(() => expect(screen.getByText("Soil Mix Builder result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Recipe Timeline Tasks"));
+    await fireEvent.press(screen.getByText("Create Recipe Timeline Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -293,23 +293,23 @@ describe("SoilBuilderToolScreen", () => {
   });
 
   it("builds an AI soil recipe brief without replacing calculator math", async () => {
-    const screen = render(<SoilBuilderToolScreen />);
+    const screen = await render(<SoilBuilderToolScreen />);
     await act(async () => {});
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Soil Mix Builder Target label N-P2O5-K2O"),
       "3-1-1"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Soil Mix Builder Target release curve"),
       "1-1-1 slow base plus fast nitrogen"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Soil Mix Builder Compost uncertainty"),
       "high - lab test missing"
     );
 
-    fireEvent.press(screen.getByLabelText("Ask AI to build soil mix"));
+    await fireEvent.press(screen.getByLabelText("Ask AI to build soil mix"));
 
     expect(screen.getByText("AI soil mix brief")).toBeTruthy();
     expect(screen.getByText(/Target label N-P2O5-K2O: 3-1-1/)).toBeTruthy();

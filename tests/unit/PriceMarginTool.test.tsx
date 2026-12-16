@@ -3,9 +3,9 @@ import { fireEvent, render as baseRender, waitFor } from "@testing-library/react
 
 import PriceMarginTool from "@/features/businessDesk/PriceMarginTool";
 
-function render(...args: Parameters<typeof baseRender>) {
-  const screen = baseRender(...args);
-  fireEvent.changeText(screen.getByLabelText("Price and margin currency"), "USD");
+async function render(...args: Parameters<typeof baseRender>) {
+  const screen = await baseRender(...args);
+  await fireEvent.changeText(screen.getByLabelText("Price and margin currency"), "USD");
   return screen;
 }
 
@@ -213,7 +213,7 @@ describe("PriceMarginTool", () => {
         }
       })
     );
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "facility", facilityId: "facility-1" }}
         workspaceLabel="Facility"
@@ -221,30 +221,30 @@ describe("PriceMarginTool", () => {
       />
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin selling price"),
       "25.00"
     );
-    fireEvent.changeText(screen.getByLabelText("Price and margin quantity"), "2");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Price and margin quantity"), "2");
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin direct unit cost"),
       "10"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin discount percent"),
       "10"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin customer shipping"),
       "5"
     );
-    fireEvent.changeText(screen.getByLabelText("Price and margin business fees"), "1");
-    fireEvent.changeText(screen.getByLabelText("Price and margin fulfillment cost"), "3");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Price and margin business fees"), "1");
+    await fireEvent.changeText(screen.getByLabelText("Price and margin fulfillment cost"), "3");
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin target margin percent"),
       "25"
     );
-    fireEvent.press(screen.getByLabelText("Calculate price and margin"));
+    await fireEvent.press(screen.getByLabelText("Calculate price and margin"));
 
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     expect(mockCalculate).toHaveBeenCalledWith(
@@ -300,7 +300,7 @@ describe("PriceMarginTool", () => {
         }
       })
     );
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -308,12 +308,12 @@ describe("PriceMarginTool", () => {
       />
     );
 
-    fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin target margin percent"),
       "30"
     );
-    fireEvent.press(screen.getByLabelText("Calculate price and margin"));
+    await fireEvent.press(screen.getByLabelText("Calculate price and margin"));
 
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     expect(mockCalculate.mock.calls[0][1].unitDirectCostMinor).toBeNull();
@@ -330,7 +330,7 @@ describe("PriceMarginTool", () => {
   });
 
   it("rejects a target margin at or above 100 percent", async () => {
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -338,12 +338,12 @@ describe("PriceMarginTool", () => {
       />
     );
 
-    fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin target margin percent"),
       "100"
     );
-    fireEvent.press(screen.getByLabelText("Calculate price and margin"));
+    await fireEvent.press(screen.getByLabelText("Calculate price and margin"));
 
     expect(await screen.findByText("Target margin must be less than 100%.")).toBeTruthy();
     expect(mockCalculate).not.toHaveBeenCalled();
@@ -351,7 +351,7 @@ describe("PriceMarginTool", () => {
 
   it("omits targetMarginBasisPoints when the optional target is blank", async () => {
     mockCalculate.mockResolvedValue(result());
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -359,8 +359,8 @@ describe("PriceMarginTool", () => {
       />
     );
 
-    fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
-    fireEvent.press(screen.getByLabelText("Calculate price and margin"));
+    await fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
+    await fireEvent.press(screen.getByLabelText("Calculate price and margin"));
 
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     expect(mockCalculate.mock.calls[0][1]).not.toHaveProperty("targetMarginBasisPoints");
@@ -369,7 +369,7 @@ describe("PriceMarginTool", () => {
 
   it("resets every scenario input and clears the prior result without persisting", async () => {
     mockCalculate.mockResolvedValue(result());
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -377,25 +377,25 @@ describe("PriceMarginTool", () => {
       />
     );
 
-    fireEvent.changeText(screen.getByLabelText("Price and margin currency"), "CAD");
-    fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
-    fireEvent.changeText(screen.getByLabelText("Price and margin quantity"), "4");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Price and margin currency"), "CAD");
+    await fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
+    await fireEvent.changeText(screen.getByLabelText("Price and margin quantity"), "4");
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin direct unit cost"),
       "10"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin target margin percent"),
       "25"
     );
-    fireEvent.press(screen.getByLabelText("Tax type fixed"));
-    fireEvent.changeText(screen.getByLabelText("Price and margin tax amount"), "2");
-    fireEvent.press(screen.getByLabelText("Calculate price and margin"));
+    await fireEvent.press(screen.getByLabelText("Tax type fixed"));
+    await fireEvent.changeText(screen.getByLabelText("Price and margin tax amount"), "2");
+    await fireEvent.press(screen.getByLabelText("Calculate price and margin"));
 
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Scenario result")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Reset price and margin scenario"));
+    await fireEvent.press(screen.getByLabelText("Reset price and margin scenario"));
 
     expect(screen.getByLabelText("Price and margin currency").props.value).toBe("");
     expect(screen.getByLabelText("Price and margin selling price").props.value).toBe("");
@@ -418,7 +418,7 @@ describe("PriceMarginTool", () => {
     mockCalculate.mockResolvedValue(result());
     const created = savedScenario({ title: "Retail launch", version: 1 });
     mockCreateRecord.mockResolvedValue(created);
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -427,17 +427,17 @@ describe("PriceMarginTool", () => {
     );
 
     await waitFor(() => expect(mockListRecords).toHaveBeenCalledTimes(1));
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin scenario name"),
       "Retail launch"
     );
-    fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
-    fireEvent.press(screen.getByLabelText("Calculate price and margin"));
+    await fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
+    await fireEvent.press(screen.getByLabelText("Calculate price and margin"));
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     await screen.findByText("Scenario result");
     expect(mockCreateRecord).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Save named price and margin scenario"));
+    await fireEvent.press(screen.getByLabelText("Save named price and margin scenario"));
 
     await waitFor(() => expect(mockCreateRecord).toHaveBeenCalledTimes(1));
     expect(mockCreateRecord).toHaveBeenCalledWith(
@@ -469,7 +469,7 @@ describe("PriceMarginTool", () => {
     mockCreateRecord
       .mockRejectedValueOnce(new Error("The network response was ambiguous."))
       .mockResolvedValueOnce(savedScenario({ title: "Retry-safe scenario" }));
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -477,18 +477,18 @@ describe("PriceMarginTool", () => {
       />
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin scenario name"),
       "Retry-safe scenario"
     );
-    fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
-    fireEvent.press(screen.getByLabelText("Calculate price and margin"));
+    await fireEvent.changeText(screen.getByLabelText("Price and margin selling price"), "25");
+    await fireEvent.press(screen.getByLabelText("Calculate price and margin"));
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     await screen.findByText("Scenario result");
 
-    fireEvent.press(screen.getByLabelText("Save named price and margin scenario"));
+    await fireEvent.press(screen.getByLabelText("Save named price and margin scenario"));
     expect(await screen.findByText("The network response was ambiguous.")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Save named price and margin scenario"));
+    await fireEvent.press(screen.getByLabelText("Save named price and margin scenario"));
     await waitFor(() => expect(mockCreateRecord).toHaveBeenCalledTimes(2));
 
     const firstKey = mockCreateRecord.mock.calls[0][1].idempotencyKey;
@@ -517,7 +517,7 @@ describe("PriceMarginTool", () => {
       calculatedAt: "2026-08-21T10:30:00.000Z"
     });
     mockListRecords.mockResolvedValue([usd, cad]);
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "facility", facilityId: "facility-1" }}
         workspaceLabel="Facility"
@@ -533,10 +533,10 @@ describe("PriceMarginTool", () => {
       expect.objectContaining({ signal: expect.anything() })
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Compare price and margin scenario USD retail")
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Compare price and margin scenario CAD wholesale")
     );
 
@@ -550,7 +550,7 @@ describe("PriceMarginTool", () => {
     );
     expect(screen.getByText(/Incomplete — DIRECT_COST_UNKNOWN/i)).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Open price and margin scenario CAD wholesale")
     );
     expect(screen.getByText("Named scenario revision 4")).toBeTruthy();
@@ -565,7 +565,7 @@ describe("PriceMarginTool", () => {
     const invalid = savedScenario({ title: "Mismatched context" });
     invalid.totals.currency = "CAD";
     mockListRecords.mockResolvedValueOnce([invalid]);
-    const invalidScreen = render(
+    const invalidScreen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -579,7 +579,7 @@ describe("PriceMarginTool", () => {
       )
     ).toBeTruthy();
     expect(invalidScreen.queryByText("Mismatched context")).toBeNull();
-    invalidScreen.unmount();
+    await invalidScreen.unmount();
 
     const unknownMetadata = savedScenario({
       id: "507f191e810c19729de86029",
@@ -594,7 +594,7 @@ describe("PriceMarginTool", () => {
     delete unknownTotals.inputDigestSha256;
     delete unknownTotals.inputSnapshotJson;
     mockListRecords.mockResolvedValueOnce([unknownMetadata]);
-    const metadataScreen = render(
+    const metadataScreen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -603,7 +603,7 @@ describe("PriceMarginTool", () => {
     );
 
     await metadataScreen.findByText("Legacy exact scenario");
-    fireEvent.press(
+    await fireEvent.press(
       metadataScreen.getByLabelText(
         "Compare price and margin scenario Legacy exact scenario"
       )
@@ -626,7 +626,7 @@ describe("PriceMarginTool", () => {
     });
     mockListRecords.mockResolvedValue([reviewed]);
     mockUpdateRecord.mockResolvedValueOnce(draft).mockResolvedValueOnce(rereviewed);
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -635,14 +635,14 @@ describe("PriceMarginTool", () => {
     );
 
     await screen.findByText("Reviewed retail");
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Open price and margin scenario Reviewed retail")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin scenario name"),
       "Reviewed retail renamed"
     );
-    fireEvent.press(screen.getByLabelText("Save named price and margin scenario"));
+    await fireEvent.press(screen.getByLabelText("Save named price and margin scenario"));
 
     await waitFor(() => expect(mockUpdateRecord).toHaveBeenCalledTimes(1));
     expect(mockUpdateRecord).toHaveBeenNthCalledWith(
@@ -661,7 +661,7 @@ describe("PriceMarginTool", () => {
       await screen.findByText(/Reviewed revision 3 remains in history/i)
     ).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Review exact saved price and margin scenario")
     );
     await waitFor(() => expect(mockUpdateRecord).toHaveBeenCalledTimes(2));
@@ -687,7 +687,7 @@ describe("PriceMarginTool", () => {
       ...newer,
       archivedAt: "2026-08-22T13:00:00.000Z"
     });
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -696,10 +696,10 @@ describe("PriceMarginTool", () => {
     );
 
     await screen.findByText("Seasonal case");
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Open price and margin scenario Seasonal case")
     );
-    fireEvent.press(screen.getByLabelText("Refresh saved price and margin scenarios"));
+    await fireEvent.press(screen.getByLabelText("Refresh saved price and margin scenarios"));
 
     expect(
       await screen.findByText(/selection is no longer the current saved revision/i)
@@ -711,14 +711,14 @@ describe("PriceMarginTool", () => {
     ).toBe(true);
     expect(mockArchiveRecord).not.toHaveBeenCalled();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Open price and margin scenario Seasonal case")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Price and margin archive reason"),
       "Superseded by fall pricing"
     );
-    fireEvent.press(screen.getByLabelText("Archive selected price and margin scenario"));
+    await fireEvent.press(screen.getByLabelText("Archive selected price and margin scenario"));
 
     await waitFor(() => expect(mockArchiveRecord).toHaveBeenCalledTimes(1));
     expect(mockArchiveRecord).toHaveBeenCalledWith(
@@ -744,7 +744,7 @@ describe("PriceMarginTool", () => {
     mockListRecords.mockImplementation((workspace: any) =>
       Promise.resolve(workspace.facilityId === "facility-1" ? [first] : [second])
     );
-    const screen = render(
+    const screen = await render(
       <PriceMarginTool
         workspace={{ workspaceType: "facility", facilityId: "facility-1" }}
         workspaceLabel="Facility"
@@ -753,10 +753,10 @@ describe("PriceMarginTool", () => {
     );
 
     await screen.findByText("North room");
-    fireEvent.press(screen.getByLabelText("Open price and margin scenario North room"));
+    await fireEvent.press(screen.getByLabelText("Open price and margin scenario North room"));
     expect(screen.getByText("Named scenario revision 1")).toBeTruthy();
 
-    screen.rerender(
+    await screen.rerender(
       <PriceMarginTool
         workspace={{ workspaceType: "facility", facilityId: "facility-2" }}
         workspaceLabel="Facility"
@@ -774,7 +774,7 @@ describe("PriceMarginTool", () => {
   it("keeps new and legacy-blank scenarios currency-unknown until explicit selection", async () => {
     const legacy = savedScenario({ currency: "", status: "draft" });
     mockListRecords.mockResolvedValue([legacy]);
-    const screen = baseRender(
+    const screen = await baseRender(
       <PriceMarginTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -794,7 +794,7 @@ describe("PriceMarginTool", () => {
     expect(screen.getByText(/No currency is assumed/i)).toBeTruthy();
 
     expect(await screen.findByText("Current retail case")).toBeTruthy();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Open price and margin scenario Current retail case")
     );
     expect(screen.getByLabelText("Price and margin currency").props.value).toBe("");
@@ -803,7 +803,7 @@ describe("PriceMarginTool", () => {
         .accessibilityState.disabled
     ).toBe(true);
 
-    fireEvent.changeText(screen.getByLabelText("Price and margin currency"), "CAD");
+    await fireEvent.changeText(screen.getByLabelText("Price and margin currency"), "CAD");
     expect(
       screen.getByLabelText("Calculate price and margin").props.accessibilityState
         .disabled

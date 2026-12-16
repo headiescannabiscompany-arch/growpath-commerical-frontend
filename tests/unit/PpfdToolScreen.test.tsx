@@ -92,9 +92,9 @@ describe("PpfdToolScreen", () => {
   });
 
   it("creates light check tasks with shared Schedule metadata", async () => {
-    const screen = render(<PpfdToolScreen />);
+    const screen = await render(<PpfdToolScreen />);
 
-    fireEvent.press(screen.getByText("Create Light Check Task"));
+    await fireEvent.press(screen.getByText("Create Light Check Task"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(

@@ -46,22 +46,22 @@ beforeEach(() => {
   mockId = "viewer-1";
   jest.clearAllMocks();
 });
-it("does not mount readers or deny access during authentication hydration", () => {
+it("does not mount readers or deny access during authentication hydration", async () => {
   mockHydrating = true;
-  const view = render(ui());
+  const view = await render(ui());
   expect(view.queryByText("Ready reader")).toBeNull();
   expect(mockMount).not.toHaveBeenCalled();
   expect(view.getByLabelText("Checking Forum access")).toBeTruthy();
   mockHydrating = false;
-  view.rerender(ui());
+  await view.rerender(ui());
   expect(view.getByText("Ready reader")).toBeTruthy();
 });
-it("waits for entitlements separately, then mounts the existing authorization flow", () => {
+it("waits for entitlements separately, then mounts the existing authorization flow", async () => {
   mockReady = false;
-  const view = render(ui());
+  const view = await render(ui());
   expect(mockMount).not.toHaveBeenCalled();
   mockReady = true;
-  view.rerender(ui());
+  await view.rerender(ui());
   expect(mockMount).toHaveBeenCalledTimes(1);
 });
 it("retries failed access reads once and contains rejection", async () => {
@@ -73,10 +73,12 @@ it("retries failed access reads once and contains rejection", async () => {
       reject = fail;
     })
   );
-  const view = render(ui());
+  const view = await render(ui());
   expect(view.getByText("Forum access check unavailable")).toBeTruthy();
-  fireEvent.press(view.getByLabelText("Retry Forum access"));
-  fireEvent.press(view.getByLabelText("Retry Forum access"));
+  await act(async () => {
+    await fireEvent.press(view.getByLabelText("Retry Forum access"));
+    await fireEvent.press(view.getByLabelText("Retry Forum access"));
+  });
   expect(mockRetry).toHaveBeenCalledTimes(1);
   await act(async () => {
     reject(new Error("offline"));
@@ -84,14 +86,14 @@ it("retries failed access reads once and contains rejection", async () => {
   expect(view.getByText("The check failed. Please try again.")).toBeTruthy();
   expect(mockMount).not.toHaveBeenCalled();
 });
-it("clears mounted reader state on identity change but not equivalent rerenders", () => {
-  const view = render(ui());
-  view.rerender(ui());
+it("clears mounted reader state on identity change but not equivalent rerenders", async () => {
+  const view = await render(ui());
+  await view.rerender(ui());
   expect(mockMount).toHaveBeenCalledTimes(1);
   mockId = "viewer-2";
-  view.rerender(ui());
+  await view.rerender(ui());
   expect(mockMount).toHaveBeenCalledTimes(2);
   mockReady = false;
-  view.rerender(ui());
+  await view.rerender(ui());
   expect(view.queryByText("Ready reader")).toBeNull();
 });

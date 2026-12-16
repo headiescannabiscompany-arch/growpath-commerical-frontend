@@ -11,13 +11,20 @@ describe("personal navigation release surface", () => {
     "utf8"
   );
   const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const detailOptions =
+    /options=\s*\{\s*(?:detailTabOptions\s*\}|\{[^}]*\.\.\.detailTabOptions\b)/;
+
+  function screen(name) {
+    const entry = layout.match(
+      new RegExp(`<Tabs\\.Screen\\s+name="${escapeRegExp(name)}"[\\s\\S]*?\\/>`)
+    );
+    expect(entry).not.toBeNull();
+    return entry[0];
+  }
 
   test("keeps the compact personal destinations in the bottom tabs", () => {
     for (const name of ["index", "grows", "community", "discover", "more", "profile"]) {
-      expect(layout).toMatch(new RegExp(`name="${name}"`));
-      expect(layout).not.toMatch(
-        new RegExp(`name="${name}"\\s+options=\\{\\{[^}]*href:\\s*null`)
-      );
+      expect(screen(name)).not.toMatch(detailOptions);
     }
   });
 
@@ -33,10 +40,7 @@ describe("personal navigation release surface", () => {
       "field-studies/index",
       "field-studies/[studyId]"
     ]) {
-      expect(layout).toMatch(new RegExp(`name="${escapeRegExp(name)}"`));
-      expect(layout).toMatch(
-        new RegExp(`name="${escapeRegExp(name)}"\\s+options=\\{\\{[^}]*href:\\s*null`)
-      );
+      expect(screen(name)).toMatch(detailOptions);
     }
   });
 
@@ -45,8 +49,8 @@ describe("personal navigation release surface", () => {
       "/home/personal/tools",
       "/home/personal/diagnose",
       "/field-observations",
-      "/courses",
-      "/videos?tab=library",
+      "/courses?from=personal-more",
+      "/videos?tab=library&from=personal-more",
       "/home/personal/grows",
       "/home/personal/tasks",
       "/home/personal/profile",

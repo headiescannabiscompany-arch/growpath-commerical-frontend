@@ -298,7 +298,7 @@ describe("HomeScheduleRoute", () => {
     "returns an explicit Personal More visit to its existing menu for %j",
     async ({ from }) => {
       mockScheduleParams = { from };
-      const screen = render(<HomeScheduleRoute />);
+      const screen = await render(<HomeScheduleRoute />);
 
       await waitFor(() => expect(screen.getByText("Connect Stripe price")).toBeTruthy());
       expect(screen.getByTestId("schedule-back")).toHaveProp(
@@ -314,7 +314,7 @@ describe("HomeScheduleRoute", () => {
     "returns an explicit Facility More visit to its existing menu for %j",
     async ({ from }) => {
       mockScheduleParams = { from };
-      const screen = render(<HomeScheduleRoute />);
+      const screen = await render(<HomeScheduleRoute />);
 
       await waitFor(() => expect(screen.getByText("Connect Stripe price")).toBeTruthy());
       expect(screen.getByTestId("schedule-back")).toHaveProp(
@@ -339,7 +339,7 @@ describe("HomeScheduleRoute", () => {
     { from: "facility-more/../../admin" }
   ])("preserves ordinary Schedule history and fallback for %j", async ({ from }) => {
     mockScheduleParams = { from };
-    const screen = render(<HomeScheduleRoute />);
+    const screen = await render(<HomeScheduleRoute />);
 
     await waitFor(() => expect(screen.getByText("Connect Stripe price")).toBeTruthy());
     expect(screen.getByTestId("schedule-back")).toHaveProp(
@@ -350,7 +350,7 @@ describe("HomeScheduleRoute", () => {
   });
 
   it("aggregates tasks, lives, course releases, and feed campaigns", async () => {
-    const screen = render(<HomeScheduleRoute />);
+    const screen = await render(<HomeScheduleRoute />);
 
     expect(screen.getByText("Shared Back /account/workspace")).toBeTruthy();
     await waitFor(() => expect(screen.getByText("Schedule / Agenda")).toBeTruthy());
@@ -447,61 +447,61 @@ describe("HomeScheduleRoute", () => {
       screen.getByTestId("link-/home/commercial/marketing?campaignId=launch-1")
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Schedule workspace filter commercial"));
+    await fireEvent.press(screen.getByLabelText("Schedule workspace filter commercial"));
     expect(screen.getByText("Connect Stripe price")).toBeTruthy();
     expect(screen.getByText("Live Soil Demo")).toBeTruthy();
     expect(screen.getByText("Veg Mix Launch")).toBeTruthy();
     expect(screen.queryByText("Personal IPM Lesson")).toBeNull();
     expect(screen.queryByText("Facility IPM Training")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Schedule workspace filter all"));
-    fireEvent.press(screen.getByLabelText("Schedule source filter feed_campaign"));
+    await fireEvent.press(screen.getByLabelText("Schedule workspace filter all"));
+    await fireEvent.press(screen.getByLabelText("Schedule source filter feed_campaign"));
     expect(screen.getByText("Launch linked campaign follow-up")).toBeTruthy();
     expect(screen.getByText("Veg Mix Launch")).toBeTruthy();
     expect(screen.getByText("Facility IPM Training")).toBeTruthy();
     expect(screen.queryByText("Live Soil Demo")).toBeNull();
     expect(screen.queryByText("Connect Stripe price")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Schedule source filter storefront"));
+    await fireEvent.press(screen.getByLabelText("Schedule source filter storefront"));
     expect(screen.getByText("Review public storefront launch")).toBeTruthy();
     expect(screen.queryByText("Veg Mix Launch")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Schedule source filter notification"));
+    await fireEvent.press(screen.getByLabelText("Schedule source filter notification"));
     expect(screen.getByText("Follow up on notification")).toBeTruthy();
     expect(screen.queryByText("Review public storefront launch")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Schedule source filter product"));
+    await fireEvent.press(screen.getByLabelText("Schedule source filter product"));
     expect(screen.getByText("Connect Stripe price")).toBeTruthy();
     expect(screen.getByText("Review linked product batch")).toBeTruthy();
     expect(screen.getByText("Review linked trial evidence")).toBeTruthy();
     expect(screen.queryByText("Follow up on notification")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Schedule source filter facility"));
+    await fireEvent.press(screen.getByLabelText("Schedule source filter facility"));
     expect(screen.getByText("Facility IPM Training")).toBeTruthy();
     expect(screen.getByText("Investigate linked sensor alert")).toBeTruthy();
     expect(screen.queryByText("Review public storefront launch")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Schedule source filter all"));
-    fireEvent.press(screen.getByLabelText("Schedule view day"));
-    fireEvent.press(screen.getByLabelText("Schedule anchor date"));
-    fireEvent(screen.getByLabelText("Schedule anchor date year"), "valueChange", 2099, 0);
-    fireEvent(screen.getByLabelText("Schedule anchor date month"), "valueChange", 7, 6);
-    fireEvent.press(screen.getByLabelText("Schedule anchor date day 2099-07-16"));
-    fireEvent.press(screen.getByLabelText("Schedule anchor date use selected date"));
+    await fireEvent.press(screen.getByLabelText("Schedule source filter all"));
+    await fireEvent.press(screen.getByLabelText("Schedule view day"));
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date"));
+    await fireEvent(screen.getByLabelText("Schedule anchor date year"), "valueChange", 2099, 0);
+    await fireEvent(screen.getByLabelText("Schedule anchor date month"), "valueChange", 7, 6);
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date day 2099-07-16"));
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date use selected date"));
     expect(screen.getByText("Flip to flower")).toBeTruthy();
     expect(screen.queryByText("Live Soil Demo")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Schedule view week"));
+    await fireEvent.press(screen.getByLabelText("Schedule view week"));
     expect(screen.getByText("Live Soil Demo")).toBeTruthy();
     expect(screen.getByText("Living Soil Basics")).toBeTruthy();
     expect(screen.queryByText("Bloom Mix Product Launch")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Schedule view month"));
+    await fireEvent.press(screen.getByLabelText("Schedule view month"));
     expect(screen.getByText("Bloom Mix Product Launch")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Schedule previous period"));
+    await fireEvent.press(screen.getByLabelText("Schedule previous period"));
     expect(screen.queryByText("Bloom Mix Product Launch")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Schedule next period"));
+    await fireEvent.press(screen.getByLabelText("Schedule next period"));
     expect(screen.getByText("Bloom Mix Product Launch")).toBeTruthy();
   });
 
@@ -524,27 +524,27 @@ describe("HomeScheduleRoute", () => {
         rsvped: false
       }
     ];
-    const screen = render(<HomeScheduleRoute />);
+    const screen = await render(<HomeScheduleRoute />);
     await waitFor(() => expect(screen.getByText(event.title)).toBeTruthy());
     expect(screen.getByText("Facility course second session")).toBeTruthy();
     expect(screen.getByText(/Going · RSVP confirmed/)).toBeTruthy();
     expect(
       screen.getAllByTestId("link-/home/facility/courses?courseId=course-qa")
     ).toHaveLength(2);
-    fireEvent.press(screen.getByLabelText("Schedule workspace filter personal"));
+    await fireEvent.press(screen.getByLabelText("Schedule workspace filter personal"));
     expect(screen.queryByText(event.title)).toBeNull();
-    fireEvent.press(screen.getByLabelText("Schedule workspace filter facility"));
+    await fireEvent.press(screen.getByLabelText("Schedule workspace filter facility"));
     expect(screen.getByText(event.title)).toBeTruthy();
     mockFacilityEvents = {
       ...mockFacilityEvents,
       liveEvents: [{ ...event, rsvped: false }]
     };
-    screen.rerender(<HomeScheduleRoute />);
+    await screen.rerender(<HomeScheduleRoute />);
     expect(screen.getByText(event.title)).toBeTruthy();
     expect(screen.queryByText(/Going · RSVP confirmed/)).toBeNull();
     expect(screen.getByText(/Course event · RSVP available/)).toBeTruthy();
     await act(async () => {
-      fireEvent.press(screen.getByText("Refresh"));
+      await fireEvent.press(screen.getByText("Refresh"));
     });
     expect(mockRefreshFacilityEvents).toHaveBeenCalledTimes(1);
   });
@@ -552,7 +552,7 @@ describe("HomeScheduleRoute", () => {
   it("shows Facility verification failure without losing other schedule sources", async () => {
     mockFacilityEvents.error =
       "Facility course events could not be verified. Refresh to retry.";
-    const screen = render(<HomeScheduleRoute />);
+    const screen = await render(<HomeScheduleRoute />);
     await waitFor(() => expect(screen.getByText("Connect Stripe price")).toBeTruthy());
     expect(screen.getByText(mockFacilityEvents.error)).toBeTruthy();
   });
@@ -577,7 +577,7 @@ describe("HomeScheduleRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<HomeScheduleRoute />);
+    const screen = await render(<HomeScheduleRoute />);
 
     await waitFor(() => expect(screen.getByText("Water the fallback grow")).toBeTruthy());
     expect(screen.queryByText("Unable to load schedule.")).toBeNull();

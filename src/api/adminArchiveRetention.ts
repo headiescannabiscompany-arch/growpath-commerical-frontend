@@ -88,8 +88,13 @@ export function validateRetentionProposal(input: RetentionProposal) {
 }
 
 function requireRejectionProof(input: RetentionProposal) {
-  if (input.action === "reject" && !(Date.parse(getAdminStepUpExpiry() || "") > Date.now())) {
-    throw new Error("Verify your passkey in Admin security before rejecting an archive request.");
+  if (
+    input.action === "reject" &&
+    !(Date.parse(getAdminStepUpExpiry() || "") > Date.now())
+  ) {
+    throw new Error(
+      "Verify your passkey in Admin security before rejecting an archive request."
+    );
   }
 }
 

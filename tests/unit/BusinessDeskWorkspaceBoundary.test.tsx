@@ -63,37 +63,37 @@ describe("Facility Business Desk workspace boundary", () => {
     mockSelectedFacilityRecordId = null;
   });
 
-  it("fails closed for missing or invalid Facility selection", () => {
-    const screen = render(<Subject />);
+  it("fails closed for missing or invalid Facility selection", async () => {
+    const screen = await render(<Subject />);
     expect(screen.getByText("Facility workspace required")).toBeTruthy();
     expect(screen.queryByLabelText("Workspace draft")).toBeNull();
 
     mockSelectedFacilityId = "   ";
     mockSelectedFacilityRecordId = "   ";
-    screen.rerender(<Subject />);
+    await screen.rerender(<Subject />);
     expect(screen.getByText("Facility workspace required")).toBeTruthy();
 
     mockSelectedFacilityId = "bad\u0000facility";
     mockSelectedFacilityRecordId = "bad\u0000facility";
-    screen.rerender(<Subject />);
+    await screen.rerender(<Subject />);
     expect(screen.getByText("Facility workspace required")).toBeTruthy();
 
     mockSelectedFacilityId = "facility-new";
     mockSelectedFacilityRecordId = "facility-stale";
-    screen.rerender(<Subject />);
+    await screen.rerender(<Subject />);
     expect(screen.getByText("Facility workspace required")).toBeTruthy();
   });
 
-  it("remounts and clears draft state when the selected Facility changes", () => {
+  it("remounts and clears draft state when the selected Facility changes", async () => {
     mockSelectedFacilityId = "facility-a";
     mockSelectedFacilityRecordId = "facility-a";
-    const screen = render(<Subject />);
-    fireEvent.changeText(screen.getByLabelText("Workspace draft"), "Facility A only");
+    const screen = await render(<Subject />);
+    await fireEvent.changeText(screen.getByLabelText("Workspace draft"), "Facility A only");
     expect(screen.getByDisplayValue("Facility A only")).toBeTruthy();
 
     mockSelectedFacilityId = "facility-b";
     mockSelectedFacilityRecordId = "facility-b";
-    screen.rerender(<Subject />);
+    await screen.rerender(<Subject />);
 
     expect(screen.getByText("Facility facility-b")).toBeTruthy();
     expect(screen.getByLabelText("Workspace draft").props.value).toBe("");

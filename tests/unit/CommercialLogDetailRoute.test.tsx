@@ -49,7 +49,7 @@ describe("CommercialLogDetailRoute", () => {
   });
 
   it("loads commercial log detail through the global log endpoint", async () => {
-    const screen = render(<CommercialLogDetailRoute />);
+    const screen = await render(<CommercialLogDetailRoute />);
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/logs/log-1", {

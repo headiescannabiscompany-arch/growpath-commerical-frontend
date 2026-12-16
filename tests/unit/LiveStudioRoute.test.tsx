@@ -102,7 +102,7 @@ describe("LiveStudioRoute", () => {
     "uses a fixed More return only for its source marker %j",
     async (from) => {
       mockSearchParams = from ? { from } : {};
-      render(<LiveStudioRoute />);
+      await render(<LiveStudioRoute />);
       await waitFor(() => expect(mockGetHostedLiveStatus).toHaveBeenCalled());
       expect(mockBackButton).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -116,7 +116,7 @@ describe("LiveStudioRoute", () => {
   );
 
   it("offers all-account live and premiere creation without a GrowPath picker", async () => {
-    render(<LiveStudioRoute />);
+    await render(<LiveStudioRoute />);
 
     await waitFor(() => expect(mockGetDiscordLiveConnection).toHaveBeenCalled());
 
@@ -148,9 +148,9 @@ describe("LiveStudioRoute", () => {
       { id: "channel-2", label: "Backup OBS", lifecycle: "ready" }
     ]);
 
-    render(<LiveStudioRoute />);
+    await render(<LiveStudioRoute />);
 
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByRole("radio", { name: "Broadcast live in GrowPath" })
     );
 
@@ -172,17 +172,17 @@ describe("LiveStudioRoute", () => {
         resolveStatus = resolve;
       })
     );
-    render(<LiveStudioRoute />);
-    fireEvent.press(screen.getByRole("radio", { name: "Broadcast live in GrowPath" }));
+    await render(<LiveStudioRoute />);
+    await fireEvent.press(screen.getByRole("radio", { name: "Broadcast live in GrowPath" }));
     expect(screen.getByText("Checking hosted broadcasting...")).toBeTruthy();
     expect(
       screen.queryByText("GrowPath-hosted broadcasting is not activated yet")
     ).toBeNull();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Live session title"),
       "Private readiness draft"
     );
-    fireEvent.press(screen.getByRole("button", { name: "Save private draft" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save private draft" }));
     expect(createLive).not.toHaveBeenCalled();
     await act(async () => resolveStatus({ enabled: true }));
     expect(await screen.findByText("Your reusable OBS connection")).toBeTruthy();
@@ -195,13 +195,13 @@ describe("LiveStudioRoute", () => {
         ? mockGetHostedLiveStatus
         : mockListHostedLiveChannels
       ).mockRejectedValueOnce(new Error("Temporary failure"));
-      render(<LiveStudioRoute />);
-      fireEvent.press(screen.getByRole("radio", { name: "Broadcast live in GrowPath" }));
+      await render(<LiveStudioRoute />);
+      await fireEvent.press(screen.getByRole("radio", { name: "Broadcast live in GrowPath" }));
       await screen.findByText("Hosted broadcasting readiness is unavailable");
       expect(
         screen.queryByText("GrowPath-hosted broadcasting is not activated yet")
       ).toBeNull();
-      fireEvent.changeText(screen.getByLabelText("Live session title"), "Keep my show");
+      await fireEvent.changeText(screen.getByLabelText("Live session title"), "Keep my show");
       let resolveChannels!: (value: any) => void;
       mockListHostedLiveChannels.mockReturnValueOnce(
         new Promise((resolve) => {
@@ -211,9 +211,9 @@ describe("LiveStudioRoute", () => {
       const retry = screen.getByRole("button", {
         name: "Retry hosted broadcasting readiness"
       });
-      act(() => {
-        fireEvent.press(retry);
-        fireEvent.press(retry);
+      await act(async () => {
+        await fireEvent.press(retry);
+        await fireEvent.press(retry);
       });
       await waitFor(() => expect(mockListHostedLiveChannels).toHaveBeenCalledTimes(2));
       expect(screen.getByText("Checking hosted broadcasting...")).toBeTruthy();
@@ -231,8 +231,8 @@ describe("LiveStudioRoute", () => {
 
   it("only shows disabled after a successful disabled response and leaves outside URLs available", async () => {
     mockGetHostedLiveStatus.mockResolvedValueOnce({ enabled: false });
-    render(<LiveStudioRoute />);
-    fireEvent.press(screen.getByRole("radio", { name: "Broadcast live in GrowPath" }));
+    await render(<LiveStudioRoute />);
+    await fireEvent.press(screen.getByRole("radio", { name: "Broadcast live in GrowPath" }));
     expect(
       await screen.findByText("GrowPath-hosted broadcasting is not activated yet")
     ).toBeTruthy();
@@ -240,7 +240,7 @@ describe("LiveStudioRoute", () => {
       screen.getByRole("button", { name: "Save private draft" }).props.accessibilityState
         .disabled
     ).toBe(true);
-    fireEvent.press(screen.getByRole("radio", { name: "Use an outside live URL" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Use an outside live URL" }));
     expect(screen.getByLabelText("Twitch channel viewers will watch")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Save private draft" }).props.accessibilityState
@@ -250,8 +250,8 @@ describe("LiveStudioRoute", () => {
 
   it("treats an incomplete status response as unavailable, not disabled", async () => {
     mockGetHostedLiveStatus.mockResolvedValueOnce({});
-    render(<LiveStudioRoute />);
-    fireEvent.press(screen.getByRole("radio", { name: "Broadcast live in GrowPath" }));
+    await render(<LiveStudioRoute />);
+    await fireEvent.press(screen.getByRole("radio", { name: "Broadcast live in GrowPath" }));
     expect(
       await screen.findByText("Hosted broadcasting readiness is unavailable")
     ).toBeTruthy();
@@ -267,13 +267,13 @@ describe("LiveStudioRoute", () => {
     mockListHostedLiveChannels.mockResolvedValueOnce([
       { id: "old", label: "Old account OBS" }
     ]);
-    const view = render(<LiveStudioRoute />);
-    fireEvent.press(screen.getByRole("radio", { name: "Broadcast live in GrowPath" }));
+    const view = await render(<LiveStudioRoute />);
+    await fireEvent.press(screen.getByRole("radio", { name: "Broadcast live in GrowPath" }));
     mockHostId = "host-2";
     mockListHostedLiveChannels.mockResolvedValueOnce([
       { id: "new", label: "Current account OBS" }
     ]);
-    view.rerender(<LiveStudioRoute />);
+    await view.rerender(<LiveStudioRoute />);
     await screen.findByRole("radio", { name: "Current account OBS" });
     await act(async () => resolveOld({ enabled: false }));
     expect(screen.queryByText("Old account OBS")).toBeNull();
@@ -292,13 +292,13 @@ describe("LiveStudioRoute", () => {
       hostedLive: { channelId: "selected" }
     });
     mockListHostedLiveChannels.mockRejectedValueOnce(new Error("Temporary failure"));
-    render(<LiveStudioRoute />);
+    await render(<LiveStudioRoute />);
     await screen.findByText("Hosted broadcasting readiness is unavailable");
     mockListHostedLiveChannels.mockResolvedValueOnce([
       { id: "first", label: "First OBS" },
       { id: "selected", label: "Selected OBS" }
     ]);
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Retry hosted broadcasting readiness" })
     );
     await waitFor(() =>
@@ -318,8 +318,8 @@ describe("LiveStudioRoute", () => {
         resolveStatus = resolve;
       })
     );
-    const view = render(<LiveStudioRoute />);
-    view.unmount();
+    const view = await render(<LiveStudioRoute />);
+    await view.unmount();
     await act(async () => resolveStatus({ enabled: true }));
     expect(createLive).not.toHaveBeenCalled();
     expect(provisionHostedLiveInput).not.toHaveBeenCalled();
@@ -336,7 +336,7 @@ describe("LiveStudioRoute", () => {
       }
     ]);
 
-    render(<LiveStudioRoute />);
+    await render(<LiveStudioRoute />);
 
     expect(await screen.findByText("Your live sessions")).toBeTruthy();
     expect(await screen.findByText("Spring garden Q&A")).toBeTruthy();
@@ -344,8 +344,8 @@ describe("LiveStudioRoute", () => {
     expect(screen.queryByText("Private draft · Live")).toBeNull();
     expect(mockListLives).toHaveBeenCalledWith({ mine: true });
 
-    fireEvent.press(screen.getByRole("button", { name: "Delete Spring garden Q&A" }));
-    fireEvent.press(
+    await fireEvent.press(screen.getByRole("button", { name: "Delete Spring garden Q&A" }));
+    await fireEvent.press(
       screen.getByRole("button", { name: "Confirm delete Spring garden Q&A" })
     );
 
@@ -366,9 +366,9 @@ describe("LiveStudioRoute", () => {
         }
       ]);
 
-    render(<LiveStudioRoute />);
+    await render(<LiveStudioRoute />);
 
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByRole("button", {
         name: "Retry loading your live sessions"
       })
@@ -390,9 +390,9 @@ describe("LiveStudioRoute", () => {
       }
     ]);
 
-    render(<LiveStudioRoute />);
+    await render(<LiveStudioRoute />);
 
-    fireEvent.press(
+    await fireEvent.press(
       await screen.findByRole("button", {
         name: "Publish scheduled session Reviewed garden Q&A"
       })
@@ -422,11 +422,11 @@ describe("LiveStudioRoute", () => {
       twitchChannel: "growpath"
     });
 
-    render(<LiveStudioRoute />);
+    await render(<LiveStudioRoute />);
 
     const title = await screen.findByLabelText("Live session title");
-    fireEvent.changeText(title, "Updated draft");
-    fireEvent.press(screen.getByRole("button", { name: "Save private draft changes" }));
+    await fireEvent.changeText(title, "Updated draft");
+    await fireEvent.press(screen.getByRole("button", { name: "Save private draft changes" }));
 
     await waitFor(() =>
       expect(mockUpdateLive).toHaveBeenCalledWith(

@@ -8,9 +8,9 @@ import {
 
 import VendorCompareTool from "@/features/businessDesk/VendorCompareTool";
 
-function render(...args: Parameters<typeof baseRender>) {
-  const screen = baseRender(...args);
-  fireEvent.changeText(screen.getByLabelText("Vendor comparison currency"), "USD");
+async function render(...args: Parameters<typeof baseRender>) {
+  const screen = await baseRender(...args);
+  await fireEvent.changeText(screen.getByLabelText("Vendor comparison currency"), "USD");
   return screen;
 }
 
@@ -177,7 +177,7 @@ describe("VendorCompareTool", () => {
       payload: input.payload,
       sourceLinks: input.sourceLinks
     }));
-    const screen = render(
+    const screen = await render(
       <VendorCompareTool
         workspace={{ workspaceType: "facility", facilityId: "facility-1" }}
         workspaceLabel="Facility"
@@ -188,25 +188,25 @@ describe("VendorCompareTool", () => {
       expect(mockInventory).toHaveBeenCalledWith({ facilityId: "facility-1" })
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Vendor comparison record title"),
       "Soil comparison"
     );
-    fireEvent.changeText(screen.getByLabelText("Vendor comparison item"), "Living soil");
-    fireEvent.changeText(screen.getByLabelText("Vendor requested quantity"), "2");
-    fireEvent.press(screen.getByLabelText("Link inventory item Living soil"));
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 1 name"), "Vendor A");
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 1 unit price"), "10");
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 1 shipping"), "0.50");
-    fireEvent.press(screen.getByLabelText("Offer 1 availability In stock"));
-    fireEvent.press(screen.getByLabelText("Add vendor offer"));
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 2 name"), "Vendor B");
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 2 unit price"), "9");
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 2 shipping"), "0.50");
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 2 tax"), "0");
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 2 duty"), "0");
-    fireEvent.press(screen.getByLabelText("Offer 2 availability In stock"));
-    fireEvent.press(screen.getByLabelText("Calculate vendor comparison"));
+    await fireEvent.changeText(screen.getByLabelText("Vendor comparison item"), "Living soil");
+    await fireEvent.changeText(screen.getByLabelText("Vendor requested quantity"), "2");
+    await fireEvent.press(screen.getByLabelText("Link inventory item Living soil"));
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 1 name"), "Vendor A");
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 1 unit price"), "10");
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 1 shipping"), "0.50");
+    await fireEvent.press(screen.getByLabelText("Offer 1 availability In stock"));
+    await fireEvent.press(screen.getByLabelText("Add vendor offer"));
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 2 name"), "Vendor B");
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 2 unit price"), "9");
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 2 shipping"), "0.50");
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 2 tax"), "0");
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 2 duty"), "0");
+    await fireEvent.press(screen.getByLabelText("Offer 2 availability In stock"));
+    await fireEvent.press(screen.getByLabelText("Calculate vendor comparison"));
 
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(1));
     const calculation = mockCalculate.mock.calls[0][1];
@@ -237,12 +237,12 @@ describe("VendorCompareTool", () => {
     expect(screen.getByText(/Recommended eligible cost/i)).toBeTruthy();
     expect(screen.getByText(/tax is unknown, duty is unknown/i)).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Select purchase offer 2"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Select purchase offer 2"));
+    await fireEvent.changeText(
       screen.getByLabelText("Purchase request review reason"),
       "Lowest complete available offer"
     );
-    fireEvent.press(screen.getByLabelText("Save vendor comparison"));
+    await fireEvent.press(screen.getByLabelText("Save vendor comparison"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate).toHaveBeenCalledWith(
@@ -346,7 +346,7 @@ describe("VendorCompareTool", () => {
       ],
       movementPage: null
     });
-    const screen = render(
+    const screen = await render(
       <VendorCompareTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -354,26 +354,26 @@ describe("VendorCompareTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByLabelText("Vendor comparison record title"), "Pots");
-    fireEvent.changeText(screen.getByLabelText("Vendor comparison item"), "Pots");
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 1 name"), "Vendor");
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 1 unit price"), "1");
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 1 tax"), "0");
-    fireEvent.changeText(screen.getByLabelText("Vendor offer 1 duty"), "0");
-    fireEvent.press(screen.getByLabelText("Link inventory item Living soil"));
-    fireEvent.press(screen.getByLabelText("Select purchase offer 1"));
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Vendor comparison record title"), "Pots");
+    await fireEvent.changeText(screen.getByLabelText("Vendor comparison item"), "Pots");
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 1 name"), "Vendor");
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 1 unit price"), "1");
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 1 tax"), "0");
+    await fireEvent.changeText(screen.getByLabelText("Vendor offer 1 duty"), "0");
+    await fireEvent.press(screen.getByLabelText("Link inventory item Living soil"));
+    await fireEvent.press(screen.getByLabelText("Select purchase offer 1"));
+    await fireEvent.changeText(
       screen.getByLabelText("Purchase request review reason"),
       "Complete quote"
     );
-    fireEvent.press(screen.getByLabelText("Move purchase request to reviewing"));
+    await fireEvent.press(screen.getByLabelText("Move purchase request to reviewing"));
     expect(await screen.findByText(/Save the comparison as Needed first/i)).toBeTruthy();
     expect(mockUpdate).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Save vendor comparison"));
+    await fireEvent.press(screen.getByLabelText("Save vendor comparison"));
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     await screen.findByText(/Vendor comparison Needed revision 1 saved/i);
-    fireEvent.press(screen.getByLabelText("Move purchase request to reviewing"));
+    await fireEvent.press(screen.getByLabelText("Move purchase request to reviewing"));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     await screen.findByText(/exact saved revision is now under review/i);
     expect(mockUpdate.mock.calls[0][2]).toEqual({
@@ -391,19 +391,19 @@ describe("VendorCompareTool", () => {
       expect.objectContaining({ sourceLinks: expect.anything() })
     );
 
-    fireEvent.press(screen.getByLabelText("Approve purchase request"));
+    await fireEvent.press(screen.getByLabelText("Approve purchase request"));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
     await screen.findByText(/exact reviewed revision is approved/i);
     expect(mockUpdate.mock.calls[1][2]).toEqual(
       expect.objectContaining({ expectedVersion: 2, status: "approved" })
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Outside order reference"),
       "PO-EXTERNAL-42"
     );
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Record off-platform order"));
+      await fireEvent.press(screen.getByLabelText("Record off-platform order"));
       await new Promise((resolve) => setTimeout(resolve, 0));
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -424,9 +424,9 @@ describe("VendorCompareTool", () => {
         movementLimit: 100
       })
     );
-    fireEvent.press(screen.getByLabelText("Use B-02 receipt movement-receive-1"));
+    await fireEvent.press(screen.getByLabelText("Use B-02 receipt movement-receive-1"));
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Verify received from B-02 receipt"));
+      await fireEvent.press(screen.getByLabelText("Verify received from B-02 receipt"));
       await new Promise((resolve) => setTimeout(resolve, 0));
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -499,7 +499,7 @@ describe("VendorCompareTool", () => {
     };
     mockList.mockResolvedValue([record]);
     mockArchive.mockResolvedValue({ ...record, archivedAt: "2026-08-22T17:00:00.000Z" });
-    const screen = render(
+    const screen = await render(
       <VendorCompareTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -507,14 +507,14 @@ describe("VendorCompareTool", () => {
       />
     );
     await screen.findByText("Saved supplier review");
-    fireEvent.press(screen.getByLabelText("Open vendor compare Saved supplier review"));
+    await fireEvent.press(screen.getByLabelText("Open vendor compare Saved supplier review"));
     expect(screen.getByLabelText("Vendor requested quantity").props.value).toBe("3");
     expect(screen.getByLabelText("Vendor offer 1 unit price").props.value).toBe("12.00");
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Business Desk archive reason"),
       "Supplier review complete"
     );
-    fireEvent.press(screen.getByLabelText("Archive Business Desk record"));
+    await fireEvent.press(screen.getByLabelText("Archive Business Desk record"));
     await waitFor(() =>
       expect(mockArchive).toHaveBeenCalledWith(
         { workspaceType: "commercial" },
@@ -549,7 +549,7 @@ describe("VendorCompareTool", () => {
         }
       }
     ]);
-    const screen = baseRender(
+    const screen = await baseRender(
       <VendorCompareTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -567,7 +567,7 @@ describe("VendorCompareTool", () => {
     ).toBe(true);
 
     expect(await screen.findByText("Legacy vendor comparison")).toBeTruthy();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Open vendor compare Legacy vendor comparison")
     );
     expect(screen.getByLabelText("Vendor comparison currency").props.value).toBe("");
@@ -576,12 +576,12 @@ describe("VendorCompareTool", () => {
         .disabled
     ).toBe(true);
 
-    fireEvent.changeText(screen.getByLabelText("Vendor comparison currency"), "CAD");
+    await fireEvent.changeText(screen.getByLabelText("Vendor comparison currency"), "CAD");
     expect(
       screen.getByLabelText("Calculate vendor comparison").props.accessibilityState
         .disabled
     ).toBe(false);
-    fireEvent.press(screen.getByLabelText("Start new vendor compare record"));
+    await fireEvent.press(screen.getByLabelText("Start new vendor compare record"));
     expect(screen.getByLabelText("Vendor comparison currency").props.value).toBe("");
   });
 });

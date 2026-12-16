@@ -34,7 +34,7 @@ const ready = {
   url: `/api/course-media/${ID}/file`
 };
 const mock = (fn: any) => fn as jest.Mock;
-function setup() {
+async function setup() {
   const onReady = jest.fn(),
     onBusy = jest.fn();
   const props = {
@@ -43,7 +43,25 @@ function setup() {
     onReady,
     onBusy
   };
-  return { ...render(<FacilityLessonDocument {...props} />), props, onReady, onBusy };
+  return { ...await render(<FacilityLessonDocument {...props} />), props, onReady, onBusy };
+}
+// React Native Pressability dispatches its native accessibility click through the
+// same onPress and disabled check, without returning the pending request.
+async function activatePendingDocumentAction(
+  screen: Awaited<ReturnType<typeof setup>>,
+  label: string,
+  count = 1
+) {
+  await screen.findByText(label);
+  const button = screen.getByRole("button", { name: label, disabled: false });
+  if (typeof button.props.onClick !== "function") {
+    throw new Error(`No native accessibility click handler for ${label}`);
+  }
+  await act(() => {
+    for (let press = 0; press < count; press += 1) {
+      button.props.onClick({ currentTarget: button, target: button, nativeEvent: {} });
+    }
+  });
 }
 beforeEach(() => {
   mockToken = "synthetic";
@@ -69,17 +87,17 @@ beforeEach(() => {
 });
 test("disabled server keeps existing document and never offers upload", async () => {
   mock(api.getDocumentUploadPolicy).mockResolvedValue(null);
-  const s = setup();
+  const s = await setup();
   expect(await s.findByText(/temporarily unavailable/)).toBeTruthy();
   expect(s.queryByText("Choose and scan document")).toBeNull();
   expect(s.onReady).not.toHaveBeenCalled();
 });
 test("private upload stays pending until explicit check confirms active, then returns protected URL", async () => {
-  const s = setup();
-  fireEvent.press(await s.findByText("Choose and scan document"));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Choose and scan document"));
   expect(await s.findByText(/Scanning is still pending/)).toBeTruthy();
   expect(s.onReady).not.toHaveBeenCalled();
-  fireEvent.press(s.getByText("Check document status"));
+  await fireEvent.press(s.getByText("Check document status"));
   await waitFor(() =>
     expect(s.onReady).toHaveBeenCalledWith(
       ready.url,
@@ -97,10 +115,10 @@ test("private upload stays pending until explicit check confirms active, then re
 test("lost upload response retains key and checks reservation without resending bytes", async () => {
   mock(api.uploadFacilityDocument).mockRejectedValue(new Error("lost response"));
   mock(api.findFacilityDocument).mockResolvedValue(ready);
-  const s = setup();
-  fireEvent.press(await s.findByText("Choose and scan document"));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Choose and scan document"));
   expect(await s.findByText(/verification is unavailable/)).toBeTruthy();
-  fireEvent.press(s.getByText("Check document status"));
+  await fireEvent.press(s.getByText("Check document status"));
   await waitFor(() =>
     expect(s.onReady).toHaveBeenCalledWith(
       ready.url,
@@ -112,9 +130,9 @@ test("lost upload response retains key and checks reservation without resending 
 });
 test("held files never select a lesson resource", async () => {
   mock(api.findFacilityDocument).mockResolvedValue({ ...pending, status: "held" });
-  const s = setup();
-  fireEvent.press(await s.findByText("Choose and scan document"));
-  fireEvent.press(await s.findByText("Check document status"));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Choose and scan document"));
+  await fireEvent.press(await s.findByText("Check document status"));
   expect(await s.findByText(/cannot be attached/)).toBeTruthy();
   expect(api.promoteFacilityDocument).not.toHaveBeenCalled();
   expect(s.onReady).not.toHaveBeenCalled();
@@ -127,12 +145,10 @@ test("duplicate upload clicks are single flight and unmount ignores late complet
         finish = resolve;
       })
   );
-  const s = setup();
-  const button = await s.findByText("Choose and scan document");
-  fireEvent.press(button);
-  fireEvent.press(button);
+  const s = await setup();
+  await activatePendingDocumentAction(s, "Choose and scan document", 2);
   await waitFor(() => expect(api.uploadFacilityDocument).toHaveBeenCalledTimes(1));
-  s.unmount();
+  await s.unmount();
   await act(async () => finish(ready));
   expect(s.onReady).not.toHaveBeenCalled();
   expect(mock(api.uploadFacilityDocument).mock.calls[0][4].aborted).toBe(true);
@@ -147,11 +163,11 @@ test.each(["session", "facility", "lesson"])(
           finish = resolve;
         })
     );
-    const s = setup();
-    fireEvent.press(await s.findByText("Choose and scan document"));
+    const s = await setup();
+    await activatePendingDocumentAction(s, "Choose and scan document");
     await waitFor(() => expect(api.uploadFacilityDocument).toHaveBeenCalledTimes(1));
     if (kind === "session") mockToken = "changed-session";
-    s.rerender(
+    await s.rerender(
       <FacilityLessonDocument
         {...s.props}
         facilityId={kind === "facility" ? "new-facility" : s.props.facilityId}
@@ -164,20 +180,20 @@ test.each(["session", "facility", "lesson"])(
 );
 test("canceling picker creates no reservation and preserves existing media", async () => {
   mock(picker.getDocumentAsync).mockResolvedValue({ canceled: true });
-  const s = setup();
-  fireEvent.press(await s.findByText("Choose and scan document"));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Choose and scan document"));
   await waitFor(() => expect(s.onBusy).toHaveBeenLastCalledWith(false));
   expect(api.uploadFacilityDocument).not.toHaveBeenCalled();
   expect(s.onReady).not.toHaveBeenCalled();
 });
 
 test("temporary lesson save lock preserves the pending request key", async () => {
-  const s = setup();
-  fireEvent.press(await s.findByText("Choose and scan document"));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Choose and scan document"));
   await s.findByText(/Scanning is still pending/);
-  s.rerender(<FacilityLessonDocument {...s.props} disabled />);
-  s.rerender(<FacilityLessonDocument {...s.props} disabled={false} />);
-  fireEvent.press(s.getByText("Check document status"));
+  await s.rerender(<FacilityLessonDocument {...s.props} disabled />);
+  await s.rerender(<FacilityLessonDocument {...s.props} disabled={false} />);
+  await fireEvent.press(s.getByText("Check document status"));
   await waitFor(() =>
     expect(s.onReady).toHaveBeenCalledWith(
       ready.url,
@@ -189,15 +205,15 @@ test("temporary lesson save lock preserves the pending request key", async () =>
 });
 
 test("reopened editor explicitly recovers a previous PDF without reuploading or automatic attachment", async () => {
-  const s = setup();
-  fireEvent.press(await s.findByText("Recover a previous document upload"));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Recover a previous document upload"));
   const row = await s.findByText(/Recheck earlier.pdf/);
   expect(s.onReady).not.toHaveBeenCalled();
   expect(api.getFacilityDocument).not.toHaveBeenCalled();
-  fireEvent.press(row);
+  await fireEvent.press(row);
   await s.findByText(/Scanning is still pending/);
   expect(s.onReady).not.toHaveBeenCalled();
-  fireEvent.press(s.getByText("Check document status"));
+  await fireEvent.press(s.getByText("Check document status"));
   await waitFor(() =>
     expect(s.onReady).toHaveBeenCalledWith(ready.url, {
       name: "earlier.pdf",
@@ -218,11 +234,11 @@ test("ambiguous recovery retains asset identity and repeats only the status read
   mock(api.getFacilityDocument)
     .mockRejectedValueOnce(new Error("lost reply"))
     .mockResolvedValueOnce(ready);
-  const s = setup();
-  fireEvent.press(await s.findByText("Recover a previous document upload"));
-  fireEvent.press(await s.findByText(/Recheck earlier.pdf/));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Recover a previous document upload"));
+  await fireEvent.press(await s.findByText(/Recheck earlier.pdf/));
   await s.findByText(/verification is unavailable/);
-  fireEvent.press(s.getByText("Check document status"));
+  await fireEvent.press(s.getByText("Check document status"));
   await waitFor(() => expect(s.onReady).toHaveBeenCalledTimes(1));
   expect(api.uploadFacilityDocument).not.toHaveBeenCalled();
   expect(api.promoteFacilityDocument).not.toHaveBeenCalled();
@@ -235,11 +251,11 @@ test("switching account discards late recent-upload metadata", async () => {
         finish = resolve;
       })
   );
-  const s = setup();
-  fireEvent.press(await s.findByText("Recover a previous document upload"));
+  const s = await setup();
+  await activatePendingDocumentAction(s, "Recover a previous document upload");
   await waitFor(() => expect(api.listRecentFacilityDocuments).toHaveBeenCalledTimes(1));
   mockToken = "new-session";
-  s.rerender(<FacilityLessonDocument {...s.props} />);
+  await s.rerender(<FacilityLessonDocument {...s.props} />);
   await act(async () =>
     finish([{ ...pending, filename: "old-private.pdf", bytes: 100, createdAt: null }])
   );
@@ -262,23 +278,23 @@ test.each(officeTypes)(
       canceled: false,
       assets: [{ uri: `file:///${name}`, name, size: 100, mimeType }]
     });
-    const s = setup();
-    fireEvent.press(await s.findByText("Choose and scan document"));
+    const s = await setup();
+    await fireEvent.press(await s.findByText("Choose and scan document"));
     await s.findByText(/Scanning is still pending/);
     expect(picker.getDocumentAsync).toHaveBeenCalledWith(
       expect.objectContaining({ type: ["application/pdf", mimeType] })
     );
     expect(s.getByText(/Some otherwise valid Office files/)).toBeTruthy();
     expect(s.onReady).not.toHaveBeenCalled();
-    fireEvent.press(s.getByText("Check document status"));
+    await fireEvent.press(s.getByText("Check document status"));
     await waitFor(() =>
       expect(s.onReady).toHaveBeenCalledWith(ready.url, { name, size: 100, mimeType })
     );
   }
 );
 test("PDF-only server never offers unsupported Office choices", async () => {
-  const s = setup();
-  fireEvent.press(await s.findByText("Choose and scan document"));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Choose and scan document"));
   await waitFor(() =>
     expect(picker.getDocumentAsync).toHaveBeenCalledWith(
       expect.objectContaining({ type: ["application/pdf"] })
@@ -290,15 +306,15 @@ test("explicit pre-reservation busy rejection permits deliberate retry without a
   mock(api.uploadFacilityDocument).mockRejectedValueOnce(
     new ApiError("DOCUMENT_UPLOAD_BUSY", 429)
   );
-  const s = setup();
-  fireEvent.press(await s.findByText("Choose and scan document"));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Choose and scan document"));
   await s.findByText(/not accepted.*Wait 15 seconds/);
   expect(s.getByText("Choose and scan document")).toBeTruthy();
   expect(s.queryByText("Check document status")).toBeNull();
   expect(api.uploadFacilityDocument).toHaveBeenCalledTimes(1);
   expect(api.findFacilityDocument).not.toHaveBeenCalled();
   expect(s.onReady).not.toHaveBeenCalled();
-  fireEvent.press(s.getByText("Choose and scan document"));
+  await fireEvent.press(s.getByText("Choose and scan document"));
   await s.findByText(/Scanning is still pending/);
   expect(api.uploadFacilityDocument).toHaveBeenCalledTimes(2);
 });
@@ -311,10 +327,10 @@ test("late busy rejection from the previous Facility does not alter the new edit
         rejectUpload = reject;
       })
   );
-  const s = setup();
-  fireEvent.press(await s.findByText("Choose and scan document"));
+  const s = await setup();
+  await activatePendingDocumentAction(s, "Choose and scan document");
   await waitFor(() => expect(api.uploadFacilityDocument).toHaveBeenCalledTimes(1));
-  s.rerender(<FacilityLessonDocument {...s.props} facilityId="other-facility" />);
+  await s.rerender(<FacilityLessonDocument {...s.props} facilityId="other-facility" />);
   await s.findByText("Choose and scan document");
   await act(async () => rejectUpload(new ApiError("DOCUMENT_UPLOAD_BUSY", 429)));
   expect(s.queryByText(/This upload was not accepted/)).toBeNull();
@@ -335,10 +351,10 @@ test.each([
     mock(api.findFacilityDocument).mockRejectedValueOnce(
       new ApiError("DOCUMENT_NOT_FOUND", 404)
     );
-    const s = setup();
-    fireEvent.press(await s.findByText("Choose and scan document"));
+    const s = await setup();
+    await fireEvent.press(await s.findByText("Choose and scan document"));
     await s.findByText(/verification is unavailable/);
-    fireEvent.press(s.getByText("Check document status"));
+    await fireEvent.press(s.getByText("Check document status"));
     await waitFor(() => expect(api.findFacilityDocument).toHaveBeenCalledTimes(1));
     expect(s.queryByText("Choose and scan document")).toBeNull();
     expect(api.uploadFacilityDocument).toHaveBeenCalledTimes(1);
@@ -356,8 +372,8 @@ test("server content rejection explains restrictions and allows another choice w
   mock(api.uploadFacilityDocument).mockRejectedValueOnce(
     new ApiError("DOCUMENT_FILE_REJECTED", 422)
   );
-  const s = setup();
-  fireEvent.press(await s.findByText("Choose and scan document"));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Choose and scan document"));
   await s.findByText(/This file is invalid or uses unsupported content/);
   expect(s.getByText("Choose and scan document")).toBeTruthy();
   expect(s.queryByText("Check document status")).toBeNull();
@@ -374,11 +390,11 @@ test("recent Office recovery uses saved MIME and never reuploads or shares bytes
       createdAt: null
     }
   ]);
-  const s = setup();
-  fireEvent.press(await s.findByText("Recover a previous document upload"));
-  fireEvent.press(await s.findByText(/Recheck earlier.xlsx/));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Recover a previous document upload"));
+  await fireEvent.press(await s.findByText(/Recheck earlier.xlsx/));
   await s.findByText(/Scanning is still pending/);
-  fireEvent.press(s.getByText("Check document status"));
+  await fireEvent.press(s.getByText("Check document status"));
   await waitFor(() =>
     expect(s.onReady).toHaveBeenCalledWith(ready.url, {
       name: "earlier.xlsx",
@@ -392,8 +408,8 @@ test("rejected local selection never allocates an upload attempt", async () => {
   mock(api.validateFacilityDocumentInput).mockImplementationOnce(() => {
     throw new Error("unsupported");
   });
-  const s = setup();
-  fireEvent.press(await s.findByText("Choose and scan document"));
+  const s = await setup();
+  await fireEvent.press(await s.findByText("Choose and scan document"));
   await s.findByText(/No upload was started/);
   expect(api.uploadFacilityDocument).not.toHaveBeenCalled();
   expect(s.queryByText("Check document status")).toBeNull();

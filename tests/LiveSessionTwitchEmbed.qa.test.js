@@ -20,8 +20,8 @@ describe("LiveSessionTwitchEmbed viewer controls", () => {
     process.env.EXPO_PUBLIC_TWITCH_PARENT_HOST = originalParent;
   });
 
-  it("keeps live playback under the viewer's control", () => {
-    const screen = render(<LiveSessionTwitchEmbed twitchChannel="growpath" />);
+  it("keeps live playback under the viewer's control", async () => {
+    const screen = await render(<LiveSessionTwitchEmbed twitchChannel="growpath" />);
     const player = screen.getByLabelText("Twitch live player");
 
     expect(player.props.source.uri).toContain("autoplay=false");
@@ -30,8 +30,8 @@ describe("LiveSessionTwitchEmbed viewer controls", () => {
     expect(screen.getByText(/play, pause, volume, mute, and fullscreen/i)).toBeTruthy();
   });
 
-  it("labels seeking as a replay capability", () => {
-    const screen = render(
+  it("labels seeking as a replay capability", async () => {
+    const screen = await render(
       <LiveSessionTwitchEmbed twitchChannel="v123" embedType="vod" />
     );
 

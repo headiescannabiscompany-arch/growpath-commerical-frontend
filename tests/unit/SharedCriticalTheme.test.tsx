@@ -108,7 +108,7 @@ describe("shared critical Night theme", () => {
   it("themes root bootstrap loading and session-recovery actions without changing them", async () => {
     const palette = getThemePalette("night", "dark");
     const styles = createRootIndexStyles(palette);
-    const loadingScreen = render(<Index />);
+    const loadingScreen = await render(<Index />);
 
     expect(
       StyleSheet.flatten(loadingScreen.getByTestId("root-index-loading").props.style)
@@ -116,7 +116,7 @@ describe("shared critical Night theme", () => {
     expect(
       StyleSheet.flatten(loadingScreen.getByText("Loading auth...").props.style)
     ).toEqual(expect.objectContaining({ color: palette.textMuted }));
-    loadingScreen.unmount();
+    await loadingScreen.unmount();
 
     mockAuthState = {
       ...mockAuthState,
@@ -128,7 +128,7 @@ describe("shared critical Night theme", () => {
       bootstrapError: "Unable to verify this session."
     };
 
-    const errorScreen = render(<Index />);
+    const errorScreen = await render(<Index />);
     const errorPanel = await errorScreen.findByTestId("root-index-bootstrap-error");
     expect(StyleSheet.flatten(errorPanel.props.style)).toEqual(
       expect.objectContaining({ backgroundColor: palette.page })
@@ -146,19 +146,19 @@ describe("shared critical Night theme", () => {
       })
     );
 
-    fireEvent.press(errorScreen.getByText("Retry /api/me"));
-    fireEvent.press(errorScreen.getByText("Clear session and sign in"));
+    await fireEvent.press(errorScreen.getByText("Retry /api/me"));
+    await fireEvent.press(errorScreen.getByText("Clear session and sign in"));
     expect(mockRetryMe).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/login"));
   });
 
-  it("renders the global transport outage banner with Night error colors", () => {
+  it("renders the global transport outage banner with Night error colors", async () => {
     const palette = getThemePalette("night", "dark");
     const styles = createGlobalApiStatusBannerStyles(palette);
-    const screen = render(<GlobalApiStatusBanner />);
+    const screen = await render(<GlobalApiStatusBanner />);
 
-    act(() => {
+    await act(() => {
       mockTransportListener?.({
         type: "error",
         error: {
@@ -189,7 +189,7 @@ describe("shared critical Night theme", () => {
     const styles = createReportModalStyles(palette);
     const onClose = jest.fn();
     const onSuccess = jest.fn();
-    const screen = render(
+    const screen = await render(
       <ReportModal
         visible
         onClose={onClose}
@@ -231,12 +231,12 @@ describe("shared critical Night theme", () => {
     );
     expect(styles.error.color).toBe(palette.danger);
 
-    fireEvent.changeText(reasonInput, "This video impersonates another grower.");
-    fireEvent.press(screen.getByText("Age/regulated content mislabeled"));
+    await fireEvent.changeText(reasonInput, "This video impersonates another grower.");
+    await fireEvent.press(screen.getByText("Age/regulated content mislabeled"));
     expect(screen.getByLabelText("Submit").props.accessibilityState).toEqual({
       disabled: false
     });
-    fireEvent.press(screen.getByLabelText("Submit"));
+    await fireEvent.press(screen.getByLabelText("Submit"));
 
     await waitFor(() =>
       expect(mockSubmitReport).toHaveBeenCalledWith({
@@ -254,10 +254,10 @@ describe("shared critical Night theme", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("uses Night link and separator colors for privacy-critical legal routes", () => {
+  it("uses Night link and separator colors for privacy-critical legal routes", async () => {
     const palette = getThemePalette("night", "dark");
     const styles = createLegalLinksStyles(palette);
-    const screen = render(<LegalLinks />);
+    const screen = await render(<LegalLinks />);
 
     expect(styles.link.color).toBe(palette.link);
     expect(styles.separator.color).toBe(palette.textMuted);

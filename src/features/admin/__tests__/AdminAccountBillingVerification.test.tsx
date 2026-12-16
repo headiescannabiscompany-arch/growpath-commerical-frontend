@@ -76,7 +76,7 @@ describe("AdminAccountBillingVerification", () => {
         }
       }
     });
-    const screen = render(
+    const screen = await render(
       <AdminAccountBillingVerification
         userId="000000000000000000000123"
         email="member@example.com"
@@ -86,7 +86,7 @@ describe("AdminAccountBillingVerification", () => {
     expect(mockVerify).not.toHaveBeenCalled();
     expect(screen.queryByText(/Read-only check/)).toBeNull();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Verify member@example.com billing with Stripe")
     );
 
@@ -105,14 +105,14 @@ describe("AdminAccountBillingVerification", () => {
 
   test("states that a failed check made no billing change", async () => {
     mockVerify.mockRejectedValue(new Error("Provider unavailable"));
-    const screen = render(
+    const screen = await render(
       <AdminAccountBillingVerification
         userId="000000000000000000000123"
         email="member@example.com"
       />
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Verify member@example.com billing with Stripe")
     );
 

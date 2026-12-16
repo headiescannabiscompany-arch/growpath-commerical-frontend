@@ -68,13 +68,13 @@ describe("Facility entry routes", () => {
     mockEntitlements.facilityId = "facility-1";
   });
 
-  it("does not expose join or create forms to an already-connected account", () => {
-    const join = render(<JoinFacilityScreen />);
+  it("does not expose join or create forms to an already-connected account", async () => {
+    const join = await render(<JoinFacilityScreen />);
     expect(join.getByRole("header", { name: "Facility already connected" })).toBeTruthy();
     expect(join.queryByLabelText("Invite token")).toBeNull();
     expect(join.getByLabelText("Open facility workspace")).toBeTruthy();
 
-    const create = render(<CreateFacilityScreen />);
+    const create = await render(<CreateFacilityScreen />);
     expect(
       create.getByRole("header", { name: "Facility already connected" })
     ).toBeTruthy();
@@ -82,10 +82,10 @@ describe("Facility entry routes", () => {
     expect(create.getByLabelText("Open facility workspace")).toBeTruthy();
   });
 
-  it("uses one shared Back action for facility creation", () => {
+  it("uses one shared Back action for facility creation", async () => {
     mockEntitlements.facilityId = null;
 
-    const create = render(<CreateFacilityScreen />);
+    const create = await render(<CreateFacilityScreen />);
 
     expect(create.getAllByText("Shared Back /home/facility/select")).toHaveLength(1);
     expect(create.queryByText("Back to facilities")).toBeNull();

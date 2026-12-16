@@ -99,10 +99,10 @@ describe("StressTestToolRoute", () => {
   });
 
   it("creates stress follow-up tasks from pheno selection output", async () => {
-    const screen = render(<StressTestToolRoute />);
+    const screen = await render(<StressTestToolRoute />);
 
-    fireEvent.changeText(screen.getByLabelText("Stress Testing Stress type"), "dryback");
-    fireEvent.press(screen.getByLabelText("Run Stress Testing"));
+    await fireEvent.changeText(screen.getByLabelText("Stress Testing Stress type"), "dryback");
+    await fireEvent.press(screen.getByLabelText("Run Stress Testing"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -115,7 +115,7 @@ describe("StressTestToolRoute", () => {
     );
     await waitFor(() => expect(screen.getByText("Stress Testing result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Stress Follow-up Tasks"));
+    await fireEvent.press(screen.getByText("Create Stress Follow-up Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -168,13 +168,13 @@ describe("StressTestToolRoute", () => {
   });
 
   it("creates default stress follow-up task with shared Schedule metadata", async () => {
-    const screen = render(<StressTestToolRoute />);
+    const screen = await render(<StressTestToolRoute />);
 
-    fireEvent.press(screen.getByLabelText("Run Stress Testing"));
+    await fireEvent.press(screen.getByLabelText("Run Stress Testing"));
 
     await waitFor(() => expect(screen.getByText("Stress Testing result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Follow-up Task"));
+    await fireEvent.press(screen.getByText("Create Follow-up Task"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(

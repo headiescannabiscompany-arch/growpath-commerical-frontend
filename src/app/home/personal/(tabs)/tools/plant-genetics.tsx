@@ -11,7 +11,7 @@ export default function PlantGeneticsCatalogRoute() {
       defaultEntryType={plantGeneticsCatalog.defaultEntryType}
       showSpecies
       traitExamples={plantGeneticsCatalog.traitExamples
-        .map(({ trait, unit }) => unit ? `${trait} (${unit})` : trait)
+        .map(({ trait, unit }) => (unit ? `${trait} (${unit})` : trait))
         .join(", ")}
     />
   );

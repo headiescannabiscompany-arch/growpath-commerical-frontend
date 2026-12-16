@@ -1,5 +1,15 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { buildTouchEvent } from "@testing-library/react-native/dist/events/builders/common";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+
+// Dispatch through RNTL's enabled target inside the caller's act scope.
+// The deferred request must stay pending until this test explicitly settles it.
+function dispatchPendingPress(target: ReturnType<Awaited<ReturnType<typeof render>>["getByLabelText"]>) {
+  const { handler } = findEventHandler(target, "press", { bubbles: true });
+  if (!handler) throw new Error("Expected an enabled handler for the pending action");
+  void handler(buildTouchEvent());
+}
 
 const mockAddLesson = jest.fn();
 const mockPersistImageUris = jest.fn();
@@ -158,28 +168,28 @@ describe("AddLessonScreen image uploads", () => {
     "uses replacement lesson source after selecting %s",
     async (source) => {
       const AddLessonScreen = require("@/screens/AddLessonScreen").default;
-      const screen = render(
+      const screen = await render(
         <AddLessonScreen
           route={{ params: { courseId: "course-1" } }}
           navigation={{ goBack: jest.fn() }}
         />
       );
-      fireEvent.changeText(screen.getByPlaceholderText("Title"), "Replacement");
+      await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Replacement");
       if (source === "upload") {
         await act(async () => {
           await mockMediaProps.onPickUpload();
         });
       } else {
-        fireEvent.press(screen.getByText("Select protected library video"));
+        await fireEvent.press(screen.getByText("Select protected library video"));
       }
-      act(() =>
+      await act(() =>
         mockMediaProps.onChange({
           ...mockMediaProps.value,
           sourceType: "youtube",
           originalUrl: "https://www.youtube.com/watch?v=abcdefghijk"
         })
       );
-      fireEvent.press(screen.getByLabelText("Save lesson"));
+      await fireEvent.press(screen.getByLabelText("Save lesson"));
       await waitFor(() => expect(mockAddLesson).toHaveBeenCalledTimes(1));
       expect(mockUploadCourseMedia).not.toHaveBeenCalled();
       expect(mockAddLesson.mock.calls[0][1]).toEqual(
@@ -196,27 +206,27 @@ describe("AddLessonScreen image uploads", () => {
     "preserves selected lesson source during metadata edits: %s",
     async (source) => {
       const AddLessonScreen = require("@/screens/AddLessonScreen").default;
-      const screen = render(
+      const screen = await render(
         <AddLessonScreen
           route={{ params: { courseId: "course-1" } }}
           navigation={{ goBack: jest.fn() }}
         />
       );
-      fireEvent.changeText(screen.getByPlaceholderText("Title"), "Metadata");
+      await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Metadata");
       if (source === "upload") {
         await act(async () => {
           await mockMediaProps.onPickUpload();
         });
       } else {
-        fireEvent.press(screen.getByText("Select protected library video"));
+        await fireEvent.press(screen.getByText("Select protected library video"));
       }
-      act(() =>
+      await act(() =>
         mockMediaProps.onChange({
           ...mockMediaProps.value,
           textSummary: "Revised summary"
         })
       );
-      fireEvent.press(screen.getByLabelText("Save lesson"));
+      await fireEvent.press(screen.getByLabelText("Save lesson"));
       await waitFor(() => expect(mockAddLesson).toHaveBeenCalledTimes(1));
       expect(mockAddLesson.mock.calls[0][1].videoAssetId).toBe(
         source === "library" ? "64f000000000000000000701" : ""
@@ -234,7 +244,7 @@ describe("AddLessonScreen image uploads", () => {
       const Screen = require("@/screens/AddLessonScreen").default;
       const save = mockAddLesson;
       save.mockResolvedValue({});
-      const screen = render(
+      const screen = await render(
         <Screen
           route={{
             params: {
@@ -246,8 +256,8 @@ describe("AddLessonScreen image uploads", () => {
           navigation={{ goBack: jest.fn() }}
         />
       );
-      fireEvent.changeText(screen.getByPlaceholderText("Title"), "Linked lesson");
-      act(() =>
+      await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Linked lesson");
+      await act(() =>
         mockVideoLibraryProps.onSelect({
           id: "library-alias",
           mediaSource: {
@@ -260,7 +270,7 @@ describe("AddLessonScreen image uploads", () => {
         })
       );
       const original = mockMediaProps.value;
-      act(() =>
+      await act(() =>
         mockMediaProps.onChange(
           {
             ...original,
@@ -272,13 +282,13 @@ describe("AddLessonScreen image uploads", () => {
         )
       );
       if (finish === "alias")
-        act(() =>
+        await act(() =>
           mockMediaProps.onChange(
             { ...original, originalUrl: "https://www.youtube.com/watch?v=abcdefghijk" },
             { preserveSelection: true }
           )
         );
-      fireEvent.press(screen.getByLabelText("Save lesson"));
+      await fireEvent.press(screen.getByLabelText("Save lesson"));
       await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
       const payload = save.mock.calls[0][1];
       expect(payload.videoAssetId).toBe(finish === "alias" ? "library-alias" : "");
@@ -303,7 +313,7 @@ describe("AddLessonScreen image uploads", () => {
         })
     );
     const navigation = { goBack: jest.fn() };
-    const screen = render(
+    const screen = await render(
       <Screen
         route={{
           params: {
@@ -315,8 +325,8 @@ describe("AddLessonScreen image uploads", () => {
         navigation={navigation}
       />
     );
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Saved title");
-    act(() =>
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Saved title");
+    await act(() =>
       mockMediaProps.onChange({
         ...mockMediaProps.value,
         sourceType: "youtube",
@@ -324,12 +334,12 @@ describe("AddLessonScreen image uploads", () => {
       })
     );
     const original = mockMediaProps.value;
-    fireEvent.press(screen.getByLabelText("Save lesson"));
+    await act(() => dispatchPendingPress(screen.getByLabelText("Save lesson")));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     try {
       expect(mockMediaProps.disabled).toBe(true);
       expect(mockVideoLibraryProps.disabled).toBe(true);
-      act(() => {
+      await act(() => {
         mockMediaProps.onChange({
           ...original,
           originalUrl: "https://youtu.be/lmnopqrstuv"
@@ -372,7 +382,7 @@ describe("AddLessonScreen image uploads", () => {
           finishPicker = resolve;
         })
     );
-    const screen = render(
+    const screen = await render(
       <Screen
         route={{
           params: {
@@ -384,8 +394,8 @@ describe("AddLessonScreen image uploads", () => {
         navigation={{ goBack: jest.fn() }}
       />
     );
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Saved title");
-    act(() =>
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Saved title");
+    await act(() =>
       mockMediaProps.onChange({
         ...mockMediaProps.value,
         sourceType: "youtube",
@@ -394,10 +404,10 @@ describe("AddLessonScreen image uploads", () => {
     );
     const original = mockMediaProps.value;
     let picking!: Promise<void>;
-    act(() => {
+    await act(() => {
       picking = mockMediaProps.onPickUpload();
     });
-    fireEvent.press(screen.getByLabelText("Save lesson"));
+    await act(() => dispatchPendingPress(screen.getByLabelText("Save lesson")));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     try {
       await act(async () => {
@@ -419,14 +429,14 @@ describe("AddLessonScreen image uploads", () => {
   it("replacement evidence is cleared when Add Lesson picks a new upload", async () => {
     const AddLessonScreen = require("@/screens/AddLessonScreen").default;
     const { lessonMediaPublishIssues } = require("@/features/learning/lessonMedia");
-    const screen = render(
+    const screen = await render(
       <AddLessonScreen
         route={{ params: { courseId: "course-1" } }}
         navigation={{ goBack: jest.fn() }}
       />
     );
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Keep lesson title");
-    act(() =>
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Keep lesson title");
+    await act(() =>
       mockMediaProps.onChange({
         ...mockMediaProps.value,
         originalUrl: "https://youtu.be/abcdefghijk",
@@ -445,7 +455,7 @@ describe("AddLessonScreen image uploads", () => {
     await act(async () => {
       await mockMediaProps.onPickUpload();
     });
-    fireEvent.press(screen.getByLabelText("Save lesson"));
+    await fireEvent.press(screen.getByLabelText("Save lesson"));
     await waitFor(() => expect(mockAddLesson).toHaveBeenCalledTimes(1));
     const saved = mockAddLesson.mock.calls[0][1];
     expect(saved.title).toBe("Keep lesson title");
@@ -472,7 +482,7 @@ describe("AddLessonScreen image uploads", () => {
 
   it("attaches only the verified PDF without a second upload and blocks save while checking", async () => {
     const AddLessonScreen = require("@/screens/AddLessonScreen").default;
-    const screen = render(
+    const screen = await render(
       <AddLessonScreen
         route={{ params: { courseId: "course-1" } }}
         navigation={{ goBack: jest.fn() }}
@@ -483,15 +493,15 @@ describe("AddLessonScreen image uploads", () => {
         }}
       />
     );
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Verified PDF lesson");
-    act(() => mockDocumentProps.onBusy(true));
-    fireEvent.press(screen.getByLabelText("Save lesson"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Verified PDF lesson");
+    await act(() => mockDocumentProps.onBusy(true));
+    await fireEvent.press(screen.getByLabelText("Save lesson"));
     expect(mockAddLesson).not.toHaveBeenCalled();
-    act(() => {
+    await act(() => {
       mockDocumentProps.onReady("/api/course-media/64f000000000000000000712/file");
       mockDocumentProps.onBusy(false);
     });
-    fireEvent.press(screen.getByLabelText("Save lesson"));
+    await fireEvent.press(screen.getByLabelText("Save lesson"));
     await waitFor(() =>
       expect(mockAddLesson).toHaveBeenCalledWith(
         "course-1",
@@ -508,7 +518,7 @@ describe("AddLessonScreen image uploads", () => {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   ])("saves verified Office media as a document, not PDF: %s", async (mimeType) => {
     const AddLessonScreen = require("@/screens/AddLessonScreen").default;
-    const screen = render(
+    const screen = await render(
       <AddLessonScreen
         route={{ params: { courseId: "course-1" } }}
         navigation={{ goBack: jest.fn() }}
@@ -519,13 +529,13 @@ describe("AddLessonScreen image uploads", () => {
         }}
       />
     );
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Synthetic Office lesson");
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Synthetic Office lesson");
     const url = "/api/course-media/64f000000000000000000712/file";
-    act(() => {
+    await act(() => {
       mockDocumentProps.onReady(url, { mimeType });
       mockDocumentProps.onReady(url, { mimeType });
     });
-    fireEvent.press(screen.getByLabelText("Save lesson"));
+    await fireEvent.press(screen.getByLabelText("Save lesson"));
     await waitFor(() =>
       expect(mockAddLesson).toHaveBeenCalledWith(
         "course-1",
@@ -534,7 +544,7 @@ describe("AddLessonScreen image uploads", () => {
     );
     expect(mockUploadCourseMedia).not.toHaveBeenCalled();
   });
-  it("uses the active palette, hierarchy, and named lesson fields", () => {
+  it("uses the active palette, hierarchy, and named lesson fields", async () => {
     const { getThemePalette } = require("@/theme/appTheme");
     const {
       default: AddLessonScreen,
@@ -542,7 +552,7 @@ describe("AddLessonScreen image uploads", () => {
     } = require("@/screens/AddLessonScreen");
     const palette = getThemePalette("night", "dark");
     const styles = createStyles(palette);
-    const screen = render(
+    const screen = await render(
       <AddLessonScreen
         route={{ params: { courseId: "course-1" } }}
         navigation={{ goBack: jest.fn() }}
@@ -568,24 +578,22 @@ describe("AddLessonScreen image uploads", () => {
     const imageUrl = "/api/course-media/64f000000000000000000711/file";
     mockUploadCourseMedia.mockReset();
     mockUploadCourseMedia.mockResolvedValue({ url: imageUrl });
-    const screen = render(
+    const screen = await render(
       <AddLessonScreen
         route={{ params: { courseId: "course-1" } }}
         navigation={navigation}
       />
     );
 
-    await act(async () => {
-      fireEvent.press(screen.getByText("Add Images"));
-    });
+    await fireEvent.press(screen.getByText("Add Images"));
     await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Lesson 1");
-    fireEvent.press(screen.getByText("Save Lesson"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Lesson 1");
+    await fireEvent.press(screen.getByText("Save Lesson"));
 
     await waitFor(() => expect(mockAddLesson).toHaveBeenCalled());
     expect(mockUploadCourseMedia).toHaveBeenCalledTimes(1);
     expect(mockUploadCourseMedia).toHaveBeenCalledWith(
-      expect.objectContaining({ uri: "file:///tmp/lesson.jpg" }),
+      { uri: "file:///tmp/lesson.jpg", fileName: "lesson.jpg", mimeType: "image/jpeg" },
       {}
     );
     expect(mockPersistImageUris).not.toHaveBeenCalled();
@@ -604,7 +612,7 @@ describe("AddLessonScreen image uploads", () => {
       permissions: { canEditLessons: true },
       api: { addLesson: mockAddLesson }
     };
-    const screen = render(
+    const screen = await render(
       <AddLessonScreen
         route={{ params: { courseId: "course-1" } }}
         navigation={navigation}
@@ -629,14 +637,14 @@ describe("AddLessonScreen image uploads", () => {
         }
       ]
     });
-    fireEvent.press(screen.getByText("Select protected library video"));
-    fireEvent.press(screen.getByText("Add Images"));
+    await fireEvent.press(screen.getByText("Select protected library video"));
+    await fireEvent.press(screen.getByText("Add Images"));
     await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalled());
-    fireEvent.press(screen.getByText("Upload Audio"));
+    await fireEvent.press(screen.getByText("Upload Audio"));
     await waitFor(() => expect(mockGetDocumentAsync).toHaveBeenCalledTimes(1));
 
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Media Lesson");
-    fireEvent.press(screen.getByText("Save Lesson"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Media Lesson");
+    await fireEvent.press(screen.getByText("Save Lesson"));
 
     await waitFor(() => expect(mockAddLesson).toHaveBeenCalled());
     expect(mockPersistImageUris).not.toHaveBeenCalled();
@@ -676,7 +684,7 @@ describe("AddLessonScreen image uploads", () => {
       url: "/api/course-media/64f000000000000000000799/file"
     });
     mockAddLesson.mockRejectedValue(new Error("draft save failed"));
-    const screen = render(
+    const screen = await render(
       <AddLessonScreen
         route={{ params: { courseId: "course-1" } }}
         navigation={{ goBack: jest.fn() }}
@@ -684,10 +692,10 @@ describe("AddLessonScreen image uploads", () => {
       />
     );
 
-    fireEvent.press(screen.getByText("Add Images"));
+    await fireEvent.press(screen.getByText("Add Images"));
     await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Failed media lesson");
-    fireEvent.press(screen.getByText("Save Lesson"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Failed media lesson");
+    await fireEvent.press(screen.getByText("Save Lesson"));
 
     await waitFor(() =>
       expect(mockDeleteCourseMediaAsset).toHaveBeenCalledWith("64f000000000000000000799")
@@ -725,7 +733,7 @@ describe("AddLessonScreen image uploads", () => {
         resolveSlowUpload = resolve;
       });
     });
-    const screen = render(
+    const screen = await render(
       <AddLessonScreen
         route={{ params: { courseId: "course-1" } }}
         navigation={{ goBack: jest.fn() }}
@@ -733,10 +741,12 @@ describe("AddLessonScreen image uploads", () => {
       />
     );
 
-    fireEvent.press(screen.getByText("Add Images"));
+    await fireEvent.press(screen.getByText("Add Images"));
     await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Partial upload");
-    fireEvent.press(screen.getByText("Save Lesson"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Partial upload");
+    await act(() => {
+      dispatchPendingPress(screen.getByText("Save Lesson"));
+    });
     await waitFor(() => expect(mockUploadCourseMedia).toHaveBeenCalledTimes(2));
     expect(mockDeleteCourseMediaAsset).not.toHaveBeenCalled();
 

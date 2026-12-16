@@ -151,6 +151,30 @@ describe("universal Videos route", () => {
     mockDeleteVideo.mockResolvedValue({ deleted: true });
   });
 
+  async function createdVideo(
+    input: Parameters<typeof createVideo>[0]
+  ): ReturnType<typeof createVideo> {
+    const workspaceType = input.workspaceType ?? "personal";
+    return {
+      video: {
+        ...input,
+        id: "new-video",
+        workspaceType,
+        owner: { id: mockUserId, displayName: "Video author", workspaceType },
+        description: input.description ?? "",
+        visibility: input.visibility ?? "private",
+        status: input.status ?? "draft",
+        thumbnailUrl: input.thumbnailUrl ?? "",
+        durationSeconds: input.durationSeconds ?? 0,
+        tags: input.tags ?? [],
+        growInterests: input.growInterests ?? [],
+        cannabisSpecific: input.cannabisSpecific ?? false
+      },
+      quota: undefined,
+      storageCleanupWarning: ""
+    };
+  }
+
   function libraryResult(title = "Current video") {
     return {
       videos: [{ id: title, title, uploaderUserId: mockUserId, status: "draft" }],
@@ -172,22 +196,20 @@ describe("universal Videos route", () => {
     jest.mocked(uploadVideoFile).mockResolvedValueOnce({
       assetId: "old-video-asset", url: "/uploads/old-video.mp4"
     } as Awaited<ReturnType<typeof uploadVideoFile>>);
-    jest.mocked(createVideo).mockResolvedValueOnce({
-      id: "new-video"
-    } as Awaited<ReturnType<typeof createVideo>>);
-    render(<VideosRoute />);
+    jest.mocked(createVideo).mockImplementationOnce(createdVideo);
+    await render(<VideosRoute />);
     await screen.findByText("Current video");
 
-    fireEvent.changeText(screen.getByLabelText("Video title"), "Replacement video");
-    fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
-    fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+    await fireEvent.changeText(screen.getByLabelText("Video title"), "Replacement video");
+    await fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
+    await fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
     await screen.findByText("Selected: old-video.mp4");
-    fireEvent.press(screen.getByLabelText("Video provider: YouTube"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Video provider: YouTube"));
+    await fireEvent.changeText(
       screen.getByLabelText("Lesson video page URL"),
       "https://www.youtube.com/watch?v=abcdefghijk"
     );
-    fireEvent.press(screen.getByText("Add Draft"));
+    await fireEvent.press(screen.getByText("Add Draft"));
 
     await waitFor(() => expect(createVideo).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -214,20 +236,18 @@ describe("universal Videos route", () => {
       .mockResolvedValueOnce({
         assetId: "stored-file", url: "/uploads/pending.mp4"
       } as Awaited<ReturnType<typeof uploadVideoFile>>);
-    jest.mocked(createVideo).mockResolvedValueOnce({
-      id: "new-video"
-    } as Awaited<ReturnType<typeof createVideo>>);
-    render(<VideosRoute />);
+    jest.mocked(createVideo).mockImplementationOnce(createdVideo);
+    await render(<VideosRoute />);
     await screen.findByText("Current video");
 
-    fireEvent.changeText(screen.getByLabelText("Video title"), "First title");
-    fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
-    fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
+    await fireEvent.changeText(screen.getByLabelText("Video title"), "First title");
+    await fireEvent.press(screen.getByLabelText("Video provider: GrowPath upload"));
+    await fireEvent.press(screen.getByLabelText("Choose GrowPath lesson video upload"));
     await screen.findByText("Selected: pending.mp4");
-    fireEvent.press(screen.getByText("Add Draft"));
+    await fireEvent.press(screen.getByText("Add Draft"));
     await screen.findByText("Add Draft");
-    fireEvent.changeText(screen.getByLabelText("Lesson video display title"), "Updated title");
-    fireEvent.press(screen.getByText("Add Draft"));
+    await fireEvent.changeText(screen.getByLabelText("Lesson video display title"), "Updated title");
+    await fireEvent.press(screen.getByText("Add Draft"));
     await waitFor(() => expect(createVideo).toHaveBeenCalledTimes(1));
 
     const [initial, retry] = jest.mocked(uploadVideoFile).mock.calls;
@@ -242,7 +262,7 @@ describe("universal Videos route", () => {
     async (from) => {
       mockFrom = from;
       mockListVideoLibrary.mockResolvedValue(libraryResult());
-      render(<VideosRoute />);
+      await render(<VideosRoute />);
       await screen.findByText("Current video");
       expect(mockAppPage).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -257,24 +277,24 @@ describe("universal Videos route", () => {
   it("does not claim an empty library or expose the writer after a failed read; retry recovers", async () => {
     mockListVideoLibrary.mockRejectedValueOnce(new Error("offline"));
     mockListVideoLibrary.mockResolvedValueOnce(libraryResult());
-    render(<VideosRoute />);
+    await render(<VideosRoute />);
     await screen.findByText("Video library unavailable");
     expect(screen.queryByText("This workspace has no videos yet.")).toBeNull();
     expect(screen.queryByText(/0 B used/)).toBeNull();
     expect(screen.queryByText("Add a video")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Retry video library"));
+    await fireEvent.press(screen.getByLabelText("Retry video library"));
     await screen.findByText("Current video");
     expect(screen.getByText("1 KB used of 2 KB")).toBeTruthy();
   });
 
   it.each([false, true])(
     "retains the More return while access is unresolved (failed=%s)",
-    (failed) => {
+    async (failed) => {
       mockFrom = "personal-more";
       mockReady = false;
       mockHydrating = !failed;
       mockBootstrapError = failed ? new Error("offline") : null;
-      render(<VideosRoute />);
+      await render(<VideosRoute />);
       expect(mockAppPage).toHaveBeenCalledWith(
         expect.objectContaining({
           backFallbackHref: "/home/personal/more",
@@ -290,12 +310,12 @@ describe("universal Videos route", () => {
     mockHydrating = true;
     mockReady = false;
     mockListVideoLibrary.mockResolvedValue(libraryResult());
-    const view = render(<VideosRoute />);
+    const view = await render(<VideosRoute />);
     expect(mockListVideoLibrary).not.toHaveBeenCalled();
     expect(screen.queryByText(/0 B used/)).toBeNull();
     mockHydrating = false;
     mockReady = true;
-    view.rerender(<VideosRoute />);
+    await view.rerender(<VideosRoute />);
     await screen.findByText("Current video");
   });
 
@@ -303,9 +323,9 @@ describe("universal Videos route", () => {
     mockReady = false;
     mockBootstrapError = new Error("offline");
     mockRetryMe.mockReturnValue(new Promise(() => {}));
-    render(<VideosRoute />);
-    fireEvent.press(screen.getByLabelText("Retry video access"));
-    fireEvent.press(screen.getByLabelText("Retry video access"));
+    await render(<VideosRoute />);
+    await fireEvent.press(screen.getByLabelText("Retry video access"));
+    await fireEvent.press(screen.getByLabelText("Retry video access"));
     expect(mockRetryMe).toHaveBeenCalledTimes(1);
     expect(mockListVideoLibrary).not.toHaveBeenCalled();
   });
@@ -321,9 +341,9 @@ describe("universal Videos route", () => {
             finish = resolve;
           })
       );
-      const view = render(<VideosRoute />);
+      const view = await render(<VideosRoute />);
       await screen.findByText("Previous private video");
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Video title"),
         "Unsubmitted private draft"
       );
@@ -332,7 +352,7 @@ describe("universal Videos route", () => {
         mockMode = "facility";
         mockFacilityId = "facility-2";
       }
-      view.rerender(<VideosRoute />);
+      await view.rerender(<VideosRoute />);
       expect(screen.queryByText("Previous private video")).toBeNull();
       expect(screen.queryByDisplayValue("Unsubmitted private draft")).toBeNull();
       await act(async () => finish(libraryResult("New workspace video")));
@@ -350,9 +370,9 @@ describe("universal Videos route", () => {
         })
     );
     mockListVideoLibrary.mockResolvedValueOnce(libraryResult("New account video"));
-    const view = render(<VideosRoute />);
+    const view = await render(<VideosRoute />);
     mockUserId = "user-2";
-    view.rerender(<VideosRoute />);
+    await view.rerender(<VideosRoute />);
     await screen.findByText("New account video");
     await act(async () => finishOld(libraryResult("Old account video")));
     expect(screen.queryByText("Old account video")).toBeNull();
@@ -368,8 +388,8 @@ describe("universal Videos route", () => {
         })
     );
     mockSearchVideos.mockResolvedValueOnce([{ id: "new", title: "New search result" }]);
-    render(<VideosRoute />);
-    fireEvent.changeText(screen.getByLabelText("Search videos"), "new");
+    await render(<VideosRoute />);
+    await fireEvent.changeText(screen.getByLabelText("Search videos"), "new");
     await screen.findByText("New search result");
     await act(async () => finishOld([{ id: "old", title: "Old search result" }]));
     expect(screen.queryByText("Old search result")).toBeNull();
@@ -381,7 +401,7 @@ describe("universal Videos route", () => {
       videos: [],
       permissions: { canUpload: true }
     });
-    render(<VideosRoute />);
+    await render(<VideosRoute />);
     await screen.findByText("Video library unavailable");
     expect(screen.queryByText(/0 B used/)).toBeNull();
     expect(screen.queryByText("Add a video")).toBeNull();
@@ -398,16 +418,16 @@ describe("universal Videos route", () => {
         })
     );
     mockSearchVideos.mockResolvedValue([]);
-    render(<VideosRoute />);
+    await render(<VideosRoute />);
     await screen.findByText("Current video");
-    fireEvent.changeText(screen.getByLabelText("Video title"), "Keep this draft");
-    fireEvent.press(screen.getByText("Discover Videos"));
+    await fireEvent.changeText(screen.getByLabelText("Video title"), "Keep this draft");
+    await fireEvent.press(screen.getByText("Discover Videos"));
     await screen.findByText("No accessible videos match this search.");
-    fireEvent.press(screen.getByText("My / Workspace Library"));
+    await fireEvent.press(screen.getByText("My / Workspace Library"));
     await screen.findByText("Video library unavailable");
     const retry = screen.getByLabelText("Retry video library");
-    fireEvent.press(retry);
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
+    await fireEvent.press(retry);
     expect(mockListVideoLibrary).toHaveBeenCalledTimes(3);
     await act(async () => finishRetry(libraryResult()));
     await screen.findByDisplayValue("Keep this draft");
@@ -422,8 +442,8 @@ describe("universal Videos route", () => {
         })
     );
     mockSearchVideos.mockResolvedValue([{ id: "public", title: "Published result" }]);
-    render(<VideosRoute />);
-    fireEvent.press(screen.getByText("Discover Videos"));
+    await render(<VideosRoute />);
+    await fireEvent.press(screen.getByText("Discover Videos"));
     await screen.findByText("Published result");
     await act(async () => failOld(new Error("late failure")));
     expect(screen.queryByText("Video search unavailable")).toBeNull();
@@ -461,7 +481,7 @@ describe("universal Videos route", () => {
       permissions: { canUpload: true, canPublish: true, canManage: true }
     });
 
-    render(<VideosRoute />);
+    await render(<VideosRoute />);
 
     await waitFor(() => {
       expect(screen.getByText("My garden video")).toBeTruthy();
@@ -487,7 +507,7 @@ describe("universal Videos route", () => {
       permissions: { canUpload: true, canPublish: true, canManage: true }
     });
 
-    render(<VideosRoute />);
+    await render(<VideosRoute />);
 
     await waitFor(() => {
       expect(screen.getByText("Commercial video storage")).toBeTruthy();
@@ -522,14 +542,14 @@ describe("universal Videos route", () => {
       permissions: { canUpload: true, canPublish: true, canManage: true }
     });
 
-    render(<VideosRoute />);
+    await render(<VideosRoute />);
 
     await waitFor(() => {
       expect(screen.getByText("My garden video")).toBeTruthy();
     });
     expect(screen.getByText("Team update")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("My uploads"));
+    await fireEvent.press(screen.getByText("My uploads"));
 
     await waitFor(() => {
       expect(screen.getByText("My garden video")).toBeTruthy();
@@ -551,7 +571,7 @@ describe("universal Videos route", () => {
       permissions: { canUpload: false, canPublish: false, canManage: false }
     });
 
-    render(<VideosRoute />);
+    await render(<VideosRoute />);
 
     await waitFor(() => {
       expect(
@@ -584,18 +604,18 @@ describe("universal Videos route", () => {
       permissions: { canUpload: true, canPublish: false, canManage: false }
     });
 
-    render(<VideosRoute />);
+    await render(<VideosRoute />);
 
     await waitFor(() => {
       expect(screen.getByText("Staff training draft")).toBeTruthy();
     });
-    fireEvent.press(screen.getByLabelText("Remove Staff training draft"));
+    await fireEvent.press(screen.getByLabelText("Remove Staff training draft"));
     await waitFor(() => {
       expect(
         screen.getByLabelText("Confirm removal of Staff training draft")
       ).toBeTruthy();
     });
-    fireEvent.press(screen.getByLabelText("Confirm removal of Staff training draft"));
+    await fireEvent.press(screen.getByLabelText("Confirm removal of Staff training draft"));
     await waitFor(() => {
       expect(mockDeleteVideo).toHaveBeenCalledWith(
         "staff-draft",

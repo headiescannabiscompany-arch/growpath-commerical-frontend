@@ -589,26 +589,29 @@ export async function updatePlantIdCorrection(
 
 export type ToolRunWriteSession = { token: string; isCurrent: () => boolean };
 
-export async function createToolRun(payload: {
-  toolType: string;
-  workspaceType?: "personal" | "commercial" | "facility";
-  growId?: string;
-  plantId?: string;
-  facilityId?: string;
-  roomId?: string;
-  productId?: string;
-  batchId?: string;
-  courseId?: string;
-  cropProfileId?: string | null;
-  cropIdentity?: Record<string, any> | null;
-  selectedPlantContext?: Record<string, any> | null;
-  plantGrowthProfile?: Record<string, any> | null;
-  input: Record<string, any>;
-  output: Record<string, any>;
-  calculatorVersion?: string;
-  sourceType?: string;
-  sourceObjectId?: string;
-}, session?: ToolRunWriteSession): Promise<ToolRun | null> {
+export async function createToolRun(
+  payload: {
+    toolType: string;
+    workspaceType?: "personal" | "commercial" | "facility";
+    growId?: string;
+    plantId?: string;
+    facilityId?: string;
+    roomId?: string;
+    productId?: string;
+    batchId?: string;
+    courseId?: string;
+    cropProfileId?: string | null;
+    cropIdentity?: Record<string, any> | null;
+    selectedPlantContext?: Record<string, any> | null;
+    plantGrowthProfile?: Record<string, any> | null;
+    input: Record<string, any>;
+    output: Record<string, any>;
+    calculatorVersion?: string;
+    sourceType?: string;
+    sourceObjectId?: string;
+  },
+  session?: ToolRunWriteSession
+): Promise<ToolRun | null> {
   try {
     const body = {
       // Backend canonical contract
@@ -648,11 +651,13 @@ export async function createToolRun(payload: {
     const res: any = await apiRequest("/api/tools", {
       method: "POST",
       body,
-      ...(token ? {
-        headers: { Authorization: `Bearer ${token}` },
-        redirect: "error" as const,
-        retries: 0
-      } : {})
+      ...(token
+        ? {
+            headers: { Authorization: `Bearer ${token}` },
+            redirect: "error" as const,
+            retries: 0
+          }
+        : {})
     });
     const row = res?.created ?? res?.tool ?? res?.data?.created ?? res?.data?.tool ?? res;
     return normalizeToolRun(row);

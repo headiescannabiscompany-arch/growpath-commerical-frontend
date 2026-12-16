@@ -1,5 +1,8 @@
 import { ApiError } from "@/api/apiRequest";
-import { adminVaultRequest as apiRequest, getAdminStepUpExpiry } from "@/api/adminPasskeys";
+import {
+  adminVaultRequest as apiRequest,
+  getAdminStepUpExpiry
+} from "@/api/adminPasskeys";
 import apiRoutes from "./routes.js";
 
 const BASE = "/api/admin/evidence-vault";
@@ -172,7 +175,9 @@ export function normalizeAdminEvidenceRequest(value: unknown): AdminEvidenceRequ
     ...(typeof source.legacyReviewAllowed === "boolean"
       ? { legacyReviewAllowed: source.legacyReviewAllowed }
       : {}),
-    ...(source.canCloseCasePreservation === true ? { canCloseCasePreservation: true } : {}),
+    ...(source.canCloseCasePreservation === true
+      ? { canCloseCasePreservation: true }
+      : {}),
     targetBound: source.targetBound === true || Boolean(targetUserId),
     restricted: source.restricted !== false,
     detailsAvailable,
@@ -385,11 +390,16 @@ function requireRestrictedPreservationProof(caseId: string) {
     throw new Error("Select a valid restricted case.");
   }
   if (!(Date.parse(getAdminStepUpExpiry() || "") > Date.now())) {
-    throw new Error("Verify your passkey in Admin security before this restricted action.");
+    throw new Error(
+      "Verify your passkey in Admin security before this restricted action."
+    );
   }
 }
 
-export async function submitSyntheticRestrictedReport(userId: string, caseReference: string) {
+export async function submitSyntheticRestrictedReport(
+  userId: string,
+  caseReference: string
+) {
   if (!RESTRICTED_CASE_ID.test(userId) || !caseReference.trim()) {
     throw new Error("Select a reviewed QA account and enter its test reference.");
   }
@@ -650,23 +660,28 @@ export async function recordRestrictedPreservation(
     !scope ||
     scope.length > 4000
   ) {
-    throw new Error("Enter the requester, authority and scope in the allowed field lengths.");
+    throw new Error(
+      "Enter the requester, authority and scope in the allowed field lengths."
+    );
   }
 
   const response = record(
-    await apiRequest<unknown>(`/api/admin/moderation-cases/${encodeURIComponent(caseId)}/preserve-restricted-target`, {
-      method: "POST",
-      cache: "no-store",
-      body: {
-        requestType: "preservation",
-        targetType,
-        targetId,
-        requesterName,
-        requesterEmail,
-        authorityDescription,
-        scope
+    await apiRequest<unknown>(
+      `/api/admin/moderation-cases/${encodeURIComponent(caseId)}/preserve-restricted-target`,
+      {
+        method: "POST",
+        cache: "no-store",
+        body: {
+          requestType: "preservation",
+          targetType,
+          targetId,
+          requesterName,
+          requesterEmail,
+          authorityDescription,
+          scope
+        }
       }
-    })
+    )
   );
   const receipt = record(response.receipt);
   const { evidenceRequestId, preservationHold, status, createdAt, replayed } = receipt;
@@ -794,13 +809,18 @@ export async function updateLegalEvidenceRequestReview(
 }
 
 function requireArchiveExportApprovalProof(input: LegalEvidenceApprovalProposal) {
-  if (input.allowArchiveExport === true && !(Date.parse(getAdminStepUpExpiry() || "") > Date.now())) {
+  if (
+    input.allowArchiveExport === true &&
+    !(Date.parse(getAdminStepUpExpiry() || "") > Date.now())
+  ) {
     throw new Error("Verify your passkey before allowing a legal JSON export.");
   }
 }
 
 function matchesArchiveExportApproval(requested: true | undefined, returned: unknown) {
-  return requested === true ? returned === true : returned === undefined || returned === false;
+  return requested === true
+    ? returned === true
+    : returned === undefined || returned === false;
 }
 
 export async function reviewLegalEvidenceApproval(
@@ -822,7 +842,10 @@ export async function reviewLegalEvidenceApproval(
     !Array.isArray(response.review.scopes) ||
     response.review.scopes.length !== input.scopes.length ||
     response.review.scopes.some((scope, index) => scope !== input.scopes[index]) ||
-    !matchesArchiveExportApproval(input.allowArchiveExport, response.review.allowArchiveExport) ||
+    !matchesArchiveExportApproval(
+      input.allowArchiveExport,
+      response.review.allowArchiveExport
+    ) ||
     Number.isNaN(new Date(response.review.reviewExpiresAt).getTime()) ||
     new Date(response.review.reviewExpiresAt).getTime() <= Date.now() ||
     response.review.externalTransmissionPerformed !== false
@@ -858,7 +881,10 @@ export async function approveLegalEvidenceRequest(
     response.approval.approvedArchiveScopes.some(
       (scope, index) => scope !== input.scopes[index]
     ) ||
-    !matchesArchiveExportApproval(input.allowArchiveExport, response.approval.approvedArchiveExport) ||
+    !matchesArchiveExportApproval(
+      input.allowArchiveExport,
+      response.approval.approvedArchiveExport
+    ) ||
     response.approval.externalTransmissionPerformed !== false
   ) {
     throw new Error("GrowPath returned an invalid legal-approval receipt.");

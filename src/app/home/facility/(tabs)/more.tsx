@@ -50,7 +50,8 @@ const workspaceGroups: Array<{
       {
         label: "Schedule / Agenda",
         href: "/home/schedule?from=facility-more",
-        description: "Open the shared calendar to review available tasks and course events."
+        description:
+          "Open the shared calendar to review available tasks and course events."
       },
       {
         label: "SOPs",

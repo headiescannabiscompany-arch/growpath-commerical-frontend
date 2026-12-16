@@ -19,6 +19,21 @@ const mockGetToolRun = jest.fn();
 const mockMediaEvidencePickerProps = jest.fn();
 const mockBoundaryProps = jest.fn();
 let mockSearchParams: Record<string, string> = { growId: "grow-1" };
+let mockAllowFacilityPlantRead = false;
+
+jest.mock("@/api/apiRequest", () => ({
+  ...jest.requireActual("@/api/apiRequest"),
+  apiRequest: async (path: string, init?: unknown) => {
+    if (
+      mockAllowFacilityPlantRead &&
+      path === "/api/facility/facility-1/plants?growId=grow-1" &&
+      init === undefined
+    ) {
+      return { plants: [] };
+    }
+    throw new Error("Unexpected direct request in the Diagnose route fixture.");
+  }
+}));
 
 jest.mock("expo-device", () => ({ isDevice: false }));
 
@@ -149,7 +164,7 @@ jest.mock("expo-image-picker", () => ({
 }));
 
 describe("DiagnoseRoute", () => {
-  async function waitForGrowContext(screen: ReturnType<typeof render>) {
+  async function waitForGrowContext(screen: Awaited<ReturnType<typeof render>>) {
     await waitFor(() =>
       expect(screen.getByText("Grow context: Bruce Banner")).toBeTruthy()
     );
@@ -220,7 +235,7 @@ describe("DiagnoseRoute", () => {
 
   it("prefers Commercial Tools over unrelated tab history for standalone diagnosis", async () => {
     mockSearchParams = {};
-    const screen = render(<DiagnoseRoute workspaceType="commercial" />);
+    const screen = await render(<DiagnoseRoute workspaceType="commercial" />);
     await waitFor(() =>
       expect(screen.getByText("Diagnosis provider needs verification")).toBeTruthy()
     );
@@ -242,7 +257,7 @@ describe("DiagnoseRoute", () => {
   ])("preserves contextual Commercial history for %j", async (params) => {
     mockSearchParams = params;
     mockGetToolRun.mockResolvedValue(null);
-    const screen = render(<DiagnoseRoute workspaceType="commercial" />);
+    const screen = await render(<DiagnoseRoute workspaceType="commercial" />);
     await waitFor(() =>
       expect(screen.getByText("Diagnosis provider needs verification")).toBeTruthy()
     );
@@ -257,7 +272,7 @@ describe("DiagnoseRoute", () => {
     "preserves %s navigation policy",
     async (workspaceType) => {
       mockSearchParams = {};
-      const screen = render(
+      const screen = await render(
         <DiagnoseRoute workspaceType={workspaceType} facilityId="facility-1" />
       );
       await waitFor(() =>
@@ -272,15 +287,15 @@ describe("DiagnoseRoute", () => {
   );
 
   it("returns each workspace to its own AI tools hub", async () => {
-    const personal = render(<DiagnoseRoute />);
+    const personal = await render(<DiagnoseRoute />);
     expect(personal.getByText("Shared Back /home/personal/tools")).toBeTruthy();
     await waitForGrowContext(personal);
     await waitFor(() =>
       expect(personal.getByText("Diagnosis provider needs verification")).toBeTruthy()
     );
-    personal.unmount();
+    await personal.unmount();
 
-    const commercial = render(<DiagnoseRoute workspaceType="commercial" />);
+    const commercial = await render(<DiagnoseRoute workspaceType="commercial" />);
     expect(commercial.getByText("Shared Back /home/commercial/tools")).toBeTruthy();
     expect(mockMediaEvidencePickerProps).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -292,23 +307,28 @@ describe("DiagnoseRoute", () => {
     await waitFor(() =>
       expect(commercial.getByText("Diagnosis provider needs verification")).toBeTruthy()
     );
-    commercial.unmount();
+    await commercial.unmount();
 
-    const facility = render(
-      <DiagnoseRoute workspaceType="facility" facilityId="facility-1" />
-    );
-    expect(facility.getByText("Shared Back /home/facility/ai-tools")).toBeTruthy();
-    expect(mockMediaEvidencePickerProps).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        purpose: "diagnosis",
-        sourceContext: expect.objectContaining({ facilityId: "facility-1" }),
-        videoWorkspaceType: "facility",
-        videoWorkspaceId: "facility-1"
-      })
-    );
-    await waitFor(() =>
-      expect(facility.getByText("Diagnosis provider needs verification")).toBeTruthy()
-    );
+    mockAllowFacilityPlantRead = true;
+    try {
+      const facility = await render(
+        <DiagnoseRoute workspaceType="facility" facilityId="facility-1" />
+      );
+      expect(facility.getByText("Shared Back /home/facility/ai-tools")).toBeTruthy();
+      expect(mockMediaEvidencePickerProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          purpose: "diagnosis",
+          sourceContext: expect.objectContaining({ facilityId: "facility-1" }),
+          videoWorkspaceType: "facility",
+          videoWorkspaceId: "facility-1"
+        })
+      );
+      await waitFor(() =>
+        expect(facility.getByText("Diagnosis provider needs verification")).toBeTruthy()
+      );
+    } finally {
+      mockAllowFacilityPlantRead = false;
+    }
   });
 
   it("submits multiple durable evidence photos and their record ids", async () => {
@@ -361,12 +381,12 @@ describe("DiagnoseRoute", () => {
         followUpQuestion: "What are the current root-zone EC and pH readings?"
       }
     });
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
     await waitForGrowContext(screen);
     await waitFor(() => expect(mockGetDiagnosisProviderStatus).toHaveBeenCalled());
 
-    fireEvent.press(screen.getByLabelText("Attach diagnosis evidence"));
-    fireEvent.press(screen.getByLabelText("Run diagnosis"));
+    await fireEvent.press(screen.getByLabelText("Attach diagnosis evidence"));
+    await fireEvent.press(screen.getByLabelText("Run diagnosis"));
 
     await waitFor(() =>
       expect(mockDiagnoseEvidence).toHaveBeenCalledWith(
@@ -405,11 +425,11 @@ describe("DiagnoseRoute", () => {
       screen.getByText("What are the current root-zone EC and pH readings?")
     ).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Diagnosis follow-up answer"),
       "No feeding schedule is recorded; specify the next measurements and photos."
     );
-    fireEvent.press(screen.getByLabelText("Refine diagnosis"));
+    await fireEvent.press(screen.getByLabelText("Refine diagnosis"));
 
     await waitFor(() => expect(mockDiagnoseEvidence).toHaveBeenCalledTimes(2));
     expect(mockDiagnoseEvidence).toHaveBeenLastCalledWith(
@@ -480,12 +500,12 @@ describe("DiagnoseRoute", () => {
       }
     });
 
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
     await waitForGrowContext(screen);
     await waitFor(() => expect(mockGetDiagnosisProviderStatus).toHaveBeenCalled());
 
-    fireEvent.press(screen.getByLabelText("Attach diagnosis evidence"));
-    fireEvent.press(screen.getByLabelText("Run diagnosis"));
+    await fireEvent.press(screen.getByLabelText("Attach diagnosis evidence"));
+    await fireEvent.press(screen.getByLabelText("Run diagnosis"));
 
     await waitFor(() => expect(mockDiagnoseEvidence).toHaveBeenCalled());
     expect(screen.getAllByText(/Both photos are too blurry/i).length).toBeGreaterThan(1);
@@ -500,7 +520,7 @@ describe("DiagnoseRoute", () => {
       screen.getByText(/Can you add one sharp whole-plant photo in neutral light/i)
     ).toBeTruthy();
     expect(screen.getByText("Next evidence or checks")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("How to add requested evidence"));
+    await fireEvent.press(screen.getByLabelText("How to add requested evidence"));
     expect(
       screen.getByText(
         /Requested next evidence: Both photos are too blurry to inspect leaf detail/
@@ -538,7 +558,7 @@ describe("DiagnoseRoute", () => {
       }
     });
 
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
     await waitForGrowContext(screen);
     await waitFor(() =>
       expect(screen.getByText("Diagnosis and photo analysis ready")).toBeTruthy()
@@ -550,7 +570,7 @@ describe("DiagnoseRoute", () => {
     expect(
       screen.getByLabelText("Saved grow photo Ready to chop").props.source.uri
     ).toMatch(/^https?:\/\//);
-    fireEvent.press(screen.getByLabelText("Use saved photo Ready to chop, item 1"));
+    await fireEvent.press(screen.getByLabelText("Use saved photo Ready to chop, item 1"));
 
     await waitFor(() =>
       expect(mockCreateEvidenceAsset).toHaveBeenCalledWith(
@@ -570,7 +590,7 @@ describe("DiagnoseRoute", () => {
       expect(screen.getByLabelText("Run diagnosis").props.disabled).not.toBe(true)
     );
 
-    fireEvent.press(screen.getByLabelText("Run diagnosis"));
+    await fireEvent.press(screen.getByLabelText("Run diagnosis"));
     await waitFor(() =>
       expect(mockDiagnoseEvidence).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -588,7 +608,7 @@ describe("DiagnoseRoute", () => {
       { id: "plant-2", growId: "other-grow", name: "Other grow plant" }
     ]);
 
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
     await waitForGrowContext(screen);
 
     await waitFor(() =>
@@ -598,7 +618,7 @@ describe("DiagnoseRoute", () => {
   });
 
   it("lets users accept or reject diagnosis tags before saving to the grow journal", async () => {
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
     await waitForGrowContext(screen);
 
     await waitFor(() =>
@@ -608,8 +628,8 @@ describe("DiagnoseRoute", () => {
     expect(mockGetDiagnosisProviderStatus).toHaveBeenCalled();
     expect(screen.getByText(/Photos are used for this diagnosis request/i)).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Diagnosis notes"), "Yellowing leaves");
-    fireEvent.press(screen.getByLabelText("Run diagnosis"));
+    await fireEvent.changeText(screen.getByLabelText("Diagnosis notes"), "Yellowing leaves");
+    await fireEvent.press(screen.getByLabelText("Run diagnosis"));
 
     await waitFor(() => expect(mockAnalyzeDiagnosis).toHaveBeenCalled());
     expect(screen.getByText(/ETGU checks symptom pattern/i)).toBeTruthy();
@@ -617,8 +637,8 @@ describe("DiagnoseRoute", () => {
     expect(screen.getByText("yellowing")).toBeTruthy();
     expect(screen.getByText("ph out of range")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Diagnosis tag ph out of range"));
-    fireEvent.press(screen.getByText("Save to Grow Log"));
+    await fireEvent.press(screen.getByLabelText("Diagnosis tag ph out of range"));
+    await fireEvent.press(screen.getByText("Save to Grow Log"));
 
     await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalled());
     expect(mockCreatePersonalLog).toHaveBeenCalledWith(
@@ -639,7 +659,7 @@ describe("DiagnoseRoute", () => {
   });
 
   it("explains readiness and preserves structured evidence during follow-up", async () => {
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
     await waitForGrowContext(screen);
 
     expect(
@@ -661,23 +681,23 @@ describe("DiagnoseRoute", () => {
       /exact photo area, leaf, bud, or other target/i
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Diagnosis notes"),
       "Interveinal yellowing began after the last irrigation"
     );
-    fireEvent.press(screen.getByLabelText("Diagnosis progression spreading slowly"));
-    fireEvent.press(screen.getByLabelText("Diagnosis temperature unit degrees C"));
-    fireEvent.changeText(screen.getByLabelText("Diagnosis temperature"), "24");
-    fireEvent.changeText(screen.getByLabelText("Diagnosis RH"), "60");
-    fireEvent.changeText(screen.getByLabelText("Diagnosis VPD"), "1.2");
-    fireEvent.changeText(screen.getByLabelText("Diagnosis feed pH"), "6.3");
+    await fireEvent.press(screen.getByLabelText("Diagnosis progression spreading slowly"));
+    await fireEvent.press(screen.getByLabelText("Diagnosis temperature unit degrees C"));
+    await fireEvent.changeText(screen.getByLabelText("Diagnosis temperature"), "24");
+    await fireEvent.changeText(screen.getByLabelText("Diagnosis RH"), "60");
+    await fireEvent.changeText(screen.getByLabelText("Diagnosis VPD"), "1.2");
+    await fireEvent.changeText(screen.getByLabelText("Diagnosis feed pH"), "6.3");
 
     expect(screen.getByText(/Ready with written symptoms/)).toBeTruthy();
     expect(
       screen.getByText(/stage and pattern location are still unknown/i)
     ).toBeTruthy();
     expect(screen.getByText(/4 measured values are included/)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Run diagnosis"));
+    await fireEvent.press(screen.getByLabelText("Run diagnosis"));
 
     await waitFor(() => expect(mockAnalyzeDiagnosis).toHaveBeenCalledTimes(1));
     expect(mockAnalyzeDiagnosis).toHaveBeenLastCalledWith(
@@ -699,11 +719,11 @@ describe("DiagnoseRoute", () => {
       })
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Diagnosis follow-up answer"),
       "Symptoms slowed after the root zone dried."
     );
-    fireEvent.press(screen.getByLabelText("Refine diagnosis"));
+    await fireEvent.press(screen.getByLabelText("Refine diagnosis"));
 
     await waitFor(() => expect(mockAnalyzeDiagnosis).toHaveBeenCalledTimes(2));
     expect(mockAnalyzeDiagnosis).toHaveBeenLastCalledWith(
@@ -718,21 +738,21 @@ describe("DiagnoseRoute", () => {
   });
 
   it("creates source-linked follow-up tasks from diagnosis results", async () => {
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
     await waitForGrowContext(screen);
 
     await waitFor(() =>
       expect(screen.getByText("Diagnosis provider needs verification")).toBeTruthy()
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Diagnosis notes"),
       "Interveinal yellowing on older leaves"
     );
-    fireEvent.press(screen.getByLabelText("Run diagnosis"));
+    await fireEvent.press(screen.getByLabelText("Run diagnosis"));
 
     await waitFor(() => expect(mockAnalyzeDiagnosis).toHaveBeenCalled());
-    fireEvent.press(screen.getByLabelText("Create Follow-up Task"));
+    await fireEvent.press(screen.getByLabelText("Create Follow-up Task"));
 
     await waitFor(() => expect(mockCreatePersonalTask).toHaveBeenCalled());
     expect(mockCreatePersonalTask).toHaveBeenCalledWith(
@@ -768,31 +788,31 @@ describe("DiagnoseRoute", () => {
         mode: "deterministic_triage"
       }
     });
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
     await waitForGrowContext(screen);
 
     await waitFor(() =>
       expect(screen.getByText("Text diagnosis engine ready")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Attach diagnosis evidence"));
+    await fireEvent.press(screen.getByLabelText("Attach diagnosis evidence"));
 
     expect(
       screen.getByText(/A photo-only request would otherwise produce a generic result/i)
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Run diagnosis"));
+    await fireEvent.press(screen.getByLabelText("Run diagnosis"));
     expect(mockDiagnoseEvidence).not.toHaveBeenCalled();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Diagnosis notes"),
       "Yellowing begins on lower leaves"
     );
-    fireEvent.press(screen.getByLabelText("Run diagnosis"));
+    await fireEvent.press(screen.getByLabelText("Run diagnosis"));
 
     await waitFor(() => expect(mockDiagnoseEvidence).toHaveBeenCalled());
   });
 
   it("shows the selected grow by name so diagnosis results can be saved", async () => {
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
 
     await waitFor(() => expect(mockListPersonalGrows).toHaveBeenCalled());
     expect(screen.getByLabelText("Select diagnosis grow Bruce Banner")).toBeTruthy();
@@ -801,7 +821,7 @@ describe("DiagnoseRoute", () => {
 
   it("does not silently select an active grow for grow-optional diagnosis", async () => {
     mockSearchParams = {};
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
 
     await waitFor(() => expect(mockListPersonalGrows).toHaveBeenCalled());
     expect(screen.queryByText("Grow context: Bruce Banner")).toBeNull();
@@ -829,7 +849,7 @@ describe("DiagnoseRoute", () => {
       }
     ]);
 
-    const screen = render(<DiagnoseRoute />);
+    const screen = await render(<DiagnoseRoute />);
 
     expect(await screen.findByText(/Recovered 1 private saved photo/i)).toBeTruthy();
     expect(mockGetEvidenceAssetsByIds).toHaveBeenCalledWith(["diagnosis-photo-1"], {

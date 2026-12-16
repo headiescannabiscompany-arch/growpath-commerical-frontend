@@ -69,7 +69,11 @@ function warnUnknownCapsOnce(unknownKeys: string[]) {
   if (digest === lastUnknownCapsDigest) return;
   lastUnknownCapsDigest = digest;
 
-  privateSafeConsole("warn", "[ENT] Unknown capability keys (not canonical):", unknownKeys);
+  privateSafeConsole(
+    "warn",
+    "[ENT] Unknown capability keys (not canonical):",
+    unknownKeys
+  );
 }
 
 function safeStringify(v: any) {

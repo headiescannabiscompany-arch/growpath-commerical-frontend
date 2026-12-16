@@ -85,7 +85,9 @@ export default function CreateFacilityScreen() {
           <View style={styles.header}>
             <Text style={styles.kicker}>Facility setup</Text>
             <Text accessibilityRole="header" aria-level={1} style={styles.title}>
-              {billingReview && createdName ? "Facility created" : "Facility already connected"}
+              {billingReview && createdName
+                ? "Facility created"
+                : "Facility already connected"}
             </Text>
             <Text style={styles.subtitle}>
               {billingReview
@@ -109,7 +111,9 @@ export default function CreateFacilityScreen() {
               {checkingBillingAccess ? "Checking access…" : continueLabel}
             </Text>
           </Pressable>
-          {billingAccessError ? <Text style={styles.error}>{billingAccessError}</Text> : null}
+          {billingAccessError ? (
+            <Text style={styles.error}>{billingAccessError}</Text>
+          ) : null}
         </AppCard>
       </AppPage>
     );

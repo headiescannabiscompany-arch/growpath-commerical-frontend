@@ -4,9 +4,9 @@ import { fireEvent, render } from "@testing-library/react-native";
 import EducationPostCard from "@/components/feed/EducationPostCard";
 
 describe("EducationPostCard accessibility", () => {
-  it("exposes a named link with a touch-sized target", () => {
+  it("exposes a named link with a touch-sized target", async () => {
     const onPress = jest.fn();
-    const screen = render(
+    const screen = await render(
       <EducationPostCard
         title="Integrated pest management basics"
         cta="Read the guide"
@@ -18,12 +18,12 @@ describe("EducationPostCard accessibility", () => {
     expect(link.props.accessibilityRole).toBe("link");
     expect(link.props.style).toEqual(expect.objectContaining({ minHeight: 44 }));
 
-    fireEvent.press(link);
+    await fireEvent.press(link);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it("falls back to the education title for its accessible name", () => {
-    const screen = render(
+  it("falls back to the education title for its accessible name", async () => {
+    const screen = await render(
       <EducationPostCard title="Healthy roots" body="Learn the visual signals." />
     );
 

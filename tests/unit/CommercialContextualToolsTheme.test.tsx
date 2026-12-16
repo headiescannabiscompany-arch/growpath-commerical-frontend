@@ -39,10 +39,10 @@ describe("CommercialContextualTools theme", () => {
 
   it.each(["day", "night"] as const)(
     "mounts reachable record tools with the active %s palette",
-    (mode) => {
+    async (mode) => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
-      const screen = render(
+      const screen = await render(
         <CommercialContextualTools
           title="Tools for batch 12"
           tools={["environment"]}
@@ -78,7 +78,7 @@ describe("CommercialContextualTools theme", () => {
         "/home/commercial/tools/environment?source=commercial_batch_detail"
       );
 
-      fireEvent.press(action);
+      await fireEvent.press(action);
       expect(mockOpen).toHaveBeenCalledWith(action.props.href);
 
       if (mode === "night") {

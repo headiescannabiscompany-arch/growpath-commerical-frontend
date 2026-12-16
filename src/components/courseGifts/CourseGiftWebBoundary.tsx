@@ -15,6 +15,7 @@ import {
 import { type CourseGiftAuth } from "@/utils/courseGiftContinuation";
 import { InternalCourseGiftWebContext } from "./CourseGiftWebScreen";
 import { InternalCourseGiftTransportContext } from "./CourseGiftTransportContext";
+import { runWhenCourseGiftNavigationReady } from "./courseGiftNavigationReady";
 
 /** The shipped boundary is deliberately inert. Activating the internal boundary
  * requires a reviewed code change; no environment, account or query can open it.
@@ -36,13 +37,14 @@ export function InternalCourseGiftWebBoundary({
   children: React.ReactNode;
 }) {
   const invoke = useContext(InternalCourseGiftTransportContext);
-  const transport = useRef({ invoke, revision: 1 });
-  if (transport.current.invoke !== invoke)
-    transport.current = { invoke, revision: transport.current.revision + 1 };
+  const [transport, setTransport] = useState({ invoke, revision: 1 });
+  if (transport.invoke !== invoke) {
+    setTransport({ invoke, revision: transport.revision + 1 });
+  }
   // A transport replacement must dispose the old continuation, not carry it into
   // a different context. The selected staging wrapper keeps this function stable.
   return (
-    <TransportBoundWebOwner key={transport.current.revision} invoke={invoke}>
+    <TransportBoundWebOwner key={transport.revision} invoke={transport.invoke}>
       {children}
     </TransportBoundWebOwner>
   );
@@ -61,14 +63,19 @@ function TransportBoundWebOwner({
   const router = useRouter();
   const navigation = useNavigationContainerRef();
   const routeHref = useUnstableGlobalHref();
-  const latest = useRef(auth);
-  latest.current = auth;
-  const identity = useRef({ token: auth.token, generation: 1 });
-  if (identity.current.token !== auth.token) {
-    identity.current = { token: auth.token, generation: identity.current.generation + 1 };
-  }
+  const latest = useRef({ auth, token: auth.token, generation: 1 });
+  // Publish the committed identity before the route's layout effect reconciles it.
+  useLayoutEffect(() => {
+    const previous = latest.current;
+    latest.current = {
+      auth,
+      token: auth.token,
+      generation:
+        previous.token === auth.token ? previous.generation : previous.generation + 1
+    };
+  });
   const readAuth = (): CourseGiftAuth => {
-    const value = latest.current;
+    const { auth: value, generation } = latest.current;
     const ready = value.isAuthed && Boolean(value.token) && value.meStatus === "ready";
     return {
       state:
@@ -78,14 +85,14 @@ function TransportBoundWebOwner({
             ? "ready"
             : "signed_out",
       userId: ready ? value.user?.id || "" : "",
-      sessionKey: ready ? `course-gift-session-${identity.current.generation}` : "",
+      sessionKey: ready ? `course-gift-session-${generation}` : "",
       emailVerified: ready && value.user?.emailVerified === true
     };
   };
   const [session] = useState(() =>
     createInternalCourseGiftWebSession({
       auth: readAuth,
-      getAccessToken: async () => latest.current.token || "",
+      getAccessToken: async () => latest.current.auth.token || "",
       invoke,
       // Access may be denied by browser privacy controls. No raw token is stored.
       storage: {
@@ -137,9 +144,13 @@ function TransportBoundWebOwner({
           Object.fromEntries(keys.map((key) => [key, key === "#" ? "" : undefined]))
         );
     };
-    const unsubscribe = navigation.addListener("ready", scrub);
-    scrub();
-    return unsubscribe;
+    if (navigation.isReady()) {
+      scrub();
+      return;
+    }
+    return runWhenCourseGiftNavigationReady(navigation, () => {
+      if (window.location.pathname === routePath) scrub();
+    });
   }, [navigation, routePath, routeParams, router]);
   useEffect(() => () => session.dispose(), [session]);
   return (

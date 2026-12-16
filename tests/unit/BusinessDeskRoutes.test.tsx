@@ -176,8 +176,8 @@ describe("Business Desk route registrations", () => {
 
   it.each(deterministicRoutes)(
     "registers %s in Commercial with its own-workspace scope and Desk back target",
-    (toolId, CommercialRoute) => {
-      const screen = render(<CommercialRoute />);
+    async (toolId, CommercialRoute) => {
+      const screen = await render(<CommercialRoute />);
       const tool = screen.getByTestId(`business-desk-tool-${toolId}`);
 
       expect(tool.props.workspaceType).toBe("commercial");
@@ -188,8 +188,8 @@ describe("Business Desk route registrations", () => {
 
   it.each(providerRoutes)(
     "registers provider route %s in Commercial with its own-workspace scope",
-    (toolId, CommercialRoute) => {
-      const screen = render(<CommercialRoute />);
+    async (toolId, CommercialRoute) => {
+      const screen = await render(<CommercialRoute />);
       const tool = screen.getByTestId(`business-desk-tool-${toolId}`);
       expect(tool.props.workspaceType).toBe("commercial");
       expect(tool.props.workspaceLabel).toBe("Commercial");
@@ -199,8 +199,8 @@ describe("Business Desk route registrations", () => {
 
   it.each(providerRoutes)(
     "registers provider route %s inside the selected Facility boundary",
-    (toolId, _CommercialRoute, FacilityRoute) => {
-      const screen = render(<FacilityRoute />);
+    async (toolId, _CommercialRoute, FacilityRoute) => {
+      const screen = await render(<FacilityRoute />);
       const tool = screen.getByTestId(`business-desk-tool-${toolId}`);
       expect(tool.props.workspaceType).toBe("facility");
       expect(tool.props.facilityId).toBe("facility-1");
@@ -211,8 +211,8 @@ describe("Business Desk route registrations", () => {
 
   it.each(deterministicRoutes)(
     "registers %s in the selected Facility with its Desk back target",
-    (toolId, _CommercialRoute, FacilityRoute) => {
-      const screen = render(<FacilityRoute />);
+    async (toolId, _CommercialRoute, FacilityRoute) => {
+      const screen = await render(<FacilityRoute />);
       const tool = screen.getByTestId(`business-desk-tool-${toolId}`);
 
       expect(tool.props.workspaceType).toBe("facility");
@@ -222,23 +222,23 @@ describe("Business Desk route registrations", () => {
     }
   );
 
-  it("keeps each hub rooted in the active workspace", () => {
-    const commercial = render(<CommercialBusinessDeskRoute />);
+  it("keeps each hub rooted in the active workspace", async () => {
+    const commercial = await render(<CommercialBusinessDeskRoute />);
     const commercialHub = commercial.getByTestId("business-desk-tool-hub");
     expect(commercialHub.props.workspaceLabel).toBe("Commercial");
     expect(commercialHub.props.basePath).toBe("/home/commercial/business-desk");
-    commercial.unmount();
+    await commercial.unmount();
 
-    const facility = render(<FacilityBusinessDeskRoute />);
+    const facility = await render(<FacilityBusinessDeskRoute />);
     const facilityHub = facility.getByTestId("business-desk-tool-hub");
     expect(facilityHub.props.workspaceLabel).toBe("Facility");
     expect(facilityHub.props.basePath).toBe("/home/facility/business-desk");
   });
 
-  it("keeps the manager cash route reachable while withholding owner-only current cash", () => {
+  it("keeps the manager cash route reachable while withholding owner-only current cash", async () => {
     mockFacilityRole = "MANAGER";
 
-    const screen = render(<FacilityCashFlowRoute />);
+    const screen = await render(<FacilityCashFlowRoute />);
     const tool = screen.getByTestId("business-desk-tool-cash-flow");
 
     expect(tool.props.workspaceType).toBe("facility");
@@ -246,24 +246,24 @@ describe("Business Desk route registrations", () => {
     expect(tool.props.canViewCurrentCash).toBe(false);
   });
 
-  it("passes exact job time-zone authority and Commercial self identity", () => {
-    const commercial = render(<CommercialJobRoute />);
+  it("passes exact job time-zone authority and Commercial self identity", async () => {
+    const commercial = await render(<CommercialJobRoute />);
     const commercialJob = commercial.getByTestId("business-desk-tool-jobs");
     expect(commercialJob.props.canConfigureTimeZone).toBe(true);
     expect(commercialJob.props.currentUser).toEqual({
       userId: "commercial-owner-1",
       label: "Commercial Owner"
     });
-    commercial.unmount();
+    await commercial.unmount();
 
-    const owner = render(<FacilityJobRoute />);
+    const owner = await render(<FacilityJobRoute />);
     expect(owner.getByTestId("business-desk-tool-jobs").props.canConfigureTimeZone).toBe(
       true
     );
-    owner.unmount();
+    await owner.unmount();
 
     mockFacilityRole = "MANAGER";
-    const manager = render(<FacilityJobRoute />);
+    const manager = await render(<FacilityJobRoute />);
     expect(
       manager.getByTestId("business-desk-tool-jobs").props.canConfigureTimeZone
     ).toBe(false);

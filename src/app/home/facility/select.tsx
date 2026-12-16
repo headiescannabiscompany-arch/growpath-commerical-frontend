@@ -238,7 +238,7 @@ export default function FacilitySelectRoute() {
                   </Pressable>
                 </View>
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => {
             const id = pickId(item);
@@ -260,7 +260,9 @@ export default function FacilitySelectRoute() {
                   try {
                     selectFacility({ ...item, id, name });
                     router.replace(
-                      billingReview ? "/home/facility/billing" : "/home/facility/dashboard"
+                      billingReview
+                        ? "/home/facility/billing"
+                        : "/home/facility/dashboard"
                     );
                   } catch (error) {
                     resolved.handleApiError(error);

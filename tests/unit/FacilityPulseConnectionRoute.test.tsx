@@ -1,5 +1,7 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 
 import FacilityPulseConnectionRoute, {
   canConfigureFacilityIntegration,
@@ -59,9 +61,9 @@ describe("FacilityPulseConnectionRoute", () => {
     expect(canConfigureFacilityIntegration("VIEWER")).toBe(false);
   });
 
-  it("does not expose provider credentials or verification to a Viewer", () => {
+  it("does not expose provider credentials or verification to a Viewer", async () => {
     mockFacilityRole = "VIEWER";
-    const screen = render(<FacilityPulseConnectionRoute />);
+    const screen = await render(<FacilityPulseConnectionRoute />);
 
     expect(screen.getByText("Pulse connection setup is read-only")).toBeTruthy();
     expect(screen.queryByLabelText("Pulse API key")).toBeNull();
@@ -72,10 +74,10 @@ describe("FacilityPulseConnectionRoute", () => {
   });
 
   it("verifies a grow-scoped key, discovers devices, and prefills room mapping", async () => {
-    const screen = render(<FacilityPulseConnectionRoute />);
+    const screen = await render(<FacilityPulseConnectionRoute />);
 
-    fireEvent.changeText(screen.getByLabelText("Pulse API key"), "pulse-secret");
-    fireEvent.press(
+    await fireEvent.changeText(screen.getByLabelText("Pulse API key"), "pulse-secret");
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Verify Pulse connection and discover devices"
       })
@@ -111,35 +113,45 @@ describe("FacilityPulseConnectionRoute", () => {
     mockCreate.mockImplementation(
       () => new Promise((resolve) => (resolveCreate = resolve))
     );
-    const screen = render(<FacilityPulseConnectionRoute />);
+    const screen = await render(<FacilityPulseConnectionRoute />);
     const submit = screen.getByRole("button", {
       name: "Verify Pulse connection and discover devices"
     });
 
-    fireEvent.press(submit);
+    await fireEvent.press(submit);
     expect(
       screen.getByText("Enter the API key created in the Pulse grow account.")
     ).toBeTruthy();
     expect(mockCreate).not.toHaveBeenCalled();
 
-    fireEvent.changeText(screen.getByLabelText("Pulse API key"), "pulse-secret");
-    fireEvent.press(submit);
-    fireEvent.press(submit);
+    await fireEvent.changeText(screen.getByLabelText("Pulse API key"), "pulse-secret");
+    let firstPress: unknown;
+    await act(() => {
+      const handler = isInstanceMounted(submit)
+        ? findEventHandler(submit, "press", { bubbles: true }).handler
+        : null;
+      if (!handler) throw new Error("Expected the enabled Pulse verification control.");
+      firstPress = handler();
+    });
+    const duplicatePress = fireEvent.press(submit);
     expect(mockCreate).toHaveBeenCalledTimes(1);
     expect(
       screen.getByText("Verifying the Pulse key and discovering devices...")
     ).toBeTruthy();
 
-    resolveCreate?.({ id: "connection-1" });
+    await act(async () => {
+      resolveCreate?.({ id: "connection-1" });
+      await Promise.all([firstPress, duplicatePress]);
+    });
     await waitFor(() => expect(screen.getByText("Flower Room Temp/RH")).toBeTruthy());
   });
 
   it("keeps the key available for correction when verification fails", async () => {
     mockTest.mockRejectedValue(new Error("Pulse rejected this key."));
-    const screen = render(<FacilityPulseConnectionRoute />);
+    const screen = await render(<FacilityPulseConnectionRoute />);
 
-    fireEvent.changeText(screen.getByLabelText("Pulse API key"), "wrong-key");
-    fireEvent.press(
+    await fireEvent.changeText(screen.getByLabelText("Pulse API key"), "wrong-key");
+    await fireEvent.press(
       screen.getByRole("button", {
         name: "Verify Pulse connection and discover devices"
       })

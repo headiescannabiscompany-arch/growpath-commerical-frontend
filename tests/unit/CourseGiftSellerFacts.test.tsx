@@ -29,47 +29,47 @@ beforeEach(() => {
   };
   session = createInternalCourseGiftSaleSession({ client, courseId: COURSE, attemptId: UUID, newRequestId: () => UUID });
 });
-function form(savedValue?: string) {
+async function form(savedValue?: string) {
   const onEdit = jest.fn(), onReview = jest.fn();
-  return { view: render(<CourseGiftSellerFactsForm savedValue={savedValue} disabled={false} onEdit={onEdit} onReview={onReview} />), onEdit, onReview };
+  return { view: await render(<CourseGiftSellerFactsForm savedValue={savedValue} disabled={false} onEdit={onEdit} onReview={onReview} />), onEdit, onReview };
 }
-test("creator form has no inferred status or implicit publication/agency authority", () => {
-  const { view, onReview } = form();
+test("creator form has no inferred status or implicit publication/agency authority", async () => {
+  const { view, onReview } = await form();
   expect(view.getByLabelText("Seller status: Selling as a business or sole proprietor").props.accessibilityState.checked).toBe(false);
   expect(view.getByLabelText(publication).props.accessibilityState.checked).toBe(false);
   expect(view.getByLabelText(agency).props.accessibilityState.checked).toBe(false);
-  fireEvent.press(view.getByText("Review seller and course details")); expect(onReview).not.toHaveBeenCalled();
+  await fireEvent.press(view.getByText("Review seller and course details")); expect(onReview).not.toHaveBeenCalled();
 });
-test("saved facts prefill without inferring the new format and require renewed authority", () => {
-  const { view, onReview } = form(facts());
+test("saved facts prefill without inferring the new format and require renewed authority", async () => {
+  const { view, onReview } = await form(facts());
   expect(view.getByDisplayValue("Synthetic seller")).toBeTruthy();
-  fireEvent.press(view.getByLabelText(publication)); fireEvent.press(view.getByText("Review seller and course details"));
+  await fireEvent.press(view.getByLabelText(publication)); await fireEvent.press(view.getByText("Review seller and course details"));
   expect(onReview).not.toHaveBeenCalled();
-  fireEvent.press(view.getByLabelText(agency)); fireEvent.press(view.getByText("Review seller and course details"));
+  await fireEvent.press(view.getByLabelText(agency)); await fireEvent.press(view.getByText("Review seller and course details"));
   expect(onReview).not.toHaveBeenCalled();
-  fireEvent.press(view.getByLabelText("Course delivery: Prerecorded audio/video — streaming only"));
+  await fireEvent.press(view.getByLabelText("Course delivery: Prerecorded audio/video — streaming only"));
   expect(view.getByLabelText(publication).props.accessibilityState.checked).toBe(false);
-  fireEvent.press(view.getByLabelText(publication)); fireEvent.press(view.getByLabelText(agency));
-  fireEvent.press(view.getByText("Review seller and course details"));
+  await fireEvent.press(view.getByLabelText(publication)); await fireEvent.press(view.getByLabelText(agency));
+  await fireEvent.press(view.getByText("Review seller and course details"));
   expect(onReview).toHaveBeenCalledWith(taxFacts());
 });
-test("editing a reviewed contact clears authority and informs the parent to invalidate terms", () => {
-  const { view, onReview, onEdit } = form(facts());
-  fireEvent.press(view.getByLabelText(publication)); fireEvent.press(view.getByLabelText(agency));
-  fireEvent.changeText(view.getByDisplayValue("Synthetic seller"), "Other synthetic seller");
+test("editing a reviewed contact clears authority and informs the parent to invalidate terms", async () => {
+  const { view, onReview, onEdit } = await form(facts());
+  await fireEvent.press(view.getByLabelText(publication)); await fireEvent.press(view.getByLabelText(agency));
+  await fireEvent.changeText(view.getByDisplayValue("Synthetic seller"), "Other synthetic seller");
   expect(view.getByLabelText(publication).props.accessibilityState.checked).toBe(false);
   expect(view.getByLabelText(agency).props.accessibilityState.checked).toBe(false); expect(onEdit).toHaveBeenCalledTimes(3);
-  fireEvent.press(view.getByText("Review seller and course details")); expect(onReview).not.toHaveBeenCalled();
+  await fireEvent.press(view.getByText("Review seller and course details")); expect(onReview).not.toHaveBeenCalled();
 });
-test("buyer review displays authorized contacts and course facts as seller-provided", () => {
-  const view = render(<CourseGiftSellerFactsReview value={facts()} />);
+test("buyer review displays authorized contacts and course facts as seller-provided", async () => {
+  const view = await render(<CourseGiftSellerFactsReview value={facts()} />);
   expect(view.getByText("Seller: Synthetic seller")).toBeTruthy();
   expect(view.getByText(/1 Synthetic Street/)).toBeTruthy(); expect(view.getByText(/seller@example.invalid/)).toBeTruthy();
   expect(view.getByText("Delivery: Prerecorded lessons")).toBeTruthy(); expect(view.getByText(/not a verification/)).toBeTruthy();
 });
 test.each([facts({ sellerEmail: "invalid" }), facts({ sellerName: "x".repeat(201) }),
-  JSON.stringify({ ...JSON.parse(facts()), stripeIdentity: "PRIVATE" }), facts().replace('"publishToBuyers":true', '"publishToBuyers":false')])("refuses malformed or unconsented facts: %#", value => {
-  expect(parseGiftSellerFacts(value)).toBeNull(); expect(render(<CourseGiftSellerFactsReview value={value} />).toJSON()).toBeNull();
+  JSON.stringify({ ...JSON.parse(facts()), stripeIdentity: "PRIVATE" }), facts().replace('"publishToBuyers":true', '"publishToBuyers":false')])("refuses malformed or unconsented facts: %#", async value => {
+  expect(parseGiftSellerFacts(value)).toBeNull(); expect((await render(<CourseGiftSellerFactsReview value={value} />)).toJSON()).toBeNull();
 });
 test("wire requires a complete creator declaration pair and refuses buyer injection", () => {
   expect(validGiftSaleBody("creatorReview", { courseId: COURSE, sellerFacts: facts() })).toBe(true);

@@ -1,7 +1,6 @@
-/** @jest-environment jsdom */
 // 06U: only the new page/outlet/root/attempt joins; no old suite reruns.
 import React, { useContext } from "react";
-import { Platform, View } from "react-native";
+import { Platform } from "react-native";
 import { act, cleanup, fireEvent, render } from "@testing-library/react-native";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,6 +13,27 @@ import { InternalCourseGiftWebContext } from "@/components/courseGifts/CourseGif
 import { suppressCourseGiftDiagnostic } from "@/utils/courseGiftDiagnosticPrivacy";
 import CourseDetailScreen from "@/screens/CourseDetailScreen";
 import CommercialCourseDetailRoute from "@/app/home/commercial/courses/[courseId]";
+
+// Install the real DOM after the React Native Jest preset initializes its globals.
+const { createRequire } = require("node:module");
+const requireFromEnvironment = createRequire(require.resolve("jest-environment-jsdom"));
+const { JSDOM } = require("node:module").prototype.require(requireFromEnvironment.resolve("jsdom"));
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
+  url: "http://localhost/"
+});
+Object.defineProperties(globalThis, {
+  window: { configurable: true, writable: true, value: dom.window },
+  document: { configurable: true, writable: true, value: dom.window.document }
+});
+afterAll(() => {
+  dom.window.close();
+  if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+  else Reflect.deleteProperty(globalThis, "window");
+  if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
+  else Reflect.deleteProperty(globalThis, "document");
+});
 
 const COURSE = "a".repeat(24),
   USER = "b".repeat(24),
@@ -253,8 +273,8 @@ beforeEach(() => {
   if (typeof global.fetch === "function")
     jest.spyOn(global, "fetch").mockImplementation(forbidden);
 });
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await cleanup();
   expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
   expect(mockMutation).not.toHaveBeenCalled();
   expect(mockNavigate).not.toHaveBeenCalled();
@@ -264,9 +284,11 @@ afterEach(() => {
 
 test.each(["buyer", "creator"] as const)(
   "06W unopened %s entry never places an empty string inside View",
-  (mode) => {
-    const screen = render(outlet(mode));
-    for (const view of screen.UNSAFE_getAllByType(View)) {
+  async (mode) => {
+    const screen = await render(outlet(mode));
+    const views = screen.container.queryAll((node) => node.type === "View");
+    expect(views.length).toBeGreaterThan(0);
+    for (const view of views) {
       expect(React.Children.toArray(view.props.children)).not.toContain("");
     }
     expect(newId).not.toHaveBeenCalled();
@@ -275,7 +297,7 @@ test.each(["buyer", "creator"] as const)(
 );
 
 test("06U actual shared page is inert under shipped/default root", async () => {
-  const screen = render(<CourseDetailScreen route={{ params: { id: COURSE } }} />);
+  const screen = await render(<CourseDetailScreen route={{ params: { id: COURSE } }} />);
   await screen.findByText("Synthetic paid course");
   expect(screen.queryByText("Review gifting this course")).toBeNull();
   expect(giftCalls()).toHaveLength(0);
@@ -283,11 +305,11 @@ test("06U actual shared page is inert under shipped/default root", async () => {
   expect(JSON.stringify([mockAuth, mockEntitlements, mockFacility])).toBe(before);
 });
 test("06U shared buyer page opens existing form only on deliberate entry", async () => {
-  const screen = render(page());
+  const screen = await render(page());
   await screen.findByText("Review gifting this course");
   expect(giftCalls()).toHaveLength(0);
   expect(newId).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText("Review gifting this course"));
+  await fireEvent.press(screen.getByText("Review gifting this course"));
   await flush();
   expect(screen.getByText("Review a course gift")).toBeTruthy();
   expect(newId).toHaveBeenCalledTimes(1);
@@ -297,11 +319,11 @@ test("06U shared buyer page opens existing form only on deliberate entry", async
 });
 test("06U shared draft owner can review consent without publishing or changing plan", async () => {
   Object.assign(mockCourse, { userId: USER, isPublished: false, priceCents: 0 });
-  const screen = render(page());
-  fireEvent.press(await screen.findByText("Review course gift settings"));
+  const screen = await render(page());
+  await fireEvent.press(await screen.findByText("Review course gift settings"));
   await flush();
   expect(giftCalls()).toHaveLength(0);
-  fireEvent.press(screen.getByText("Review current gift permission"));
+  await fireEvent.press(screen.getByText("Review current gift permission"));
   await flush();
   expect(giftCalls()).toHaveLength(1);
   expect(giftCalls()[0][0]).toBe("/api/course-gifts/creator/review");
@@ -324,7 +346,7 @@ test.each([
   if (kind === "free-buyer") mockCourse.priceCents = 0;
   if (kind === "unpublished-buyer") mockCourse.isPublished = false;
   if (kind === "wrong-id") mockCourse.id = OTHER;
-  const screen = render(page());
+  const screen = await render(page());
   await screen.findByText("Synthetic paid course");
   expect(screen.queryByText("Review gifting this course")).toBeNull();
   expect(screen.queryByText("Review course gift settings")).toBeNull();
@@ -333,7 +355,7 @@ test.each([
 });
 test("06U failed actual course read never exposes a gift outlet", async () => {
   mockReadCourse.mockRejectedValue(Error("Synthetic unavailable"));
-  const screen = render(page());
+  const screen = await render(page());
   await screen.findByText("Course unavailable");
   expect(screen.queryByText("Review gifting this course")).toBeNull();
   expect(giftCalls()).toHaveLength(0);
@@ -343,8 +365,8 @@ test.each([false, true])(
   async (expired) => {
     seedHint(expired);
     const original = records.get(hintKey());
-    const screen = render(outlet());
-    fireEvent.press(screen.getByText("Review gifting this course"));
+    const screen = await render(outlet());
+    await fireEvent.press(screen.getByText("Review gifting this course"));
     await flush();
     expect(newId).not.toHaveBeenCalled();
     expect(records.get(hintKey())).toBe(original);
@@ -360,8 +382,8 @@ test.each(["corrupt", "unreadable"])(
       storage.getItem.mockImplementation(() => {
         throw Error("Synthetic storage denied");
       });
-    const screen = render(outlet());
-    fireEvent.press(screen.getByText("Review gifting this course"));
+    const screen = await render(outlet());
+    await fireEvent.press(screen.getByText("Review gifting this course"));
     await flush();
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(newId).not.toHaveBeenCalled();
@@ -370,11 +392,11 @@ test.each(["corrupt", "unreadable"])(
   }
 );
 test("06U rapid entry presses generate one opaque ID without writing storage", async () => {
-  const screen = render(outlet());
+  const screen = await render(outlet());
   const button = screen.getByText("Review gifting this course");
-  act(() => {
-    fireEvent.press(button);
-    fireEvent.press(button);
+  await act(async () => {
+    await fireEvent.press(button);
+    await fireEvent.press(button);
   });
   await flush();
   expect(newId).toHaveBeenCalledTimes(1);
@@ -390,8 +412,8 @@ test.each([
   "role",
   "facility-selection"
 ])("06U %s change immediately discards private form and suppression", async (kind) => {
-  const screen = render(outlet());
-  fireEvent.press(screen.getByText("Review gifting this course"));
+  const screen = await render(outlet());
+  await fireEvent.press(screen.getByText("Review gifting this course"));
   await flush();
   expect(screen.getByText("Review a course gift")).toBeTruthy();
   if (kind === "token") mockAuth.token = "synthetic-next";
@@ -401,41 +423,41 @@ test.each([
   if (kind === "pending") mockAuth.isHydrating = true;
   if (kind === "role") mockAuth.user.role = "admin";
   if (kind === "facility-selection") mockFacility.selectedId = OTHER;
-  screen.rerender(outlet());
+  await screen.rerender(outlet());
   await flush();
   expect(screen.queryByText("Review a course gift")).toBeNull();
   expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
   expect(giftCalls()).toHaveLength(0);
 });
 test("06U course change discards form without reusing original attempt", async () => {
-  const screen = render(outlet());
-  fireEvent.press(screen.getByText("Review gifting this course"));
+  const screen = await render(outlet());
+  await fireEvent.press(screen.getByText("Review gifting this course"));
   await flush();
-  screen.rerender(outlet("buyer", OTHER));
+  await screen.rerender(outlet("buyer", OTHER));
   await flush();
   expect(screen.queryByText("Review a course gift")).toBeNull();
   expect(newId).toHaveBeenCalledTimes(1);
 });
 test.each(["production", "native", "signed-out", "unready"])(
   "06U %s cannot select local entries",
-  (kind) => {
+  async (kind) => {
     if (kind === "production") process.env.NODE_ENV = "production";
     if (kind === "native") jest.replaceProperty(Platform, "OS", "android");
     if (kind === "signed-out") mockAuth.isAuthed = false;
     if (kind === "unready") mockEntitlements.ready = false;
-    const screen = render(outlet());
+    const screen = await render(outlet());
     expect(screen.queryByText("Review gifting this course")).toBeNull();
     expect(giftCalls()).toHaveLength(0);
     expect(storage.getItem).not.toHaveBeenCalled();
   }
 );
-test("06U local entry root reuses recipient continuation context, not a second router", () => {
+test("06U local entry root reuses recipient continuation context, not a second router", async () => {
   let selected = false;
   function Probe() {
     selected = Boolean(useContext(InternalCourseGiftWebContext));
     return null;
   }
-  render(
+  await render(
     <Root>
       <Probe />
     </Root>
@@ -464,15 +486,15 @@ test("06U Commercial author page has a saved-identity, nonpreview, read-ready ou
 
 test("06U rendered Commercial author page opens existing creator review without writes", async () => {
   mockEntitlements.mode = "commercial";
-  const screen = render(
+  const screen = await render(
     <Root>
       <CommercialCourseDetailRoute route={{ params: { courseId: COURSE } }} />
     </Root>
   );
-  fireEvent.press(await screen.findByText("Review course gift settings"));
+  await fireEvent.press(await screen.findByText("Review course gift settings"));
   await flush();
   expect(giftCalls()).toHaveLength(0);
-  fireEvent.press(screen.getByText("Review current gift permission"));
+  await fireEvent.press(screen.getByText("Review current gift permission"));
   await flush();
   expect(
     screen.getByText("Approved gift terms are unavailable. New consent cannot be saved.")
@@ -498,7 +520,7 @@ test.each(["default", "preview", "wrong-id", "read-error"])(
         }}
       />
     );
-    const screen = render(kind === "default" ? view : <Root>{view}</Root>);
+    const screen = await render(kind === "default" ? view : <Root>{view}</Root>);
     await flush();
     expect(mockCommercialRead).toHaveBeenCalledWith(COURSE);
     expect(screen.queryByText("Review course gift settings")).toBeNull();

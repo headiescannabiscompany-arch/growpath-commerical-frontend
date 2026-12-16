@@ -118,8 +118,8 @@ describe("shared gift checkout review action", () => {
     (globalThis as any).window = originalWindow;
   });
 
-  it("refuses to quote or confirm whenever server setup is disabled", () => {
-    const screen = render(
+  it("refuses to quote or confirm whenever server setup is disabled", async () => {
+    const screen = await render(
       <GiftCheckoutReviewAction
         material={material}
         recipientValid
@@ -136,10 +136,10 @@ describe("shared gift checkout review action", () => {
     expect(createCheckoutSession).not.toHaveBeenCalled();
   });
 
-  it("asks an anonymous purchaser to sign in with the exact gift continuation", () => {
+  it("asks an anonymous purchaser to sign in with the exact gift continuation", async () => {
     mockToken = null;
     mockUser = null;
-    const screen = render(
+    const screen = await render(
       <GiftCheckoutReviewAction
         material={material}
         recipientValid
@@ -153,13 +153,13 @@ describe("shared gift checkout review action", () => {
     expect(getGiftCheckoutRecovery).not.toHaveBeenCalled();
     expect(createGiftCheckoutQuote).not.toHaveBeenCalled();
     expect(createCheckoutSession).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Sign in to buy a gift"));
+    await fireEvent.press(screen.getByLabelText("Sign in to buy a gift"));
     expect(mockPush).toHaveBeenCalledWith("/login?next=%2Foffers%3Fgift%3D1");
   });
 
-  it("treats a token without a verified user as signed out", () => {
+  it("treats a token without a verified user as signed out", async () => {
     mockUser = null;
-    const screen = render(
+    const screen = await render(
       <GiftCheckoutReviewAction
         material={material}
         recipientValid
@@ -183,13 +183,13 @@ describe("shared gift checkout review action", () => {
       onFeedback: jest.fn(),
       openCheckoutUrl: jest.fn()
     };
-    const screen = render(<GiftCheckoutReviewAction {...props} />);
-    fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
+    const screen = await render(<GiftCheckoutReviewAction {...props} />);
+    await fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
     await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
 
     mockToken = "buyer-b-token";
     mockUser = { id: "buyer-b" };
-    screen.rerender(<GiftCheckoutReviewAction {...props} />);
+    await screen.rerender(<GiftCheckoutReviewAction {...props} />);
 
     expect(screen.queryByText("$12.34")).toBeNull();
     await waitFor(() => expect(getGiftCheckoutRecovery).toHaveBeenCalledTimes(2));
@@ -209,21 +209,21 @@ describe("shared gift checkout review action", () => {
       onFeedback: jest.fn(),
       openCheckoutUrl: jest.fn()
     };
-    const screen = render(<GiftCheckoutReviewAction {...props} />);
-    fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
+    const screen = await render(<GiftCheckoutReviewAction {...props} />);
+    await fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
     await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
+    await fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
     await waitFor(() =>
       expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy()
     );
     expect(screen.queryByLabelText("Confirm and continue - $12.34")).toBeNull();
     expect(screen.queryByLabelText("Review authoritative gift price")).toBeNull();
 
-    screen.rerender(<GiftCheckoutReviewAction {...props} configured={false} />);
+    await screen.rerender(<GiftCheckoutReviewAction {...props} configured={false} />);
     expect(screen.getByLabelText("Gift checkout unavailable")).toBeTruthy();
     expect(screen.queryByLabelText("Confirm and continue - $12.34")).toBeNull();
     expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
+    await fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
 
     const checkoutAttemptId = (createCheckoutSession as jest.Mock).mock.calls[0][0]
       .checkoutAttemptId;
@@ -251,18 +251,18 @@ describe("shared gift checkout review action", () => {
       onFeedback: jest.fn(),
       openCheckoutUrl
     };
-    const first = render(<GiftCheckoutReviewAction {...props} />);
-    fireEvent.press(first.getByLabelText("Review authoritative gift price"));
+    const first = await render(<GiftCheckoutReviewAction {...props} />);
+    await fireEvent.press(first.getByLabelText("Review authoritative gift price"));
     await waitFor(() => expect(first.getByText("$12.34")).toBeTruthy());
-    fireEvent.press(first.getByLabelText("Confirm and continue - $12.34"));
+    await fireEvent.press(first.getByLabelText("Confirm and continue - $12.34"));
     await waitFor(() => expect(openCheckoutUrl).toHaveBeenCalledTimes(1));
     const saved = await getStoredGiftCheckoutAttempt();
     expect(saved?.phase).toBe("checkout_requested");
-    first.unmount();
+    await first.unmount();
 
     // A webhook may already have settled the gift, so account-level recovery
     // returns none while this browser still owns the original attempt selector.
-    const offers = render(
+    const offers = await render(
       <>
         <GiftCheckoutReviewAction {...props} />
         <GiftCheckoutReviewAction
@@ -276,7 +276,7 @@ describe("shared gift checkout review action", () => {
     );
     const buttons = offers.getAllByLabelText("Check saved gift checkout");
     for (const [index, button] of buttons.entries()) {
-      fireEvent.press(button);
+      await fireEvent.press(button);
       await waitFor(() =>
         expect(mockPush).toHaveBeenNthCalledWith(
           index + 1,
@@ -300,7 +300,7 @@ describe("shared gift checkout review action", () => {
         state: "support_required",
         attempt: null
       });
-      const screen = render(
+      const screen = await render(
         <GiftCheckoutReviewAction
           material={material}
           recipientValid
@@ -313,7 +313,7 @@ describe("shared gift checkout review action", () => {
         expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy()
       );
 
-      fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
+      await fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
 
       await waitFor(() =>
         expect(mockPush).toHaveBeenCalledWith("/account/gift-checkout/recover")
@@ -327,7 +327,7 @@ describe("shared gift checkout review action", () => {
 
   it("falls back to account recovery when the saved-attempt read fails without clearing it", async () => {
     const saved = await saveRequestedAttempt();
-    const screen = render(
+    const screen = await render(
       <GiftCheckoutReviewAction
         material={material}
         recipientValid
@@ -343,7 +343,7 @@ describe("shared gift checkout review action", () => {
       .spyOn(giftCheckoutAttemptStore, "getStoredGiftCheckoutAttempt")
       .mockRejectedValueOnce(new Error("Browser storage is unavailable"));
 
-    fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
+    await fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
 
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith("/account/gift-checkout/recover")
@@ -357,7 +357,7 @@ describe("shared gift checkout review action", () => {
 
   it("reads and navigates only once for repeated presses while saved recovery is in flight", async () => {
     const saved = await saveRequestedAttempt();
-    const screen = render(
+    const screen = await render(
       <GiftCheckoutReviewAction
         material={material}
         recipientValid
@@ -380,8 +380,8 @@ describe("shared gift checkout review action", () => {
       );
     const button = screen.getByLabelText("Check saved gift checkout");
 
-    fireEvent.press(button);
-    fireEvent.press(button);
+    await fireEvent.press(button);
+    await fireEvent.press(button);
     expect(read).toHaveBeenCalledTimes(1);
     expect(mockPush).not.toHaveBeenCalled();
     await act(async () => {
@@ -409,7 +409,7 @@ describe("shared gift checkout review action", () => {
         onFeedback: jest.fn(),
         openCheckoutUrl: jest.fn()
       };
-      const screen = render(<GiftCheckoutReviewAction {...props} />);
+      const screen = await render(<GiftCheckoutReviewAction {...props} />);
       await waitFor(() =>
         expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy()
       );
@@ -422,16 +422,16 @@ describe("shared gift checkout review action", () => {
               resolveRead = resolve;
             })
         );
-      fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
+      await fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
       expect(read).toHaveBeenCalledTimes(1);
       expect(mockPush).not.toHaveBeenCalled();
 
       if (transition === "unmount") {
-        screen.unmount();
+        await screen.unmount();
       } else {
         mockToken = transition === "account change" ? "buyer-b-token" : null;
         mockUser = transition === "account change" ? { id: "buyer-b" } : null;
-        screen.rerender(<GiftCheckoutReviewAction {...props} />);
+        await screen.rerender(<GiftCheckoutReviewAction {...props} />);
       }
       await act(async () => {
         resolveRead(saved);
@@ -454,7 +454,7 @@ describe("shared gift checkout review action", () => {
       (createCheckoutSession as jest.Mock).mockImplementationOnce(async (request) =>
         checkoutResponse(request, { url })
       );
-      const screen = render(
+      const screen = await render(
         <GiftCheckoutReviewAction
           material={material}
           recipientValid
@@ -463,9 +463,9 @@ describe("shared gift checkout review action", () => {
           openCheckoutUrl={openCheckoutUrl}
         />
       );
-      fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
+      await fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
       await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
-      fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
+      await fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
 
       await waitFor(() => expect(openCheckoutUrl).toHaveBeenCalledWith(url));
     }
@@ -490,15 +490,15 @@ describe("shared gift checkout review action", () => {
       onFeedback: jest.fn(),
       openCheckoutUrl
     };
-    const screen = render(<GiftCheckoutReviewAction {...props} />);
-    fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
+    const screen = await render(<GiftCheckoutReviewAction {...props} />);
+    await fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
     await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
+    await fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
     await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1));
 
     mockToken = null;
     mockUser = null;
-    screen.rerender(<GiftCheckoutReviewAction {...props} />);
+    await screen.rerender(<GiftCheckoutReviewAction {...props} />);
     await act(async () => {
       resolveCreate(checkoutResponse(createRequest));
       await Promise.resolve();
@@ -523,7 +523,7 @@ describe("shared gift checkout review action", () => {
         });
       }
     );
-    const screen = render(
+    const screen = await render(
       <GiftCheckoutReviewAction
         material={material}
         recipientValid
@@ -532,12 +532,12 @@ describe("shared gift checkout review action", () => {
         openCheckoutUrl={openCheckoutUrl}
       />
     );
-    fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
+    await fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
     await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
+    await fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
     await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1));
 
-    screen.unmount();
+    await screen.unmount();
     await act(async () => {
       resolveCreate(checkoutResponse(createRequest));
       await Promise.resolve();
@@ -566,10 +566,10 @@ describe("shared gift checkout review action", () => {
       onFeedback: jest.fn(),
       openCheckoutUrl
     };
-    const screen = render(<GiftCheckoutReviewAction {...props} />);
-    fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
+    const screen = await render(<GiftCheckoutReviewAction {...props} />);
+    await fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
     await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
+    await fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
 
     await waitFor(() =>
       expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy()
@@ -578,7 +578,7 @@ describe("shared gift checkout review action", () => {
     expect(screen.queryByLabelText("Review authoritative gift price")).toBeNull();
     expect(screen.queryByLabelText("Confirm and continue - $12.34")).toBeNull();
 
-    screen.rerender(
+    await screen.rerender(
       <GiftCheckoutReviewAction
         {...props}
         material={{ ...material, message: "Edited after opener failure" }}
@@ -595,7 +595,7 @@ describe("shared gift checkout review action", () => {
     (createCheckoutSession as jest.Mock).mockImplementationOnce(async (request) =>
       checkoutResponse(request, { amountCents: 1235 })
     );
-    const screen = render(
+    const screen = await render(
       <GiftCheckoutReviewAction
         material={material}
         recipientValid
@@ -604,9 +604,9 @@ describe("shared gift checkout review action", () => {
         openCheckoutUrl={openCheckoutUrl}
       />
     );
-    fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
+    await fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
     await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
+    await fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
 
     await waitFor(() =>
       expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy()
@@ -623,7 +623,7 @@ describe("shared gift checkout review action", () => {
         code: "GIFT_CHECKOUT_RECOVERY_REQUIRED"
       })
     );
-    const screen = render(
+    const screen = await render(
       <GiftCheckoutReviewAction
         material={material}
         recipientValid
@@ -632,9 +632,9 @@ describe("shared gift checkout review action", () => {
         openCheckoutUrl={openCheckoutUrl}
       />
     );
-    fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
+    await fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
     await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
+    await fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
 
     await waitFor(() =>
       expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy()
@@ -648,7 +648,7 @@ describe("shared gift checkout review action", () => {
     await expect(getStoredGiftCheckoutAttempt()).resolves.toMatchObject({
       phase: "quote_only"
     });
-    fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
+    await fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith("/account/gift-checkout/recover")
     );
@@ -667,27 +667,27 @@ describe("shared gift checkout review action", () => {
       onFeedback: jest.fn(),
       openCheckoutUrl: jest.fn()
     };
-    const first = render(<GiftCheckoutReviewAction {...props} />);
+    const first = await render(<GiftCheckoutReviewAction {...props} />);
     await waitFor(() =>
       expect(first.getByLabelText("Review authoritative gift price")).toBeEnabled()
     );
-    fireEvent.press(first.getByLabelText("Review authoritative gift price"));
+    await fireEvent.press(first.getByLabelText("Review authoritative gift price"));
     await waitFor(() => expect(first.getByText("$12.34")).toBeTruthy());
     const firstAttemptId = (createGiftCheckoutQuote as jest.Mock).mock.calls[0][0]
       .checkoutAttemptId;
-    fireEvent.press(first.getByLabelText("Confirm and continue - $12.34"));
+    await fireEvent.press(first.getByLabelText("Confirm and continue - $12.34"));
     await waitFor(() =>
       expect(first.getByLabelText("Check saved gift checkout")).toBeTruthy()
     );
-    first.unmount();
+    await first.unmount();
 
-    const afterRecovery = render(<GiftCheckoutReviewAction {...props} />);
+    const afterRecovery = await render(<GiftCheckoutReviewAction {...props} />);
     await waitFor(() =>
       expect(
         afterRecovery.getByLabelText("Review authoritative gift price")
       ).toBeEnabled()
     );
-    fireEvent.press(afterRecovery.getByLabelText("Review authoritative gift price"));
+    await fireEvent.press(afterRecovery.getByLabelText("Review authoritative gift price"));
 
     await waitFor(() => expect(createGiftCheckoutQuote).toHaveBeenCalledTimes(2));
     expect(
@@ -709,7 +709,7 @@ describe("shared gift checkout review action", () => {
           code
         })
       );
-      const screen = render(
+      const screen = await render(
         <GiftCheckoutReviewAction
           material={material}
           recipientValid
@@ -718,17 +718,17 @@ describe("shared gift checkout review action", () => {
           openCheckoutUrl={jest.fn()}
         />
       );
-      fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
+      await fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
       await waitFor(() => expect(screen.getByText("$12.34")).toBeTruthy());
       const firstAttemptId = (createGiftCheckoutQuote as jest.Mock).mock.calls[0][0]
         .checkoutAttemptId;
-      fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
+      await fireEvent.press(screen.getByLabelText("Confirm and continue - $12.34"));
 
       await waitFor(() =>
         expect(screen.getByLabelText("Review authoritative gift price")).toBeTruthy()
       );
       expect(screen.queryByLabelText("Check saved gift checkout")).toBeNull();
-      fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
+      await fireEvent.press(screen.getByLabelText("Review authoritative gift price"));
       await waitFor(() => expect(createGiftCheckoutQuote).toHaveBeenCalledTimes(2));
       expect(
         (createGiftCheckoutQuote as jest.Mock).mock.calls[1][0].checkoutAttemptId

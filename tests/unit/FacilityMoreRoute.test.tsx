@@ -53,8 +53,8 @@ describe("FacilityMoreRoute", () => {
     mockCan.mockReturnValue(false);
   });
 
-  it("uses viewer-safe descriptions for restricted Facility actions", () => {
-    const screen = render(<FacilityMoreRoute />);
+  it("uses viewer-safe descriptions for restricted Facility actions", async () => {
+    const screen = await render(<FacilityMoreRoute />);
 
     expect(
       screen.getByText("View facility members and their access roles.")
@@ -84,12 +84,12 @@ describe("FacilityMoreRoute", () => {
 
   it.each(["VIEWER", "viewer"])(
     "describes SOPs as review-only for Facility %s without changing the destination",
-    (role) => {
+    async (role) => {
       mockFacilityRole = role;
       // A stale capability must not turn Viewer menu copy into a write invitation.
       mockCan.mockReturnValue(true);
 
-      const screen = render(<FacilityMoreRoute />);
+      const screen = await render(<FacilityMoreRoute />);
 
       expect(
         screen.getByText("Review facility procedures and recorded SOP runs.")
@@ -106,11 +106,11 @@ describe("FacilityMoreRoute", () => {
 
   it.each(["OWNER", "MANAGER"])(
     "preserves the existing SOP description and destination for Facility %s",
-    (role) => {
+    async (role) => {
       mockFacilityRole = role;
       mockCan.mockReturnValue(true);
 
-      const screen = render(<FacilityMoreRoute />);
+      const screen = await render(<FacilityMoreRoute />);
 
       expect(
         screen.getByText("Run, compare, and review facility procedures.")
@@ -126,11 +126,11 @@ describe("FacilityMoreRoute", () => {
 
   it.each(["OWNER", "MANAGER"])(
     "shows Business Desk to an eligible Facility %s",
-    (role) => {
+    async (role) => {
       mockFacilityRole = role;
       mockCan.mockReturnValue(true);
 
-      const screen = render(<FacilityMoreRoute />);
+      const screen = await render(<FacilityMoreRoute />);
 
       expect(screen.getByLabelText("Open Business Desk")).toBeTruthy();
       expect(screen.getByLabelText("Open Business Desk").props.href).toBe(
@@ -141,9 +141,9 @@ describe("FacilityMoreRoute", () => {
 
   it.each(["OWNER", "MANAGER", "STAFF", "VIEWER"])(
     "exposes the existing read-only Schedule entry for Facility %s",
-    (role) => {
+    async (role) => {
       mockFacilityRole = role;
-      const screen = render(<FacilityMoreRoute />);
+      const screen = await render(<FacilityMoreRoute />);
 
       expect(screen.getByLabelText("Open Schedule / Agenda").props.href).toBe(
         "/home/schedule?from=facility-more"
@@ -162,21 +162,21 @@ describe("FacilityMoreRoute", () => {
 
   it.each(["STAFF", "VIEWER", "QA"])(
     "hides Business Desk from Facility %s even if a stale capability says yes",
-    (role) => {
+    async (role) => {
       mockFacilityRole = role;
       mockCan.mockReturnValue(true);
 
-      const screen = render(<FacilityMoreRoute />);
+      const screen = await render(<FacilityMoreRoute />);
 
       expect(screen.queryByLabelText("Open Business Desk")).toBeNull();
     }
   );
 
-  it("hides Business Desk when an eligible role lacks the live capability", () => {
+  it("hides Business Desk when an eligible role lacks the live capability", async () => {
     mockFacilityRole = "OWNER";
     mockCan.mockReturnValue(false);
 
-    const screen = render(<FacilityMoreRoute />);
+    const screen = await render(<FacilityMoreRoute />);
 
     expect(screen.queryByLabelText("Open Business Desk")).toBeNull();
   });

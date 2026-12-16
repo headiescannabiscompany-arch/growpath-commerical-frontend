@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+import { setScopedJestDomUrl } from "../fixtures/scopedJestDom";
 // Import the ordinary app root, not a fixture replacement for its gift boundary.
 // Existing auth/provider engines remain independently accepted; this small seam
 // fixture supplies their snapshots and blocks all external I/O.
@@ -7,6 +7,11 @@ import http from "node:http";
 import https from "node:https";
 import { Platform, Text } from "react-native";
 import { act, cleanup, fireEvent, render } from "@testing-library/react-native";
+
+const fixtureOrigin = (globalThis as typeof globalThis & {
+  courseGiftProjectOrigin?: string;
+}).courseGiftProjectOrigin;
+setScopedJestDomUrl((fixtureOrigin ?? "https://growpathai.com") + "/courses");
 
 const WEB = "https://growpath-web-staging.onrender.com";
 const API = "https://growpath-api-staging.onrender.com";
@@ -87,12 +92,14 @@ jest.mock("@/api/apiRequest", () => ({
   ApiError: class extends Error {}
 }));
 
-import RootLayout from "@/app/_layout";
-import Entry from "@/components/courseGifts/CourseGiftCourseEntry";
-import GiftScreen, {
-  InternalCourseGiftWebContext
-} from "@/components/courseGifts/CourseGiftWebScreen";
-import { suppressCourseGiftDiagnostic } from "@/utils/courseGiftDiagnosticPrivacy";
+const { default: RootLayout } = require("@/app/_layout") as typeof import("@/app/_layout");
+const { default: Entry } = require("@/components/courseGifts/CourseGiftCourseEntry") as typeof import("@/components/courseGifts/CourseGiftCourseEntry");
+const { default: GiftScreen, InternalCourseGiftWebContext } = require(
+  "@/components/courseGifts/CourseGiftWebScreen"
+) as typeof import("@/components/courseGifts/CourseGiftWebScreen");
+const { suppressCourseGiftDiagnostic } = require(
+  "@/utils/courseGiftDiagnosticPrivacy"
+) as typeof import("@/utils/courseGiftDiagnosticPrivacy");
 
 let owner: React.ContextType<typeof InternalCourseGiftWebContext>;
 function MockRootProbe() {
@@ -168,8 +175,8 @@ beforeEach(() => {
   if (typeof global.fetch === "function")
     jest.spyOn(global, "fetch").mockImplementation(blocked);
 });
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await cleanup();
   window.history.replaceState(null, "", "/courses");
   expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
   expect(mockAuth.user).toMatchObject({ plan: "pro", tokenBalance: 37 });
@@ -177,9 +184,9 @@ afterEach(() => {
 
 if (isStagingOrigin) {
   describe("R09 selected normal root", () => {
-    test("mounts the pinned staging owner without requests, IDs or storage writes", () => {
+    test("mounts the pinned staging owner without requests, IDs or storage writes", async () => {
       const before = JSON.stringify([mockAuth, mockEntitlements, mockFacility]);
-      const screen = render(<RootLayout />);
+      const screen = await render(<RootLayout />);
       expect(owner).not.toBeNull();
       expect(screen.getByText("Ordinary course content")).toBeTruthy();
       expect(screen.getByText("Review course gift settings")).toBeTruthy();
@@ -189,9 +196,9 @@ if (isStagingOrigin) {
       expect(JSON.stringify([mockAuth, mockEntitlements, mockFacility])).toBe(before);
     });
 
-    test("production API mismatch retains ordinary content with no private owner", () => {
+    test("production API mismatch retains ordinary content with no private owner", async () => {
       mockApiUrl = "https://api.growpathai.com";
-      const screen = render(<RootLayout />);
+      const screen = await render(<RootLayout />);
       expect(owner).toBeNull();
       expect(screen.getByText("Ordinary course content")).toBeTruthy();
       expect(screen.queryByText("Review course gift settings")).toBeNull();
@@ -200,9 +207,9 @@ if (isStagingOrigin) {
 
     test.each(["android", "ios"] as const)(
       "%s remains inert even when the synthetic URL and API match staging",
-      (platform) => {
+      async (platform) => {
         jest.replaceProperty(Platform, "OS", platform);
-        const screen = render(<RootLayout />);
+        const screen = await render(<RootLayout />);
         expect(owner).toBeNull();
         expect(screen.getByText("Ordinary course content")).toBeTruthy();
         expect(screen.queryByText("Review course gift settings")).toBeNull();
@@ -217,7 +224,7 @@ if (isStagingOrigin) {
       mockAuth.isHydrating = true;
       mockAuth.meStatus = "loading";
       mockEntitlements.ready = false;
-      const screen = render(<RootLayout />);
+      const screen = await render(<RootLayout />);
       expect(window.location.hash).toBe("");
       expect(owner?.snapshot).toMatchObject({
         authState: "pending",
@@ -227,7 +234,7 @@ if (isStagingOrigin) {
       mockPath = "/claim-course-gift";
       mockAuth = { ...mockAuth, isHydrating: false, meStatus: "ready" };
       mockEntitlements = { ...mockEntitlements, ready: true };
-      screen.rerender(<RootLayout />);
+      await screen.rerender(<RootLayout />);
       await flush();
       expect(owner?.snapshot).toMatchObject({
         authState: "ready",
@@ -238,12 +245,12 @@ if (isStagingOrigin) {
     });
 
     test("session replacement clears an opened private form without replay", async () => {
-      const screen = render(<RootLayout />);
-      fireEvent.press(screen.getByText("Review course gift settings"));
+      const screen = await render(<RootLayout />);
+      await fireEvent.press(screen.getByText("Review course gift settings"));
       await flush();
       expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(true);
       mockAuth = { ...mockAuth, token: "synthetic-replacement-token" };
-      screen.rerender(<RootLayout />);
+      await screen.rerender(<RootLayout />);
       await flush();
       expect(screen.getByText("Review course gift settings")).toBeTruthy();
       expect(suppressCourseGiftDiagnostic("ordinary message")).toBe(false);
@@ -258,17 +265,17 @@ if (isStagingOrigin) {
             release = resolve;
           })
       );
-      const screen = render(<RootLayout />);
-      fireEvent.press(screen.getByText("Review course gift settings"));
+      const screen = await render(<RootLayout />);
+      await fireEvent.press(screen.getByText("Review course gift settings"));
       await flush();
-      fireEvent.press(screen.getByText("Review current gift permission"));
+      await fireEvent.press(screen.getByText("Review current gift permission"));
       await flush();
       expect(mockApi).toHaveBeenCalledTimes(1);
       const signal = mockApi.mock.calls[0][1].signal;
-      act(() => window.dispatchEvent(new Event("pagehide")));
+      await act(() => window.dispatchEvent(new Event("pagehide")));
       expect(signal.aborted).toBe(true);
       await act(async () => release({ success: true, data: { late: true } }));
-      act(() => window.dispatchEvent(new Event("pageshow")));
+      await act(() => window.dispatchEvent(new Event("pageshow")));
       expect(owner).toBeNull();
       expect(screen.queryByText("Review course gift settings")).toBeNull();
       expect(screen.getByText("Ordinary course content")).toBeTruthy();
@@ -276,10 +283,10 @@ if (isStagingOrigin) {
     });
   });
 } else {
-  test("R09 production normal root remains inert even with a staging API value", () => {
+  test("R09 production normal root remains inert even with a staging API value", async () => {
     expect(window.location.origin).toBe("https://growpathai.com");
     const before = JSON.stringify([mockAuth, mockEntitlements, mockFacility]);
-    const screen = render(<RootLayout />);
+    const screen = await render(<RootLayout />);
     expect(owner).toBeNull();
     expect(screen.getByText("Ordinary course content")).toBeTruthy();
     expect(screen.queryByText("Review course gift settings")).toBeNull();

@@ -5,7 +5,7 @@ import LogDetailScreen from "@/app/home/personal/(tabs)/logs/[logId]";
 
 const mockGetPersonalLog = jest.fn();
 
-jest.mock("@react-navigation/native", () => {
+jest.mock("expo-router/react-navigation", () => {
   const React = require("react");
   return {
     useFocusEffect: (effect: () => void) => {
@@ -64,7 +64,7 @@ describe("LogDetailScreen back behavior", () => {
   });
 
   it("uses the shared back fallback to the linked grow journal", async () => {
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
 
     await waitFor(() =>
       expect(

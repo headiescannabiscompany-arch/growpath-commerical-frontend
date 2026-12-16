@@ -105,37 +105,37 @@ describe("CloneRootingToolRoute", () => {
   });
 
   it("creates clone rooting follow-up tasks from the saved ToolRun", async () => {
-    const screen = render(<CloneRootingToolRoute />);
+    const screen = await render(<CloneRootingToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Days since cut"),
       "9"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Total cuts in batch"),
       "12"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Visibly rooted count"),
       "3"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Failed or culled count"),
       "2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Direct root evidence"),
       "mixed"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Propagation humidity (% RH)"),
       "78"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter PPFD at cutting height"),
       "110"
     );
-    fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
+    await fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -156,7 +156,7 @@ describe("CloneRootingToolRoute", () => {
       expect(screen.getByText("Clone Rooting Troubleshooter result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Clone Follow-up Tasks"));
+    await fireEvent.press(screen.getByText("Create Clone Follow-up Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -208,9 +208,9 @@ describe("CloneRootingToolRoute", () => {
   });
 
   it("blocks a run until real batch counts and direct root evidence are entered", async () => {
-    const screen = render(<CloneRootingToolRoute />);
+    const screen = await render(<CloneRootingToolRoute />);
 
-    fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
+    await fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
 
     await waitFor(() =>
       expect(
@@ -223,29 +223,29 @@ describe("CloneRootingToolRoute", () => {
   });
 
   it("rejects counts that cannot fit inside the batch", async () => {
-    const screen = render(<CloneRootingToolRoute />);
+    const screen = await render(<CloneRootingToolRoute />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Days since cut"),
       "8"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Total cuts in batch"),
       "10"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Visibly rooted count"),
       "8"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Failed or culled count"),
       "3"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Clone Rooting Troubleshooter Direct root evidence"),
       "roots_visible"
     );
-    fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
+    await fireEvent.press(screen.getByLabelText("Run Clone Rooting Troubleshooter"));
 
     await waitFor(() =>
       expect(

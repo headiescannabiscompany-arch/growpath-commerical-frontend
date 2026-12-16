@@ -107,7 +107,7 @@ function renderProvider() {
   );
 }
 
-function authState(screen: ReturnType<typeof render>) {
+function authState(screen: Awaited<ReturnType<typeof render>>) {
   return JSON.parse(String(screen.getByTestId("auth-state").props.children));
 }
 
@@ -139,7 +139,7 @@ describe("AuthProvider persisted-session transitions", () => {
       Object.assign(new Error("Session expired."), { status: 401 })
     );
 
-    const screen = renderProvider();
+    const screen = await renderProvider();
 
     await waitFor(() =>
       expect(authState(screen)).toMatchObject({
@@ -158,7 +158,7 @@ describe("AuthProvider persisted-session transitions", () => {
     expect(mockResetWorkspaceSessionState).toHaveBeenCalledTimes(1);
     expect(mockApiMe).toHaveBeenCalledWith({ invalidateOn401: false });
 
-    fireEvent.press(screen.getByLabelText("Retry session"));
+    await fireEvent.press(screen.getByLabelText("Retry session"));
     expect(mockApiMe).toHaveBeenCalledTimes(1);
   });
 
@@ -167,7 +167,7 @@ describe("AuthProvider persisted-session transitions", () => {
       .mockRejectedValueOnce(new TypeError("Network request failed"))
       .mockResolvedValueOnce(hydratedMe);
 
-    const screen = renderProvider();
+    const screen = await renderProvider();
 
     await waitFor(() =>
       expect(authState(screen)).toMatchObject({
@@ -183,7 +183,7 @@ describe("AuthProvider persisted-session transitions", () => {
     );
     expect(mockPersistToken).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Retry session"));
+    await fireEvent.press(screen.getByLabelText("Retry session"));
 
     await waitFor(() =>
       expect(authState(screen)).toMatchObject({
@@ -220,7 +220,7 @@ describe("AuthProvider persisted-session transitions", () => {
             code: "UNAUTHENTICATED"
           })
         );
-      const screen = renderProvider();
+      const screen = await renderProvider();
       await waitFor(() =>
         expect(authState(screen)).toMatchObject({
           ctx: facilityContext,
@@ -229,7 +229,7 @@ describe("AuthProvider persisted-session transitions", () => {
         })
       );
 
-      fireEvent.press(screen.getByLabelText("Retry session"));
+      await fireEvent.press(screen.getByLabelText("Retry session"));
 
       await waitFor(() =>
         expect(authState(screen)).toMatchObject({
@@ -249,14 +249,14 @@ describe("AuthProvider persisted-session transitions", () => {
       expect(mockPersistToken).toHaveBeenCalledWith(null);
       expect(mockResetWorkspaceSessionState).toHaveBeenCalledTimes(1);
       expect(mockClearAdminSecurityForLogout).toHaveBeenCalledWith("session-token");
-      fireEvent.press(screen.getByLabelText("Retry session"));
+      await fireEvent.press(screen.getByLabelText("Retry session"));
       expect(mockApiMe).toHaveBeenCalledTimes(2);
     }
   );
 
   it("clears account-scoped workspace state on explicit logout", async () => {
     mockApiMe.mockResolvedValue(hydratedMe);
-    const screen = renderProvider();
+    const screen = await renderProvider();
 
     await waitFor(() =>
       expect(authState(screen)).toMatchObject({
@@ -265,7 +265,7 @@ describe("AuthProvider persisted-session transitions", () => {
         isAuthed: true
       })
     );
-    fireEvent.press(screen.getByLabelText("Log out session"));
+    await fireEvent.press(screen.getByLabelText("Log out session"));
 
     await waitFor(() =>
       expect(authState(screen)).toMatchObject({
@@ -297,17 +297,17 @@ describe("AuthProvider persisted-session transitions", () => {
       ...hydratedMe,
       ctx: { mode: "facility", facilityId: "owner-facility", facilityRole: "OWNER" }
     });
-    const screen = renderProvider();
+    const screen = await renderProvider();
     try {
       await waitFor(() => expect(authState(screen).ctx?.mode).toBe("facility"));
       mockSubscribeToExternalTokenChanges.mock.calls[0][0]();
       expect(reload).toHaveBeenCalledTimes(1);
       expect(mockPersistToken).not.toHaveBeenCalled();
       expect(mockResetWorkspaceSessionState).not.toHaveBeenCalled();
-      screen.unmount();
+      await screen.unmount();
       expect(unsubscribe).toHaveBeenCalledTimes(1);
     } finally {
-      screen.unmount();
+      await screen.unmount();
       if (originalLocation) Object.defineProperty(window, "location", originalLocation);
       else delete (window as any).location;
     }
@@ -328,12 +328,12 @@ describe("AuthProvider persisted-session transitions", () => {
       token: "second-session-token",
       user: secondUser
     });
-    const screen = renderProvider();
+    const screen = await renderProvider();
 
     await waitFor(() =>
       expect(authState(screen)).toMatchObject({ user: hydratedMe.user, isAuthed: true })
     );
-    fireEvent.press(screen.getByLabelText("Log in second account"));
+    await fireEvent.press(screen.getByLabelText("Log in second account"));
 
     await waitFor(() =>
       expect(authState(screen)).toMatchObject({
@@ -375,12 +375,12 @@ describe("AuthProvider persisted-session transitions", () => {
         ctx: { mode: "personal", plan: "free" }
       });
       mockApiLogin.mockResolvedValue({ token: "second-session-token", user: secondUser });
-      const screen = renderProvider();
+      const screen = await renderProvider();
       await waitFor(() => expect(authState(screen).meStatus).toBe("ready"));
-      fireEvent.press(screen.getByLabelText("Log out session"));
+      await fireEvent.press(screen.getByLabelText("Log out session"));
       await waitFor(() => expect(authState(screen).isAuthed).toBe(false));
       expect(mockClearAdminSecurityForLogout).toHaveBeenCalledWith("session-token");
-      fireEvent.press(screen.getByLabelText("Log in second account"));
+      await fireEvent.press(screen.getByLabelText("Log in second account"));
       await waitFor(() => expect(authState(screen).token).toBe("second-session-token"));
       const persistedWrites = mockPersistToken.mock.calls.length;
       await act(async () => {
@@ -416,14 +416,14 @@ describe("AuthProvider persisted-session transitions", () => {
         .mockReturnValueOnce(oldRefresh)
         .mockResolvedValueOnce({ user: secondUser, ctx: secondContext });
       mockApiLogin.mockResolvedValue({ token: "second-session-token", user: secondUser });
-      const screen = renderProvider();
+      const screen = await renderProvider();
       await waitFor(() => expect(authState(screen).meStatus).toBe("ready"));
-      fireEvent.press(screen.getByLabelText("Retry session"));
+      await fireEvent.press(screen.getByLabelText("Retry session"));
       expect(mockApiMe).toHaveBeenNthCalledWith(2, {
         force: true,
         invalidateOn401: false
       });
-      fireEvent.press(screen.getByLabelText("Log in second account"));
+      await fireEvent.press(screen.getByLabelText("Log in second account"));
       await waitFor(() =>
         expect(authState(screen)).toMatchObject({
           token: "second-session-token",
@@ -468,10 +468,10 @@ describe("AuthProvider persisted-session transitions", () => {
         rejectOld = reject;
       });
       mockApiMe.mockResolvedValueOnce(hydratedMe).mockReturnValueOnce(oldRefresh);
-      const screen = renderProvider();
+      const screen = await renderProvider();
       await waitFor(() => expect(authState(screen).meStatus).toBe("ready"));
-      fireEvent.press(screen.getByLabelText("Retry session"));
-      fireEvent.press(screen.getByLabelText("Log out session"));
+      await fireEvent.press(screen.getByLabelText("Retry session"));
+      await fireEvent.press(screen.getByLabelText("Log out session"));
       await waitFor(() => expect(authState(screen).isAuthed).toBe(false));
       await act(async () => {
         if (outcome === "success") resolveOld(hydratedMe);

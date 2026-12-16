@@ -45,20 +45,22 @@ const saved = (id: string, title = id) => ({
 });
 function deferred() {
   let resolve!: (value: any) => void;
-  const promise = new Promise<any>((r) => {
-    resolve = r;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<any>((yes, no) => {
+    resolve = yes;
+    reject = no;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 const empty = "Complete at least two SOP runs before comparing recorded outcomes.";
 const pickerRefresh = "Refresh SOP comparison choices";
 const resultRefresh = "Refresh SOP comparison result";
 const compare = "Compare selected SOP runs";
-function choose(screen: ReturnType<typeof render>) {
-  fireEvent.press(
+async function choose(screen: Awaited<ReturnType<typeof render>>) {
+  await fireEvent.press(
     screen.getByRole("button", { name: "Select Morning as reference run" })
   );
-  fireEvent.press(
+  await fireEvent.press(
     screen.getByRole("button", { name: "Select Evening as comparison run" })
   );
 }
@@ -74,18 +76,24 @@ beforeEach(() => {
 
 describe("SOP comparison chooser truthful read recovery", () => {
   it("withholds empty guidance while pending/failed and retries once", async () => {
+    const initial = deferred();
     const retry = deferred();
     mockApi
-      .mockRejectedValueOnce(new Error("Offline"))
+      .mockReturnValueOnce(initial.promise)
       .mockReturnValueOnce(retry.promise);
-    const screen = render(<Picker />);
+    const screen = await render(<Picker />);
     expect(screen.queryByText(empty)).toBeNull();
+    await act(async () => initial.reject(new Error("Offline")));
     await screen.findByText("Offline");
     expect(screen.queryByText(empty)).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
-    fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
+    const refreshing = fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
+    await screen.findByRole("button", { name: pickerRefresh, busy: true });
+    await fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
     expect(mockApi).toHaveBeenCalledTimes(2);
-    await act(async () => retry.resolve({ runs: [] }));
+    await act(async () => {
+      retry.resolve({ runs: [] });
+      await refreshing;
+    });
     expect(screen.getByText(empty)).toBeTruthy();
   });
   it.each([
@@ -99,7 +107,7 @@ describe("SOP comparison chooser truthful read recovery", () => {
     "rejects malformed collection %j instead of inventing empty/identities",
     async (response) => {
       mockApi.mockResolvedValue(response);
-      const screen = render(<Picker />);
+      const screen = await render(<Picker />);
       await screen.findByText(
         "Saved runs are unavailable. Retry the read before comparing."
       );
@@ -108,25 +116,31 @@ describe("SOP comparison chooser truthful read recovery", () => {
     }
   );
   it("keeps selections but disables stale comparison through refresh failure and recovers", async () => {
+    const refreshFailure = deferred();
     mockApi
       .mockResolvedValueOnce(choices)
-      .mockRejectedValueOnce(new Error("Offline"))
+      .mockReturnValueOnce(refreshFailure.promise)
       .mockResolvedValueOnce(choices);
-    const screen = render(<Picker />);
+    const screen = await render(<Picker />);
     await screen.findByText("Morning");
-    choose(screen);
+    await choose(screen);
     expect(screen.getByRole("button", { name: compare })).toBeEnabled();
-    fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
+    const refreshing = fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
+    await screen.findByRole("button", { name: pickerRefresh, busy: true });
     expect(screen.getByRole("button", { name: compare })).toBeDisabled();
+    await act(async () => {
+      refreshFailure.reject(new Error("Offline"));
+      await refreshing;
+    });
     await screen.findByText("Offline");
     expect(screen.getByText(/Previously loaded runs/)).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: compare }));
+    await fireEvent.press(screen.getByRole("button", { name: compare }));
     expect(mockPush).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
+    await fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: compare })).toBeEnabled()
     );
-    fireEvent.press(screen.getByRole("button", { name: compare }));
+    await fireEvent.press(screen.getByRole("button", { name: compare }));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/home/facility/sop-runs/compare-result",
       params: { leftId: "run-1", rightId: "run-2" }
@@ -136,19 +150,19 @@ describe("SOP comparison chooser truthful read recovery", () => {
     mockApi
       .mockResolvedValueOnce({ runs: [...choices.runs, choices.runs[0]] })
       .mockResolvedValueOnce({ runs: [choices.runs[0]] });
-    const screen = render(<Picker />);
+    const screen = await render(<Picker />);
     await screen.findByText("Morning");
     expect(
       screen.getAllByRole("button", { name: "Select Morning as reference run" })
     ).toHaveLength(1);
-    choose(screen);
-    fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
+    await choose(screen);
+    await fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
     await waitFor(() => expect(screen.queryByText("Evening")).toBeNull());
     expect(screen.getByRole("button", { name: compare })).toBeDisabled();
   });
-  it("does not read or spin without a Facility", () => {
+  it("does not read or spin without a Facility", async () => {
     mockFacility = "";
-    const screen = render(<Picker />);
+    const screen = await render(<Picker />);
     expect(screen.getByText("Select a facility first.")).toBeTruthy();
     expect(screen.queryByText("Loading saved runs…")).toBeNull();
     expect(mockApi).not.toHaveBeenCalled();
@@ -162,16 +176,20 @@ describe("SOP comparison chooser truthful read recovery", () => {
         .mockResolvedValueOnce(choices)
         .mockReturnValueOnce(old.promise)
         .mockReturnValueOnce(next.promise);
-      const screen = render(<Picker />);
+      const screen = await render(<Picker />);
       await screen.findByText("Morning");
-      choose(screen);
-      fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
+      await choose(screen);
+      const refreshing = fireEvent.press(screen.getByRole("button", { name: pickerRefresh }));
+      await screen.findByRole("button", { name: pickerRefresh, busy: true });
       if (boundary === "user") mockUser = "other";
       if (boundary === "token") mockToken = "new-session";
       if (boundary === "facility") mockFacility = "facility-2";
       if (boundary === "role") mockRole = "VIEWER";
-      screen.rerender(<Picker />);
-      await act(async () => old.resolve(choices));
+      await screen.rerender(<Picker />);
+      await act(async () => {
+        old.resolve(choices);
+        await refreshing;
+      });
       expect(screen.queryByText("Morning")).toBeNull();
       await act(async () => next.resolve(choices));
       expect(screen.getByRole("button", { name: compare })).toBeDisabled();
@@ -188,7 +206,7 @@ describe("SOP comparison result atomic verified reads", () => {
     { leftId: "../bad", rightId: "run-2" }
   ])("rejects invalid pair %j without requests", async (params) => {
     mockParams = params;
-    const screen = render(<Result />);
+    const screen = await render(<Result />);
     await screen.findByText("Select two saved runs before comparing them.");
     expect(mockApi).not.toHaveBeenCalled();
     expect(screen.queryByText("Outcome summary")).toBeNull();
@@ -201,7 +219,7 @@ describe("SOP comparison result atomic verified reads", () => {
     { run: { id: "run-1", steps: [null] } }
   ])("rejects unreadable/mismatched evidence %j", async (response) => {
     mockApi.mockResolvedValueOnce(response).mockResolvedValueOnce(saved("run-2"));
-    const screen = render(<Result />);
+    const screen = await render(<Result />);
     await screen.findByText(
       "Saved run evidence is unavailable. Retry both runs before comparing."
     );
@@ -216,33 +234,43 @@ describe("SOP comparison result atomic verified reads", () => {
       .mockRejectedValueOnce(new Error("Offline"))
       .mockReturnValueOnce(left.promise)
       .mockReturnValueOnce(right.promise);
-    const screen = render(<Result />);
+    const screen = await render(<Result />);
     await screen.findByText("Offline");
     expect(screen.queryByText("Outcome summary")).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: resultRefresh }));
-    fireEvent.press(screen.getByRole("button", { name: resultRefresh }));
+    const refreshing = fireEvent.press(screen.getByRole("button", { name: resultRefresh }));
+    await screen.findByRole("button", { name: resultRefresh, busy: true });
+    await fireEvent.press(screen.getByRole("button", { name: resultRefresh }));
     expect(mockApi).toHaveBeenCalledTimes(4);
     await act(async () => left.resolve(saved("run-1")));
     expect(screen.queryByText("Outcome summary")).toBeNull();
-    await act(async () => right.resolve(saved("run-2")));
+    await act(async () => {
+      right.resolve(saved("run-2"));
+      await refreshing;
+    });
     expect(screen.getByText("Outcome summary")).toBeTruthy();
     expect(mockApi.mock.calls.every((call) => call.length === 1)).toBe(true);
   });
   it("withholds a previous pair while refreshing and after failure, then recovers both", async () => {
+    const refreshFailure = deferred();
     mockApi
       .mockResolvedValueOnce(saved("run-1"))
       .mockResolvedValueOnce(saved("run-2"))
-      .mockRejectedValueOnce(new Error("Offline"))
+      .mockReturnValueOnce(refreshFailure.promise)
       .mockResolvedValueOnce(saved("run-2"))
       .mockResolvedValueOnce(saved("run-1"))
       .mockResolvedValueOnce(saved("run-2"));
-    const screen = render(<Result />);
+    const screen = await render(<Result />);
     await screen.findByText("Outcome summary");
-    fireEvent.press(screen.getByRole("button", { name: resultRefresh }));
+    const refreshing = fireEvent.press(screen.getByRole("button", { name: resultRefresh }));
+    await screen.findByRole("button", { name: resultRefresh, busy: true });
     expect(screen.queryByText("Outcome summary")).toBeNull();
+    await act(async () => {
+      refreshFailure.reject(new Error("Offline"));
+      await refreshing;
+    });
     await screen.findByText("Offline");
     expect(screen.getByText(/Previously loaded comparison is withheld/)).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: resultRefresh }));
+    await fireEvent.press(screen.getByRole("button", { name: resultRefresh }));
     await screen.findByText("Outcome summary");
   });
   it.each(["user", "token", "facility", "role", "route"])(
@@ -255,13 +283,13 @@ describe("SOP comparison result atomic verified reads", () => {
         .mockReturnValueOnce(old.promise)
         .mockReturnValueOnce(next.promise)
         .mockResolvedValueOnce(saved("run-2"));
-      const screen = render(<Result />);
+      const screen = await render(<Result />);
       if (boundary === "user") mockUser = "other";
       if (boundary === "token") mockToken = "new-session";
       if (boundary === "facility") mockFacility = "facility-2";
       if (boundary === "role") mockRole = "VIEWER";
       if (boundary === "route") mockParams.leftId = "run-3";
-      screen.rerender(<Result />);
+      await screen.rerender(<Result />);
       await act(async () => old.resolve(saved("run-1", "Old pair")));
       expect(screen.queryByText("Old pair")).toBeNull();
       await act(async () =>

@@ -61,7 +61,7 @@ jest.mock("@/theme/appTheme", () => {
   };
 });
 
-jest.mock("@react-navigation/native", () => {
+jest.mock("expo-router/react-navigation", () => {
   const React = require("react");
   return {
     useFocusEffect: (callback: any) => {
@@ -135,7 +135,7 @@ describe("LogDetailScreen", () => {
   });
 
   it("renders uploaded log photos with absolute API image URLs", async () => {
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
 
     await waitFor(() => expect(mockGetPersonalLog).toHaveBeenCalledWith("log-1"));
     expect(screen.getByText("Leaf photo")).toBeTruthy();
@@ -148,11 +148,11 @@ describe("LogDetailScreen", () => {
   });
 
   it("shows a stable fallback when an uploaded log photo cannot load", async () => {
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
 
     await waitFor(() => expect(mockGetPersonalLog).toHaveBeenCalledWith("log-1"));
     const image = screen.getByLabelText("Journal photo 1");
-    fireEvent(image, "error");
+    await fireEvent(image, "error");
 
     expect(screen.getByText("Photo unavailable")).toBeTruthy();
     expect(screen.getByText("/uploads/log-photo.jpg")).toBeTruthy();
@@ -160,11 +160,11 @@ describe("LogDetailScreen", () => {
   });
 
   it("uses the Night accent for every editable journal field selection", async () => {
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
     const palette = getThemePalette("night", "dark");
 
     await waitFor(() => expect(screen.getByText("Leaf photo")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit log entry"));
+    await fireEvent.press(screen.getByLabelText("Edit log entry"));
 
     ["Edit log title", "Edit log type", "Edit log notes", "Edit log tags"].forEach(
       (label) => {
@@ -180,14 +180,14 @@ describe("LogDetailScreen", () => {
       ...(await mockGetPersonalLog()),
       ...patch
     }));
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
     await waitFor(() => expect(screen.getByText("Leaf photo")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit log entry"));
-    fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
+    await fireEvent.press(screen.getByLabelText("Edit log entry"));
+    await fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
     await waitFor(() =>
       expect(screen.getByLabelText("New journal photo 1")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Save log changes"));
+    await fireEvent.press(screen.getByLabelText("Save log changes"));
     await waitFor(() => expect(screen.getByText("Journal entry saved.")).toBeTruthy());
     expect(mockPersistPhotos).toHaveBeenCalledWith(
       ["blob:new-photo"],
@@ -213,14 +213,14 @@ describe("LogDetailScreen", () => {
 
   it("keeps the draft on upload failure and does not save partial changes", async () => {
     mockPersistPhotos.mockRejectedValue(new Error("Upload unavailable"));
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
     await waitFor(() => expect(screen.getByText("Leaf photo")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit log entry"));
-    fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
+    await fireEvent.press(screen.getByLabelText("Edit log entry"));
+    await fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
     await waitFor(() =>
       expect(screen.getByLabelText("New journal photo 1")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Save log changes"));
+    await fireEvent.press(screen.getByLabelText("Save log changes"));
     await waitFor(() =>
       expect(screen.getByText(/Your changes are still here/)).toBeTruthy()
     );
@@ -229,15 +229,15 @@ describe("LogDetailScreen", () => {
   });
 
   it("does not attach canceled draft photos when editing again", async () => {
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
     await waitFor(() => expect(screen.getByText("Leaf photo")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit log entry"));
-    fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
+    await fireEvent.press(screen.getByLabelText("Edit log entry"));
+    await fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
     await waitFor(() =>
       expect(screen.getByLabelText("New journal photo 1")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Cancel log editing"));
-    fireEvent.press(screen.getByLabelText("Edit log entry"));
+    await fireEvent.press(screen.getByLabelText("Cancel log editing"));
+    await fireEvent.press(screen.getByLabelText("Edit log entry"));
     expect(screen.queryByLabelText("New journal photo 1")).toBeNull();
     expect(mockUpdatePersonalLog).not.toHaveBeenCalled();
     expect(mockPersistPhotos).not.toHaveBeenCalled();
@@ -245,10 +245,10 @@ describe("LogDetailScreen", () => {
 
   it("leaves existing photos untouched when library permission is denied", async () => {
     mockPhotoPermission.mockResolvedValue({ granted: false });
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
     await waitFor(() => expect(screen.getByText("Leaf photo")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit log entry"));
-    fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
+    await fireEvent.press(screen.getByLabelText("Edit log entry"));
+    await fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
     await waitFor(() =>
       expect(screen.getByText(/Photo-library permission is required/)).toBeTruthy()
     );
@@ -269,18 +269,18 @@ describe("LogDetailScreen", () => {
         options.onUploaded(uris[0], "/uploads/new-photo.jpg", metadata);
       return ["/uploads/new-photo.jpg"];
     });
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
     await waitFor(() => expect(screen.getByText("Leaf photo")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit log entry"));
-    fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
+    await fireEvent.press(screen.getByLabelText("Edit log entry"));
+    await fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
     await waitFor(() =>
       expect(screen.getByLabelText("New journal photo 1")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Save log changes"));
+    await fireEvent.press(screen.getByLabelText("Save log changes"));
     await waitFor(() =>
       expect(screen.getByText("Unable to save journal entry.")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Save log changes"));
+    await fireEvent.press(screen.getByLabelText("Save log changes"));
     await waitFor(() => expect(mockPersistPhotos).toHaveBeenCalledTimes(2));
     expect(mockPersistPhotos.mock.calls[1][0]).toEqual(["/uploads/new-photo.jpg"]);
     await waitFor(() => expect(mockUpdatePersonalLog).toHaveBeenCalledTimes(2));
@@ -307,14 +307,14 @@ describe("LogDetailScreen", () => {
       ...(await mockGetPersonalLog()),
       ...patch
     }));
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
     await waitFor(() => expect(screen.getByText("Leaf photo")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit log entry"));
-    fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
+    await fireEvent.press(screen.getByLabelText("Edit log entry"));
+    await fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
     await waitFor(() =>
       expect(screen.getByLabelText("New journal photo 2")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Save log changes"));
+    await fireEvent.press(screen.getByLabelText("Save log changes"));
     await waitFor(() =>
       expect(screen.getByText(/Your changes are still here/)).toBeTruthy()
     );
@@ -326,7 +326,7 @@ describe("LogDetailScreen", () => {
       uri: "blob:second"
     });
 
-    fireEvent.press(screen.getByLabelText("Save log changes"));
+    await fireEvent.press(screen.getByLabelText("Save log changes"));
     await waitFor(() => expect(screen.getByText("Journal entry saved.")).toBeTruthy());
     expect(mockPersistPhotos.mock.calls.map(([uris]) => uris)).toEqual([
       ["blob:first"],
@@ -363,43 +363,47 @@ describe("LogDetailScreen", () => {
       ...(await mockGetPersonalLog()),
       ...patch
     }));
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
     await waitFor(() => expect(screen.getByText("Leaf photo")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit log entry"));
-    fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
+    await fireEvent.press(screen.getByLabelText("Edit log entry"));
+    await fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
     await waitFor(() =>
       expect(screen.getByLabelText("New journal photo 1")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
-    await waitFor(() => expect(mockPickPhotos).toHaveBeenCalledTimes(2));
+    const pendingPickerPress = fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
+    try {
+      await screen.findByText("Opening photos...");
+      await waitFor(() => expect(mockPickPhotos).toHaveBeenCalledTimes(2));
 
-    for (const label of [
-      "Save log changes",
-      "Cancel log editing",
-      "Remove new photo 1",
-      "Add photos to journal entry"
-    ]) {
-      expect(screen.getByLabelText(label)).toBeDisabled();
-      fireEvent.press(screen.getByLabelText(label));
-    }
-    expect(mockPickPhotos).toHaveBeenCalledTimes(2);
-    expect(mockPersistPhotos).not.toHaveBeenCalled();
-    expect(mockUpdatePersonalLog).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("New journal photo 1").props.source).toEqual({
-      uri: "blob:first"
-    });
-
-    await act(async () => {
-      pendingPicker.resolve({
-        canceled: false,
-        assets: [{ uri: "blob:second", width: 1200, height: 900 }]
+      for (const label of [
+        "Save log changes",
+        "Cancel log editing",
+        "Remove new photo 1",
+        "Add photos to journal entry"
+      ]) {
+        expect(screen.getByLabelText(label)).toBeDisabled();
+        await fireEvent.press(screen.getByLabelText(label));
+      }
+      expect(mockPickPhotos).toHaveBeenCalledTimes(2);
+      expect(mockPersistPhotos).not.toHaveBeenCalled();
+      expect(mockUpdatePersonalLog).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("New journal photo 1").props.source).toEqual({
+        uri: "blob:first"
       });
-    });
+    } finally {
+      await act(async () => {
+        pendingPicker.resolve({
+          canceled: false,
+          assets: [{ uri: "blob:second", width: 1200, height: 900 }]
+        });
+        await pendingPickerPress;
+      });
+    }
     expect(screen.getByLabelText("New journal photo 2").props.source).toEqual({
       uri: "blob:second"
     });
     expect(screen.getByLabelText("Save log changes")).not.toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Save log changes"));
+    await fireEvent.press(screen.getByLabelText("Save log changes"));
     await waitFor(() => expect(screen.getByText("Journal entry saved.")).toBeTruthy());
     expect(mockUpdatePersonalLog).toHaveBeenCalledWith(
       "log-1",
@@ -413,36 +417,42 @@ describe("LogDetailScreen", () => {
     const pendingUpload = deferred<string[]>();
     mockPersistPhotos.mockReturnValueOnce(pendingUpload.promise);
     mockUpdatePersonalLog.mockResolvedValue(null);
-    const screen = render(<LogDetailScreen />);
+    const screen = await render(<LogDetailScreen />);
     await waitFor(() => expect(screen.getByText("Leaf photo")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit log entry"));
-    fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
+    await fireEvent.press(screen.getByLabelText("Edit log entry"));
+    await fireEvent.press(screen.getByLabelText("Add photos to journal entry"));
     await waitFor(() =>
       expect(screen.getByLabelText("New journal photo 1")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Save log changes"));
-    for (const label of [
-      "Save log changes",
-      "Cancel log editing",
-      "Remove new photo 1",
-      "Add photos to journal entry"
-    ]) {
-      expect(screen.getByLabelText(label)).toBeDisabled();
-      fireEvent.press(screen.getByLabelText(label));
+    const pendingUploadPress = fireEvent.press(screen.getByLabelText("Save log changes"));
+    try {
+      await screen.findByText("Saving...");
+      for (const label of [
+        "Save log changes",
+        "Cancel log editing",
+        "Remove new photo 1",
+        "Add photos to journal entry"
+      ]) {
+        expect(screen.getByLabelText(label)).toBeDisabled();
+        await fireEvent.press(screen.getByLabelText(label));
+      }
+      expect(mockPersistPhotos).toHaveBeenCalledTimes(1);
+      expect(mockPickPhotos).toHaveBeenCalledTimes(1);
+      for (const label of [
+        "Edit log title",
+        "Edit log type",
+        "Edit log notes",
+        "Edit log tags"
+      ]) {
+        expect(screen.getByLabelText(label).props.editable).toBe(false);
+      }
+      expect(screen.getByLabelText("Edit log date")).toBeDisabled();
+    } finally {
+      await act(async () => {
+        pendingUpload.resolve(["/uploads/new-photo.jpg"]);
+        await pendingUploadPress;
+      });
     }
-    expect(mockPersistPhotos).toHaveBeenCalledTimes(1);
-    expect(mockPickPhotos).toHaveBeenCalledTimes(1);
-    for (const label of [
-      "Edit log title",
-      "Edit log type",
-      "Edit log notes",
-      "Edit log tags"
-    ]) {
-      expect(screen.getByLabelText(label).props.editable).toBe(false);
-    }
-    expect(screen.getByLabelText("Edit log date")).toBeDisabled();
-
-    await act(async () => pendingUpload.resolve(["/uploads/new-photo.jpg"]));
     await waitFor(() =>
       expect(screen.getByText("Unable to save journal entry.")).toBeTruthy()
     );

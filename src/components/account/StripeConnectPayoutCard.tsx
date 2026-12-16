@@ -81,14 +81,22 @@ function remainingRequirementCount(status: StripeConnectPayoutStatus | null) {
 
 function coursePaymentDetail(status: StripeConnectPayoutStatus | null) {
   switch (status?.coursePayments?.status) {
-    case "ready": return "Course payments: Stripe capability ready.";
-    case "payout_setup_required": return "Course payments: Set up payouts first, then use that same account for course payments.";
-    case "not_requested": return "Course payments: Not set up. Payout readiness alone does not let you accept course payments.";
-    case "pending": return "Course payments: Setup or Stripe verification is still pending.";
-    case "restricted": return "Course payments: Stripe needs your attention. Resume setup to review its requirements.";
-    case "unsupported": return "Course payments: This account needs support review. Keep your existing Stripe account; do not create a replacement.";
-    case "review_required": return "Course payments: The earlier setup needs support review before another request.";
-    default: return "Course payments: Unable to verify. Refresh status; payout readiness is separate.";
+    case "ready":
+      return "Course payments: Stripe capability ready.";
+    case "payout_setup_required":
+      return "Course payments: Set up payouts first, then use that same account for course payments.";
+    case "not_requested":
+      return "Course payments: Not set up. Payout readiness alone does not let you accept course payments.";
+    case "pending":
+      return "Course payments: Setup or Stripe verification is still pending.";
+    case "restricted":
+      return "Course payments: Stripe needs your attention. Resume setup to review its requirements.";
+    case "unsupported":
+      return "Course payments: This account needs support review. Keep your existing Stripe account; do not create a replacement.";
+    case "review_required":
+      return "Course payments: The earlier setup needs support review before another request.";
+    default:
+      return "Course payments: Unable to verify. Refresh status; payout readiness is separate.";
   }
 }
 
@@ -110,7 +118,14 @@ export default function StripeConnectPayoutCard({
   const [courseUncertain, setCourseUncertain] = useState(false);
   const auth = useOptionalAuth();
   const identity = String(auth?.user?.id || auth?.user?._id || "");
-  const scope = useMemo(() => ({ active: true }), [enabled, identity, auth?.token, auth?.isHydrating]);
+  const scope = useMemo(
+    () => ({
+      active: true,
+      courseSessionReady:
+        enabled && Boolean(identity && auth?.token) && auth?.isHydrating !== true
+    }),
+    [enabled, identity, auth?.token, auth?.isHydrating]
+  );
   const currentScope = useRef(scope);
   if (currentScope.current !== scope) {
     currentScope.current.active = false;
@@ -185,8 +200,11 @@ export default function StripeConnectPayoutCard({
   const needsCountry = status !== null && !status.connected;
   const countrySelected = SELLER_COUNTRIES.some((item) => item.code === country);
   const actionDisabled = busy || loading || !status || (needsCountry && !countrySelected);
-  const courseAction = status?.connected && (status.coursePayments?.canStart || status.coursePayments?.canResume);
-  const courseDisabled = busy || loading || !courseConfirmed || courseUncertain || !auth?.token || !identity || auth?.isHydrating === true;
+  const courseAction =
+    status?.connected &&
+    (status.coursePayments?.canStart || status.coursePayments?.canResume);
+  const courseDisabled =
+    busy || loading || !courseConfirmed || courseUncertain || !scope.courseSessionReady;
 
   async function handleProviderAction() {
     if (actionDisabled) return;
@@ -233,17 +251,24 @@ export default function StripeConnectPayoutCard({
       if (!scope.active) return;
       setStatus(result.status);
       if (result.status.coursePayments?.status === "ready" && !result.url) {
-        setFeedback("Stripe reports the course-payment capability ready. No course was published and gifting was not enabled.");
+        setFeedback(
+          "Stripe reports the course-payment capability ready. No course was published and gifting was not enabled."
+        );
         return;
       }
-      if (!trustedStripeConnectUrl(result.url)) throw new Error("Course-payment setup link could not be verified.");
+      if (!trustedStripeConnectUrl(result.url))
+        throw new Error("Course-payment setup link could not be verified.");
       await openExternalUrl(result.url!);
       if (!scope.active) return;
-      setFeedback("Course-payment setup opened on your existing Stripe account. Refresh status when you return.");
+      setFeedback(
+        "Course-payment setup opened on your existing Stripe account. Refresh status when you return."
+      );
     } catch {
       if (!scope.active) return;
       setCourseUncertain(true);
-      setError("Course-payment setup could not be confirmed. Refresh Stripe status before retrying the same account. Do not create another account.");
+      setError(
+        "Course-payment setup could not be confirmed. Refresh Stripe status before retrying the same account. Do not create another account."
+      );
     } finally {
       if (inFlight.current === scope) inFlight.current = null;
       if (scope.active) setBusy(false);
@@ -298,14 +323,19 @@ export default function StripeConnectPayoutCard({
             <Text style={styles.statusLabel}>Course payments</Text>
             <Text style={styles.body}>{coursePaymentDetail(status)}</Text>
             <Text style={styles.note}>
-              Payment setup is optional for free courses. It does not approve every course or market, publish content, enable gifting, or change your plan or credits.
+              Payment setup is optional for free courses. It does not approve every course
+              or market, publish content, enable gifting, or change your plan or credits.
             </Text>
             {courseAction ? (
               <>
-                <Pressable accessibilityRole="checkbox"
+                <Pressable
+                  accessibilityRole="checkbox"
                   accessibilityLabel="I want to set up course payments on my existing Stripe account"
                   accessibilityHint="Select this option, then choose Set up course payments. Selecting it alone does not contact Stripe."
-                  accessibilityState={{ checked: courseConfirmed, disabled: busy || courseUncertain }}
+                  accessibilityState={{
+                    checked: courseConfirmed,
+                    disabled: busy || courseUncertain
+                  }}
                   aria-checked={courseConfirmed}
                   disabled={busy || courseUncertain}
                   onFocus={() => setCourseConfirmationFocused(true)}
@@ -315,26 +345,44 @@ export default function StripeConnectPayoutCard({
                     styles.courseConfirmation,
                     courseConfirmed && styles.courseConfirmationSelected,
                     courseConfirmationFocused && styles.courseConfirmationFocused
-                  ]}>
+                  ]}
+                >
                   <View
                     accessible={false}
                     accessibilityElementsHidden
                     importantForAccessibility="no-hide-descendants"
                     aria-hidden
                     testID="course-payment-confirmation-box"
-                    style={[styles.courseConfirmationBox, courseConfirmed && styles.courseConfirmationBoxSelected]}
+                    style={[
+                      styles.courseConfirmationBox,
+                      courseConfirmed && styles.courseConfirmationBoxSelected
+                    ]}
                   >
-                    {courseConfirmed ? <Text style={styles.courseConfirmationCheck}>✓</Text> : null}
+                    {courseConfirmed ? (
+                      <Text style={styles.courseConfirmationCheck}>✓</Text>
+                    ) : null}
                   </View>
                   <Text style={styles.courseConfirmationLabel}>
                     I want to set up course payments on my existing Stripe account.
                   </Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel={status?.coursePayments?.canResume ? "Resume course-payment setup" : "Set up course payments"}
-                  accessibilityState={{ disabled: courseDisabled }} disabled={courseDisabled}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    status?.coursePayments?.canResume
+                      ? "Resume course-payment setup"
+                      : "Set up course payments"
+                  }
+                  accessibilityState={{ disabled: courseDisabled }}
+                  disabled={courseDisabled}
                   onPress={() => void handleCourseSetup()}
-                  style={[styles.secondaryButton, courseDisabled && styles.disabled]}>
-                  <Text style={styles.secondaryButtonText}>{status?.coursePayments?.canResume ? "Resume course-payment setup" : "Set up course payments"}</Text>
+                  style={[styles.secondaryButton, courseDisabled && styles.disabled]}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    {status?.coursePayments?.canResume
+                      ? "Resume course-payment setup"
+                      : "Set up course payments"}
+                  </Text>
                 </Pressable>
               </>
             ) : null}
@@ -470,8 +518,20 @@ function createStyles(palette: ThemePalette) {
       width: 28
     },
     courseConfirmationBoxSelected: { backgroundColor: palette.accent },
-    courseConfirmationCheck: { color: palette.accentText, fontSize: 20, fontWeight: "900", lineHeight: 24 },
-    courseConfirmationLabel: { color: palette.text, flex: 1, flexShrink: 1, fontSize: 16, fontWeight: "700", lineHeight: 24 },
+    courseConfirmationCheck: {
+      color: palette.accentText,
+      fontSize: 20,
+      fontWeight: "900",
+      lineHeight: 24
+    },
+    courseConfirmationLabel: {
+      color: palette.text,
+      flex: 1,
+      flexShrink: 1,
+      fontSize: 16,
+      fontWeight: "700",
+      lineHeight: 24
+    },
     error: { color: palette.danger, fontWeight: "700", lineHeight: 20, marginTop: 10 },
     success: {
       color: palette.success,

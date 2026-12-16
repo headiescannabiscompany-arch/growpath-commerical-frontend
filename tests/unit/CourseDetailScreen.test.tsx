@@ -1,5 +1,6 @@
 import React from "react";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 import { Linking, StyleSheet } from "react-native";
 
 import CourseDetailScreen, {
@@ -223,7 +224,10 @@ describe("CourseDetailScreen learner player", () => {
     });
     mockOpenCourseDispute.mockResolvedValue({ accepted: true });
     mockRequestCourseRefund.mockResolvedValue({ accepted: true });
+    jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   });
+
+  afterEach(() => jest.restoreAllMocks());
 
   const publicCourseId = "6aa2f5c5d339157652995f10";
   const secondPublicCourseId = "6aa2f5c5d339157652995f11";
@@ -277,7 +281,7 @@ describe("CourseDetailScreen learner player", () => {
       mockEntitlements.ready = pending === "auth";
       mockLearningAccess.canViewCourses = false;
       const route = { params: { id: "course-1" } };
-      const screen = render(<CourseDetailScreen route={route} />);
+      const screen = await render(<CourseDetailScreen route={route} />);
       expect(screen.getByText("Loading course...")).toBeTruthy();
       expect(screen.queryByText("Course unavailable")).toBeNull();
       expect(mockGetCourse).not.toHaveBeenCalled();
@@ -287,15 +291,15 @@ describe("CourseDetailScreen learner player", () => {
       mockAuthState.isHydrating = false;
       mockEntitlements.ready = true;
       mockLearningAccess.canViewCourses = true;
-      await act(async () => screen.rerender(<CourseDetailScreen route={route} />));
+      await screen.rerender(<CourseDetailScreen route={route} />);
       expect(await screen.findByText("Living Soil Course")).toBeTruthy();
       expect(mockGetCourse).toHaveBeenCalledTimes(1);
     }
   );
 
-  it("retains a true settled denial and starts no detail requests", () => {
+  it("retains a true settled denial and starts no detail requests", async () => {
     mockLearningAccess.canViewCourses = false;
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
     expect(
       screen.getByText("Course access is not available for this account.")
     ).toBeTruthy();
@@ -308,19 +312,17 @@ describe("CourseDetailScreen learner player", () => {
     mockEntitlements.ready = false;
     mockEntitlements.bootstrapError = "Unavailable account service";
     const route = { params: { id: "course-1" } };
-    const screen = render(<CourseDetailScreen route={route} />);
+    const screen = await render(<CourseDetailScreen route={route} />);
     expect(screen.getByText(/Unable to verify course access/)).toBeTruthy();
     expect(screen.queryByText("Loading course...")).toBeNull();
     expect(mockGetCourse).not.toHaveBeenCalled();
     expect(mockRetryMe).not.toHaveBeenCalled();
-    await act(async () =>
-      fireEvent.press(screen.getByRole("button", { name: "Retry course access" }))
-    );
+    await fireEvent.press(screen.getByRole("button", { name: "Retry course access" }));
     expect(mockRetryMe).toHaveBeenCalledTimes(1);
     expect(mockGetCourse).not.toHaveBeenCalled();
     mockEntitlements.ready = true;
     mockEntitlements.bootstrapError = null;
-    await act(async () => screen.rerender(<CourseDetailScreen route={route} />));
+    await screen.rerender(<CourseDetailScreen route={route} />);
     expect(await screen.findByText("Living Soil Course")).toBeTruthy();
   });
 
@@ -328,11 +330,11 @@ describe("CourseDetailScreen learner player", () => {
     "does not erase ready detail during background account %s",
     async (meStatus) => {
       const route = { params: { id: "course-1" } };
-      const screen = render(<CourseDetailScreen route={route} />);
+      const screen = await render(<CourseDetailScreen route={route} />);
       await screen.findByText("Living Soil Course");
       const calls = mockGetCourse.mock.calls.length;
       mockAuthState.meStatus = meStatus;
-      await act(async () => screen.rerender(<CourseDetailScreen route={route} />));
+      await screen.rerender(<CourseDetailScreen route={route} />);
       expect(screen.getByText("Living Soil Course")).toBeTruthy();
       expect(screen.queryByText("Loading course...")).toBeNull();
       expect(mockGetCourse).toHaveBeenCalledTimes(calls);
@@ -348,18 +350,21 @@ describe("CourseDetailScreen learner player", () => {
         })
     );
     const route = { params: { id: "course-1" } };
-    const screen = render(<CourseDetailScreen route={route} />);
-    await waitFor(() => expect(mockGetCourse).toHaveBeenCalledTimes(1));
-    mockEntitlements.ready = false;
-    await act(async () => screen.rerender(<CourseDetailScreen route={route} />));
-    await act(async () =>
-      resolveCourse({ ...freeCourse, title: "Earlier private course" })
-    );
+    const screen = await render(<CourseDetailScreen route={route} />);
+    try {
+      await waitFor(() => expect(mockGetCourse).toHaveBeenCalledTimes(1));
+      mockEntitlements.ready = false;
+      await screen.rerender(<CourseDetailScreen route={route} />);
+    } finally {
+      await act(async () =>
+        resolveCourse?.({ ...freeCourse, title: "Earlier private course" })
+      );
+    }
     expect(screen.getByText("Loading course...")).toBeTruthy();
     expect(screen.queryByText("Earlier private course")).toBeNull();
     expect(mockGetCourse).toHaveBeenCalledTimes(1);
     mockEntitlements.ready = true;
-    await act(async () => screen.rerender(<CourseDetailScreen route={route} />));
+    await screen.rerender(<CourseDetailScreen route={route} />);
     expect(await screen.findByText("Living Soil Course")).toBeTruthy();
     expect(screen.queryByText("Earlier private course")).toBeNull();
   });
@@ -377,7 +382,7 @@ describe("CourseDetailScreen learner player", () => {
     mockGetReviews.mockResolvedValue([
       { id: "review-1", rating: 5, text: "Public review" }
     ]);
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: "requested-course-alias" } }} />
     );
 
@@ -398,11 +403,11 @@ describe("CourseDetailScreen learner player", () => {
       "Lesson Build the mix locked until payment is confirmed"
     );
     expect(locked).toBeDisabled();
-    fireEvent.press(locked);
+    await fireEvent.press(locked);
     expect(screen.queryByText("Mix it.")).toBeNull();
     expectNoPrivateReads();
 
-    fireEvent.press(screen.getByLabelText("Sign in to continue with this course"));
+    await fireEvent.press(screen.getByLabelText("Sign in to continue with this course"));
     expect(mockPush).toHaveBeenCalledWith(
       `/login?next=${encodeURIComponent(`/courses?courseId=${publicCourseId}`)}`
     );
@@ -412,12 +417,12 @@ describe("CourseDetailScreen learner player", () => {
   it("retains an intentionally public free preview without learner controls or private reads", async () => {
     signOut();
     mockGetCourse.mockResolvedValue(publishedCourse());
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: publicCourseId } }} />
     );
     await screen.findByText("Living Soil Course");
     expect(screen.getByText("Worksheet")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Open lesson Build the mix"));
+    await fireEvent.press(screen.getByLabelText("Open lesson Build the mix"));
     expect(await screen.findByText("Mix it.")).toBeTruthy();
     expect(screen.queryByLabelText("Private lesson notes")).toBeNull();
     expect(screen.queryByText("Mark Complete")).toBeNull();
@@ -441,10 +446,10 @@ describe("CourseDetailScreen learner player", () => {
   ])("falls back to plain login for an invalid saved identity: %p", async (id) => {
     signOut();
     mockGetCourse.mockResolvedValue(publishedCourse({ id }));
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: publicCourseId } }} />
     );
-    fireEvent.press(await screen.findByLabelText("Sign in to continue with this course"));
+    await fireEvent.press(await screen.findByLabelText("Sign in to continue with this course"));
     expect(mockPush).toHaveBeenCalledWith("/login");
     expectNoPrivateReads();
     expectNoLearnerMutations();
@@ -454,7 +459,7 @@ describe("CourseDetailScreen learner player", () => {
     mockAuthState.isHydrating = true;
     mockGetCourse.mockResolvedValue(publishedCourse({ priceCents: 2500 }));
     mockGetEnrollmentStatus.mockResolvedValue({ enrolled: false });
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: publicCourseId } }} />
     );
     expect(screen.getByText("Loading course...")).toBeTruthy();
@@ -463,9 +468,7 @@ describe("CourseDetailScreen learner player", () => {
     expectNoPrivateReads();
 
     mockAuthState.isHydrating = false;
-    await act(async () => {
-      screen.rerender(<CourseDetailScreen route={{ params: { id: publicCourseId } }} />);
-    });
+    await screen.rerender(<CourseDetailScreen route={{ params: { id: publicCourseId } }} />);
     expect(await screen.findByText("Start Checkout")).toBeTruthy();
     expect(mockGetEnrollmentStatus).toHaveBeenCalledWith(publicCourseId);
     expectNoLearnerMutations();
@@ -477,19 +480,17 @@ describe("CourseDetailScreen learner player", () => {
       signOut();
       mockGetCourse.mockResolvedValue(publishedCourse({ priceCents }));
       mockGetEnrollmentStatus.mockResolvedValue({ enrolled: false });
-      const screen = render(
+      const screen = await render(
         <CourseDetailScreen route={{ params: { id: publicCourseId } }} />
       );
-      fireEvent.press(
+      await fireEvent.press(
         await screen.findByLabelText("Sign in to continue with this course")
       );
       mockViewerId = "new-learner";
       Object.assign(mockAuthState, { isAuthed: true, token: "new-learner-token" });
-      await act(async () => {
-        screen.rerender(
-          <CourseDetailScreen route={{ params: { id: publicCourseId } }} />
-        );
-      });
+      await screen.rerender(
+        <CourseDetailScreen route={{ params: { id: publicCourseId } }} />
+      );
       expect(
         await screen.findByText(priceCents ? "Start Checkout" : "Enroll")
       ).toBeTruthy();
@@ -514,36 +515,37 @@ describe("CourseDetailScreen learner player", () => {
           notes: [{ lessonId: "lesson-1", note: "Old private note" }]
         })
         .mockResolvedValue({ notes: [] });
-      const screen = render(
+      const screen = await render(
         <CourseDetailScreen route={{ params: { id: publicCourseId } }} />
       );
-      await waitFor(() => expect(mockGetCourse).toHaveBeenCalledTimes(1));
-      const nextId = boundary === "course" ? secondPublicCourseId : publicCourseId;
-      if (boundary === "sign-out") signOut();
-      if (boundary === "viewer") mockViewerId = "learner-2";
-      if (boundary === "token") mockAuthState.token = "renewed-token";
-      mockGetCourse.mockResolvedValue(
-        publishedCourse({
-          id: nextId,
-          title: "Current public course",
-          priceCents: 2500,
-          lessons: [{ id: "current-lesson", title: "Current lesson" }]
-        })
-      );
-      await act(async () => {
-        screen.rerender(<CourseDetailScreen route={{ params: { id: nextId } }} />);
-      });
-      expect(await screen.findByText("Current public course")).toBeTruthy();
-      await act(async () => {
-        oldLoad.resolve(
+      try {
+        await waitFor(() => expect(mockGetCourse).toHaveBeenCalledTimes(1));
+        const nextId = boundary === "course" ? secondPublicCourseId : publicCourseId;
+        if (boundary === "sign-out") signOut();
+        if (boundary === "viewer") mockViewerId = "learner-2";
+        if (boundary === "token") mockAuthState.token = "renewed-token";
+        mockGetCourse.mockResolvedValue(
           publishedCourse({
-            title: "Old private course",
-            _viewerHasAccess: true,
-            _viewerOwnsCourse: true,
-            priceCents: 2500
+            id: nextId,
+            title: "Current public course",
+            priceCents: 2500,
+            lessons: [{ id: "current-lesson", title: "Current lesson" }]
           })
         );
-      });
+        await screen.rerender(<CourseDetailScreen route={{ params: { id: nextId } }} />);
+        expect(await screen.findByText("Current public course")).toBeTruthy();
+      } finally {
+        await act(async () => {
+          oldLoad.resolve(
+            publishedCourse({
+              title: "Old private course",
+              _viewerHasAccess: true,
+              _viewerOwnsCourse: true,
+              priceCents: 2500
+            })
+          );
+        });
+      }
       expect(screen.queryByText("Old private course")).toBeNull();
       expect(screen.queryByText("Creator pricing")).toBeNull();
       expect(screen.queryByDisplayValue("Old private note")).toBeNull();
@@ -557,36 +559,51 @@ describe("CourseDetailScreen learner player", () => {
 
   it("clears an open private lesson on sign-out and ignores stale handlers and payment refresh", async () => {
     mockGetCourse.mockResolvedValue(publishedCourse({ priceCents: 2500 }));
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: publicCourseId } }} />
     );
     await screen.findByText("Living Soil Course");
-    fireEvent.press(screen.getByLabelText("Open lesson Build the mix"));
+    await fireEvent.press(screen.getByLabelText("Open lesson Build the mix"));
     await screen.findByDisplayValue("Existing note");
-    let noteButton: any = screen.getByText("Save Note");
-    while (noteButton && typeof noteButton.props.onPress !== "function") {
-      noteButton = noteButton.parent;
-    }
-    const noteHandler = noteButton?.props.onPress;
+    const { handler: noteHandler } = findEventHandler(screen.getByText("Save Note"), "press", {
+      bubbles: true
+    });
     expect(noteHandler).toEqual(expect.any(Function));
+    const { handler: refreshHandler } = findEventHandler(screen.getByText("Refresh Status"), "press", {
+      bubbles: true
+    });
+    expect(refreshHandler).toEqual(expect.any(Function));
     const oldPayment = deferred();
     const oldStatus = deferred();
+    const paymentReadIndex = mockGetCoursePaymentStatus.mock.calls.length;
+    const enrollmentReadIndex = mockGetEnrollmentStatus.mock.calls.length;
     mockGetCoursePaymentStatus.mockReturnValueOnce(oldPayment.promise);
     mockGetEnrollmentStatus.mockReturnValueOnce(oldStatus.promise);
-    fireEvent.press(screen.getByText("Refresh Status"));
-    signOut();
-    await act(async () => {
-      screen.rerender(<CourseDetailScreen route={{ params: { id: publicCourseId } }} />);
-    });
-    await screen.findByLabelText("Sign in to continue with this course");
-    await act(async () => {
-      await noteHandler();
-      oldPayment.resolve({ paymentStatus: "paid" });
-      oldStatus.resolve({
-        enrolled: true,
-        progress: { completedLessonIds: ["lesson-1"] }
+    let refresh: unknown;
+    try {
+      await act(() => {
+        refresh = refreshHandler!();
       });
-    });
+      expect(mockGetCoursePaymentStatus).toHaveBeenNthCalledWith(paymentReadIndex + 1, publicCourseId);
+      expect(mockGetCoursePaymentStatus.mock.results[paymentReadIndex]?.value).toBe(oldPayment.promise);
+      expect(mockGetEnrollmentStatus).toHaveBeenNthCalledWith(enrollmentReadIndex + 1, publicCourseId);
+      expect(mockGetEnrollmentStatus.mock.results[enrollmentReadIndex]?.value).toBe(oldStatus.promise);
+      signOut();
+      await screen.rerender(<CourseDetailScreen route={{ params: { id: publicCourseId } }} />);
+      await screen.findByLabelText("Sign in to continue with this course");
+      await act(async () => {
+        await noteHandler!();
+      });
+    } finally {
+      await act(async () => {
+        oldPayment.resolve({ paymentStatus: "paid" });
+        oldStatus.resolve({
+          enrolled: true,
+          progress: { completedLessonIds: ["lesson-1"] }
+        });
+        await refresh;
+      });
+    }
     expect(screen.queryByDisplayValue("Existing note")).toBeNull();
     expect(screen.queryByText("Mix it.")).toBeNull();
     expect(screen.queryByText("Purchase Status")).toBeNull();
@@ -599,7 +616,7 @@ describe("CourseDetailScreen learner player", () => {
 
   it("never trusts privileged embedded catalog hints when the fresh detail cannot load", async () => {
     mockGetCourse.mockRejectedValue(new Error("Fresh course denied"));
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen
         route={{
           params: {
@@ -616,7 +633,7 @@ describe("CourseDetailScreen learner player", () => {
   });
 
   it("rejects an ID-less privileged initial course instead of displaying unverified content", async () => {
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen
         route={{
           params: {
@@ -661,9 +678,9 @@ describe("CourseDetailScreen learner player", () => {
         Promise.resolve(path === "/api/courses" ? [course] : [])
       );
       mockGetCourse.mockResolvedValue(course);
-      const screen = render(<CoursesScreen />);
+      const screen = await render(<CoursesScreen />);
       expect(await screen.findByText("Published course catalog")).toBeTruthy();
-      fireEvent.press(await screen.findByText("Open details"));
+      await fireEvent.press(await screen.findByText("Open details"));
       expect(
         await screen.findByLabelText("Sign in to continue with this course")
       ).toBeTruthy();
@@ -677,7 +694,7 @@ describe("CourseDetailScreen learner player", () => {
       expect(mockApiRequest.mock.calls.some(([path]) => /\/mine/.test(path))).toBe(false);
       expectNoPrivateReads();
       expectNoLearnerMutations();
-      fireEvent.press(screen.getByLabelText("Sign in to continue with this course"));
+      await fireEvent.press(screen.getByLabelText("Sign in to continue with this course"));
       expect(mockPush).toHaveBeenCalledWith(
         `/login?next=${encodeURIComponent(`/courses?courseId=${publicCourseId}`)}`
       );
@@ -687,7 +704,7 @@ describe("CourseDetailScreen learner player", () => {
   it("renders a loaded course with Night palette surfaces and keeps Day styles palette-driven", async () => {
     const nightPalette = getThemePalette("night", "dark");
     const dayPalette = getThemePalette("day", "light");
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
 
     const title = await screen.findByText("Living Soil Course");
     expect(
@@ -697,10 +714,14 @@ describe("CourseDetailScreen learner player", () => {
     });
     const reportTitle = screen.getByText("Report Course");
     const reportInput = screen.getByLabelText("Course report reason");
+    const reportPanel = reportTitle.parent;
+    if (!reportPanel || within(reportPanel).getByLabelText("Course report reason") !== reportInput) {
+      throw new Error("The report heading and reason must belong to the same card.");
+    }
 
     expect(StyleSheet.flatten(title.props.style).color).toBe(nightPalette.text);
     expect(
-      StyleSheet.flatten(reportTitle.parent?.parent?.props.style).backgroundColor
+      StyleSheet.flatten(reportPanel.props.style).backgroundColor
     ).toBe(nightPalette.surface);
     expect(StyleSheet.flatten(reportInput.props.style)).toEqual(
       expect.objectContaining({
@@ -735,7 +756,7 @@ describe("CourseDetailScreen learner player", () => {
   });
 
   it("shows progress, resources, discussion, products, AI, and persistent notes", async () => {
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Course")).toBeTruthy(), {
       timeout: 15000
@@ -747,20 +768,20 @@ describe("CourseDetailScreen learner player", () => {
     expect(screen.getByText("Ask AI About This Course")).toBeTruthy();
     expect(screen.getByText("Living Soil Q&A")).toBeTruthy();
     expect(screen.getByText(/6 notification checkpoints/)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Open GrowPath Schedule for course lives"));
+    await fireEvent.press(screen.getByLabelText("Open GrowPath Schedule for course lives"));
     expect(mockPush).toHaveBeenCalledWith("/home/schedule");
-    fireEvent.press(screen.getByLabelText("Open Notification Center for course lives"));
+    await fireEvent.press(screen.getByLabelText("Open Notification Center for course lives"));
     expect(mockPush).toHaveBeenCalledWith("/home/notifications");
 
-    fireEvent.press(screen.getByText("Open Lesson"));
+    await fireEvent.press(screen.getByText("Open Lesson"));
     await waitFor(() => expect(screen.getByDisplayValue("Existing note")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Private lesson notes"), "Updated note");
-    fireEvent.press(screen.getByText("Save Note"));
+    await fireEvent.changeText(screen.getByLabelText("Private lesson notes"), "Updated note");
+    await fireEvent.press(screen.getByText("Save Note"));
 
     await waitFor(() =>
       expect(mockSaveNote).toHaveBeenCalledWith("course-1", "lesson-1", "Updated note")
     );
-    fireEvent.press(screen.getByText("Ask AI About This Lesson"));
+    await fireEvent.press(screen.getByText("Ask AI About This Lesson"));
     expect(mockPush).toHaveBeenCalledWith(expect.stringContaining("courseId=course-1"));
   });
 
@@ -780,14 +801,14 @@ describe("CourseDetailScreen learner player", () => {
       ]
     });
     const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
 
     await screen.findByText("Living Soil Course");
     expect(screen.getByText("Text  Documents")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Open lesson Build the mix"));
+    await fireEvent.press(screen.getByLabelText("Open lesson Build the mix"));
 
-    fireEvent.press(await screen.findByLabelText("Open lesson document 1 of 2"));
-    fireEvent.press(screen.getByLabelText("Open lesson document 2 of 2"));
+    await fireEvent.press(await screen.findByLabelText("Open lesson document 1 of 2"));
+    await fireEvent.press(screen.getByLabelText("Open lesson document 2 of 2"));
 
     await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(2));
     expect(openUrl).toHaveBeenNthCalledWith(1, firstDocument);
@@ -816,11 +837,11 @@ describe("CourseDetailScreen learner player", () => {
         : Promise.resolve({ sessionIds: [] })
     );
     const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
 
     await screen.findByText("Living Soil Course");
-    fireEvent.press(screen.getByLabelText("Open lesson Protected lesson"));
-    fireEvent.press(await screen.findByText("Open PDF lesson"));
+    await fireEvent.press(screen.getByLabelText("Open lesson Protected lesson"));
+    await fireEvent.press(await screen.findByText("Open PDF lesson"));
 
     await waitFor(() =>
       expect(openUrl).toHaveBeenCalledWith(`https://api.growpath.test${signedDocument}`)
@@ -846,33 +867,36 @@ describe("CourseDetailScreen learner player", () => {
           : Promise.resolve({ sessionIds: [] })
       );
       const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-      const screen = render(
+      const screen = await render(
         <CourseDetailScreen route={{ params: { id: "course-1" } }} />
       );
-      fireEvent.press(await screen.findByText("Open Resource", {}, { timeout: 15000 }));
-      await waitFor(() =>
-        expect(mockApiRequest).toHaveBeenCalledWith(
-          resourcePath.replace("/file", "/access"),
-          { invalidateOn401: false }
-        )
-      );
-      if (boundary === "sign-out") signOut();
-      if (boundary === "viewer") mockViewerId = "learner-2";
-      if (boundary === "token") mockAuthState.token = "replacement-token";
-      if (boundary === "workspace") mockEntitlements.mode = "facility";
-      if (boundary === "role") mockEntitlements.facilityRole = "VIEWER";
-      await act(async () => {
-        if (boundary === "unmount") screen.unmount();
-        else
-          screen.rerender(
+      const open = fireEvent.press(await screen.findByText("Open Resource", {}, { timeout: 15000 }));
+      try {
+        await waitFor(() =>
+          expect(mockApiRequest).toHaveBeenCalledWith(
+            resourcePath.replace("/file", "/access"),
+            { invalidateOn401: false }
+          )
+        );
+        if (boundary === "sign-out") signOut();
+        if (boundary === "viewer") mockViewerId = "learner-2";
+        if (boundary === "token") mockAuthState.token = "replacement-token";
+        if (boundary === "workspace") mockEntitlements.mode = "facility";
+        if (boundary === "role") mockEntitlements.facilityRole = "VIEWER";
+        if (boundary === "unmount") await screen.unmount();
+        else {
+          await screen.rerender(
             <CourseDetailScreen
               route={{ params: { id: boundary === "course" ? "course-2" : "course-1" } }}
             />
           );
-      });
-      await act(async () => {
-        pendingAccess.resolve({ url: `${resourcePath}?access=synthetic-expiring-link` });
-      });
+        }
+      } finally {
+        await act(async () => {
+          pendingAccess.resolve({ url: `${resourcePath}?access=synthetic-expiring-link` });
+          await open;
+        });
+      }
       expect(openUrl).not.toHaveBeenCalled();
       expectNoLearnerMutations();
     }
@@ -893,13 +917,13 @@ describe("CourseDetailScreen learner player", () => {
         : Promise.resolve({ url: `${resourcePath}?access=synthetic-expiring-link` });
     });
     const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
-    fireEvent.press(await screen.findByText("Open Resource", {}, { timeout: 15000 }));
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    await fireEvent.press(await screen.findByText("Open Resource", {}, { timeout: 15000 }));
     expect(
       await screen.findByText("Document access unavailable. Try again.")
     ).toBeTruthy();
     expect(openUrl).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByText("Open Resource"));
+    await fireEvent.press(screen.getByText("Open Resource"));
     await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(1));
     expect(openUrl).toHaveBeenCalledWith(
       `https://api.growpath.test${resourcePath}?access=synthetic-expiring-link`
@@ -920,11 +944,11 @@ describe("CourseDetailScreen learner player", () => {
         }
       ]
     });
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
-    fireEvent.press(await screen.findByText("Open Discussion", {}, { timeout: 15000 }));
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    await fireEvent.press(await screen.findByText("Open Discussion", {}, { timeout: 15000 }));
     expect(mockPush).toHaveBeenLastCalledWith("/forum/post/64f000000000000000000991");
-    fireEvent.press(screen.getByLabelText("Open lesson Discuss the worksheet"));
-    fireEvent.press(await screen.findByText("Discuss This Lesson"));
+    await fireEvent.press(screen.getByLabelText("Open lesson Discuss the worksheet"));
+    await fireEvent.press(await screen.findByText("Discuss This Lesson"));
     expect(mockPush).toHaveBeenLastCalledWith("/forum/post/64f000000000000000000992");
     expectNoLearnerMutations();
   });
@@ -951,10 +975,10 @@ describe("CourseDetailScreen learner player", () => {
         ? Promise.resolve({ url: signedImage })
         : Promise.resolve({ sessionIds: [] })
     );
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
 
     await screen.findByText("Living Soil Course");
-    fireEvent.press(screen.getByLabelText("Open lesson Protected image lesson"));
+    await fireEvent.press(screen.getByLabelText("Open lesson Protected image lesson"));
 
     const image = await screen.findByLabelText("Protected image lesson image 1");
     expect(image.props.source).toEqual({
@@ -980,12 +1004,12 @@ describe("CourseDetailScreen learner player", () => {
       ]
     });
     const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
 
     await screen.findByText("Living Soil Course");
     expect(screen.getByText("Text  Documents")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Open lesson Build the mix"));
-    fireEvent.press(await screen.findByText("Open PDF lesson"));
+    await fireEvent.press(screen.getByLabelText("Open lesson Build the mix"));
+    await fireEvent.press(await screen.findByText("Open PDF lesson"));
 
     await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(1));
     expect(openUrl).toHaveBeenCalledWith(legacyPdf);
@@ -994,10 +1018,10 @@ describe("CourseDetailScreen learner player", () => {
   it("opens the Expo lesson editor when legacy navigation is unavailable", async () => {
     Object.assign(mockLearningAccess, { canCreateCourses: true });
     mockGetCourse.mockResolvedValue({ ...freeCourse, creatorId: mockViewerId });
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Course")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Edit lesson Build the mix"));
+    await fireEvent.press(screen.getByLabelText("Edit lesson Build the mix"));
 
     expect(mockPush).toHaveBeenCalledWith(
       "/courses/edit-lesson?lessonId=lesson-1&courseId=course-1&from=%2Fcourses%3FcourseId%3Dcourse-1"
@@ -1014,7 +1038,7 @@ describe("CourseDetailScreen learner player", () => {
       _viewerOwnsCourse: true,
       isPublished: true
     });
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
     await screen.findByText("Unpublish this course before adding or editing lessons.");
     expect(screen.queryByLabelText("Add course lesson")).toBeNull();
     expect(screen.queryByLabelText("Edit lesson Build the mix")).toBeNull();
@@ -1039,7 +1063,7 @@ describe("CourseDetailScreen learner player", () => {
         paymentStatus: enrolled ? "paid" : "not_started"
       });
 
-      const screen = render(
+      const screen = await render(
         <CourseDetailScreen route={{ params: { id: "course-1" } }} />
       );
 
@@ -1072,7 +1096,7 @@ describe("CourseDetailScreen learner player", () => {
       Object.assign(mockLearningAccess, { canCreateCourses });
       mockGetCourse.mockResolvedValue({ ...freeCourse, ...ownerFields });
 
-      const screen = render(
+      const screen = await render(
         <CourseDetailScreen route={{ params: { id: "course-1" } }} />
       );
 
@@ -1082,7 +1106,7 @@ describe("CourseDetailScreen learner player", () => {
       if (canCreateCourses) {
         expect(add).toBeTruthy();
         expect(edit).toBeTruthy();
-        fireEvent.press(add!);
+        await fireEvent.press(add!);
         expect(mockPush).toHaveBeenCalledWith(
           "/courses/add-lesson?courseId=course-1&from=%2Fhome%2Fpersonal%2Fcourses"
         );
@@ -1095,13 +1119,13 @@ describe("CourseDetailScreen learner player", () => {
   );
 
   it("exposes an operable course report path with exact content context", async () => {
-    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
     await waitFor(() => expect(screen.getByText("Living Soil Course")).toBeTruthy());
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course report reason"),
       "Production report-path verification."
     );
-    fireEvent.press(screen.getByRole("button", { name: "Submit course report" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Submit course report" }));
     await waitFor(() =>
       expect(mockSubmitReport).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1138,7 +1162,7 @@ describe("CourseDetailScreen learner player", () => {
     });
     mockGetCourse.mockResolvedValue(course);
     mockGetEnrollmentStatus.mockResolvedValue({ enrolled: false });
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: publicCourseId } }} />
     );
     expect(await screen.findByText(`${label} | published`)).toBeTruthy();
@@ -1167,7 +1191,7 @@ describe("CourseDetailScreen learner player", () => {
       disputeStatus: "none"
     });
 
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: "course-paid" } }} />
     );
 
@@ -1209,7 +1233,7 @@ describe("CourseDetailScreen learner player", () => {
       disputeReportStatus: "none"
     });
 
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: "course-paid" } }} />
     );
 
@@ -1219,11 +1243,11 @@ describe("CourseDetailScreen learner player", () => {
     expect(screen.queryByText("Open Dispute")).toBeNull();
     expect(screen.getByText("Report Payment Issue")).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Course payment issue"),
       "I do not recognize this payment."
     );
-    fireEvent.press(screen.getByText("Report Payment Issue"));
+    await fireEvent.press(screen.getByText("Report Payment Issue"));
 
     await waitFor(() =>
       expect(mockOpenCourseDispute).toHaveBeenCalledWith("course-paid", {
@@ -1264,7 +1288,7 @@ describe("CourseDetailScreen learner player", () => {
         disputeStatus: "none",
         disputeReportStatus: state
       });
-      const screen = render(
+      const screen = await render(
         <CourseDetailScreen route={{ params: { id: "course-paid" } }} />
       );
 
@@ -1272,7 +1296,7 @@ describe("CourseDetailScreen learner player", () => {
       expect(screen.getByText(label)).toBeTruthy();
       const report = screen.getByLabelText("Submit course payment issue report");
       expect(report).toBeDisabled();
-      fireEvent.press(report);
+      await fireEvent.press(report);
       expect(mockOpenCourseDispute).not.toHaveBeenCalled();
     }
   );
@@ -1305,13 +1329,13 @@ describe("CourseDetailScreen learner player", () => {
       return Promise.resolve({ published: false, course: ownerCourse });
     });
 
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: "course-owner" } }} />
     );
 
     await waitFor(() => expect(screen.getByText("Owner Course")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Edit course price USD"), "2.00");
-    fireEvent.press(screen.getByLabelText("Save course fee"));
+    await fireEvent.changeText(screen.getByLabelText("Edit course price USD"), "2.00");
+    await fireEvent.press(screen.getByLabelText("Save course fee"));
     await waitFor(() =>
       expect(mockUpdateCourse).toHaveBeenCalledWith("course-owner", {
         priceCents: 200,
@@ -1321,11 +1345,11 @@ describe("CourseDetailScreen learner player", () => {
       })
     );
 
-    fireEvent.press(await screen.findByText("Publish Course"));
+    await fireEvent.press(await screen.findByText("Publish Course"));
     await waitFor(() => expect(mockPublishCourse).toHaveBeenCalledWith("course-owner"));
     expect(await screen.findByText("Unpublish Course")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Unpublish Course"));
+    await fireEvent.press(screen.getByText("Unpublish Course"));
     await waitFor(() => expect(mockUnpublishCourse).toHaveBeenCalledWith("course-owner"));
     expect(await screen.findByText("Publish Course")).toBeTruthy();
     expect(screen.queryByText("Submit for Review")).toBeNull();
@@ -1349,7 +1373,7 @@ describe("CourseDetailScreen learner player", () => {
       lessons: [{ id: "commercial-lesson", title: "Projected lesson", content: "Ready" }]
     });
 
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: "commercial-course" } }} />
     );
 
@@ -1361,7 +1385,7 @@ describe("CourseDetailScreen learner player", () => {
     expect(screen.queryByText("Unpublish Course")).toBeNull();
     expect(screen.queryByText("Archive draft course")).toBeNull();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Manage course in Commercial workspace" })
     );
     expect(mockPush).toHaveBeenCalledWith("/home/commercial/courses/commercial-course");
@@ -1407,7 +1431,7 @@ describe("CourseDetailScreen learner player", () => {
       archive: jest.fn()
     };
 
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen
         route={{ params: { id: "facility-course", course: facilityCourse } }}
         facilityWorkspace={{
@@ -1425,16 +1449,16 @@ describe("CourseDetailScreen learner player", () => {
     expect(screen.getByText("100/100")).toBeTruthy();
     const addLesson = screen.getByRole("button", { name: "Add course lesson" });
     expect(addLesson).toBeDisabled();
-    fireEvent.press(addLesson);
+    await fireEvent.press(addLesson);
     expect(mockPush).not.toHaveBeenCalledWith(
       expect.stringContaining("action=add-lesson")
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("radio", { name: "Set course audience to Public Catalog" })
     );
-    fireEvent.changeText(screen.getByLabelText("Edit course price USD"), "12.00");
-    fireEvent.press(screen.getByLabelText("Save course fee"));
+    await fireEvent.changeText(screen.getByLabelText("Edit course price USD"), "12.00");
+    await fireEvent.press(screen.getByLabelText("Save course fee"));
     await waitFor(() =>
       expect(facilityApi.update).toHaveBeenCalledWith("facility-course", {
         priceCents: 1200,
@@ -1446,10 +1470,10 @@ describe("CourseDetailScreen learner player", () => {
     );
     expect(await screen.findByText("Course fee saved: $12.00.")).toBeTruthy();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("radio", { name: "Set course audience to Unlisted Link" })
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Save Facility course audience" })
     );
     await waitFor(() =>
@@ -1460,10 +1484,10 @@ describe("CourseDetailScreen learner player", () => {
     expect(
       await screen.findByText("Facility course audience saved: Unlisted Link.")
     ).toBeTruthy();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("radio", { name: "Set course audience to Public Catalog" })
     );
-    fireEvent.press(screen.getByText("Publish Course"));
+    await fireEvent.press(screen.getByText("Publish Course"));
     await waitFor(() =>
       expect(facilityApi.publish).toHaveBeenCalledWith("facility-course", {
         visibility: "public"
@@ -1524,7 +1548,7 @@ describe("CourseDetailScreen learner player", () => {
       cancelLiveRsvp: jest.fn()
     };
 
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen
         route={{ params: { id: "facility-published", course: facilityCourse } }}
         facilityWorkspace={{
@@ -1542,7 +1566,7 @@ describe("CourseDetailScreen learner player", () => {
     expect(screen.queryByText("Start Checkout")).toBeNull();
     expect(screen.queryByText("Enroll")).toBeNull();
 
-    fireEvent.press(screen.getByRole("button", { name: "RSVP to Facility Q&A" }));
+    await fireEvent.press(screen.getByRole("button", { name: "RSVP to Facility Q&A" }));
     await waitFor(() =>
       expect(facilityApi.rsvpLive).toHaveBeenCalledWith(
         "facility-published",
@@ -1550,10 +1574,10 @@ describe("CourseDetailScreen learner player", () => {
       )
     );
 
-    fireEvent.press(screen.getByRole("button", { name: "Open lesson Safety lesson" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Open lesson Safety lesson" }));
     expect(await screen.findByDisplayValue("My Facility note")).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Private lesson notes"), "Updated note");
-    fireEvent.press(screen.getByText("Save Note"));
+    await fireEvent.changeText(screen.getByLabelText("Private lesson notes"), "Updated note");
+    await fireEvent.press(screen.getByText("Save Note"));
     await waitFor(() =>
       expect(facilityApi.saveLearnerNote).toHaveBeenCalledWith(
         "facility-published",
@@ -1562,7 +1586,7 @@ describe("CourseDetailScreen learner player", () => {
       )
     );
     expect(await screen.findByText("Private lesson note saved.")).toBeTruthy();
-    fireEvent.press(screen.getByText("Mark Complete"));
+    await fireEvent.press(screen.getByText("Mark Complete"));
     await waitFor(() =>
       expect(facilityApi.completeLesson).toHaveBeenCalledWith(
         "facility-published",
@@ -1600,15 +1624,15 @@ describe("CourseDetailScreen learner player", () => {
   }
 
   async function openFacilityRouteLesson(
-    screen: ReturnType<typeof render>,
+    screen: Awaited<ReturnType<typeof render>>,
     title: string
   ) {
-    fireEvent.press(await screen.findByText(title));
-    fireEvent.press(
+    await fireEvent.press(await screen.findByText(title));
+    await fireEvent.press(
       await screen.findByRole("button", { name: "Open lesson Safety lesson" })
     );
     expect(await screen.findByDisplayValue("Current requester note")).toBeTruthy();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Private lesson notes"),
       "Unsaved lesson note"
     );
@@ -1616,14 +1640,12 @@ describe("CourseDetailScreen learner player", () => {
 
   it("keeps the open Facility lesson and unsaved note through unrelated context rerenders", async () => {
     const course = setupFacilityRoute();
-    const screen = render(<FacilityCoursesRoute />);
+    const screen = await render(<FacilityCoursesRoute />);
     await openFacilityRouteLesson(screen, course.title);
     const listCalls = mockFacilityList.mock.calls.length;
     const detailCalls = mockFacilityGet.mock.calls.length;
 
-    await act(async () => {
-      screen.rerender(<FacilityCoursesRoute />);
-    });
+    await screen.rerender(<FacilityCoursesRoute />);
 
     expect(screen.getByText("Close Lesson")).toBeTruthy();
     expect(screen.getByDisplayValue("Unsaved lesson note")).toBeTruthy();
@@ -1635,7 +1657,7 @@ describe("CourseDetailScreen learner player", () => {
     "clears Facility lesson state when the actual %s changes",
     async (change) => {
       const course = setupFacilityRoute();
-      const screen = render(<FacilityCoursesRoute />);
+      const screen = await render(<FacilityCoursesRoute />);
       await openFacilityRouteLesson(screen, course.title);
 
       if (change === "account") mockViewerId = "learner-2";
@@ -1653,20 +1675,18 @@ describe("CourseDetailScreen learner player", () => {
         notes: [{ lessonId: "safety-lesson", note: "Rechecked requester note" }],
         activeRsvpSourceSessionIds: []
       });
-      await act(async () => {
-        screen.rerender(<FacilityCoursesRoute />);
-      });
+      await screen.rerender(<FacilityCoursesRoute />);
 
       expect(screen.queryByText("Close Lesson")).toBeNull();
       expect(screen.queryByDisplayValue("Unsaved lesson note")).toBeNull();
       if (change === "facility") {
         expect(screen.queryByText(course.title)).toBeNull();
-        fireEvent.press(await screen.findByText("Training for facility-2"));
+        await fireEvent.press(await screen.findByText("Training for facility-2"));
       } else {
         // A changed viewer or Facility role must deliberately reopen a fresh selection.
-        fireEvent.press(await screen.findByText(course.title));
+        await fireEvent.press(await screen.findByText(course.title));
       }
-      fireEvent.press(
+      await fireEvent.press(
         await screen.findByRole("button", { name: "Open lesson Safety lesson" })
       );
       expect(await screen.findByDisplayValue("Rechecked requester note")).toBeTruthy();
@@ -1680,11 +1700,11 @@ describe("CourseDetailScreen learner player", () => {
       mockFacilityGet.mockResolvedValue(draft);
       return draft;
     });
-    const screen = render(<FacilityCoursesRoute />);
+    const screen = await render(<FacilityCoursesRoute />);
     await openFacilityRouteLesson(screen, course.title);
     const detailCalls = mockFacilityGet.mock.calls.length;
 
-    fireEvent.press(screen.getByText("Unpublish Course"));
+    await fireEvent.press(screen.getByText("Unpublish Course"));
 
     expect(await screen.findByText("Publish Course")).toBeTruthy();
     expect(mockFacilityUnpublish).toHaveBeenCalledWith("facility-1", course.id);
@@ -1725,7 +1745,7 @@ describe("CourseDetailScreen learner player", () => {
       limits: { maxLessonsPerCourse: 100 },
       api: facilityApi
     };
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen
         route={{ params: { id: "facility-first" } }}
         facilityWorkspace={facilityWorkspace}
@@ -1733,7 +1753,7 @@ describe("CourseDetailScreen learner player", () => {
     );
 
     expect(await screen.findByText("First Facility Course")).toBeTruthy();
-    screen.rerender(
+    await screen.rerender(
       <CourseDetailScreen
         route={{ params: { id: "facility-denied" } }}
         facilityWorkspace={facilityWorkspace}
@@ -1782,7 +1802,7 @@ describe("CourseDetailScreen learner player", () => {
       archive: jest.fn(),
       deleteLesson
     };
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen
         route={{ params: { id: "facility-draft-delete", course: facilityCourse } }}
         facilityWorkspace={{
@@ -1797,14 +1817,14 @@ describe("CourseDetailScreen learner player", () => {
     expect(await screen.findByText("Facility Draft Delete")).toBeTruthy();
     expect(screen.queryByText("Your progress")).toBeNull();
     expect(screen.queryByRole("button", { name: "RSVP to Draft live" })).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Open lesson Draft lesson" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Open lesson Draft lesson" }));
     expect(await screen.findByText("Preview")).toBeTruthy();
     expect(screen.queryByLabelText("Private lesson notes")).toBeNull();
     expect(screen.queryByText("Mark Complete")).toBeNull();
 
-    fireEvent.press(screen.getByRole("button", { name: "Delete lesson Draft lesson" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Delete lesson Draft lesson" }));
     expect(deleteLesson).not.toHaveBeenCalled();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("button", { name: "Confirm delete lesson Draft lesson" })
     );
     await waitFor(() =>
@@ -1841,7 +1861,7 @@ describe("CourseDetailScreen learner player", () => {
       lessons: [{ id: "generic-lesson", title: "Generic lesson", content: "Ready" }]
     });
 
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: "generic-owner-course" } }} />
     );
 
@@ -1887,7 +1907,7 @@ describe("CourseDetailScreen learner player", () => {
         })
     );
     const onArchived = jest.fn();
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen
         route={{ params: { id: facilityCourse.id, course: facilityCourse } }}
         facilityWorkspace={{
@@ -1904,16 +1924,18 @@ describe("CourseDetailScreen learner player", () => {
     );
 
     expect(await screen.findByText("Facility Archive Success")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Archive draft course" }));
-    fireEvent.press(screen.getByRole("button", { name: "Confirm archive course" }));
-
-    await waitFor(() => expect(archive).toHaveBeenCalledWith(facilityCourse.id));
-    expect(onArchived).not.toHaveBeenCalled();
-    expect(mockReplace).not.toHaveBeenCalled();
-
-    await act(async () => {
-      resolveArchive({ archived: true });
-    });
+    await fireEvent.press(screen.getByRole("button", { name: "Archive draft course" }));
+    const archiveAction = fireEvent.press(screen.getByRole("button", { name: "Confirm archive course" }));
+    try {
+      await waitFor(() => expect(archive).toHaveBeenCalledWith(facilityCourse.id));
+      expect(onArchived).not.toHaveBeenCalled();
+      expect(mockReplace).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        resolveArchive({ archived: true });
+        await archiveAction;
+      });
+    }
 
     await waitFor(() => expect(onArchived).toHaveBeenCalledTimes(1));
     expect(mockReplace).not.toHaveBeenCalled();
@@ -1938,7 +1960,7 @@ describe("CourseDetailScreen learner player", () => {
       }
     };
     const onArchived = jest.fn();
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen
         route={{ params: { id: facilityCourse.id, course: facilityCourse } }}
         facilityWorkspace={{
@@ -1955,8 +1977,8 @@ describe("CourseDetailScreen learner player", () => {
     );
 
     expect(await screen.findByText("Facility Archive Failure")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Archive draft course" }));
-    fireEvent.press(screen.getByRole("button", { name: "Confirm archive course" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Archive draft course" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm archive course" }));
 
     expect(await screen.findByText("Archive blocked")).toBeTruthy();
     expect(screen.getByText("Facility Archive Failure")).toBeTruthy();
@@ -1979,14 +2001,14 @@ describe("CourseDetailScreen learner player", () => {
       lessons: [{ id: "owner-lesson", title: "Owner lesson" }]
     });
 
-    const screen = render(
+    const screen = await render(
       <CourseDetailScreen route={{ params: { id: "course-owner" } }} />
     );
 
     await waitFor(() => expect(screen.getByText("Owner Draft")).toBeTruthy());
-    fireEvent.press(screen.getByRole("button", { name: "Archive draft course" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Archive draft course" }));
     expect(screen.getByText("Archive this private draft course?")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Confirm archive course" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm archive course" }));
 
     await waitFor(() => expect(mockArchiveCourse).toHaveBeenCalledWith("course-owner"));
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/courses");

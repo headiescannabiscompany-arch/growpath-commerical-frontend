@@ -1,5 +1,7 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
+import { isInstanceMounted } from "@testing-library/react-native/dist/helpers/component-tree";
 
 import FacilityAiValidationRoute from "@/app/home/facility/(tabs)/ai-validation";
 
@@ -32,9 +34,9 @@ describe("Facility AI Validation Lab access", () => {
     mockAiTrainingExport.mockReset();
   });
 
-  it("does not expose endpoint controls or payload fields to a Viewer", () => {
+  it("does not expose endpoint controls or payload fields to a Viewer", async () => {
     mockCan.mockReturnValue(false);
-    const screen = render(<FacilityAiValidationRoute />);
+    const screen = await render(<FacilityAiValidationRoute />);
 
     expect(screen.getByText("AI Validation Lab")).toBeTruthy();
     expect(screen.getByText("Owner access required")).toBeTruthy();
@@ -43,19 +45,19 @@ describe("Facility AI Validation Lab access", () => {
     expect(screen.queryByLabelText("Export AI training feedback")).toBeNull();
   });
 
-  it("does not trust a stale owner-only capability on a non-owner role", () => {
+  it("does not trust a stale owner-only capability on a non-owner role", async () => {
     mockFacilityRole = "MANAGER";
     mockCan.mockReturnValue(true);
-    const screen = render(<FacilityAiValidationRoute />);
+    const screen = await render(<FacilityAiValidationRoute />);
 
     expect(screen.getByText("Owner access required")).toBeTruthy();
     expect(screen.queryByLabelText("AI feedback target id")).toBeNull();
   });
 
-  it("keeps the operational controls available to a capable facility owner", () => {
+  it("keeps the operational controls available to a capable facility owner", async () => {
     mockFacilityRole = "OWNER";
     mockCan.mockReturnValue(true);
-    const screen = render(<FacilityAiValidationRoute />);
+    const screen = await render(<FacilityAiValidationRoute />);
 
     expect(screen.queryByText("Owner access required")).toBeNull();
     expect(screen.getByLabelText("AI verify prediction JSON")).toBeTruthy();
@@ -76,17 +78,27 @@ describe("Facility AI Validation Lab access", () => {
         resolveRequest = resolve;
       })
     );
-    const screen = render(<FacilityAiValidationRoute />);
+    const screen = await render(<FacilityAiValidationRoute />);
     const action = screen.getByLabelText("Verify AI prediction");
 
-    fireEvent.press(action);
-    fireEvent.press(action);
+    let firstPress: unknown;
+    await act(() => {
+      const handler = isInstanceMounted(action)
+        ? findEventHandler(action, "press", { bubbles: true }).handler
+        : null;
+      if (!handler) throw new Error("Expected the enabled prediction verification control.");
+      firstPress = handler();
+    });
+    const duplicatePress = fireEvent.press(action);
 
     expect(mockAiVerify).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Prediction verification in progress")).toBeTruthy();
     expect(screen.getByLabelText("AI verify prediction JSON").props.editable).toBe(false);
 
-    resolveRequest?.({ success: true, status: "verified" });
+    await act(async () => {
+      resolveRequest?.({ success: true, status: "verified" });
+      await Promise.all([firstPress, duplicatePress]);
+    });
 
     await waitFor(() =>
       expect(screen.getByText("Prediction verification completed.")).toBeTruthy()
@@ -98,10 +110,10 @@ describe("Facility AI Validation Lab access", () => {
   it("keeps invalid JSON local and provides an assertive readable error", async () => {
     mockFacilityRole = "OWNER";
     mockCan.mockReturnValue(true);
-    const screen = render(<FacilityAiValidationRoute />);
+    const screen = await render(<FacilityAiValidationRoute />);
 
-    fireEvent.changeText(screen.getByLabelText("AI verify prediction JSON"), "{");
-    fireEvent.press(screen.getByLabelText("Verify AI prediction"));
+    await fireEvent.changeText(screen.getByLabelText("AI verify prediction JSON"), "{");
+    await fireEvent.press(screen.getByLabelText("Verify AI prediction"));
 
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     expect(mockAiVerify).not.toHaveBeenCalled();

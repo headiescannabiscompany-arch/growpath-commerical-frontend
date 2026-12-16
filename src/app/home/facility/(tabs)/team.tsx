@@ -481,7 +481,7 @@ function FacilityTeamContent() {
                     : "The facility owner can add members and assign access."}
                 </Text>
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => {
             const memberId = pickId(item);

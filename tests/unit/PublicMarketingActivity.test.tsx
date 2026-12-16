@@ -110,7 +110,7 @@ describe("public activity lifecycle", () => {
   });
   it("shows actual dates and directory links without presenting endorsements", async () => {
     jest.mocked(apiRequest).mockResolvedValue({ observations: [published] });
-    const screen = render(<PublicCommunityActivity />);
+    const screen = await render(<PublicCommunityActivity />);
     expect(await screen.findByText("Basil flowers")).toBeTruthy();
     expect(screen.getByText("Published Aug 26, 2026")).toBeTruthy();
     expect(
@@ -121,7 +121,7 @@ describe("public activity lifecycle", () => {
   });
   it("keeps an empty feed honest", async () => {
     jest.mocked(apiRequest).mockResolvedValue({ observations: [] });
-    const screen = render(<PublicCommunityActivity />);
+    const screen = await render(<PublicCommunityActivity />);
     expect(
       await screen.findByText("No public observations to show here yet.")
     ).toBeTruthy();
@@ -132,8 +132,8 @@ describe("public activity lifecycle", () => {
       .mocked(apiRequest)
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ observations: [published] });
-    const screen = render(<PublicCommunityActivity />);
-    fireEvent.press(
+    const screen = await render(<PublicCommunityActivity />);
+    await fireEvent.press(
       await screen.findByRole("button", { name: "Retry public observations" })
     );
     expect(await screen.findByText("Basil flowers")).toBeTruthy();
@@ -147,11 +147,11 @@ describe("public activity lifecycle", () => {
       .mocked(apiRequest)
       .mockResolvedValueOnce({ observations: [published] })
       .mockResolvedValueOnce({ observations: [] });
-    const screen = render(<PublicCommunityActivity />);
+    const screen = await render(<PublicCommunityActivity />);
     await screen.findByText("Basil flowers");
-    act(() => onState("background"));
+    await act(() => onState("background"));
     expect(screen.queryByText("Basil flowers")).toBeNull();
-    act(() => onState("active"));
+    await act(() => onState("active"));
     expect(
       await screen.findByText("No public observations to show here yet.")
     ).toBeTruthy();
@@ -166,9 +166,9 @@ describe("public activity lifecycle", () => {
         })
       )
       .mockResolvedValueOnce({ observations: [] });
-    const screen = render(<PublicCommunityActivity />);
+    const screen = await render(<PublicCommunityActivity />);
     const signal = jest.mocked(apiRequest).mock.calls[0][1]?.signal;
-    act(() => {
+    await act(() => {
       onState("background");
       onState("active");
     });
@@ -176,7 +176,7 @@ describe("public activity lifecycle", () => {
     await act(async () => finish({ observations: [published] }));
     expect(signal?.aborted).toBe(true);
     expect(screen.queryByText("Basil flowers")).toBeNull();
-    screen.unmount();
+    await screen.unmount();
     await waitFor(() => expect(remove).toHaveBeenCalled());
   });
 });

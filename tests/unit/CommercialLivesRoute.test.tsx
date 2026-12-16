@@ -6,17 +6,17 @@ import CommercialLivesRoute from "@/app/home/commercial/lives";
 
 const mockApiRequest = jest.fn();
 
-function chooseDateTime(screen: ReturnType<typeof render>, label: string, value: string) {
+async function chooseDateTime(screen: Awaited<ReturnType<typeof render>>, label: string, value: string) {
   const [date, time] = value.split("T");
   const [year, month] = date.split("-").map(Number);
   const [hour, minute] = time.split(":").map(Number);
-  fireEvent.press(screen.getByLabelText(label));
-  fireEvent(screen.getByLabelText(`${label} year`), "valueChange", year);
-  fireEvent(screen.getByLabelText(`${label} month`), "valueChange", month);
-  fireEvent.press(screen.getByLabelText(`${label} day ${date}`));
-  fireEvent(screen.getByLabelText(`${label} hour`), "valueChange", hour);
-  fireEvent(screen.getByLabelText(`${label} minute`), "valueChange", minute);
-  fireEvent.press(screen.getByLabelText(`${label} use selected date`));
+  await fireEvent.press(screen.getByLabelText(label));
+  await fireEvent(screen.getByLabelText(`${label} year`), "valueChange", year);
+  await fireEvent(screen.getByLabelText(`${label} month`), "valueChange", month);
+  await fireEvent.press(screen.getByLabelText(`${label} day ${date}`));
+  await fireEvent(screen.getByLabelText(`${label} hour`), "valueChange", hour);
+  await fireEvent(screen.getByLabelText(`${label} minute`), "valueChange", minute);
+  await fireEvent.press(screen.getByLabelText(`${label} use selected date`));
 }
 
 jest.mock("@/api/apiRequest", () => ({
@@ -145,7 +145,7 @@ describe("CommercialLivesRoute", () => {
   });
 
   it("schedules lives with course, product, feed, forum, replay, and reminder links", async () => {
-    const screen = render(<CommercialLivesRoute />);
+    const screen = await render(<CommercialLivesRoute />);
 
     await waitFor(() => expect(screen.getByText("Lives / Streaming")).toBeTruthy());
 
@@ -158,7 +158,7 @@ describe("CommercialLivesRoute", () => {
     expect(
       screen.getByLabelText("Use related Forum thread Friday Questions")
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Show advanced live record links"));
+    await fireEvent.press(screen.getByLabelText("Show advanced live record links"));
 
     [
       "Commercial live title",
@@ -195,7 +195,7 @@ describe("CommercialLivesRoute", () => {
       })
     ).toBeNull();
     expect(screen.getByLabelText("Commercial live Twitch EventSub status")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Connect Twitch with OAuth"));
+    await fireEvent.press(screen.getByLabelText("Connect Twitch with OAuth"));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith(
         "https://id.twitch.tv/oauth2/authorize?state=test"
@@ -217,7 +217,7 @@ describe("CommercialLivesRoute", () => {
     expect(screen.getByText(/Replay https:\/\/twitch.tv\/videos\/1/)).toBeTruthy();
     expect(screen.getByText("Missing live setup")).toBeTruthy();
     expect(screen.getAllByText(/add thumbnail/).length).toBeGreaterThan(0);
-    fireEvent.press(screen.getByLabelText("Create setup task for Soil Mix Demo"));
+    await fireEvent.press(screen.getByLabelText("Create setup task for Soil Mix Demo"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(
@@ -260,62 +260,62 @@ describe("CommercialLivesRoute", () => {
     );
     expect(screen.getByText("Created setup task for Soil Mix Demo.")).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live title"),
       "Friday mix demo"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live description"),
       "Build a 3-1-1 veg mix with live questions."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live thumbnail"),
       "https://example.com/friday-live.jpg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live Twitch channel"),
       "livingsoillabs"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live Twitch channel ID"),
       "67890"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live Twitch embed URL"),
       "https://player.twitch.tv/?channel=livingsoillabs"
     );
-    chooseDateTime(screen, "Commercial live scheduled start", "2026-07-17T21:00");
-    fireEvent.changeText(
+    await chooseDateTime(screen, "Commercial live scheduled start", "2026-07-17T21:00");
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live reminder"),
       "1 hour before"
     );
-    fireEvent.changeText(screen.getByLabelText("Commercial live recurrence"), "weekly");
-    fireEvent.press(screen.getByLabelText("Commercial live schedule all day toggle"));
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Commercial live recurrence"), "weekly");
+    await fireEvent.press(screen.getByLabelText("Commercial live schedule all day toggle"));
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live related course"),
       "course-veg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live related product"),
       "product-veg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live related feed campaign"),
       "campaign-veg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live Forum Q&A thread"),
       "thread-veg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live grow interests"),
       "living soil, dry amendments"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live replay URL"),
       "https://twitch.tv/videos/veg"
     );
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Set commercial live visibility to Followers only")
     );
     expect(
@@ -323,7 +323,7 @@ describe("CommercialLivesRoute", () => {
         name: "Set commercial live visibility to Followers only"
       }).props.accessibilityState?.checked
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Save commercial live private draft"));
+    await fireEvent.press(screen.getByLabelText("Save commercial live private draft"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/lives", {
@@ -364,15 +364,15 @@ describe("CommercialLivesRoute", () => {
   });
 
   it("blocks scheduled commercial lives until setup is complete", async () => {
-    const screen = render(<CommercialLivesRoute />);
+    const screen = await render(<CommercialLivesRoute />);
 
     await waitFor(() => expect(screen.getByText("Lives / Streaming")).toBeTruthy());
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Commercial live title"),
       "Incomplete scheduled live"
     );
-    chooseDateTime(screen, "Commercial live scheduled start", "2026-07-20T18:00");
+    await chooseDateTime(screen, "Commercial live scheduled start", "2026-07-20T18:00");
 
     expect(
       screen.getByLabelText("Save commercial live private draft").props.accessibilityState
@@ -421,11 +421,11 @@ describe("CommercialLivesRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialLivesRoute />);
+    const screen = await render(<CommercialLivesRoute />);
 
     expect(await screen.findByText("Preview Private Draft")).toBeTruthy();
     expect(screen.getByText("Edit in Live Studio")).toBeTruthy();
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Publish scheduled session Reviewed product demo")
     );
     await waitFor(() =>
@@ -453,7 +453,7 @@ describe("CommercialLivesRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialLivesRoute />);
+    const screen = await render(<CommercialLivesRoute />);
 
     await waitFor(() =>
       expect(
@@ -492,8 +492,8 @@ describe("CommercialLivesRoute", () => {
       return Promise.resolve({});
     });
 
-    const screen = render(<CommercialLivesRoute />);
-    fireEvent.press(await screen.findByLabelText("Retry loading commercial lives"));
+    const screen = await render(<CommercialLivesRoute />);
+    await fireEvent.press(await screen.findByLabelText("Retry loading commercial lives"));
 
     expect(await screen.findByText("Recovered commercial live")).toBeTruthy();
     expect(listAttempts).toBe(2);

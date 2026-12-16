@@ -67,7 +67,7 @@ it("holds operational routes until the real provider and route restore an exact 
       resolve = r;
     })
   );
-  const screen = render(<App />);
+  const screen = await render(<App />);
   expect(screen.getByText("Selection none")).toBeTruthy();
   expect(mockOperationalRead).not.toHaveBeenCalled();
   expect(mockGetFacilities).toHaveBeenCalledTimes(1);
@@ -80,26 +80,26 @@ it("holds operational routes until the real provider and route restore an exact 
 
 it("cannot bypass failed restoration with a provider placeholder or first-row fallback", async () => {
   mockGetFacilities.mockResolvedValueOnce([{ id: "unrelated", name: "Other" }]);
-  const screen = render(<App />);
+  const screen = await render(<App />);
   const retry = await screen.findByLabelText("Retry Facility selection");
   expect(screen.getByText("Selection none")).toBeTruthy();
   expect(mockOperationalRead).not.toHaveBeenCalled();
-  fireEvent.press(retry);
+  await fireEvent.press(retry);
   await waitFor(() => expect(screen.getByText("Operational Facility db-1")).toBeTruthy());
   expect(mockGetFacilities).toHaveBeenCalledTimes(2);
 });
 
 it("keeps failed reads unselected and allows retry", async () => {
   mockGetFacilities.mockRejectedValueOnce(new Error("offline"));
-  const screen = render(<App />);
+  const screen = await render(<App />);
   const retry = await screen.findByLabelText("Retry Facility selection");
   expect(mockOperationalRead).not.toHaveBeenCalled();
-  fireEvent.press(retry);
+  await fireEvent.press(retry);
   await waitFor(() => expect(mockOperationalRead).toHaveBeenCalledWith("db-1"));
 });
 
-it("does not start background selection outside the Facility route boundary", () => {
-  const screen = render(
+it("does not start background selection outside the Facility route boundary", async () => {
+  const screen = await render(
     <FacilityProvider>
       <Selection />
     </FacilityProvider>

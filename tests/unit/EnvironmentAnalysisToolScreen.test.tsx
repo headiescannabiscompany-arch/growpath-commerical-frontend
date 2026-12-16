@@ -106,8 +106,8 @@ describe("EnvironmentAnalysisToolScreen", () => {
     expect(styles.button.backgroundColor).toBe(palette.accent);
   });
 
-  it("owns one accurate semantic page heading", () => {
-    const screen = render(<EnvironmentAnalysisToolScreen />);
+  it("owns one accurate semantic page heading", async () => {
+    const screen = await render(<EnvironmentAnalysisToolScreen />);
 
     expect(screen.getByRole("header", { name: "Environment Review" })).toHaveProp(
       "aria-level",
@@ -149,9 +149,9 @@ describe("EnvironmentAnalysisToolScreen", () => {
   });
 
   it("creates environment review tasks with shared Schedule metadata", async () => {
-    const screen = render(<EnvironmentAnalysisToolScreen />);
+    const screen = await render(<EnvironmentAnalysisToolScreen />);
 
-    fireEvent.press(screen.getByLabelText("Analyze environment"));
+    await fireEvent.press(screen.getByLabelText("Analyze environment"));
 
     await waitFor(() =>
       expect(mockAnalyzeEnvironment).toHaveBeenCalledWith(
@@ -163,7 +163,7 @@ describe("EnvironmentAnalysisToolScreen", () => {
     );
     await waitFor(() => expect(screen.getByText("Create Environment Task")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Environment Task"));
+    await fireEvent.press(screen.getByText("Create Environment Task"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(
@@ -186,14 +186,14 @@ describe("EnvironmentAnalysisToolScreen", () => {
   });
 
   it("keeps Facility analysis, saved results, and tasks in the Facility scope", async () => {
-    const screen = render(
+    const screen = await render(
       <EnvironmentAnalysisToolScreen
         backFallbackHref="/home/facility/ai-tools"
         workspaceType="facility"
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Analyze environment"));
+    await fireEvent.press(screen.getByLabelText("Analyze environment"));
 
     await waitFor(() =>
       expect(mockAnalyzeEnvironment).toHaveBeenCalledWith(
@@ -205,7 +205,7 @@ describe("EnvironmentAnalysisToolScreen", () => {
     );
     await waitFor(() => expect(screen.getByText("Create Environment Task")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Environment Task"));
+    await fireEvent.press(screen.getByText("Create Environment Task"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTask).toHaveBeenCalledWith(

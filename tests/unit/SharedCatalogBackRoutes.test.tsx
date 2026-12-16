@@ -65,10 +65,10 @@ describe("shared catalog route Back controls", () => {
 
   it.each(["personal-more", ["personal-more", "/admin"]])(
     "returns to More for the supported source %j instead of stale tab history",
-    (from) => {
+    async (from) => {
       mockIsAuthed = true;
       mockFrom = from;
-      render(<CoursesRoute />);
+      await render(<CoursesRoute />);
       expect(mockBoundary).toHaveBeenCalledWith(
         expect.objectContaining({
           backFallbackHref: "/home/personal/more",
@@ -78,9 +78,9 @@ describe("shared catalog route Back controls", () => {
     }
   );
 
-  it("does not use an arbitrary catalog return URL", () => {
+  it("does not use an arbitrary catalog return URL", async () => {
     mockFrom = "https://example.com";
-    render(<CoursesRoute />);
+    await render(<CoursesRoute />);
     expect(mockBoundary).toHaveBeenCalledWith(
       expect.objectContaining({
         backFallbackHref: "/",
@@ -89,32 +89,32 @@ describe("shared catalog route Back controls", () => {
     );
   });
 
-  it("keeps one shared Back boundary on Courses", () => {
-    const screen = render(<CoursesRoute />);
+  it("keeps one shared Back boundary on Courses", async () => {
+    const screen = await render(<CoursesRoute />);
 
     expect(screen.getByText("Courses:back:/")).toBeTruthy();
     expect(screen.getByText("Courses content")).toBeTruthy();
   });
 
-  it("keeps one shared Back boundary on Forum", () => {
-    const screen = render(<SharedForumRoute />);
+  it("keeps one shared Back boundary on Forum", async () => {
+    const screen = await render(<SharedForumRoute />);
 
     expect(screen.getByText("Forum and Q&A:back:/")).toBeTruthy();
     expect(screen.getByText("Forum content")).toBeTruthy();
   });
 
-  it("uses the workspace chooser as the signed-in fallback", () => {
+  it("uses the workspace chooser as the signed-in fallback", async () => {
     mockIsAuthed = true;
 
-    const courses = render(<CoursesRoute />);
-    const forum = render(<SharedForumRoute />);
+    const courses = await render(<CoursesRoute />);
+    const forum = await render(<SharedForumRoute />);
 
     expect(courses.getByText("Courses:back:/account/workspace")).toBeTruthy();
     expect(forum.getByText("Forum and Q&A:back:/account/workspace")).toBeTruthy();
   });
 
-  it("delegates Facility outreach to the shared feed boundary", () => {
-    const screen = render(<FacilityFeedRoute />);
+  it("delegates Facility outreach to the shared feed boundary", async () => {
+    const screen = await render(<FacilityFeedRoute />);
 
     expect(screen.getByText("Facility feed content")).toBeTruthy();
     expect(screen.queryByText(/Facility outreach feed:back:/)).toBeNull();

@@ -58,7 +58,7 @@ describe("onboarding Forum/Q&A copy", () => {
   });
 
   it("labels onboarding group selection as Forum/Q&A routing", async () => {
-    const screen = render(<GuildOnboardingScreen />);
+    const screen = await render(<GuildOnboardingScreen />);
 
     await waitFor(() => expect(mockListGuilds).toHaveBeenCalled());
     expect(screen.getByText("Forum/Q&A routing")).toBeTruthy();
@@ -79,7 +79,7 @@ describe("onboarding Forum/Q&A copy", () => {
       }
     ]);
 
-    const screen = render(<GuildOnboardingScreen />);
+    const screen = await render(<GuildOnboardingScreen />);
 
     await waitFor(() => expect(mockListGuilds).toHaveBeenCalled());
     expect(screen.getByText("Forum group")).toBeTruthy();
@@ -92,31 +92,31 @@ describe("onboarding Forum/Q&A copy", () => {
       ...mockAuthState,
       user: { ...mockAuthState.user, growInterests: { crops: ["Herbs"] } }
     };
-    const screen = render(<GuildOnboardingScreen />);
+    const screen = await render(<GuildOnboardingScreen />);
 
     await waitFor(() => expect(mockListGuilds).toHaveBeenCalled());
-    fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
+    await fireEvent.press(screen.getByLabelText("Continue after selecting forum groups"));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/claim-gift"));
     expect(JSON.stringify(mockReplace.mock.calls)).not.toContain("private-gift-token");
   });
 
-  it("keeps the Pro walkthrough explicit about Forum/Q&A separation", () => {
+  it("keeps the Pro walkthrough explicit about Forum/Q&A separation", async () => {
     mockParams = { plan: "pro" };
-    const screen = render(<WalkthroughsScreen />);
+    const screen = await render(<WalkthroughsScreen />);
 
     expect(screen.getByText("Keep Forum/Q&A separated")).toBeTruthy();
     expect(screen.getByText(/forum-group selections shape Feed campaigns/)).toBeTruthy();
     expect(screen.queryByText("Keep community separated")).toBeNull();
   });
 
-  it("uses canonical Facility trial state instead of offering a direct Pro checkout", () => {
+  it("uses canonical Facility trial state instead of offering a direct Pro checkout", async () => {
     mockEntitlements = { mode: "facility" };
     mockAuthState = {
       ...mockAuthState,
       user: { ...mockAuthState.user, subscriptionStatus: "trialing" }
     };
-    const screen = render(<WalkthroughsScreen />);
+    const screen = await render(<WalkthroughsScreen />);
 
     expect(screen.getByRole("header", { name: "Facility walkthrough" })).toBeTruthy();
     expect(screen.getByText("Available in this workspace")).toBeTruthy();

@@ -8,18 +8,18 @@ let mockListener: (event: any) => void;
 const mockUnsubscribe = jest.fn();
 jest.mock("@/api/apiRequest", () => ({ subscribeToApiTransport: (fn: any) => { mockListener = fn; return mockUnsubscribe; } }));
 const error = { type: "error", error: { code: "NETWORK_ERROR", message: "Unable to reach the server.", requestId: "synthetic-reference", status: null } };
-afterEach(() => { cleanup(); jest.restoreAllMocks(); });
+afterEach(async () => { await cleanup(); jest.restoreAllMocks(); });
 
-test("banner clears the phone status inset and retains wrapping and dismiss hit area", () => {
+test("banner clears the phone status inset and retains wrapping and dismiss hit area", async () => {
   jest.replaceProperty(Platform, "OS", "ios");
-  const screen = render(<SafeAreaInsetsContext.Provider value={{ top: 47, bottom: 34, left: 0, right: 0 }}><GlobalApiStatusBanner /></SafeAreaInsetsContext.Provider>);
-  act(() => mockListener(error));
+  const screen = await render(<SafeAreaInsetsContext.Provider value={{ top: 47, bottom: 34, left: 0, right: 0 }}><GlobalApiStatusBanner /></SafeAreaInsetsContext.Provider>);
+  await act(() => mockListener(error));
   expect(StyleSheet.flatten(screen.getByTestId("global-api-status-banner").props.style)).toMatchObject({ paddingTop: 57, paddingLeft: 16, paddingRight: 16 });
   const styles = createGlobalApiStatusBannerStyles(getThemePalette("night", "dark"));
   expect(styles.copy).toMatchObject({ flex: 1, minWidth: 0, flexShrink: 1 });
   expect(styles.dismiss.minHeight).toBeGreaterThanOrEqual(44);
   expect(screen.getByText("Reference: synthetic-reference")).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("Dismiss connection message"));
+  await fireEvent.press(screen.getByLabelText("Dismiss connection message"));
   expect(screen.queryByTestId("global-api-status-banner")).toBeNull();
 });
 
@@ -35,12 +35,12 @@ test("native banner tolerates missing measurement and protects landscape side in
   expect(connectionBannerInsets({ top: 0, left: 47, right: 47 })).toEqual({ paddingTop: 10, paddingLeft: 63, paddingRight: 63 });
 });
 
-test("banner retains normal recovery and subscription cleanup without triggering a request", () => {
-  const screen = render(<GlobalApiStatusBanner />);
-  act(() => mockListener(error));
+test("banner retains normal recovery and subscription cleanup without triggering a request", async () => {
+  const screen = await render(<GlobalApiStatusBanner />);
+  await act(() => mockListener(error));
   expect(screen.getByTestId("global-api-status-banner").props.accessibilityRole).toBe("alert");
-  act(() => mockListener({ type: "recovered" }));
+  await act(() => mockListener({ type: "recovered" }));
   expect(screen.queryByTestId("global-api-status-banner")).toBeNull();
-  screen.unmount();
+  await screen.unmount();
   expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
 });

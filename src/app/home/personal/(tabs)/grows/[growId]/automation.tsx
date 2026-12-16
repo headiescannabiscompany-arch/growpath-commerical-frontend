@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
@@ -75,7 +75,12 @@ export const createGrowAutomationStyles = (palette: ThemePalette) =>
     },
     dangerButton: { borderColor: palette.danger },
     disabledButton: { opacity: 0.45 },
-    retry: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: 8 },
+    retry: {
+      alignSelf: "flex-start",
+      minHeight: 44,
+      justifyContent: "center",
+      marginTop: 8
+    },
     buttonText: { color: palette.link, fontWeight: "800" },
     primaryButtonText: { color: palette.accentText },
     dangerText: { color: palette.danger },
@@ -216,7 +221,8 @@ function GrowAutomationContent({
   const [status, setStatus] = useState("");
   const policies = policyRead.status === "ready" ? policyRead.rows : [];
   const events = eventRead.status === "ready" ? eventRead.rows : [];
-  const loading = Boolean(growId) &&
+  const loading =
+    Boolean(growId) &&
     (policyRead.status === "loading" || eventRead.status === "loading");
   const policyUnavailable = policyRead.status === "failed";
   const eventUnavailable = eventRead.status === "failed";
@@ -229,12 +235,14 @@ function GrowAutomationContent({
     setEventRead({ status: "loading" });
 
     const filters = { growId, strict: true };
-    const policiesRequest = workspace === "commercial"
-      ? listCommercialAutomationPolicies(filters)
-      : listPersonalAutomationPolicies(filters);
-    const eventsRequest = workspace === "commercial"
-      ? listCommercialAutomationEvents(filters)
-      : listPersonalAutomationEvents(filters);
+    const policiesRequest =
+      workspace === "commercial"
+        ? listCommercialAutomationPolicies(filters)
+        : listPersonalAutomationPolicies(filters);
+    const eventsRequest =
+      workspace === "commercial"
+        ? listCommercialAutomationEvents(filters)
+        : listPersonalAutomationEvents(filters);
 
     const policiesLoaded = policiesRequest.then(
       (rows) => {
@@ -314,7 +322,11 @@ function GrowAutomationContent({
             accessibilityRole="button"
             disabled={loading || busy}
             onPress={() => void load()}
-            style={[styles.button, styles.retry, (loading || busy) && styles.disabledButton]}
+            style={[
+              styles.button,
+              styles.retry,
+              (loading || busy) && styles.disabledButton
+            ]}
           >
             <Text style={styles.buttonText}>Retry</Text>
           </Pressable>

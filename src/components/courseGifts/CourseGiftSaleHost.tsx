@@ -70,21 +70,25 @@ function AuthenticatedSaleHost(props: Props) {
     props.courseId,
     props.attemptId
   ]);
-  const generation = useRef({ identity, token: auth.token, invoke, revision: 1 });
+  const [generation, setGeneration] = useState({
+    identity,
+    token: auth.token,
+    invoke,
+    revision: 1
+  });
+  let revision = generation.revision;
   if (
-    generation.current.identity !== identity ||
-    generation.current.token !== auth.token ||
-    generation.current.invoke !== invoke
-  )
-    generation.current = {
-      identity,
-      token: auth.token,
-      invoke,
-      revision: generation.current.revision + 1
-    };
-  const revision = generation.current.revision;
+    generation.identity !== identity ||
+    generation.token !== auth.token ||
+    generation.invoke !== invoke
+  ) {
+    revision += 1;
+    setGeneration({ identity, token: auth.token, invoke, revision });
+  }
   const latest = useRef({ auth, state, revision });
-  latest.current = { auth, state, revision };
+  useLayoutEffect(() => {
+    latest.current = { auth, state, revision };
+  }, [auth, state, revision]);
   const storage = props.storage || browserStorage;
   const makeId = props.newRequestId || newRequestId;
   const key = `${revision}:${props.mode}:${props.courseId}:${props.attemptId}`;

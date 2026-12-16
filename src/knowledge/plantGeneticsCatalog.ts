@@ -7,7 +7,8 @@ export const plantGeneticsCatalog = {
   entryTypes: ["seed_lot", "cultivar"],
   labelPrompt: "Seed lot or cultivar label",
   speciesPrompt: "Species (optional)",
-  description: "Save garden and crop seed lots, add what you observe, and plan crosses from your saved plant library.",
+  description:
+    "Save garden and crop seed lots, add what you observe, and plan crosses from your saved plant library.",
   traitExamples: [
     { trait: "Fruit mass", unit: "g" },
     { trait: "Growth habit", unit: "" },

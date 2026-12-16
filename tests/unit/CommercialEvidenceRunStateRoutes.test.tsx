@@ -109,9 +109,9 @@ describe("Commercial Evidence Run workflow state", () => {
     ]);
   });
 
-  it("keeps pending evidence totals and record choices unknown", () => {
+  it("keeps pending evidence totals and record choices unknown", async () => {
     mockFetchCommercialGrows.mockReturnValue(new Promise(() => {}));
-    const screen = render(<CommercialEvidenceRunsRoute />);
+    const screen = await render(<CommercialEvidenceRunsRoute />);
     expect(screen.getAllByText("—")).toHaveLength(3);
     expect(screen.queryByText(/No saved .* yet\./)).toBeNull();
     expect(screen.queryByText("No product trial evidence runs yet.")).toBeNull();
@@ -135,7 +135,7 @@ describe("Commercial Evidence Run workflow state", () => {
     mockFetchProducts.mockResolvedValue([]);
     mockFetchProductLines.mockResolvedValue([]);
     mockFetchSoilNutrientBatches.mockResolvedValue([]);
-    const screen = render(<CommercialEvidenceRunsRoute />);
+    const screen = await render(<CommercialEvidenceRunsRoute />);
     await waitFor(() =>
       expect(screen.getByText("Evidence list unavailable")).toBeTruthy()
     );
@@ -145,17 +145,19 @@ describe("Commercial Evidence Run workflow state", () => {
     expect(
       screen.getByText("Linked records are unavailable. Retry the load above.")
     ).toBeTruthy();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run name"),
       "Keep draft"
     );
     const retry = screen.getByLabelText("Retry product trial evidence runs");
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
-    });
+    const retrying = fireEvent.press(retry);
+    await screen.findByLabelText("Loading product trial evidence runs");
+    await fireEvent.press(retry);
     expect(mockFetchCommercialGrows).toHaveBeenCalledTimes(2);
-    await act(async () => resolveRetry([]));
+    await act(async () => {
+      resolveRetry([]);
+      await retrying;
+    });
     await waitFor(() =>
       expect(screen.getByText("No product trial evidence runs yet.")).toBeTruthy()
     );
@@ -172,32 +174,32 @@ describe("Commercial Evidence Run workflow state", () => {
 
   it("does not mistake a failed related-product read for an empty evidence workspace", async () => {
     mockFetchProducts.mockRejectedValueOnce(new Error("Products unavailable"));
-    const screen = render(<CommercialEvidenceRunsRoute />);
+    const screen = await render(<CommercialEvidenceRunsRoute />);
     await waitFor(() => expect(screen.getByText("Products unavailable")).toBeTruthy());
     expect(screen.queryByText("Bloom Formula Trial")).toBeNull();
     expect(screen.getAllByText("—")).toHaveLength(3);
     expect(screen.queryByText(/No saved .* yet\./)).toBeNull();
     expect(screen.queryByText("No product trial evidence runs yet.")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Retry product trial evidence runs"));
+    await fireEvent.press(screen.getByLabelText("Retry product trial evidence runs"));
     await waitFor(() => expect(screen.getByText("Bloom Formula Trial")).toBeTruthy());
     expect(screen.getByLabelText("Evidence run product: Product One")).toBeTruthy();
   });
 
   it("rejects a fractional plant count and retains the Evidence Run draft", async () => {
-    const screen = render(<CommercialEvidenceRunsRoute />);
+    const screen = await render(<CommercialEvidenceRunsRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Evidence run product: Product One")).toBeTruthy()
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run name"),
       "Retained trial draft"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run plant count"),
       "2.5"
     );
-    fireEvent.press(screen.getByLabelText("Create product trial evidence run"));
+    await fireEvent.press(screen.getByLabelText("Create product trial evidence run"));
 
     expect(
       screen.getByText("Plant count must be a whole number greater than zero.")
@@ -219,18 +221,19 @@ describe("Commercial Evidence Run workflow state", () => {
           resolveCreate = resolve;
         })
     );
-    const screen = render(<CommercialEvidenceRunsRoute />);
+    const screen = await render(<CommercialEvidenceRunsRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Evidence run product: Product One")).toBeTruthy()
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run name"),
       "New evidence run"
     );
     const createAction = screen.getByLabelText("Create product trial evidence run");
 
-    fireEvent.press(createAction);
-    fireEvent.press(createAction);
+    const creating = fireEvent.press(createAction);
+    await screen.findByLabelText("Creating product trial evidence run in progress");
+    await fireEvent.press(createAction);
 
     expect(mockCreateCommercialGrow).toHaveBeenCalledTimes(1);
     expect(
@@ -248,7 +251,10 @@ describe("Commercial Evidence Run workflow state", () => {
         .accessibilityState.disabled
     ).toBe(true);
 
-    resolveCreate?.({ ...evidenceRun, id: "grow-2", name: "New evidence run" });
+    await act(async () => {
+      resolveCreate?.({ ...evidenceRun, id: "grow-2", name: "New evidence run" });
+      await creating;
+    });
     await waitFor(() =>
       expect(screen.getByText("Product trial evidence run created.")).toBeTruthy()
     );
@@ -259,12 +265,12 @@ describe("Commercial Evidence Run workflow state", () => {
     mockFetchCommercialGrows
       .mockRejectedValueOnce(new Error("Evidence list unavailable"))
       .mockResolvedValueOnce([evidenceRun]);
-    const screen = render(<CommercialEvidenceRunsRoute />);
+    const screen = await render(<CommercialEvidenceRunsRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Evidence list unavailable")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Retry product trial evidence runs"));
+    await fireEvent.press(screen.getByLabelText("Retry product trial evidence runs"));
 
     await waitFor(() => expect(mockFetchCommercialGrows).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByText("Bloom Formula Trial")).toBeTruthy());
@@ -278,13 +284,13 @@ describe("Commercial Evidence Run workflow state", () => {
           resolveSave = resolve;
         })
     );
-    const screen = render(<CommercialEvidenceRunDetailRoute />);
+    const screen = await render(<CommercialEvidenceRunDetailRoute />);
     await waitFor(() =>
       expect(
         screen.getByLabelText("Product trial evidence run detail notes")
       ).toBeTruthy()
     );
-    act(() => {
+    await act(() => {
       const event = {
         currentTarget: 1,
         nativeEvent: { pageX: 0, pageY: 0 },
@@ -312,14 +318,15 @@ describe("Commercial Evidence Run workflow state", () => {
           .accessibilityState.checked
       ).toBe(true)
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run detail notes"),
       "Reviewed public evidence"
     );
     const saveAction = screen.getByLabelText("Save product trial evidence run detail");
 
-    fireEvent.press(saveAction);
-    fireEvent.press(saveAction);
+    const saving = fireEvent.press(saveAction);
+    await screen.findByLabelText("Saving product trial evidence run detail in progress");
+    await fireEvent.press(saveAction);
 
     expect(mockUpdateCommercialGrow).toHaveBeenCalledTimes(1);
     expect(mockUpdateCommercialGrow).toHaveBeenCalledWith(
@@ -341,11 +348,14 @@ describe("Commercial Evidence Run workflow state", () => {
         .disabled
     ).toBe(true);
 
-    resolveSave?.({
-      ...evidenceRun,
-      status: "completed",
-      publicShareStatus: "public_ready",
-      notes: "Reviewed public evidence"
+    await act(async () => {
+      resolveSave?.({
+        ...evidenceRun,
+        status: "completed",
+        publicShareStatus: "public_ready",
+        notes: "Reviewed public evidence"
+      });
+      await saving;
     });
     await waitFor(() =>
       expect(screen.getByText("Product trial evidence run updated.")).toBeTruthy()
@@ -354,17 +364,17 @@ describe("Commercial Evidence Run workflow state", () => {
 
   it("retains failed Evidence Run detail edits and reports the failure in page", async () => {
     mockUpdateCommercialGrow.mockRejectedValue(new Error("Evidence update unavailable"));
-    const screen = render(<CommercialEvidenceRunDetailRoute />);
+    const screen = await render(<CommercialEvidenceRunDetailRoute />);
     await waitFor(() =>
       expect(
         screen.getByLabelText("Product trial evidence run detail notes")
       ).toBeTruthy()
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Product trial evidence run detail notes"),
       "Keep this failed evidence note"
     );
-    fireEvent.press(screen.getByLabelText("Save product trial evidence run detail"));
+    await fireEvent.press(screen.getByLabelText("Save product trial evidence run detail"));
 
     await waitFor(() =>
       expect(screen.getByText("Evidence update unavailable")).toBeTruthy()
@@ -376,7 +386,7 @@ describe("Commercial Evidence Run workflow state", () => {
   });
 
   it("uses one H1 and explicit H2 sections on Evidence Run detail", async () => {
-    const screen = render(<CommercialEvidenceRunDetailRoute />);
+    const screen = await render(<CommercialEvidenceRunDetailRoute />);
     await waitFor(() =>
       expect(screen.getByRole("header", { name: "Bloom Formula Trial" })).toBeTruthy()
     );
@@ -404,15 +414,14 @@ describe("Commercial Evidence Run workflow state", () => {
         resolveExport = resolve;
       })
     );
-    const screen = render(<CommercialEvidenceRunDetailRoute />);
+    const screen = await render(<CommercialEvidenceRunDetailRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Export commercial visual grow timeline")).toBeTruthy()
     );
     const button = screen.getByLabelText("Export commercial visual grow timeline");
-    act(() => {
-      fireEvent.press(button);
-      fireEvent.press(button);
-    });
+    const exporting = fireEvent.press(button);
+    await screen.findByText("Preparing...");
+    await fireEvent.press(button);
     expect(mockExportVisualTimeline).toHaveBeenCalledTimes(1);
     expect(mockExportVisualTimeline).toHaveBeenCalledWith(
       "Bloom Formula Trial — Visual Grow Timeline",
@@ -420,7 +429,10 @@ describe("Commercial Evidence Run workflow state", () => {
     );
     expect(screen.getByText("Preparing...")).toBeTruthy();
     expect(button.props.accessibilityState).toMatchObject({ disabled: true, busy: true });
-    await act(async () => resolveExport("web-download"));
+    await act(async () => {
+      resolveExport("web-download");
+      await exporting;
+    });
     expect(screen.getByText("Visual timeline download prepared.")).toBeTruthy();
     expect(
       screen.getByLabelText("Export commercial visual grow timeline").props
@@ -431,18 +443,18 @@ describe("Commercial Evidence Run workflow state", () => {
   });
 
   it("clears old export success, reports a safe failure, and permits deliberate retry", async () => {
-    const screen = render(<CommercialEvidenceRunDetailRoute />);
+    const screen = await render(<CommercialEvidenceRunDetailRoute />);
     await waitFor(() =>
       expect(screen.getByLabelText("Export commercial visual grow timeline")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Export commercial visual grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Export commercial visual grow timeline"));
     await waitFor(() =>
       expect(screen.getByText("Visual timeline download prepared.")).toBeTruthy()
     );
     mockExportVisualTimeline.mockRejectedValueOnce(
       new Error("https://private.example/photo?token=secret private-storage-id")
     );
-    fireEvent.press(screen.getByLabelText("Export commercial visual grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Export commercial visual grow timeline"));
     expect(screen.queryByText("Visual timeline download prepared.")).toBeNull();
     await waitFor(() =>
       expect(
@@ -457,7 +469,7 @@ describe("Commercial Evidence Run workflow state", () => {
     expect(screen.queryByText("Visual timeline download prepared.")).toBeNull();
     expect(screen.getByRole("alert")).toBeTruthy();
     mockExportVisualTimeline.mockResolvedValueOnce("native-share");
-    fireEvent.press(screen.getByLabelText("Export commercial visual grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Export commercial visual grow timeline"));
     expect(screen.queryByText("Timeline export unavailable")).toBeNull();
     await waitFor(() =>
       expect(screen.getByText("Visual timeline share sheet opened.")).toBeTruthy()
@@ -478,28 +490,32 @@ describe("Commercial Evidence Run workflow state", () => {
         })
       );
       mockFetchCommercialGrow.mockImplementation(async (id) => ({ ...evidenceRun, id }));
-      const screen = render(<CommercialEvidenceRunDetailRoute />);
+      const screen = await render(<CommercialEvidenceRunDetailRoute />);
       await waitFor(() =>
         expect(
           screen.getByLabelText("Export commercial visual grow timeline")
         ).toBeTruthy()
       );
-      fireEvent.press(screen.getByLabelText("Export commercial visual grow timeline"));
+      const exporting = fireEvent.press(
+        screen.getByLabelText("Export commercial visual grow timeline")
+      );
+      await screen.findByText("Preparing...");
       mockGrowId = "grow-2";
-      screen.rerender(<CommercialEvidenceRunDetailRoute />);
+      await screen.rerender(<CommercialEvidenceRunDetailRoute />);
       await waitFor(() => expect(mockFetchCommercialGrow).toHaveBeenCalledWith("grow-2"));
       mockGrowId = "grow-1";
-      screen.rerender(<CommercialEvidenceRunDetailRoute />);
+      await screen.rerender(<CommercialEvidenceRunDetailRoute />);
       await waitFor(() => expect(mockFetchCommercialGrow).toHaveBeenCalledTimes(3));
       await act(async () => {
         if (outcome === "success") resolveExport("web-download");
         else rejectExport(new Error("Late private export error"));
+        await exporting;
       });
       expect(screen.queryByText("Visual timeline download prepared.")).toBeNull();
       expect(screen.queryByText("Timeline export unavailable")).toBeNull();
       expect(screen.queryByText("Late private export error")).toBeNull();
       expect(screen.queryByText("Preparing...")).toBeNull();
-      fireEvent.press(screen.getByLabelText("Export commercial visual grow timeline"));
+      await fireEvent.press(screen.getByLabelText("Export commercial visual grow timeline"));
       await waitFor(() =>
         expect(screen.getByText("Visual timeline download prepared.")).toBeTruthy()
       );
@@ -519,15 +535,18 @@ describe("Commercial Evidence Run workflow state", () => {
           rejectExport = reject;
         })
       );
-      const previous = render(<CommercialEvidenceRunDetailRoute />);
+      const previous = await render(<CommercialEvidenceRunDetailRoute />);
       await waitFor(() =>
         expect(
           previous.getByLabelText("Export commercial visual grow timeline")
         ).toBeTruthy()
       );
-      fireEvent.press(previous.getByLabelText("Export commercial visual grow timeline"));
-      previous.unmount();
-      const screen = render(<CommercialEvidenceRunDetailRoute />);
+      const exporting = fireEvent.press(
+        previous.getByLabelText("Export commercial visual grow timeline")
+      );
+      await previous.findByText("Preparing...");
+      await previous.unmount();
+      const screen = await render(<CommercialEvidenceRunDetailRoute />);
       await waitFor(() =>
         expect(
           screen.getByLabelText("Export commercial visual grow timeline")
@@ -536,6 +555,7 @@ describe("Commercial Evidence Run workflow state", () => {
       await act(async () => {
         if (outcome === "success") resolveExport("web-download");
         else rejectExport(new Error("Late private export error"));
+        await exporting;
       });
       expect(screen.queryByText("Visual timeline download prepared.")).toBeNull();
       expect(screen.queryByText("Timeline export unavailable")).toBeNull();

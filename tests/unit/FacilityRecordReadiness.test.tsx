@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 import { RefreshControl } from "react-native";
 import Grows from "@/app/home/facility/(tabs)/grows";
 import Tasks from "@/app/home/facility/(tabs)/tasks";
@@ -60,6 +61,35 @@ jest.mock("@/components/ScreenBoundary", () => ({
 jest.mock("@/components/facility/FacilityContextualTools", () => () => null);
 jest.mock("@/components/integrations/GrowIntegrationBuildPanel", () => () => null);
 
+function getRefresh(screen: Awaited<ReturnType<typeof render>>) {
+  type RefreshProps = React.ComponentProps<typeof RefreshControl>;
+  const controls = screen.container
+    .queryAll((node) => node.type === "RCTScrollView")
+    .map((node) => node.props.refreshControl)
+    .filter((control): control is React.ReactElement<RefreshProps> =>
+      React.isValidElement<RefreshProps>(control) && control.type === RefreshControl
+    );
+  const refresh = controls[0]?.props.onRefresh;
+  if (controls.length !== 1 || !refresh) {
+    throw new Error("Expected one facility record scroll view with its refresh callback.");
+  }
+  return refresh;
+}
+
+function getPress(target: Awaited<ReturnType<typeof render>>["container"]) {
+  const { handler } = findEventHandler(target, "press", { bubbles: true });
+  if (!handler) throw new Error("Expected the existing facility control to have a press handler.");
+  return handler;
+}
+
+async function startActions(...actions: Array<() => unknown>) {
+  let pending: unknown[] = [];
+  await act(() => {
+    pending = actions.map((action) => action());
+  });
+  return pending;
+}
+
 const record = {
   id: "record-1",
   name: "Saved QA grow",
@@ -81,15 +111,15 @@ describe("Facility retained forms and write/read boundaries", () => {
 
   it("requires a saved-title confirmation and cancel never deletes or saves a draft", async () => {
     mockRead.mockResolvedValue(record);
-    const screen = render(<Task />);
+    const screen = await render(<Task />);
     await waitFor(() => expect(screen.getByLabelText("Delete task")).not.toBeDisabled());
-    fireEvent.changeText(screen.getByLabelText("Task detail title"), "Unsubmitted name");
-    fireEvent.press(screen.getByLabelText("Delete task"));
+    await fireEvent.changeText(screen.getByLabelText("Task detail title"), "Unsubmitted name");
+    await fireEvent.press(screen.getByLabelText("Delete task"));
     expect(mockWrite).not.toHaveBeenCalled();
     expect(
       screen.getByText("Remove “Saved QA task” from the active task queue?")
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Cancel task removal"));
+    await fireEvent.press(screen.getByLabelText("Cancel task removal"));
     expect(screen.queryByLabelText("Confirm task removal")).toBeNull();
     expect(screen.getByLabelText("Task detail title").props.value).toBe(
       "Unsubmitted name"
@@ -106,48 +136,52 @@ describe("Facility retained forms and write/read boundaries", () => {
           finish = resolve;
         })
     );
-    const screen = render(<Task />);
+    const screen = await render(<Task />);
     await waitFor(() => expect(screen.getByLabelText("Delete task")).not.toBeDisabled());
-    fireEvent.press(screen.getByLabelText("Delete task"));
+    await fireEvent.press(screen.getByLabelText("Delete task"));
     const confirm = screen.getByLabelText("Confirm task removal");
-    act(() => {
-      fireEvent.press(confirm);
-      fireEvent.press(confirm);
-    });
-    expect(mockWrite).toHaveBeenCalledTimes(1);
-    expect(mockWrite).toHaveBeenCalledWith("facility-1", "record-1");
-    expect(mockRouter.replace).not.toHaveBeenCalled();
-    for (const label of [
-      "Refresh facility task",
-      "Save task details",
-      "Complete task",
-      "Cancel task removal"
-    ])
-      expect(screen.getByLabelText(label)).toBeDisabled();
-    await act(async () => finish({ ok: true }));
+    const press = getPress(confirm);
+    const pending = await startActions(press, press);
+    try {
+      expect(mockWrite).toHaveBeenCalledTimes(1);
+      expect(mockWrite).toHaveBeenCalledWith("facility-1", "record-1");
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+      for (const label of [
+        "Refresh facility task",
+        "Save task details",
+        "Complete task",
+        "Cancel task removal"
+      ])
+        expect(screen.getByLabelText(label)).toBeDisabled();
+    } finally {
+      await act(async () => {
+        finish({ ok: true });
+        await Promise.all(pending);
+      });
+    }
     expect(mockRouter.replace).toHaveBeenCalledWith("/home/facility/tasks");
   });
 
   it("retains a failed removal and requires another deliberate confirmation", async () => {
     mockRead.mockResolvedValue(record);
     mockWrite.mockRejectedValueOnce(new Error("Removal unavailable"));
-    const screen = render(<Task />);
+    const screen = await render(<Task />);
     await waitFor(() => expect(screen.getByLabelText("Delete task")).not.toBeDisabled());
-    fireEvent.press(screen.getByLabelText("Delete task"));
-    fireEvent.press(screen.getByLabelText("Confirm task removal"));
+    await fireEvent.press(screen.getByLabelText("Delete task"));
+    await fireEvent.press(screen.getByLabelText("Confirm task removal"));
     await waitFor(() => expect(screen.getByText("Removal unavailable")).toBeTruthy());
     expect(mockRouter.replace).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Confirm task removal")).not.toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Cancel task removal"));
+    await fireEvent.press(screen.getByLabelText("Cancel task removal"));
     expect(mockWrite).toHaveBeenCalledTimes(1);
   });
 
   it("invalidates a removal prompt when refreshing the record", async () => {
     mockRead.mockResolvedValue(record);
-    const screen = render(<Task />);
+    const screen = await render(<Task />);
     await waitFor(() => expect(screen.getByLabelText("Delete task")).not.toBeDisabled());
-    fireEvent.press(screen.getByLabelText("Delete task"));
-    fireEvent.press(screen.getByLabelText("Refresh facility task"));
+    await fireEvent.press(screen.getByLabelText("Delete task"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility task"));
     await waitFor(() =>
       expect(screen.getByLabelText("Refresh facility task")).not.toBeDisabled()
     );
@@ -159,16 +193,16 @@ describe("Facility retained forms and write/read boundaries", () => {
     "drops removal confirmation after a %s switch",
     async (scope) => {
       mockRead.mockResolvedValue(record);
-      const screen = render(<Task />);
+      const screen = await render(<Task />);
       await waitFor(() =>
         expect(screen.getByLabelText("Delete task")).not.toBeDisabled()
       );
-      fireEvent.press(screen.getByLabelText("Delete task"));
+      await fireEvent.press(screen.getByLabelText("Delete task"));
       if (scope === "facility") mockFacility = "facility-2";
       if (scope === "user") mockUser = "owner-2";
       if (scope === "role") mockRole = "STAFF";
       if (scope === "route") mockParams = { id: "record-2" };
-      screen.rerender(<Task />);
+      await screen.rerender(<Task />);
       await waitFor(() =>
         expect(screen.getByLabelText("Refresh facility task")).not.toBeDisabled()
       );
@@ -182,12 +216,12 @@ describe("Facility retained forms and write/read boundaries", () => {
     async (action) => {
       mockRead.mockResolvedValue(record);
       mockWrite.mockResolvedValue(record);
-      const screen = render(<Task />);
+      const screen = await render(<Task />);
       await waitFor(() =>
         expect(screen.getByLabelText("Delete task")).not.toBeDisabled()
       );
-      fireEvent.press(screen.getByLabelText("Delete task"));
-      fireEvent.press(screen.getByLabelText(action));
+      await fireEvent.press(screen.getByLabelText("Delete task"));
+      await fireEvent.press(screen.getByLabelText(action));
       await waitFor(() =>
         expect(screen.queryByLabelText("Confirm task removal")).toBeNull()
       );
@@ -205,22 +239,28 @@ describe("Facility retained forms and write/read boundaries", () => {
           finish = resolve;
         })
     );
-    const screen = render(<Task />);
+    const screen = await render(<Task />);
     await waitFor(() => expect(screen.getByLabelText("Delete task")).not.toBeDisabled());
-    fireEvent.press(screen.getByLabelText("Delete task"));
-    fireEvent.press(screen.getByLabelText("Confirm task removal"));
-    mockFacility = "facility-2";
-    screen.rerender(<Task />);
-    await act(async () => finish({ ok: true }));
+    await fireEvent.press(screen.getByLabelText("Delete task"));
+    const pending = await startActions(getPress(screen.getByLabelText("Confirm task removal")));
+    try {
+      mockFacility = "facility-2";
+      await screen.rerender(<Task />);
+    } finally {
+      await act(async () => {
+        finish({ ok: true });
+        await Promise.all(pending);
+      });
+    }
     expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 
   it("allows a capable Manager to review removal without performing it", async () => {
     mockRole = "MANAGER";
     mockRead.mockResolvedValue(record);
-    const screen = render(<Task />);
+    const screen = await render(<Task />);
     await waitFor(() => expect(screen.getByLabelText("Delete task")).not.toBeDisabled());
-    fireEvent.press(screen.getByLabelText("Delete task"));
+    await fireEvent.press(screen.getByLabelText("Delete task"));
     expect(screen.getByLabelText("Confirm task removal")).not.toBeDisabled();
     expect(mockWrite).not.toHaveBeenCalled();
   });
@@ -228,7 +268,7 @@ describe("Facility retained forms and write/read boundaries", () => {
   it.each(["STAFF", "VIEWER"])("does not offer removal to %s", async (role) => {
     mockRole = role;
     mockRead.mockResolvedValue(record);
-    const screen = render(<Task />);
+    const screen = await render(<Task />);
     await waitFor(() => expect(screen.getByText("Saved QA task")).toBeTruthy());
     expect(screen.queryByLabelText("Delete task")).toBeNull();
     expect(screen.queryByLabelText("Confirm task removal")).toBeNull();
@@ -237,7 +277,7 @@ describe("Facility retained forms and write/read boundaries", () => {
   it("keeps the readable queue when team lookup fails and retries without losing a draft", async () => {
     mockRead.mockResolvedValue([record]);
     mockTeam.mockRejectedValueOnce(new Error("Team unavailable"));
-    const screen = render(<Tasks />);
+    const screen = await render(<Tasks />);
     await waitFor(() =>
       expect(
         screen.getByText(
@@ -246,13 +286,13 @@ describe("Facility retained forms and write/read boundaries", () => {
       ).toBeTruthy()
     );
     expect(screen.getByText("Saved QA task")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
+    await fireEvent.changeText(
       screen.getByLabelText("Facility task title"),
       "Unsubmitted draft"
     );
     expect(screen.getByLabelText("Create facility task")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Retry facility tasks"));
+    await fireEvent.press(screen.getByLabelText("Retry facility tasks"));
     await waitFor(() =>
       expect(screen.getByLabelText("Create facility task")).not.toBeDisabled()
     );
@@ -265,7 +305,7 @@ describe("Facility retained forms and write/read boundaries", () => {
   it("retains the task and blocks assignment when optional team choices fail", async () => {
     mockRead.mockResolvedValue(record);
     mockTeam.mockRejectedValueOnce(new Error("Team unavailable"));
-    const screen = render(<Task />);
+    const screen = await render(<Task />);
     await waitFor(() =>
       expect(
         screen.getByText("Team choices unavailable. Retry before changing assignment.")
@@ -273,7 +313,7 @@ describe("Facility retained forms and write/read boundaries", () => {
     );
     expect(screen.getByText("Saved QA task")).toBeTruthy();
     expect(screen.getByLabelText("Save task assignment")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Retry facility task"));
+    await fireEvent.press(screen.getByLabelText("Retry facility task"));
     await waitFor(() =>
       expect(screen.getByLabelText("Save task assignment")).not.toBeDisabled()
     );
@@ -281,13 +321,13 @@ describe("Facility retained forms and write/read boundaries", () => {
 
   it("preserves edited task fields across failed refresh and successful retry", async () => {
     mockRead.mockResolvedValue(record);
-    const screen = render(<Task />);
+    const screen = await render(<Task />);
     await waitFor(() =>
       expect(screen.getByLabelText("Refresh facility task")).not.toBeDisabled()
     );
-    fireEvent.changeText(screen.getByLabelText("Task detail title"), "Unsubmitted title");
+    await fireEvent.changeText(screen.getByLabelText("Task detail title"), "Unsubmitted title");
     mockRead.mockRejectedValueOnce(new Error("Read unavailable"));
-    fireEvent.press(screen.getByLabelText("Refresh facility task"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility task"));
     await waitFor(() => expect(screen.getByText("Read unavailable")).toBeTruthy());
     for (const label of [
       "Save task details",
@@ -298,7 +338,7 @@ describe("Facility retained forms and write/read boundaries", () => {
     ]) {
       expect(screen.getByLabelText(label)).toBeDisabled();
     }
-    fireEvent.press(screen.getByLabelText("Retry facility task"));
+    await fireEvent.press(screen.getByLabelText("Retry facility task"));
     await waitFor(() =>
       expect(screen.getByLabelText("Save task details")).not.toBeDisabled()
     );
@@ -310,16 +350,16 @@ describe("Facility retained forms and write/read boundaries", () => {
 
   it("preserves unsaved crop choices across failed refresh and retry", async () => {
     mockRead.mockResolvedValue({ grow: record });
-    const screen = render(<Grow />);
+    const screen = await render(<Grow />);
     await waitFor(() =>
       expect(screen.getByLabelText("Refresh facility grow")).not.toBeDisabled()
     );
-    fireEvent.press(screen.getByLabelText("Select crop Cannabis"));
+    await fireEvent.press(screen.getByLabelText("Select crop Cannabis"));
     mockRead.mockRejectedValueOnce(new Error("Read unavailable"));
-    fireEvent.press(screen.getByLabelText("Refresh facility grow"));
+    await fireEvent.press(screen.getByLabelText("Refresh facility grow"));
     await waitFor(() => expect(screen.getByText("Read unavailable")).toBeTruthy());
     expect(screen.getByLabelText("Save crop context")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Retry facility grow"));
+    await fireEvent.press(screen.getByLabelText("Retry facility grow"));
     await waitFor(() =>
       expect(screen.getByLabelText("Save crop context")).not.toBeDisabled()
     );
@@ -335,20 +375,23 @@ describe("Facility retained forms and write/read boundaries", () => {
           finish = r;
         })
     );
-    const screen = render(<Tasks />);
+    const screen = await render(<Tasks />);
     await waitFor(() =>
       expect(screen.getByLabelText("Refresh facility tasks")).not.toBeDisabled()
     );
-    fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
-    fireEvent.changeText(screen.getByLabelText("Facility task title"), "QA draft");
-    act(() => {
-      fireEvent.press(screen.getByLabelText("Create facility task"));
-      fireEvent.press(screen.getByLabelText("Create facility task"));
-      screen.UNSAFE_getByType(RefreshControl).props.onRefresh();
-    });
-    expect(mockWrite).toHaveBeenCalledTimes(1);
-    expect(mockRead).toHaveBeenCalledTimes(1);
-    await act(async () => finish({ id: "created-task", title: "QA draft" }));
+    await fireEvent.press(screen.getByLabelText("Toggle facility task creator"));
+    await fireEvent.changeText(screen.getByLabelText("Facility task title"), "QA draft");
+    const create = getPress(screen.getByLabelText("Create facility task"));
+    const pending = await startActions(create, create, getRefresh(screen));
+    try {
+      expect(mockWrite).toHaveBeenCalledTimes(1);
+      expect(mockRead).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => {
+        finish({ id: "created-task", title: "QA draft" });
+        await Promise.all(pending);
+      });
+    }
     expect(mockRead).toHaveBeenCalledTimes(2);
     expect(screen.getByText("QA draft")).toBeTruthy();
   });
@@ -362,19 +405,25 @@ describe("Facility retained forms and write/read boundaries", () => {
           finish = r;
         })
     );
-    const screen = render(<Task />);
+    const screen = await render(<Task />);
     await waitFor(() =>
       expect(screen.getByLabelText("Save task details")).not.toBeDisabled()
     );
-    act(() => {
-      fireEvent.press(screen.getByLabelText("Save task details"));
-      fireEvent.press(screen.getByLabelText("Complete task"));
-      fireEvent.press(screen.getByLabelText("Delete task"));
-      screen.UNSAFE_getByType(RefreshControl).props.onRefresh();
-    });
-    expect(mockWrite).toHaveBeenCalledTimes(1);
-    expect(mockRead).toHaveBeenCalledTimes(1);
-    await act(async () => finish(record));
+    const pending = await startActions(
+      getPress(screen.getByLabelText("Save task details")),
+      getPress(screen.getByLabelText("Complete task")),
+      getPress(screen.getByLabelText("Delete task")),
+      getRefresh(screen)
+    );
+    try {
+      expect(mockWrite).toHaveBeenCalledTimes(1);
+      expect(mockRead).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => {
+        finish(record);
+        await Promise.all(pending);
+      });
+    }
   });
 });
 const cases = [
@@ -423,22 +472,22 @@ describe.each(cases)(
 
     it("does not label a failed first read as empty or missing and can retry", async () => {
       mockRead.mockRejectedValueOnce(new Error("Read unavailable"));
-      const screen = render(<Component />);
+      const screen = await render(<Component />);
       await waitFor(() => expect(screen.getByText("Read unavailable")).toBeTruthy());
       expect(screen.queryByText(empty)).toBeNull();
       expect(screen.queryByText(/^(0 grows|0 tasks)$/)).toBeNull();
-      fireEvent.press(screen.getByLabelText(`Retry ${label}`));
+      await fireEvent.press(screen.getByLabelText(`Retry ${label}`));
       await waitFor(() => expect(screen.queryByText("Read unavailable")).toBeNull());
       expect(mockRead).toHaveBeenCalledTimes(2);
     });
 
     it("labels retained records after a failed refresh and serializes retry", async () => {
-      const screen = render(<Component />);
+      const screen = await render(<Component />);
       await waitFor(() =>
         expect(screen.getByLabelText(`Refresh ${label}`)).not.toBeDisabled()
       );
       mockRead.mockRejectedValueOnce(new Error("Refresh unavailable"));
-      fireEvent.press(screen.getByLabelText(`Refresh ${label}`));
+      await fireEvent.press(screen.getByLabelText(`Refresh ${label}`));
       await waitFor(() =>
         expect(screen.getByText(/Showing previously loaded/)).toBeTruthy()
       );
@@ -450,12 +499,16 @@ describe.each(cases)(
             resolve = r;
           })
       );
-      act(() => {
-        screen.UNSAFE_getByType(RefreshControl).props.onRefresh();
-        screen.UNSAFE_getByType(RefreshControl).props.onRefresh();
-      });
-      expect(mockRead).toHaveBeenCalledTimes(3);
-      await act(async () => resolve(value));
+      const refresh = getRefresh(screen);
+      const pending = await startActions(refresh, refresh);
+      try {
+        expect(mockRead).toHaveBeenCalledTimes(3);
+      } finally {
+        await act(async () => {
+          resolve(value);
+          await Promise.all(pending);
+        });
+      }
       expect(screen.queryByText("Refresh unavailable")).toBeNull();
     });
 
@@ -469,13 +522,13 @@ describe.each(cases)(
               resolveOld = r;
             })
         );
-        const screen = render(<Component />);
+        const screen = await render(<Component />);
         if (scope === "account") mockUser = "owner-2";
         if (scope === "facility") mockFacility = "facility-2";
         if (scope === "role") mockRole = "VIEWER";
         if (scope === "route") mockParams = { id: "record-2", roomId: "room-2" };
         mockRead.mockRejectedValueOnce(new Error("New context unavailable"));
-        screen.rerender(<Component />);
+        await screen.rerender(<Component />);
         await waitFor(() =>
           expect(screen.getByText("New context unavailable")).toBeTruthy()
         );

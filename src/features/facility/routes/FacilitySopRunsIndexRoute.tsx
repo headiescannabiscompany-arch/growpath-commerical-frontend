@@ -239,7 +239,7 @@ function FacilitySopRunsContent() {
           </View>
         }
         ListEmptyComponent={
-          hasLoaded ? <Text style={styles.empty}>No SOP runs found.</Text> : null
+          hasLoaded ? <Text style={styles.empty}>No SOP runs found.</Text> : undefined
         }
         renderItem={({ item, index }) => {
           const id = pickId(item, index);

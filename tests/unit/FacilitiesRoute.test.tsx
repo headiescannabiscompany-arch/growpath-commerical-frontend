@@ -27,10 +27,10 @@ import FacilitiesScreen, { createStyles } from "@/app/facilities";
 import { getThemePalette } from "@/theme/appTheme";
 
 describe("legacy Facilities route", () => {
-  it("uses the active palette and exposes one page heading", () => {
+  it("uses the active palette and exposes one page heading", async () => {
     const palette = getThemePalette("night", "dark");
     const styles = createStyles(palette);
-    const screen = render(<FacilitiesScreen />);
+    const screen = await render(<FacilitiesScreen />);
 
     expect(styles.container.backgroundColor).toBe(palette.page);
     expect(styles.facilityCard.backgroundColor).toBe(palette.surface);

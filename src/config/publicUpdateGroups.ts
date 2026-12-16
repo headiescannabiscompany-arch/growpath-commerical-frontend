@@ -110,10 +110,16 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     tab: "Plant ID",
     title: "Plant identification and genetics records",
     status: "partial",
-    scope: "Tentative plant identification, source-bound references, seed libraries and cross planning.",
+    scope:
+      "Tentative plant identification, source-bound references, seed libraries and cross planning.",
     live: "Plant ID keeps tentative candidates, alternatives and saved-result context. Plant Genetics and Cannabis Genetics provide searchable libraries, proposed pairings and recorded crosses with linked offspring. Tissue Culture records on the website keep a selected genetics-library link when saved and reopened.",
     next: "Extend reviewed references and independent identification evidence. A tentative candidate is not confirmed cultivar identity.",
-    entryIds: ["tissue-culture-owned-genetics", "genetics-catalogs-cross-planning", "pink-magic-family-tree", "plant-id-candidates-references"]
+    entryIds: [
+      "tissue-culture-owned-genetics",
+      "genetics-catalogs-cross-planning",
+      "pink-magic-family-tree",
+      "plant-id-candidates-references"
+    ]
   },
   {
     id: "shopping",
@@ -241,7 +247,8 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     tab: "App review",
     title: "Final all-role app review",
     status: "progress",
-    scope: "Remaining product work and final checks across personal, seller, Facility and Admin journeys.",
+    scope:
+      "Remaining product work and final checks across personal, seller, Facility and Admin journeys.",
     live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection. Facility Plants on the website supports saving and clearing an external label while keeping the GrowPath tag. Website Soil Mix calculations show ingredient amounts and can be reopened from Saved Runs.",
     next: "Finish product work first, including Facility records and manual file exports. Then complete the remaining navigation, accessibility, sharing and role checks; app-store releases follow final acceptance.",
     entryIds: [

@@ -57,7 +57,7 @@ describe("LegacyFacilityRouteShim theme", () => {
     async (mode) => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
-      const screen = render(<LegacyFacilityInventoryRoute />);
+      const screen = await render(<LegacyFacilityInventoryRoute />);
 
       const surface = screen.getByTestId("legacy-facility-route-shim");
       const spinner = screen.getByTestId("legacy-facility-route-spinner");

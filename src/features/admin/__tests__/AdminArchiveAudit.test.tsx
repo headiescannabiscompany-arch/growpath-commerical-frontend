@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 import AdminArchiveAudit from "../AdminArchiveAudit";
 import { verifyArchiveAudit } from "@/api/adminEvidenceVault";
 import { clearAdminStepUp } from "@/api/adminPasskeys";
@@ -18,9 +19,9 @@ it("requests only access/retention metadata on explicit action and distinguishes
     valid: true,
     eventCount: kind === "access" ? 0 : 3
   }));
-  const screen = render(<AdminArchiveAudit archiveId={archiveId} />);
+  const screen = await render(<AdminArchiveAudit archiveId={archiveId} />);
   expect(verify).not.toHaveBeenCalled();
-  fireEvent.press(
+  await fireEvent.press(
     screen.getByLabelText(`Verify access and retention audit for ${archiveId}`)
   );
   await screen.findByText("Access: No audit events recorded — not an integrity proof.");
@@ -33,8 +34,8 @@ it("requests only access/retention metadata on explicit action and distinguishes
 
 it("shows a broken chain as a failure, not success", async () => {
   verify.mockResolvedValue({ valid: false, eventCount: 3, brokenSequence: 2 });
-  const screen = render(<AdminArchiveAudit archiveId={archiveId} />);
-  fireEvent.press(
+  const screen = await render(<AdminArchiveAudit archiveId={archiveId} />);
+  await fireEvent.press(
     screen.getByLabelText(`Verify access and retention audit for ${archiveId}`)
   );
   await screen.findByText(
@@ -49,16 +50,20 @@ it("clears completed verification on security change and ignores rapid duplicate
       resolve = done;
     })
   );
-  const screen = render(<AdminArchiveAudit archiveId={archiveId} />);
+  const screen = await render(<AdminArchiveAudit archiveId={archiveId} />);
   const button = screen.getByLabelText(
     `Verify access and retention audit for ${archiveId}`
   );
-  fireEvent.press(button);
-  fireEvent.press(button);
+  const { handler: press } = findEventHandler(button, "press", { bubbles: true });
+  if (!press) throw new Error("Expected the archive action to be enabled");
+  await act(() => {
+    void press();
+    void press();
+  });
   expect(verify).toHaveBeenCalledTimes(2);
   await act(async () => resolve({ valid: true, eventCount: 9 }));
   await screen.findByText("Access: 9 events; recorded chain verified.");
-  act(() => clearAdminStepUp());
+  await act(() => clearAdminStepUp());
   expect(screen.queryByText(/9 events/)).toBeNull();
 });
 
@@ -71,13 +76,13 @@ it.each(["selection", "security"])(
         resolve = done;
       })
     );
-    const screen = render(<AdminArchiveAudit archiveId={archiveId} />);
-    fireEvent.press(
+    const screen = await render(<AdminArchiveAudit archiveId={archiveId} />);
+    await fireEvent.press(
       screen.getByLabelText(`Verify access and retention audit for ${archiveId}`)
     );
     if (change === "selection")
-      screen.rerender(<AdminArchiveAudit archiveId="64b000000000000000000007" />);
-    else act(() => clearAdminStepUp());
+      await screen.rerender(<AdminArchiveAudit archiveId="64b000000000000000000007" />);
+    else await act(() => clearAdminStepUp());
     await act(async () => resolve({ valid: true, eventCount: 9 }));
     expect(screen.queryByText(/9 events/)).toBeNull();
   }
@@ -85,8 +90,8 @@ it.each(["selection", "security"])(
 
 it("shows request failure without printing server details or a green result", async () => {
   verify.mockRejectedValue(new Error("private server payload"));
-  const screen = render(<AdminArchiveAudit archiveId={archiveId} />);
-  fireEvent.press(
+  const screen = await render(<AdminArchiveAudit archiveId={archiveId} />);
+  await fireEvent.press(
     screen.getByLabelText(`Verify access and retention audit for ${archiveId}`)
   );
   await screen.findByText(

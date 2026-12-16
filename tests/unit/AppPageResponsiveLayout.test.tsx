@@ -36,8 +36,8 @@ jest.mock("@/utils/feedPolicy", () => ({
 }));
 
 describe("AppPage responsive layout", () => {
-  it("keeps narrow main content and campaign rails in normal document flow", () => {
-    const screen = render(
+  it("keeps narrow main content and campaign rails in normal document flow", async () => {
+    const screen = await render(
       <AppPage routeKey="commercial-inventory-create">
         <Text>Long commercial form</Text>
       </AppPage>

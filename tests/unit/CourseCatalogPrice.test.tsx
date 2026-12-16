@@ -98,7 +98,7 @@ function renderCategory() {
 }
 
 async function settledShared() {
-  const screen = render(<CoursesScreen />);
+  const screen = await render(<CoursesScreen />);
   await waitFor(() => expect(screen.queryByText("Loading courses...")).toBeNull());
   expect(mockApiRequest.mock.calls.map(([path]) => path)).toEqual([
     "/api/courses",
@@ -159,8 +159,8 @@ describe("R09-04T catalog price", () => {
     mockCategoryRead.mockImplementation(async () => ({ data: mockPublicCourses }));
   });
 
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
     try {
       expect(fetchGuard).not.toHaveBeenCalled();
       expect(mockForbiddenCourseCall).not.toHaveBeenCalled();
@@ -189,7 +189,7 @@ describe("R09-04T catalog price", () => {
 
   it.each(labelCases)("category card: %s", async (_name, fields, expected) => {
     supply([course(fields)]);
-    const screen = renderCategory();
+    const screen = await renderCategory();
     await screen.findByText("Course catalog-course");
     expect(screen.getByText(expected)).toBeTruthy();
     if (expected !== "Free") expect(screen.queryByText(/^free$/i)).toBeNull();
@@ -237,16 +237,16 @@ describe("R09-04T catalog price", () => {
   ] as const)("category keeps paid discovery restricted: %s", async (_name, fields) => {
     mockPaidDiscovery = false;
     supply([course(fields)]);
-    const screen = renderCategory();
-    fireEvent.press(await screen.findByText("Course catalog-course"));
+    const screen = await renderCategory();
+    await fireEvent.press(await screen.findByText("Course catalog-course"));
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(screen.getByText(/Sign in or refresh access/)).toBeTruthy();
   });
 
   it("category with paid discovery still opens the exact detail, not checkout", async () => {
     supply([course({ access: "paid", priceCents: null, price: null })]);
-    const screen = renderCategory();
-    fireEvent.press(await screen.findByText("Course catalog-course"));
+    const screen = await renderCategory();
+    await fireEvent.press(await screen.findByText("Course catalog-course"));
     expect(screen.getByText("Paid — price unavailable")).toBeTruthy();
     expect(mockNavigate.mock.calls).toEqual([["Course", { id: "catalog-course" }]]);
   });
@@ -265,7 +265,7 @@ describe("R09-04T catalog price", () => {
       list: jest.fn().mockResolvedValue({ courses: [item], permissions: {} }),
       get: jest.fn()
     };
-    const screen = render(
+    const screen = await render(
       <CoursesScreen
         facilityWorkspace={{ facilityId: "facility-synthetic", role: "VIEWER", api }}
       />
@@ -297,7 +297,7 @@ describe("R09-04T catalog price", () => {
     const screen = await settledShared();
     expect(screen.getAllByText("Paid — price unavailable")).toHaveLength(2);
     expect(screen.getByText("Course shared")).toBeTruthy();
-    fireEvent.press(screen.getByText("Course commercial"));
+    await fireEvent.press(screen.getByText("Course commercial"));
     expect(mockPush.mock.calls).toEqual([
       ["/store/synthetic-educator/courses/commercial"]
     ]);

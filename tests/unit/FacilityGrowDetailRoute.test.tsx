@@ -57,7 +57,7 @@ jest.mock("@/components/integrations/GrowIntegrationBuildPanel", () => {
 
 describe("FacilityGrowDetailRoute", () => {
   it("returns directly to the grow list instead of a duplicate detail history entry", async () => {
-    const screen = render(<FacilityGrowDetailRoute />);
+    const screen = await render(<FacilityGrowDetailRoute />);
     await screen.findByText("Grow workspace");
     expect(mockBoundaryProps.backFallbackHref).toBe("/home/facility/grows");
     expect(mockBoundaryProps.preferBackFallback).toBe(true);
@@ -67,7 +67,7 @@ describe("FacilityGrowDetailRoute", () => {
     mockApiRequest.mockResolvedValue({
       grow: { id: "grow-1", name: "Summer crop", createdAt: "2026-07-20" }
     });
-    const screen = render(<FacilityGrowDetailRoute />);
+    const screen = await render(<FacilityGrowDetailRoute />);
     await screen.findByText("Grow workspace");
     expect(screen.getByText("Created")).toBeTruthy();
     expect(screen.getByText("Jul 20, 2026")).toBeTruthy();
@@ -90,7 +90,7 @@ describe("FacilityGrowDetailRoute", () => {
   });
 
   it("presents one grow workspace and passes context into downstream workflows", async () => {
-    const screen = render(<FacilityGrowDetailRoute />);
+    const screen = await render(<FacilityGrowDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText(/Summer crop/).length).toBeGreaterThan(0)
@@ -110,7 +110,7 @@ describe("FacilityGrowDetailRoute", () => {
     expect(screen.getByText("Contextual grow tools")).toBeTruthy();
     expect(screen.queryByText(/\{\s*"/)).toBeNull();
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByRole("link", {
         name: "Open Tasks & calendar for Summer crop"
       })
@@ -129,10 +129,22 @@ describe("FacilityGrowDetailRoute", () => {
   });
 
   it("names loading progress and serializes pull-to-refresh requests", async () => {
-    const screen = render(<FacilityGrowDetailRoute />);
+    let finishInitialLoad!: () => void;
+    const initialLoad = new Promise<void>((resolve) => {
+      finishInitialLoad = resolve;
+    });
+    const initialRead = mockApiRequest.getMockImplementation()!;
+    mockApiRequest.mockImplementationOnce(async (...args: unknown[]) => {
+      await initialLoad;
+      return initialRead(...args);
+    });
+    const screen = await render(<FacilityGrowDetailRoute />);
 
     expect(screen.getByLabelText("Loading facility grow details").props).toMatchObject({
       accessibilityRole: "progressbar"
+    });
+    await act(async () => {
+      finishInitialLoad();
     });
     await waitFor(() => expect(screen.getByText("Grow workspace")).toBeTruthy());
 
@@ -140,10 +152,16 @@ describe("FacilityGrowDetailRoute", () => {
     mockApiRequest.mockImplementationOnce(
       () => new Promise((resolve) => (finishRefresh = resolve))
     );
-    const refreshControl = screen.UNSAFE_getByType(RefreshControl);
-    act(() => {
-      refreshControl.props.onRefresh();
-      refreshControl.props.onRefresh();
+    const refreshHosts = screen.container.queryAll(
+      (node) => node.type === "RCTScrollView" &&
+        React.isValidElement(node.props.refreshControl) &&
+        node.props.refreshControl.type === RefreshControl
+    );
+    expect(refreshHosts).toHaveLength(1);
+    const { onRefresh } = refreshHosts[0].props.refreshControl.props;
+    await act(async () => {
+      void onRefresh();
+      void onRefresh();
     });
 
     expect(mockApiRequest).toHaveBeenCalledTimes(2);
@@ -153,10 +171,10 @@ describe("FacilityGrowDetailRoute", () => {
   });
 
   it("lets an authorized Facility member add structured crop context", async () => {
-    const screen = render(<FacilityGrowDetailRoute />);
+    const screen = await render(<FacilityGrowDetailRoute />);
     await waitFor(() => expect(screen.getByText("Crop context")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Select crop Cannabis"));
+    await fireEvent.press(screen.getByLabelText("Select crop Cannabis"));
     mockApiRequest.mockResolvedValueOnce({
       grow: {
         id: "grow-1",
@@ -165,7 +183,7 @@ describe("FacilityGrowDetailRoute", () => {
         growInterests: { crops: ["Cannabis"] }
       }
     });
-    fireEvent.press(screen.getByLabelText("Save crop context"));
+    await fireEvent.press(screen.getByLabelText("Save crop context"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenLastCalledWith(expect.stringContaining("grow-1"), {

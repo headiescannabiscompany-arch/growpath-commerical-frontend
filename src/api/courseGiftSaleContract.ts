@@ -56,21 +56,45 @@ const rules: Record<SaleOperation, Record<string, (value: unknown) => boolean>> 
 export function validGiftSaleBody(operation: SaleOperation, body: GiftWireBody) {
   if (!Object.hasOwn(rules, operation)) return false;
   const checks = rules[operation];
-  const hasMarket = ["buyerReview", "buyerReserve"].includes(operation) && body &&
+  const hasMarket =
+    ["buyerReview", "buyerReserve"].includes(operation) &&
+    body &&
     (Object.hasOwn(body, "buyerCountry") || Object.hasOwn(body, "recipientCountry"));
-  const hasFacts = ["creatorReview", "creatorAccept"].includes(operation) && body &&
+  const hasFacts =
+    ["creatorReview", "creatorAccept"].includes(operation) &&
+    body &&
     (Object.hasOwn(body, "sellerFacts") || Object.hasOwn(body, "sellerFactsFingerprint"));
-  const factKeys = hasFacts ? (operation === "creatorAccept" ? ["sellerFacts", "sellerFactsFingerprint"] : ["sellerFacts"]) : [];
-  const keys = Object.keys(checks).concat(hasMarket ? ["buyerCountry", "recipientCountry", ...(Object.hasOwn(body, "buyerRegion") ? ["buyerRegion"] : [])] : [], factKeys);
+  const factKeys = hasFacts
+    ? operation === "creatorAccept"
+      ? ["sellerFacts", "sellerFactsFingerprint"]
+      : ["sellerFacts"]
+    : [];
+  const keys = Object.keys(checks).concat(
+    hasMarket
+      ? [
+          "buyerCountry",
+          "recipientCountry",
+          ...(Object.hasOwn(body, "buyerRegion") ? ["buyerRegion"] : [])
+        ]
+      : [],
+    factKeys
+  );
   return Boolean(
     checks &&
     body &&
     Object.getPrototypeOf(body) === Object.prototype &&
     Object.keys(body).length === keys.length &&
     Object.keys(body).every((key) => keys.includes(key)) &&
-    (!hasMarket || (validGiftMarketCountry(body.buyerCountry) && validGiftMarketCountry(body.recipientCountry) && (!Object.hasOwn(body, "buyerRegion") || (body.buyerCountry === "US" && typeof body.buyerRegion === "string" && /^[A-Z]{2}$/.test(body.buyerRegion))))) &&
-    (!hasFacts || (Boolean(parseGiftSellerFacts(body.sellerFacts)) &&
-      (operation !== "creatorAccept" || hash(body.sellerFactsFingerprint)))) &&
+    (!hasMarket ||
+      (validGiftMarketCountry(body.buyerCountry) &&
+        validGiftMarketCountry(body.recipientCountry) &&
+        (!Object.hasOwn(body, "buyerRegion") ||
+          (body.buyerCountry === "US" &&
+            typeof body.buyerRegion === "string" &&
+            /^[A-Z]{2}$/.test(body.buyerRegion))))) &&
+    (!hasFacts ||
+      (Boolean(parseGiftSellerFacts(body.sellerFacts)) &&
+        (operation !== "creatorAccept" || hash(body.sellerFactsFingerprint)))) &&
     Object.entries(checks).every(
       ([key, check]) => Object.hasOwn(body, key) && check(body[key])
     )
@@ -154,7 +178,8 @@ export function validCreatorReview(v: any, courseId: string): v is CreatorGiftRe
     v.courseId === courseId &&
     typeof v.canAccept === "boolean" &&
     typeof v.matchesPolicy === "boolean" &&
-    (v.savedSellerFacts === undefined || Boolean(parseGiftSellerFacts(v.savedSellerFacts))) &&
+    (v.savedSellerFacts === undefined ||
+      Boolean(parseGiftSellerFacts(v.savedSellerFacts))) &&
     ((v.sellerFacts === undefined && v.sellerFactsFingerprint === undefined) ||
       (Boolean(parseGiftSellerFacts(v.sellerFacts)) && hash(v.sellerFactsFingerprint))) &&
     (v.consent === null || validCreatorConsent(v.consent)) &&

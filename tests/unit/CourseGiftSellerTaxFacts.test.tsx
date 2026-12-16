@@ -10,56 +10,56 @@ jest.mock("@/theme/appTheme", () => {
 });
 const publication = "I authorize these seller and course details to be shown to prospective buyers and retained with their transaction evidence.";
 const agency = "I appoint GrowPathAI to receive and timestamp withdrawal notices for this course on my behalf. I remain responsible for required remedies and deadlines.";
-const form = (savedValue = facts()) => {
+const form = async (savedValue = facts()) => {
   const onEdit = jest.fn(), onReview = jest.fn();
-  return { view: render(<CourseGiftSellerFactsForm savedValue={savedValue} disabled={false} onEdit={onEdit} onReview={onReview} />), onEdit, onReview };
+  return { view: await render(<CourseGiftSellerFactsForm savedValue={savedValue} disabled={false} onEdit={onEdit} onReview={onReview} />), onEdit, onReview };
 };
 describe("R09 creator tax declaration UI", () => {
   test.each(["recorded_streaming", "recorded_download", "written", "self_study", "live_virtual", "mixed_review"] as GiftCourseTaxCategory[])
-  ("reviews %s with one format question and an explicit included-tax price", category => {
-    const { view, onReview } = form(syntheticSellerFacts());
+  ("reviews %s with one format question and an explicit included-tax price", async category => {
+    const { view, onReview } = await form(syntheticSellerFacts());
     expect(view.queryByLabelText("Course delivery: Prerecorded lessons")).toBeNull();
     expect(view.getAllByRole("radio").filter(v => v.props.accessibilityLabel.startsWith("Course delivery:"))).toHaveLength(6);
-    fireEvent.press(view.getByLabelText(`Course delivery: ${giftCourseTaxCategories[category].label}`));
+    await fireEvent.press(view.getByLabelText(`Course delivery: ${giftCourseTaxCategories[category].label}`));
     expect(view.getByText(giftTaxInclusivePriceStatement)).toBeTruthy();
-    fireEvent.press(view.getByLabelText(publication)); fireEvent.press(view.getByLabelText(agency));
-    fireEvent.press(view.getByText("Review seller and course details"));
+    await fireEvent.press(view.getByLabelText(publication)); await fireEvent.press(view.getByLabelText(agency));
+    await fireEvent.press(view.getByText("Review seller and course details"));
     expect(onReview).toHaveBeenCalledTimes(1);
     expect(parseGiftSellerFacts(onReview.mock.calls[0][0])).toMatchObject({ version: "course-gift-seller-facts-v2",
       courseTaxCategory: category, deliveryFormat: giftCourseTaxCategories[category].deliveryFormat, listedPriceTaxBehavior: "inclusive" });
   });
-  test("written-material review stays accurate and does not expose a provider tax code", () => {
-    const view = render(<CourseGiftSellerFactsReview value={facts({ courseTaxCategory: "written" })} />);
+  test("written-material review stays accurate and does not expose a provider tax code", async () => {
+    const view = await render(<CourseGiftSellerFactsReview value={facts({ courseTaxCategory: "written" })} />);
     expect(view.getByText("Delivery: Written course material — viewed or downloaded")).toBeTruthy();
     expect(view.queryByText("Delivery: Prerecorded lessons")).toBeNull();
     expect(view.getByText(giftTaxInclusivePriceStatement)).toBeTruthy();
     expect(JSON.stringify(view.toJSON())).not.toContain("txcd_");
     expect(view.getByText(/not a verification of legal identity/)).toBeTruthy();
   });
-  test("saved v2 format is preserved but never prechecks renewed authority", () => {
-    const { view, onReview } = form(facts({ courseTaxCategory: "live_virtual", deliveryFormat: "live" }));
+  test("saved v2 format is preserved but never prechecks renewed authority", async () => {
+    const { view, onReview } = await form(facts({ courseTaxCategory: "live_virtual", deliveryFormat: "live" }));
     expect(view.getByLabelText("Course delivery: Live interactive virtual teaching — no replays").props.accessibilityState.checked).toBe(true);
-    fireEvent.press(view.getByText("Review seller and course details")); expect(onReview).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByText("Review seller and course details")); expect(onReview).not.toHaveBeenCalled();
     expect(view.getByLabelText(publication).props.accessibilityState.checked).toBe(false);
     expect(view.getByLabelText(agency).props.accessibilityState.checked).toBe(false);
   });
-  test("changing format invalidates disclosure and tells the parent to discard its review", () => {
-    const { view, onEdit, onReview } = form();
-    fireEvent.press(view.getByLabelText(publication)); fireEvent.press(view.getByLabelText(agency));
+  test("changing format invalidates disclosure and tells the parent to discard its review", async () => {
+    const { view, onEdit, onReview } = await form();
+    await fireEvent.press(view.getByLabelText(publication)); await fireEvent.press(view.getByLabelText(agency));
     onEdit.mockClear();
-    fireEvent.press(view.getByLabelText("Course delivery: Mixed formats or unsure — needs review"));
+    await fireEvent.press(view.getByLabelText("Course delivery: Mixed formats or unsure — needs review"));
     expect(onEdit).toHaveBeenCalledTimes(1);
     expect(view.getByLabelText(publication).props.accessibilityState.checked).toBe(false);
     expect(view.getByLabelText(agency).props.accessibilityState.checked).toBe(false);
-    fireEvent.press(view.getByText("Review seller and course details")); expect(onReview).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByText("Review seller and course details")); expect(onReview).not.toHaveBeenCalled();
   });
-  test("wire display refuses invented, contradictory or unacknowledged tax choices", () => {
+  test("wire display refuses invented, contradictory or unacknowledged tax choices", async () => {
     const raw = JSON.parse(facts());
     for (const changes of [{ courseTaxCategory: "unknown" }, { listedPriceTaxBehavior: "exclusive" },
       { courseTaxCategory: "live_virtual", deliveryFormat: "recorded" }, { taxCodeCandidate: "txcd_00000000" }]) {
       const value = JSON.stringify({ ...raw, ...changes });
       expect(parseGiftSellerFacts(value)).toBeNull();
-      expect(render(<CourseGiftSellerFactsReview value={value} />).toJSON()).toBeNull();
+      expect((await render(<CourseGiftSellerFactsReview value={value} />)).toJSON()).toBeNull();
     }
     expect(parseGiftSellerFacts(syntheticSellerFacts())?.version).toBe("course-gift-seller-facts-v1");
   });

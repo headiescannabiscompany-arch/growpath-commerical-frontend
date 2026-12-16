@@ -45,15 +45,15 @@ describe("Commercial offshoot routes", () => {
     mockCanGoBack.mockReturnValue(true);
   });
 
-  it("mounts the Commercial public-links destination in the shared page shell", () => {
-    const screen = render(<CommercialLinksRoute />);
+  it("mounts the Commercial public-links destination in the shared page shell", async () => {
+    const screen = await render(<CommercialLinksRoute />);
 
     expect(screen.getByTestId("app-page-main")).toBeTruthy();
     expect(screen.getByText("Links screen")).toBeTruthy();
   });
 
-  it("mounts External Channels in the shared page shell", () => {
-    const screen = render(<CommercialSocialToolsRoute />);
+  it("mounts External Channels in the shared page shell", async () => {
+    const screen = await render(<CommercialSocialToolsRoute />);
 
     expect(screen.getByTestId("app-page-main")).toBeTruthy();
     expect(screen.getByText("External channels screen")).toBeTruthy();
@@ -62,31 +62,31 @@ describe("Commercial offshoot routes", () => {
   it.each([
     ["Public Links", CommercialLinksRoute],
     ["External Channels", CommercialSocialToolsRoute]
-  ] as const)("returns %s to More instead of unrelated tab history", (_name, Route) => {
-    const screen = render(<Route />);
-    fireEvent.press(screen.getByLabelText("Back"));
+  ] as const)("returns %s to More instead of unrelated tab history", async (_name, Route) => {
+    const screen = await render(<Route />);
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockReplace).toHaveBeenCalledWith("/home/commercial/more");
     expect(mockBack).not.toHaveBeenCalled();
   });
 
   it.each([CommercialLinksRoute, CommercialSocialToolsRoute])(
     "returns a directly opened offshoot to More without history",
-    (Route) => {
+    async (Route) => {
       mockCanGoBack.mockReturnValue(false);
-      const screen = render(<Route />);
-      fireEvent.press(screen.getByLabelText("Back"));
+      const screen = await render(<Route />);
+      await fireEvent.press(screen.getByLabelText("Back"));
       expect(mockReplace).toHaveBeenCalledWith("/home/commercial/more");
       expect(mockBack).not.toHaveBeenCalled();
     }
   );
 
-  it("preserves ordinary AppPage history navigation", () => {
-    const screen = render(
+  it("preserves ordinary AppPage history navigation", async () => {
+    const screen = await render(
       <AppPage routeKey="ordinary" backFallbackHref="/account/workspace">
         <Text>Ordinary page</Text>
       </AppPage>
     );
-    fireEvent.press(screen.getByLabelText("Back"));
+    await fireEvent.press(screen.getByLabelText("Back"));
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(mockReplace).not.toHaveBeenCalled();
   });

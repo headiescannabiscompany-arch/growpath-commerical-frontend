@@ -84,7 +84,7 @@ describe("BillingHome prepaid gift access", () => {
         interval: "monthly"
       }
     });
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
     await waitFor(() =>
       expect(screen.getByLabelText("Resume saved subscription checkout")).toBeTruthy()
     );
@@ -106,7 +106,7 @@ describe("BillingHome prepaid gift access", () => {
       }
     });
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(screen.getByText("Access type: Prepaid gift")).toBeTruthy()
@@ -134,7 +134,7 @@ describe("BillingHome prepaid gift access", () => {
       canCancelSubscription: true
     });
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(screen.getByText("Access type: Prepaid gift")).toBeTruthy()
@@ -152,7 +152,7 @@ describe("BillingHome prepaid gift access", () => {
       canCancelSubscription: true
     });
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Cancel subscription")).toBeTruthy()
@@ -164,13 +164,13 @@ describe("BillingHome prepaid gift access", () => {
   it("keeps past-due Free account management and cancellation available without offering a new checkout", async () => {
     const { openExternalUrl } = require("@/utils/openExternalUrl");
     (getSubscription as jest.Mock).mockResolvedValue(pastDue);
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
     await screen.findByText("Status: past_due");
     expect(screen.getByText("Plan: free")).toBeTruthy();
     expect(screen.getByLabelText("Cancel subscription")).toBeTruthy();
     expect(screen.queryByLabelText("Compare subscription plans")).toBeNull();
     expect(screen.queryByText(/Access through:/)).toBeNull();
-    fireEvent.press(screen.getByLabelText("Manage subscription in Stripe"));
+    await fireEvent.press(screen.getByLabelText("Manage subscription in Stripe"));
     await waitFor(() =>
       expect(openExternalUrl).toHaveBeenCalledWith(
         "https://billing.stripe.com/p/session/test_portal"
@@ -186,14 +186,14 @@ describe("BillingHome prepaid gift access", () => {
       cancelAtPeriodEnd: true,
       canCancelSubscription: false
     });
-    const screen = render(<BillingHome />);
-    fireEvent.press(await screen.findByLabelText("Cancel subscription"));
+    const screen = await render(<BillingHome />);
+    await fireEvent.press(await screen.findByLabelText("Cancel subscription"));
     expect(
       screen.getByText(/Canceling renewal does not restore paid access/)
     ).toBeTruthy();
     expect(screen.queryByText(/paid access remains active/i)).toBeNull();
     expect(cancelSubscription).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Confirm cancel subscription renewal"));
+    await fireEvent.press(screen.getByLabelText("Confirm cancel subscription renewal"));
     await waitFor(() =>
       expect(cancelSubscription).toHaveBeenCalledWith("billing-test-token")
     );
@@ -213,7 +213,7 @@ describe("BillingHome prepaid gift access", () => {
       cancelAtPeriodEnd: true,
       canCancelSubscription: false
     });
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
     await screen.findByText("Status: past_due");
     expect(screen.queryByText(/paid access remains/i)).toBeNull();
     expect(screen.queryByText(/Access through:/)).toBeNull();
@@ -229,9 +229,9 @@ describe("BillingHome prepaid gift access", () => {
         cancelAtPeriodEnd: true,
         canCancelSubscription: false
       });
-    const screen = render(<BillingHome />);
-    fireEvent.press(await screen.findByLabelText("Cancel subscription"));
-    fireEvent.press(screen.getByLabelText("Confirm cancel subscription renewal"));
+    const screen = await render(<BillingHome />);
+    await fireEvent.press(await screen.findByLabelText("Cancel subscription"));
+    await fireEvent.press(screen.getByLabelText("Confirm cancel subscription renewal"));
     await screen.findByText(
       "Renewal was canceled. Paid access is not active. Manage any outstanding invoice in Stripe."
     );
@@ -242,9 +242,9 @@ describe("BillingHome prepaid gift access", () => {
     (getSubscription as jest.Mock)
       .mockResolvedValueOnce(pastDue)
       .mockRejectedValueOnce(new Error("Refresh unavailable"));
-    const screen = render(<BillingHome />);
-    fireEvent.press(await screen.findByLabelText("Cancel subscription"));
-    fireEvent.press(screen.getByLabelText("Confirm cancel subscription renewal"));
+    const screen = await render(<BillingHome />);
+    await fireEvent.press(await screen.findByLabelText("Cancel subscription"));
+    await fireEvent.press(screen.getByLabelText("Confirm cancel subscription renewal"));
     await screen.findByText(
       "Renewal was canceled. Refresh status to confirm current access."
     );
@@ -263,12 +263,12 @@ describe("BillingHome prepaid gift access", () => {
       canCancelSubscription: true
     });
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Manage subscription in Stripe")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Manage subscription in Stripe"));
+    await fireEvent.press(screen.getByLabelText("Manage subscription in Stripe"));
 
     await waitFor(() => {
       expect(openSubscriptionPortal).toHaveBeenCalledTimes(1);
@@ -291,7 +291,7 @@ describe("BillingHome prepaid gift access", () => {
       canCancelSubscription: false
     });
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(
@@ -319,12 +319,12 @@ describe("BillingHome prepaid gift access", () => {
       canStartCheckout: true
     });
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Compare subscription plans")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Compare subscription plans"));
+    await fireEvent.press(screen.getByLabelText("Compare subscription plans"));
     expect(mockPush).toHaveBeenCalledWith("/offers");
     expect(createCheckoutSession).not.toHaveBeenCalled();
     expect(
@@ -338,7 +338,7 @@ describe("BillingHome prepaid gift access", () => {
   it("does not open a fresh checkout when status cannot be confirmed", async () => {
     (getSubscription as jest.Mock).mockRejectedValueOnce(new Error("offline"));
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(
@@ -361,16 +361,16 @@ describe("BillingHome prepaid gift access", () => {
       canCancelSubscription: true,
       canStartCheckout: false
     });
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Cancel subscription")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Cancel subscription"));
+    await fireEvent.press(screen.getByLabelText("Cancel subscription"));
     expect(cancelSubscription).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Confirm subscription cancellation")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Confirm cancel subscription renewal"));
+    await fireEvent.press(screen.getByLabelText("Confirm cancel subscription renewal"));
 
     await waitFor(() => {
       expect(cancelSubscription).toHaveBeenCalledWith("billing-test-token");
@@ -396,13 +396,13 @@ describe("BillingHome prepaid gift access", () => {
     (cancelSubscription as jest.Mock).mockRejectedValueOnce(
       new Error("Stripe cancellation could not be confirmed.")
     );
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Cancel subscription")).toBeTruthy()
     );
-    fireEvent.press(screen.getByLabelText("Cancel subscription"));
-    fireEvent.press(screen.getByLabelText("Confirm cancel subscription renewal"));
+    await fireEvent.press(screen.getByLabelText("Cancel subscription"));
+    await fireEvent.press(screen.getByLabelText("Confirm cancel subscription renewal"));
 
     await waitFor(() =>
       expect(screen.getByText("Stripe cancellation could not be confirmed.")).toBeTruthy()

@@ -149,7 +149,7 @@ beforeEach(() => {
 });
 
 test("shows truthful readiness and never presents it as an order or reservation", async () => {
-  const screen = render(
+  const screen = await render(
     <HorticultureOperationsScreen
       workspace={{ workspaceType: "commercial" }}
       workspaceLabel="Commercial"
@@ -162,16 +162,16 @@ test("shows truthful readiness and never presents it as an order or reservation"
 });
 
 test("creates a reviewed record and appends care history through separate actions", async () => {
-  const screen = render(
+  const screen = await render(
     <HorticultureOperationsScreen
       workspace={{ workspaceType: "commercial" }}
       workspaceLabel="Commercial"
     />
   );
   await waitFor(() => expect(screen.getByText("Tomato starts")).toBeTruthy());
-  fireEvent.changeText(screen.getByLabelText("Record title"), "Pepper starts");
-  fireEvent.changeText(screen.getByLabelText("Common name"), "Pepper");
-  fireEvent.press(screen.getByText("Create reviewed workspace record"));
+  await fireEvent.changeText(screen.getByLabelText("Record title"), "Pepper starts");
+  await fireEvent.changeText(screen.getByLabelText("Common name"), "Pepper");
+  await fireEvent.press(screen.getByText("Create reviewed workspace record"));
   await waitFor(() => expect(mockCreateRecord).toHaveBeenCalled());
   expect(mockCreateRecord.mock.calls[0][1]).toEqual(
     expect.objectContaining({
@@ -182,11 +182,11 @@ test("creates a reviewed record and appends care history through separate action
     })
   );
 
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Care notes for Tomato starts"),
     "Inspected leaves and media."
   );
-  fireEvent.press(screen.getAllByText("Add inspection")[1]);
+  await fireEvent.press(screen.getAllByText("Add inspection")[1]);
   await waitFor(() =>
     expect(mockAddCare).toHaveBeenCalledWith(
       { workspaceType: "commercial" },
@@ -197,14 +197,14 @@ test("creates a reviewed record and appends care history through separate action
 });
 
 test("links same-workspace B-02 inventory and retained evidence without copying stock", async () => {
-  const screen = render(
+  const screen = await render(
     <HorticultureOperationsScreen
       workspace={{ workspaceType: "commercial" }}
       workspaceLabel="Commercial"
     />
   );
   await waitFor(() => expect(screen.getByText(/Link Tomato starts/)).toBeTruthy());
-  fireEvent.press(screen.getByText(/Link Tomato starts/));
+  await fireEvent.press(screen.getByText(/Link Tomato starts/));
   await waitFor(() =>
     expect(mockUpdateRecord).toHaveBeenCalledWith(
       { workspaceType: "commercial" },
@@ -212,7 +212,7 @@ test("links same-workspace B-02 inventory and retained evidence without copying 
       { inventoryItemId: "item-1", inventoryLotId: null }
     )
   );
-  fireEvent.press(screen.getByText("Link tomato-label.jpg"));
+  await fireEvent.press(screen.getByText("Link tomato-label.jpg"));
   await waitFor(() =>
     expect(mockUpdateRecord).toHaveBeenCalledWith(
       { workspaceType: "commercial" },
@@ -233,7 +233,7 @@ test("hydrates and displays a persisted linked lot after reload", async () => {
     }
   ]);
 
-  const screen = render(
+  const screen = await render(
     <HorticultureOperationsScreen
       workspace={{ workspaceType: "commercial" }}
       workspaceLabel="Commercial"
@@ -248,7 +248,7 @@ test("hydrates and displays a persisted linked lot after reload", async () => {
 });
 
 test("requires explicit confirmation before archiving and removes only the confirmed record", async () => {
-  const screen = render(
+  const screen = await render(
     <HorticultureOperationsScreen
       workspace={{ workspaceType: "commercial" }}
       workspaceLabel="Commercial"
@@ -256,11 +256,11 @@ test("requires explicit confirmation before archiving and removes only the confi
   );
   await waitFor(() => expect(screen.getByText("Tomato starts")).toBeTruthy());
 
-  fireEvent.press(screen.getByRole("button", { name: "Archive Tomato starts" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Archive Tomato starts" }));
   expect(mockArchive).not.toHaveBeenCalled();
   expect(screen.getByText("Archive Tomato starts?")).toBeTruthy();
 
-  fireEvent.press(screen.getByRole("button", { name: "Confirm archive Tomato starts" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Confirm archive Tomato starts" }));
   await waitFor(() =>
     expect(mockArchive).toHaveBeenCalledWith(
       { workspaceType: "commercial" },

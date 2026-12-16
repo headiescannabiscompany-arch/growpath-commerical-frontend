@@ -44,8 +44,8 @@ describe("Business Desk hub", () => {
     ]);
   });
 
-  it("links all seven deterministic tools and the capability-gated provider tool", () => {
-    const screen = render(
+  it("links all seven deterministic tools and the capability-gated provider tool", async () => {
+    const screen = await render(
       <BusinessDeskHub
         basePath="/home/commercial/business-desk"
         workspaceLabel="Commercial"
@@ -87,17 +87,17 @@ describe("Business Desk hub", () => {
     ).toEqual([BUSINESS_DESK_PROVIDER_ROUTE_SUFFIXES[0]]);
   });
 
-  it("returns each hub to the active workspace's narrow-navigation More page", () => {
-    const commercial = render(
+  it("returns each hub to the active workspace's narrow-navigation More page", async () => {
+    const commercial = await render(
       <BusinessDeskHub
         basePath="/home/commercial/business-desk"
         workspaceLabel="Commercial"
       />
     );
     expect(mockLastBackFallback).toBe("/home/commercial/more");
-    commercial.unmount();
+    await commercial.unmount();
 
-    render(
+    await render(
       <BusinessDeskHub
         basePath="/home/facility/business-desk"
         workspaceLabel="Facility"

@@ -9,7 +9,7 @@ import {
   RefreshControl,
   Platform
 } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation } from "expo-router/react-navigation";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import AppShell from "../components/AppShell.js";

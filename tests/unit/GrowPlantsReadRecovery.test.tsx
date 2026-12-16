@@ -61,7 +61,7 @@ describe("Grow Plants read recovery", () => {
     }));
     mockListWorkspacePlants.mockResolvedValueOnce([savedPlant]);
 
-    const screen = render(<GrowPlantsScreen />);
+    const screen = await render(<GrowPlantsScreen />);
     expect(screen.queryByText("No plants yet")).toBeNull();
     expect(screen.queryByText("Plant tracking writes are Pro")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add plant" })).toBeNull();
@@ -75,7 +75,7 @@ describe("Grow Plants read recovery", () => {
     expect(screen.queryByRole("button", { name: "Add plant" })).toBeNull();
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
     });
     expect(screen.getByText("Saved blueberry")).toBeTruthy();
     expect(screen.queryByText("Could not load plants")).toBeNull();
@@ -88,11 +88,11 @@ describe("Grow Plants read recovery", () => {
 
   it("offers the Free first-plant form after a verified empty read", async () => {
     mockListWorkspacePlants.mockResolvedValue([]);
-    const screen = render(<GrowPlantsScreen />);
+    const screen = await render(<GrowPlantsScreen />);
 
     expect(await screen.findByText("No plants yet")).toBeTruthy();
     expect(screen.queryByText("Plant tracking writes are Pro")).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Add plant" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Add plant" }));
     expect(screen.getByLabelText("Plant name")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add plant to grow" })).toBeTruthy();
     expect(mockListWorkspacePlants).toHaveBeenCalledWith("personal", "grow-1", {
@@ -102,10 +102,10 @@ describe("Grow Plants read recovery", () => {
 
   it("keeps an open plant draft while a focus read fails and recovers", async () => {
     mockListWorkspacePlants.mockResolvedValue([]);
-    const screen = render(<GrowPlantsScreen />);
+    const screen = await render(<GrowPlantsScreen />);
     await screen.findByText("No plants yet");
-    fireEvent.press(screen.getByRole("button", { name: "Add plant" }));
-    fireEvent.changeText(screen.getByLabelText("Plant name"), "Unsaved blueberry");
+    await fireEvent.press(screen.getByRole("button", { name: "Add plant" }));
+    await fireEvent.changeText(screen.getByLabelText("Plant name"), "Unsaved blueberry");
     expect(screen.getByRole("button", { name: "Add plant to grow", disabled: false })).toBeTruthy();
 
     let rejectRead!: (error: Error) => void;
@@ -113,9 +113,9 @@ describe("Grow Plants read recovery", () => {
       rejectRead = reject;
     }));
     mockFocused = false;
-    screen.rerender(<GrowPlantsScreen />);
+    await screen.rerender(<GrowPlantsScreen />);
     mockFocused = true;
-    screen.rerender(<GrowPlantsScreen />);
+    await screen.rerender(<GrowPlantsScreen />);
     await act(async () => {
       rejectRead(new Error("Simulated refresh failure"));
     });
@@ -126,7 +126,7 @@ describe("Grow Plants read recovery", () => {
     expect(screen.queryByText("Plant tracking writes are Pro")).toBeNull();
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
     });
     expect(screen.getByLabelText("Plant name").props.value).toBe("Unsaved blueberry");
     expect(screen.getByRole("button", { name: "Add plant to grow", disabled: false })).toBeTruthy();
@@ -141,13 +141,13 @@ describe("Grow Plants read recovery", () => {
       .mockRejectedValueOnce(new ApiError("INVALID_PLANT", 400))
       .mockResolvedValueOnce({ ...savedPlant, growId: "grow-1" });
 
-    const screen = render(<GrowPlantsScreen workspace="commercial" />);
+    const screen = await render(<GrowPlantsScreen workspace="commercial" />);
     await screen.findByText("No plants yet");
-    fireEvent.press(screen.getByRole("button", { name: "Add plant" }));
-    fireEvent.changeText(screen.getByLabelText("Plant name"), savedPlant.name);
+    await fireEvent.press(screen.getByRole("button", { name: "Add plant" }));
+    await fireEvent.changeText(screen.getByLabelText("Plant name"), savedPlant.name);
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Add plant to grow" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Add plant to grow" }));
     });
     expect(screen.getByLabelText("Plant name").props.value).toBe(savedPlant.name);
     expect(screen.getByText("Could not save the plant. Check the plant details and try again.")).toBeTruthy();
@@ -158,7 +158,7 @@ describe("Grow Plants read recovery", () => {
     expect(mockListWorkspacePlants).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Add plant to grow" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Add plant to grow" }));
     });
     expect(await screen.findByText(savedPlant.name)).toBeTruthy();
     expect(screen.getByText("Plant added to this grow.")).toBeTruthy();
@@ -183,13 +183,13 @@ describe("Grow Plants read recovery", () => {
     if (failure) mockCreateWorkspacePlant.mockRejectedValueOnce(failure);
     else mockCreateWorkspacePlant.mockResolvedValueOnce(response);
 
-    const screen = render(<GrowPlantsScreen workspace="commercial" />);
+    const screen = await render(<GrowPlantsScreen workspace="commercial" />);
     await screen.findByText("No plants yet");
-    fireEvent.press(screen.getByRole("button", { name: "Add plant" }));
-    fireEvent.changeText(screen.getByLabelText("Plant name"), "Unsaved blueberry");
+    await fireEvent.press(screen.getByRole("button", { name: "Add plant" }));
+    await fireEvent.changeText(screen.getByLabelText("Plant name"), "Unsaved blueberry");
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Add plant to grow" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Add plant to grow" }));
     });
     expect(screen.getByText(/Could not confirm the plant was saved/)).toBeTruthy();
     expect(screen.getByLabelText("Plant name").props.value).toBe("Unsaved blueberry");
@@ -198,7 +198,7 @@ describe("Grow Plants read recovery", () => {
     expect(mockListWorkspacePlants).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Check plants" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Check plants" }));
     });
     expect(mockListWorkspacePlants.mock.calls).toEqual([
       ["commercial", "grow-1", { verifyRecords: true }],
@@ -209,3 +209,8 @@ describe("Grow Plants read recovery", () => {
     expect(screen.getByRole("button", { name: "Add plant to grow", disabled: false })).toBeTruthy();
   });
 });
+
+// SDK 58 routes consume the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);

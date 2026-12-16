@@ -42,8 +42,8 @@ describe("resetWorkspaceSessionState", () => {
   });
 
   it("clears preferred, legacy, account-mode, and facility state together", async () => {
-    const screen = render(<WorkspaceStateProbe />);
-    fireEvent.press(screen.getByLabelText("Select first account workspace"));
+    const screen = await render(<WorkspaceStateProbe />);
+    await fireEvent.press(screen.getByLabelText("Select first account workspace"));
     await setPreferredMode("facility");
     await AsyncStorage.multiSet([
       ["gp.session.mode", "facility"],

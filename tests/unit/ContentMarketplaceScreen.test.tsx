@@ -1,6 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { getThemePalette } from "@/theme/appTheme";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 jest.mock("@expo/vector-icons", () => ({
   MaterialCommunityIcons: () => null,
@@ -51,7 +52,7 @@ jest.setTimeout(15000);
 
 async function renderLoadedUploads() {
   const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-  const screen = render(<Screen initialTab="uploads" />);
+  const screen = await render(<Screen initialTab="uploads" />);
   // Explicitly await the initial request promises and flush their state updates
   // before asserting readiness; absence-only polling can race React's act scope.
   await act(async () => {
@@ -104,27 +105,27 @@ describe("ContentMarketplaceScreen storefront offers", () => {
   it("uploads selected offer content and thumbnail before saving a storefront offer draft", async () => {
     const ContentMarketplaceScreen =
       require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<ContentMarketplaceScreen />);
+    const screen = await render(<ContentMarketplaceScreen />);
 
     await waitFor(() =>
       expect(screen.getByPlaceholderText("Search storefront offers...")).toBeTruthy()
     );
     expect(screen.queryByPlaceholderText("Search marketplace...")).toBeNull();
 
-    fireEvent.press(screen.getByText("My Offers"));
+    await fireEvent.press(screen.getByText("My Offers"));
     await waitFor(() =>
       expect(screen.getAllByText("Create Offer").length).toBeGreaterThan(0)
     );
-    fireEvent.press(screen.getAllByText("Create Offer")[0]);
+    await fireEvent.press(screen.getAllByText("Create Offer")[0]);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "IPM Guide");
-    fireEvent.changeText(screen.getByPlaceholderText("Description"), "A useful guide");
-    fireEvent.changeText(screen.getByPlaceholderText("Price"), "12");
-    fireEvent.press(screen.getByText("Select Offer File"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "IPM Guide");
+    await fireEvent.changeText(screen.getByPlaceholderText("Description"), "A useful guide");
+    await fireEvent.changeText(screen.getByPlaceholderText("Price"), "12");
+    await fireEvent.press(screen.getByText("Select Offer File"));
     await waitFor(() => expect(mockGetDocumentAsync).toHaveBeenCalled());
-    fireEvent.press(screen.getByText("Select Thumbnail Image"));
+    await fireEvent.press(screen.getByText("Select Thumbnail Image"));
     await waitFor(() => expect(mockLaunchImageLibrary).toHaveBeenCalled());
-    fireEvent.press(screen.getByText("Save Draft"));
+    await fireEvent.press(screen.getByText("Save Draft"));
 
     await waitFor(() => expect(mockUploadContent).toHaveBeenCalled());
     expect(mockUploadCourseMedia).toHaveBeenCalledWith(
@@ -164,7 +165,7 @@ describe("ContentMarketplaceScreen storefront offers", () => {
       })
     );
     const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<Screen initialTab="uploads" />);
+    const screen = await render(<Screen initialTab="uploads" />);
     expect(screen.getByText("Loading storefront offers...")).toBeTruthy();
     expect(screen.queryByText("No offers yet")).toBeNull();
     expect(screen.getAllByText("Create Offer")).toHaveLength(1);
@@ -172,11 +173,11 @@ describe("ContentMarketplaceScreen storefront offers", () => {
       screen.getByRole("button", { name: "Create Offer" }).props.accessibilityState
         .disabled
     ).toBe(true);
-    fireEvent.press(screen.getByText("Create Offer"));
+    await fireEvent.press(screen.getByText("Create Offer"));
     expect(screen.queryByPlaceholderText("Title")).toBeNull();
-    fireEvent.press(screen.getByText("Browse"));
+    await fireEvent.press(screen.getByText("Browse"));
     expect(screen.queryByText("No offers found")).toBeNull();
-    fireEvent.press(screen.getByText("My Offers"));
+    await fireEvent.press(screen.getByText("My Offers"));
     await act(async () => resolveUploads({ data: [draft] }));
     expect(screen.getByText("Saved guide")).toBeTruthy();
     expect(screen.queryByText("Loading storefront offers...")).toBeNull();
@@ -185,7 +186,7 @@ describe("ContentMarketplaceScreen storefront offers", () => {
   it("keeps failed initial reads unavailable and retries into a truthful empty result", async () => {
     mockGetMyUploads.mockRejectedValueOnce(new Error("Connection failed"));
     const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<Screen initialTab="uploads" />);
+    const screen = await render(<Screen initialTab="uploads" />);
     await waitFor(() =>
       expect(screen.getByText("Failed to load storefront offers")).toBeTruthy()
     );
@@ -201,13 +202,21 @@ describe("ContentMarketplaceScreen storefront offers", () => {
       })
     );
     const retry = screen.getByRole("button", { name: "Try Again" });
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
-    });
-    expect(mockGetMyUploads).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText("No offers yet")).toBeNull();
-    await act(async () => resolveUploads({ data: [] }));
+    const { handler } = findEventHandler(retry, "press", { bubbles: true });
+    if (!handler) throw new Error("Expected the mounted storefront retry handler.");
+    const attempts: unknown[] = [];
+    try {
+      await act(() => {
+        attempts.push(handler(), handler());
+      });
+      expect(mockGetMyUploads).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("No offers yet")).toBeNull();
+    } finally {
+      await act(async () => {
+        resolveUploads({ data: [] });
+        await Promise.all(attempts);
+      });
+    }
     expect(screen.getByText("No offers yet")).toBeTruthy();
     expect(screen.getAllByText("Create Offer")).toHaveLength(2);
     expect(mockUploadContent).not.toHaveBeenCalled();
@@ -218,7 +227,7 @@ describe("ContentMarketplaceScreen storefront offers", () => {
     mockGetMyUploads.mockResolvedValueOnce({ data: [draft] });
     const screen = await renderLoadedUploads();
     mockGetMyUploads.mockRejectedValueOnce(new Error("Refresh failed"));
-    fireEvent.press(screen.getByText("Refresh offers"));
+    await fireEvent.press(screen.getByText("Refresh offers"));
     await waitFor(() => expect(screen.getByText("Refresh failed")).toBeTruthy());
     expect(screen.getByText("Saved guide")).toBeTruthy();
     expect(
@@ -229,13 +238,25 @@ describe("ContentMarketplaceScreen storefront offers", () => {
 
   it("hides the empty-state Create action while a known-empty list refreshes", async () => {
     const screen = await renderLoadedUploads();
-    mockGetMyUploads.mockReturnValueOnce(new Promise(() => {}));
-    fireEvent.press(screen.getByText("Refresh offers"));
-    expect(screen.getAllByText("Create Offer")).toHaveLength(1);
-    expect(
-      screen.getByRole("button", { name: "Create Offer" }).props.accessibilityState
-        .disabled
-    ).toBe(true);
+    let finishRefresh!: (value: { data: [] }) => void;
+    mockGetMyUploads.mockReturnValueOnce(new Promise<{ data: [] }>((resolve) => {
+      finishRefresh = resolve;
+    }));
+    const refreshing = fireEvent.press(screen.getByText("Refresh offers"));
+    try {
+      await screen.findByText("Refreshing offers...");
+      expect(screen.getAllByText("Create Offer")).toHaveLength(1);
+      expect(
+        screen.getByRole("button", { name: "Create Offer" }).props.accessibilityState
+          .disabled
+      ).toBe(true);
+    } finally {
+      await screen.unmount();
+      await act(async () => {
+        finishRefresh({ data: [] });
+        await refreshing;
+      });
+    }
   });
 
   it("keeps Sales and Analytics unknown until the initial offer requests finish", async () => {
@@ -246,16 +267,16 @@ describe("ContentMarketplaceScreen storefront offers", () => {
       })
     );
     const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<Screen initialTab="analytics" />);
+    const screen = await render(<Screen initialTab="analytics" />);
     expect(screen.getByText("Loading storefront offers...")).toBeTruthy();
     expect(screen.queryByText("Content Performance")).toBeNull();
     expect(screen.queryByText("Create offers to build analytics.")).toBeNull();
-    fireEvent.press(screen.getByRole("tab", { name: "Sales" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Sales" }));
     expect(screen.queryByText("Total Earnings")).toBeNull();
     expect(screen.queryByText("No sales yet")).toBeNull();
     await act(async () => resolveUploads({ data: [draft] }));
     expect(screen.getByText("Total Earnings")).toBeTruthy();
-    fireEvent.press(screen.getByRole("tab", { name: "Analytics" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Analytics" }));
     expect(screen.getByText("Content Performance")).toBeTruthy();
     expect(screen.getByText("Saved guide")).toBeTruthy();
     expect(screen.queryByText("Create offers to build analytics.")).toBeNull();
@@ -265,15 +286,15 @@ describe("ContentMarketplaceScreen storefront offers", () => {
   it("keeps failed Analytics unavailable and shows an empty result only after retry succeeds", async () => {
     mockGetMyUploads.mockRejectedValueOnce(new Error("Analytics read failed"));
     const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<Screen initialTab="analytics" />);
+    const screen = await render(<Screen initialTab="analytics" />);
     await screen.findByText("Analytics read failed");
     expect(screen.queryByText("Content Performance")).toBeNull();
     expect(screen.queryByText("Create offers to build analytics.")).toBeNull();
-    fireEvent.press(screen.getByRole("tab", { name: "Sales" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Sales" }));
     expect(screen.queryByText("No sales yet")).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Try Again" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try Again" }));
     await screen.findByText("No sales yet");
-    fireEvent.press(screen.getByRole("tab", { name: "Analytics" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Analytics" }));
     expect(screen.getByText("Create offers to build analytics.")).toBeTruthy();
     expect(mockGetMyUploads).toHaveBeenCalledTimes(2);
     expect(mockUploadContent).not.toHaveBeenCalled();
@@ -299,20 +320,20 @@ describe("ContentMarketplaceScreen storefront offers", () => {
       }
     });
     const screen = await renderLoadedUploads();
-    fireEvent.press(screen.getByRole("tab", { name: "Sales" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Sales" }));
     expect(screen.getByText("Offer last updated 2026-09-01")).toBeTruthy();
     expect(
       screen.getByText(/not a payment-date ledger or payout statement/)
     ).toBeTruthy();
     mockGetSalesData.mockRejectedValueOnce(new Error("Summary refresh failed"));
-    fireEvent.press(screen.getByText("Refresh offers"));
+    await fireEvent.press(screen.getByText("Refresh offers"));
     await screen.findByText("Summary refresh failed");
     expect(
       screen.getByText("Showing the last successfully loaded offers and summaries.")
     ).toBeTruthy();
     expect(screen.getByText("Offer last updated 2026-09-01")).toBeTruthy();
     expect(screen.getAllByText("$24.00")).toHaveLength(3);
-    fireEvent.press(screen.getByRole("tab", { name: "Analytics" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Analytics" }));
     expect(screen.getByText("Saved guide")).toBeTruthy();
     expect(screen.getByText("$10.00 - 3 downloads")).toBeTruthy();
     expect(screen.getByText("$24.00")).toBeTruthy();
@@ -331,24 +352,29 @@ describe("ContentMarketplaceScreen storefront offers", () => {
     );
     const open = jest.fn();
     const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<Screen initialTab="uploads" onOpenOffer={open} />);
+    const screen = await render(<Screen initialTab="uploads" onOpenOffer={open} />);
     await waitFor(() => expect(screen.getByText("Saved guide")).toBeTruthy());
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(screen.queryByText("View public offer")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Publish Saved guide"));
+    await fireEvent.press(screen.getByLabelText("Publish Saved guide"));
     expect(mockSetMarketplacePublication).not.toHaveBeenCalled();
     expect(screen.getByText(/Make this saved offer visible/)).toBeTruthy();
-    fireEvent.press(screen.getByText("Confirm publish"));
-    fireEvent.press(screen.getByText("Saving publication..."));
-    expect(mockSetMarketplacePublication).toHaveBeenCalledTimes(1);
-    expect(mockSetMarketplacePublication).toHaveBeenCalledWith("offer-1", true);
-    expect(screen.getByText("Draft")).toBeTruthy();
-    await act(async () => {
-      resolveSave({ ...draft, isPublished: true });
-    });
+    const publishing = fireEvent.press(screen.getByText("Confirm publish"));
+    try {
+      await screen.findByText("Saving publication...");
+      await fireEvent.press(screen.getByText("Saving publication..."));
+      expect(mockSetMarketplacePublication).toHaveBeenCalledTimes(1);
+      expect(mockSetMarketplacePublication).toHaveBeenCalledWith("offer-1", true);
+      expect(screen.getByText("Draft")).toBeTruthy();
+    } finally {
+      await act(async () => {
+        resolveSave({ ...draft, isPublished: true });
+        await publishing;
+      });
+    }
     expect(screen.getByText("Published")).toBeTruthy();
     expect(screen.getByText(/is now published/)).toBeTruthy();
-    fireEvent.press(screen.getByText("View public offer"));
+    await fireEvent.press(screen.getByText("View public offer"));
     expect(open).toHaveBeenCalledWith("offer-1");
     expect(mockUploadContent).not.toHaveBeenCalled();
   });
@@ -359,16 +385,16 @@ describe("ContentMarketplaceScreen storefront offers", () => {
       new Error("Saved state unavailable")
     );
     const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<Screen initialTab="uploads" />);
+    const screen = await render(<Screen initialTab="uploads" />);
     await waitFor(() => expect(screen.getByText("Published")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Unpublish Saved guide"));
+    await fireEvent.press(screen.getByLabelText("Unpublish Saved guide"));
     expect(screen.getByText(/payment history are retained/)).toBeTruthy();
-    fireEvent.press(screen.getByText("Confirm unpublish"));
+    await fireEvent.press(screen.getByText("Confirm unpublish"));
     await waitFor(() => expect(screen.getByText("Saved state unavailable")).toBeTruthy());
     expect(screen.getByText("Published")).toBeTruthy();
     expect(screen.getByText("Confirm unpublish")).toBeTruthy();
     mockSetMarketplacePublication.mockResolvedValue({ ...draft, isPublished: false });
-    fireEvent.press(screen.getByText("Confirm unpublish"));
+    await fireEvent.press(screen.getByText("Confirm unpublish"));
     await waitFor(() => expect(screen.getByText("Draft")).toBeTruthy());
     expect(mockSetMarketplacePublication).toHaveBeenLastCalledWith("offer-1", false);
     expect(screen.getByText(/is now a draft/)).toBeTruthy();
@@ -382,10 +408,10 @@ describe("ContentMarketplaceScreen storefront offers", () => {
       isPublished: true
     });
     const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<Screen initialTab="uploads" />);
+    const screen = await render(<Screen initialTab="uploads" />);
     await waitFor(() => expect(screen.getByText("Draft")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Publish Saved guide"));
-    fireEvent.press(screen.getByText("Confirm publish"));
+    await fireEvent.press(screen.getByLabelText("Publish Saved guide"));
+    await fireEvent.press(screen.getByText("Confirm publish"));
     await waitFor(() =>
       expect(screen.getByText(/publication state could not be verified/)).toBeTruthy()
     );
@@ -398,12 +424,12 @@ describe("ContentMarketplaceScreen storefront offers", () => {
       data: [draft, { ...draft, _id: "missing", title: "Incomplete", fileAssetId: "" }]
     });
     const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<Screen initialTab="uploads" />);
+    const screen = await render(<Screen initialTab="uploads" />);
     await waitFor(() => expect(screen.getByText("Saved guide")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Publish Saved guide"));
-    fireEvent.press(screen.getByText("Keep current visibility"));
+    await fireEvent.press(screen.getByLabelText("Publish Saved guide"));
+    await fireEvent.press(screen.getByText("Keep current visibility"));
     expect(screen.queryByText("Confirm publish")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Publish Incomplete"));
+    await fireEvent.press(screen.getByLabelText("Publish Incomplete"));
     expect(screen.getByText(/needs a title, description, delivery file/)).toBeTruthy();
     expect(mockSetMarketplacePublication).not.toHaveBeenCalled();
   });
@@ -417,27 +443,32 @@ describe("ContentMarketplaceScreen storefront offers", () => {
         })
     );
     const screen = await renderLoadedUploads();
-    fireEvent.press(screen.getAllByText("Create Offer")[0]);
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Retained guide");
-    fireEvent.changeText(screen.getByPlaceholderText("Description"), "Retained draft");
-    fireEvent.changeText(screen.getByPlaceholderText("Price"), "10");
-    fireEvent.press(screen.getByText("Select Offer File"));
+    await fireEvent.press(screen.getAllByText("Create Offer")[0]);
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Retained guide");
+    await fireEvent.changeText(screen.getByPlaceholderText("Description"), "Retained draft");
+    await fireEvent.changeText(screen.getByPlaceholderText("Price"), "10");
+    await fireEvent.press(screen.getByText("Select Offer File"));
     await screen.findByText("guide.pdf");
-    fireEvent.press(screen.getByText("Save Draft"));
-    await waitFor(() => expect(mockUploadContent).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByText("Saving..."));
-    expect(screen.getByPlaceholderText("Title").props.editable).toBe(false);
-    fireEvent.press(screen.getByLabelText("Close offer draft"));
-    expect(screen.getByText("Saving...")).toBeTruthy();
-    await act(async () => {
-      rejectSave(new Error("Save failed"));
-    });
+    const saving = fireEvent.press(screen.getByText("Save Draft"));
+    try {
+      await screen.findByText("Saving...");
+      await waitFor(() => expect(mockUploadContent).toHaveBeenCalledTimes(1));
+      await fireEvent.press(screen.getByText("Saving..."));
+      expect(screen.getByPlaceholderText("Title").props.editable).toBe(false);
+      await fireEvent.press(screen.getByLabelText("Close offer draft"));
+      expect(screen.getByText("Saving...")).toBeTruthy();
+    } finally {
+      await act(async () => {
+        rejectSave(new Error("Save failed"));
+        await saving;
+      });
+    }
     expect(screen.getByText("Save failed")).toBeTruthy();
     expect(screen.getByPlaceholderText("Title").props.value).toBe("Retained guide");
     expect(mockUploadContent).toHaveBeenCalledTimes(1);
     expect(mockSetMarketplacePublication).not.toHaveBeenCalled();
     mockUploadContent.mockResolvedValueOnce({ ...draft, title: "Retained guide" });
-    fireEvent.press(screen.getByText("Save Draft"));
+    await fireEvent.press(screen.getByText("Save Draft"));
     await screen.findByText(/saved as a draft/);
     expect(mockUploadCourseMedia).toHaveBeenCalledTimes(1);
     expect(mockUploadContent).toHaveBeenCalledTimes(2);
@@ -446,10 +477,10 @@ describe("ContentMarketplaceScreen storefront offers", () => {
   it("retains saved offers when refresh fails", async () => {
     mockGetMyUploads.mockResolvedValueOnce({ data: [draft] });
     const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<Screen initialTab="uploads" />);
+    const screen = await render(<Screen initialTab="uploads" />);
     await waitFor(() => expect(screen.getByText("Saved guide")).toBeTruthy());
     mockGetMyUploads.mockRejectedValueOnce(new Error("Refresh unavailable"));
-    fireEvent.press(screen.getByText("Refresh offers"));
+    await fireEvent.press(screen.getByText("Refresh offers"));
     await waitFor(() => expect(screen.getByText("Refresh unavailable")).toBeTruthy());
     expect(screen.getByText("Saved guide")).toBeTruthy();
   });
@@ -464,25 +495,25 @@ describe("ContentMarketplaceScreen storefront offers", () => {
     );
     mockUploadImage.mockRejectedValueOnce(new Error("Thumbnail failed"));
     const screen = await renderLoadedUploads();
-    fireEvent.press(screen.getAllByText("Create Offer")[0]);
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Correct file guide");
-    fireEvent.changeText(
+    await fireEvent.press(screen.getAllByText("Create Offer")[0]);
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Correct file guide");
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Description"),
       "Correct file draft"
     );
-    fireEvent.changeText(screen.getByPlaceholderText("Price"), "10");
-    fireEvent.press(screen.getByText("Select Offer File"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Price"), "10");
+    await fireEvent.press(screen.getByText("Select Offer File"));
     await screen.findByText("guide.pdf");
-    fireEvent.press(screen.getByText("Select Thumbnail Image"));
+    await fireEvent.press(screen.getByText("Select Thumbnail Image"));
     await screen.findByText("Thumbnail Selected");
-    fireEvent.press(screen.getByText("Save Draft"));
+    await fireEvent.press(screen.getByText("Save Draft"));
     await screen.findByText("Thumbnail failed");
     expect(mockUploadCourseMedia.mock.calls[0][1].signal.aborted).toBe(true);
     mockGetDocumentAsync.mockResolvedValueOnce({
       canceled: false,
       assets: [{ uri: "file:///new.pdf", name: "new.pdf" }]
     });
-    fireEvent.press(screen.getByText("guide.pdf"));
+    await fireEvent.press(screen.getByText("guide.pdf"));
     await screen.findByText("new.pdf");
     await act(async () => {
       resolveOldFile({
@@ -490,7 +521,7 @@ describe("ContentMarketplaceScreen storefront offers", () => {
         deliveryType: "protected_asset"
       });
     });
-    fireEvent.press(screen.getByText("Save Draft"));
+    await fireEvent.press(screen.getByText("Save Draft"));
     await screen.findByText(/saved as a draft/);
     expect(mockUploadCourseMedia).toHaveBeenCalledTimes(2);
     expect(mockUploadContent).toHaveBeenCalledWith(
@@ -504,13 +535,13 @@ describe("ContentMarketplaceScreen storefront offers", () => {
   it("dismisses a stale publication review before refreshing saved title and price", async () => {
     mockGetMyUploads.mockResolvedValueOnce({ data: [draft] });
     const Screen = require("@/screens/commercial/ContentMarketplaceScreen").default;
-    const screen = render(<Screen initialTab="uploads" />);
+    const screen = await render(<Screen initialTab="uploads" />);
     await waitFor(() => expect(screen.getByText("Saved guide")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Publish Saved guide"));
+    await fireEvent.press(screen.getByLabelText("Publish Saved guide"));
     mockGetMyUploads.mockResolvedValueOnce({
       data: [{ ...draft, title: "Updated guide", price: 20 }]
     });
-    fireEvent.press(screen.getByText("Refresh offers"));
+    await fireEvent.press(screen.getByText("Refresh offers"));
     await waitFor(() => expect(screen.getByText("Updated guide")).toBeTruthy());
     expect(screen.queryByText("Confirm publish")).toBeNull();
     expect(mockSetMarketplacePublication).not.toHaveBeenCalled();
@@ -525,17 +556,21 @@ describe("ContentMarketplaceScreen storefront offers", () => {
         })
     );
     const screen = await renderLoadedUploads();
-    fireEvent.press(screen.getAllByText("Create Offer")[0]);
-    fireEvent.changeText(screen.getByPlaceholderText("Title"), "Original owner's guide");
-    fireEvent.changeText(screen.getByPlaceholderText("Description"), "Original draft");
-    fireEvent.press(screen.getByText("Select Offer File"));
+    await fireEvent.press(screen.getAllByText("Create Offer")[0]);
+    await fireEvent.changeText(screen.getByPlaceholderText("Title"), "Original owner's guide");
+    await fireEvent.changeText(screen.getByPlaceholderText("Description"), "Original draft");
+    await fireEvent.press(screen.getByText("Select Offer File"));
     await waitFor(() => expect(screen.getByText("guide.pdf")).toBeTruthy());
-    fireEvent.press(screen.getByText("Save Draft"));
-    await waitFor(() => expect(mockUploadCourseMedia).toHaveBeenCalledTimes(1));
-    screen.unmount();
-    await act(async () => {
-      resolveMedia({ url: "/uploads/guide.pdf" });
-    });
+    const saving = fireEvent.press(screen.getByText("Save Draft"));
+    try {
+      await waitFor(() => expect(mockUploadCourseMedia).toHaveBeenCalledTimes(1));
+    } finally {
+      await screen.unmount();
+      await act(async () => {
+        resolveMedia({ url: "/uploads/guide.pdf" });
+        await saving;
+      });
+    }
     expect(mockUploadContent).not.toHaveBeenCalled();
   });
 

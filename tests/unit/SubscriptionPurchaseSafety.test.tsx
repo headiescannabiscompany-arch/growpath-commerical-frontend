@@ -79,7 +79,7 @@ describe("subscription purchase safety", () => {
       currentPeriodEnd: "2030-05-15T18:30:00.000Z"
     });
 
-    const screen = render(<PaymentsScreen />);
+    const screen = await render(<PaymentsScreen />);
 
     await waitFor(() => expect(screen.getByText("Access through")).toBeTruthy());
     expect(screen.queryByText("Upgrade Plan")).toBeNull();

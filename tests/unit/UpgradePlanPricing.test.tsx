@@ -186,14 +186,14 @@ describe("UpgradePlan pricing", () => {
   });
 
   it("preserves shared self-plan prices and yearly checkout", async () => {
-    const screen = render(<UpgradePlan />);
+    const screen = await render(<UpgradePlan />);
     await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalled());
 
     expect(screen.getByText("Checkout $10/month")).toBeTruthy();
     expect(screen.getByText("Checkout $50/month")).toBeTruthy();
     expect(screen.getByText("Checkout $100/month")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Yearly billing"));
-    fireEvent.press(screen.getByLabelText("Choose Commercial yearly checkout"));
+    await fireEvent.press(screen.getByLabelText("Yearly billing"));
+    await fireEvent.press(screen.getByLabelText("Choose Commercial yearly checkout"));
 
     await waitFor(() =>
       expect(createCheckoutSession).toHaveBeenCalledWith({
@@ -225,16 +225,16 @@ describe("UpgradePlan pricing", () => {
         );
       }
 
-      const screen = render(<UpgradePlan />);
+      const screen = await render(<UpgradePlan />);
       const retry = await screen.findByLabelText("Retry plan details");
-      fireEvent.press(screen.getByLabelText("Yearly billing"));
+      await fireEvent.press(screen.getByLabelText("Yearly billing"));
       const checkout = "Choose Pro Grower yearly checkout";
       if (subscriptionFails) {
         expect(screen.queryByLabelText(checkout)).toBeNull();
       } else {
         expect(screen.getByLabelText(checkout)).toBeDisabled();
       }
-      fireEvent.press(retry);
+      await fireEvent.press(retry);
 
       await waitFor(() => expect(screen.getByLabelText(checkout)).toBeEnabled());
       expect(screen.getByText("Checkout $100/year")).toBeTruthy();
@@ -260,12 +260,12 @@ describe("UpgradePlan pricing", () => {
       catalogReady: true,
       quotes
     });
-    const screen = render(<UpgradePlan />);
+    const screen = await render(<UpgradePlan />);
 
     await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalled());
     expect(screen.getByLabelText("Choose Commercial monthly checkout")).toBeDisabled();
     expect(screen.getByLabelText("Choose Pro Grower monthly checkout")).toBeEnabled();
-    fireEvent.press(screen.getByLabelText("Choose Commercial monthly checkout"));
+    await fireEvent.press(screen.getByLabelText("Choose Commercial monthly checkout"));
     expect(createCheckoutSession).not.toHaveBeenCalled();
   });
 
@@ -282,12 +282,12 @@ describe("UpgradePlan pricing", () => {
         subscriptionStatus: "active",
         source: "stripe"
       });
-      const screen = render(<UpgradePlan />);
+      const screen = await render(<UpgradePlan />);
       await screen.findByText("Paid access already active");
       const action = screen.getByRole("button", { name: "Choose or create a Facility" });
       expect(action).toBeEnabled();
       expect(screen.queryByLabelText("Choose Facility monthly checkout")).toBeNull();
-      fireEvent.press(action);
+      await fireEvent.press(action);
       expect(mockPush).toHaveBeenCalledWith(route);
       expect(createCheckoutSession).not.toHaveBeenCalled();
       expect(openExternalUrl).not.toHaveBeenCalled();
@@ -300,11 +300,11 @@ describe("UpgradePlan pricing", () => {
     const platform = jest.replaceProperty(Platform, "OS", "web");
     try {
       mockWorkspace.bootstrapError = "Workspace access unavailable";
-      const screen = render(<UpgradePlan />);
+      const screen = await render(<UpgradePlan />);
       await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalled());
       const action = screen.getByRole("button", { name: "Choose or create a Facility" });
       expect(action).toBeDisabled();
-      fireEvent.press(action);
+      await fireEvent.press(action);
       expect(mockPush).not.toHaveBeenCalled();
       expect(createCheckoutSession).not.toHaveBeenCalled();
     } finally {
@@ -320,7 +320,7 @@ describe("UpgradePlan pricing", () => {
       cancelAtPeriodEnd: true,
       currentPeriodEnd: "2030-05-15T18:30:00.000Z"
     });
-    const screen = render(<UpgradePlan />);
+    const screen = await render(<UpgradePlan />);
 
     await waitFor(() =>
       expect(screen.getByText("Paid access already active")).toBeTruthy()
@@ -333,7 +333,7 @@ describe("UpgradePlan pricing", () => {
 
   it("keeps gift mode disabled and ignores a spoofed gift query", async () => {
     mockSearchParams = { gift: "success" };
-    const screen = render(<UpgradePlan />);
+    const screen = await render(<UpgradePlan />);
     await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalled());
 
     expect(screen.getByLabelText("Gift subscriptions unavailable")).toBeDisabled();
@@ -352,7 +352,7 @@ describe("UpgradePlan pricing", () => {
     };
     const attempt = await prepareGiftCheckoutQuoteAttempt(fingerprint);
     await markGiftCheckoutRequested(fingerprint, attempt.checkoutAttemptId);
-    const screen = render(<UpgradePlan />);
+    const screen = await render(<UpgradePlan />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Gift subscriptions unavailable")).toBeDisabled()
@@ -363,7 +363,7 @@ describe("UpgradePlan pricing", () => {
     expect(screen.queryByLabelText("Gift recipient email")).toBeNull();
     expect(createGiftCheckoutQuote).not.toHaveBeenCalled();
     expect(createCheckoutSession).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Check saved checkout from this browser"));
+    await fireEvent.press(screen.getByLabelText("Check saved checkout from this browser"));
     expect(mockPush).toHaveBeenCalledWith(
       expect.stringMatching(
         /^\/account\/gift-checkout\/cancel\?checkout_attempt_id=[0-9a-f-]{36}$/i
@@ -379,11 +379,11 @@ describe("UpgradePlan pricing", () => {
     (createGiftCheckoutQuote as jest.Mock).mockResolvedValueOnce(
       quote({ interval: "yearly", amountCents: 4567 })
     );
-    const screen = render(<UpgradePlan />);
+    const screen = await render(<UpgradePlan />);
     await waitFor(() =>
       expect(screen.getByLabelText("Gift subscription mode")).toBeEnabled()
     );
-    fireEvent.press(screen.getByLabelText("Gift subscription mode"));
+    await fireEvent.press(screen.getByLabelText("Gift subscription mode"));
     expect(
       screen.getByText(/Facility billing stays tied to one selected workspace/)
     ).toBeTruthy();
@@ -391,16 +391,16 @@ describe("UpgradePlan pricing", () => {
       screen.queryByLabelText("Review Facility authoritative gift price")
     ).toBeNull();
     expect(screen.queryByText("$10")).toBeNull();
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Gift recipient email"),
       "friend@example.com"
     );
-    fireEvent.press(screen.getByLabelText("One year of prepaid access"));
-    fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
+    await fireEvent.press(screen.getByLabelText("One year of prepaid access"));
+    await fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
 
     await waitFor(() => expect(screen.getByText("$45.67")).toBeTruthy());
     expect(createCheckoutSession).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $45.67"));
+    await fireEvent.press(screen.getByLabelText("Confirm and continue - $45.67"));
 
     await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1));
     const request = (createCheckoutSession as jest.Mock).mock.calls[0][0];
@@ -427,31 +427,31 @@ describe("UpgradePlan pricing", () => {
     (openExternalUrl as jest.Mock).mockRejectedValueOnce(
       new Error("The checkout window could not be opened.")
     );
-    const screen = render(<UpgradePlan />);
+    const screen = await render(<UpgradePlan />);
     await waitFor(() =>
       expect(screen.getByLabelText("Gift subscription mode")).toBeEnabled()
     );
-    fireEvent.press(screen.getByLabelText("Gift subscription mode"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Gift subscription mode"));
+    await fireEvent.changeText(
       screen.getByLabelText("Gift recipient email"),
       "friend@example.com"
     );
-    fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
+    await fireEvent.press(screen.getByLabelText("Review Pro Grower authoritative gift price"));
     await waitFor(() => expect(screen.getByText("$17.75")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Confirm and continue - $17.75"));
+    await fireEvent.press(screen.getByLabelText("Confirm and continue - $17.75"));
 
     await waitFor(() =>
       expect(screen.getByText("The checkout window could not be opened.")).toBeTruthy()
     );
     expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Gift message"), "Edited note");
+    await fireEvent.changeText(screen.getByLabelText("Gift message"), "Edited note");
     expect(
       screen.queryByLabelText("Review Pro Grower authoritative gift price")
     ).toBeNull();
     expect(screen.getByLabelText("Check saved gift checkout")).toBeTruthy();
     expect(createCheckoutSession).toHaveBeenCalledTimes(1);
     expect(createGiftCheckoutQuote).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
+    await fireEvent.press(screen.getByLabelText("Check saved gift checkout"));
     const { checkoutAttemptId } = (createCheckoutSession as jest.Mock).mock.calls[0][0];
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith(

@@ -579,8 +579,8 @@ export default function CommercialMarketingRoute() {
         <Text style={styles.cardTitle}>Plan a product launch</Text>
         <Text style={styles.body}>
           Open Feed to start a separate campaign. To start with a product already linked,
-          go to Products and choose Create Campaign on a published item. This requires
-          a published storefront.
+          go to Products and choose Create Campaign on a published item. This requires a
+          published storefront.
         </Text>
         <View style={styles.actions}>
           <ActionLink href="/home/commercial/feed" label="Open Feed" />

@@ -20,6 +20,11 @@ const mockAddForumComment = jest.fn();
 const mockCreateForumPost = jest.fn();
 const mockCreateGuild = jest.fn();
 const mockReplace = jest.fn();
+const mockRouter = {
+  back: jest.fn(),
+  push: jest.fn(),
+  replace: mockReplace
+};
 let mockGrowInterests: Record<string, string[]> = {};
 let mockCanForumPost = true;
 let mockAuthState: any = {
@@ -46,11 +51,7 @@ jest.mock("expo-router", () => {
         children
       );
     },
-    useRouter: () => ({
-      back: jest.fn(),
-      push: jest.fn(),
-      replace: mockReplace
-    }),
+    useRouter: () => mockRouter,
     usePathname: () => "/forum",
     useLocalSearchParams: () => ({})
   };
@@ -173,7 +174,7 @@ describe("Forum and feed separation copy", () => {
   });
 
   it("frames the forum as discussion while feed placements stay campaigns", async () => {
-    const screen = render(<ForumRoute />);
+    const screen = await render(<ForumRoute />);
 
     await waitFor(() => expect(mockListForumPosts).toHaveBeenCalled());
     expect(mockListForumPosts).toHaveBeenCalledWith(1, ["Cannabis"]);
@@ -212,13 +213,13 @@ describe("Forum and feed separation copy", () => {
       .mockResolvedValueOnce([matched])
       .mockResolvedValueOnce([matched, other]);
 
-    const screen = render(<ForumRoute />);
+    const screen = await render(<ForumRoute />);
 
     await waitFor(() => expect(screen.getByText("Matched grow question")).toBeTruthy());
     expect(mockListForumPosts).toHaveBeenCalledWith(1, ["Cannabis"]);
     expect(screen.queryByText("Tomato grow question")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Show all forum posts"));
+    await fireEvent.press(screen.getByLabelText("Show all forum posts"));
 
     await waitFor(() => {
       expect(mockListForumPosts).toHaveBeenCalledWith(1);
@@ -228,7 +229,7 @@ describe("Forum and feed separation copy", () => {
 
   it("shows a retryable forum error instead of an empty feed", async () => {
     mockListForumPosts.mockRejectedValueOnce(new Error("Network down"));
-    const screen = render(<ForumRoute />);
+    const screen = await render(<ForumRoute />);
 
     await waitFor(() => expect(screen.getByText("Forum could not load")).toBeTruthy());
     expect(screen.getByText("Network down")).toBeTruthy();
@@ -239,7 +240,7 @@ describe("Forum and feed separation copy", () => {
   it("shows a truthful signed-out Forum gate without calling the protected feed", async () => {
     mockAuthState = { isAuthed: false, user: null };
 
-    const screen = render(<ForumRoute />);
+    const screen = await render(<ForumRoute />);
 
     await waitFor(() =>
       expect(screen.getByText("Sign in to browse Forum / Q&A")).toBeTruthy()
@@ -252,8 +253,8 @@ describe("Forum and feed separation copy", () => {
     expect(screen.queryByLabelText("Show forum posts for my grow interests")).toBeNull();
   });
 
-  it("keeps the new forum post composer out of Feed / Campaigns", () => {
-    const screen = render(<ForumNewPostRoute />);
+  it("keeps the new forum post composer out of Feed / Campaigns", async () => {
+    const screen = await render(<ForumNewPostRoute />);
 
     expect(screen.getByText("Shared Back /forum")).toBeTruthy();
     expect(screen.getByText("New Discussion")).toBeTruthy();
@@ -312,10 +313,10 @@ describe("Forum and feed separation copy", () => {
     expect(styles.secondaryText.color).toBe(palette.link);
   });
 
-  it("replaces the Free write form with a truthful read-only recovery", () => {
+  it("replaces the Free write form with a truthful read-only recovery", async () => {
     mockCanForumPost = false;
 
-    const screen = render(<ForumNewPostRoute />);
+    const screen = await render(<ForumNewPostRoute />);
 
     expect(screen.getByText("Forum posting unavailable")).toBeTruthy();
     expect(
@@ -332,16 +333,16 @@ describe("Forum and feed separation copy", () => {
   });
 
   it("stores personal forum posts with user author identity", async () => {
-    const screen = render(<ForumNewPostRoute />);
+    const screen = await render(<ForumNewPostRoute />);
 
-    fireEvent.changeText(screen.getByLabelText("Forum post title"), "Leaf edges");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Forum post title"), "Leaf edges");
+    await fireEvent.changeText(
       screen.getByLabelText("Forum post body"),
       "What changed before this issue?"
     );
     expect(screen.getByLabelText("Toggle grow interest Cannabis")).toBeTruthy();
     expect(screen.getByLabelText("Toggle grow interest Indoor")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Publish forum post"));
+    await fireEvent.press(screen.getByLabelText("Publish forum post"));
 
     await waitFor(() =>
       expect(mockCreateForumPost).toHaveBeenCalledWith({
@@ -361,8 +362,8 @@ describe("Forum and feed separation copy", () => {
     });
   });
 
-  it("keeps forum guidelines as a nested forum page with shared back behavior", () => {
-    const screen = render(<ForumCodeRoute />);
+  it("keeps forum guidelines as a nested forum page with shared back behavior", async () => {
+    const screen = await render(<ForumCodeRoute />);
 
     expect(screen.getByText("Shared Back /forum")).toBeTruthy();
     expect(screen.getByText("Forum Guidelines")).toBeTruthy();
@@ -378,7 +379,7 @@ describe("Forum and feed separation copy", () => {
       }
     ]);
 
-    const screen = render(<CommunitiesDirectoryRoute />);
+    const screen = await render(<CommunitiesDirectoryRoute />);
 
     await waitFor(() => expect(mockListGuilds).toHaveBeenCalled());
     expect(screen.getByText("Forum Directory")).toBeTruthy();
@@ -442,7 +443,7 @@ describe("Forum and feed separation copy", () => {
       }
     ]);
 
-    const screen = render(<CommunitiesDirectoryRoute />);
+    const screen = await render(<CommunitiesDirectoryRoute />);
 
     await waitFor(() => expect(mockListGuilds).toHaveBeenCalled());
     expect(screen.getByText("Forum group")).toBeTruthy();
@@ -450,24 +451,24 @@ describe("Forum and feed separation copy", () => {
   });
 
   it("creates a forum group from the canonical directory", async () => {
-    const screen = render(<CommunitiesDirectoryRoute />);
+    const screen = await render(<CommunitiesDirectoryRoute />);
 
     await waitFor(() => expect(mockListGuilds).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByLabelText("Create forum group"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Create forum group"));
+    await fireEvent.changeText(
       screen.getByLabelText("Forum group name"),
       "Living Soil Builders"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Forum group description"),
       "Compare soil-building methods and evidence."
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Forum group topics"),
       "living soil, compost, amendments"
     );
-    fireEvent.press(screen.getByLabelText("Private forum group"));
-    fireEvent.press(screen.getByLabelText("Save new forum group"));
+    await fireEvent.press(screen.getByLabelText("Private forum group"));
+    await fireEvent.press(screen.getByLabelText("Save new forum group"));
 
     await waitFor(() =>
       expect(mockCreateGuild).toHaveBeenCalledWith({
@@ -500,7 +501,7 @@ describe("Forum and feed separation copy", () => {
       }
     ]);
 
-    const screen = render(<ForumRoute />);
+    const screen = await render(<ForumRoute />);
 
     await waitFor(() => expect(screen.getByText("Leaf help")).toBeTruthy());
     expect(screen.queryByTestId("link-/forum/post?id=thread-grow-help")).toBeNull();
@@ -508,9 +509,9 @@ describe("Forum and feed separation copy", () => {
     expect(screen.getByText("Indoor")).toBeTruthy();
     const photo = screen.getByLabelText("Expand forum post photo 1");
     expect(photo).toBeTruthy();
-    fireEvent.press(photo);
+    await fireEvent.press(photo);
     expect(screen.getByLabelText("Close expanded forum photo")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Show 2 replies for Leaf help"));
+    await fireEvent.press(screen.getByLabelText("Show 2 replies for Leaf help"));
     await waitFor(() =>
       expect(mockListForumComments).toHaveBeenCalledWith("thread-grow-help")
     );
@@ -519,8 +520,8 @@ describe("Forum and feed separation copy", () => {
     ).toBeTruthy();
     expect(screen.getByTestId("link-/forum/post?id=thread-grow-help")).toBeTruthy();
 
-    fireEvent.changeText(screen.getByLabelText("Reply to Leaf help"), "I will compare.");
-    fireEvent.press(screen.getByLabelText("Post reply to Leaf help"));
+    await fireEvent.changeText(screen.getByLabelText("Reply to Leaf help"), "I will compare.");
+    await fireEvent.press(screen.getByLabelText("Post reply to Leaf help"));
     await waitFor(() =>
       expect(mockAddForumComment).toHaveBeenCalledWith(
         "thread-grow-help",
@@ -540,11 +541,11 @@ describe("Forum and feed separation copy", () => {
       { id: "cannabis", title: "Indoor cannabis", growInterests: { crops: ["Cannabis"] } }
     ]);
 
-    const screen = render(<ForumRoute />);
+    const screen = await render(<ForumRoute />);
     await waitFor(() => expect(screen.getByText("Apple pruning")).toBeTruthy());
     expect(screen.queryByText("Indoor cannabis")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Show all forum posts"));
+    await fireEvent.press(screen.getByLabelText("Show all forum posts"));
     expect(screen.getByText("Indoor cannabis")).toBeTruthy();
   });
 
@@ -570,7 +571,7 @@ describe("Forum and feed separation copy", () => {
       }
     ]);
 
-    const screen = render(<CommunityTab />);
+    const screen = await render(<CommunityTab />);
 
     await waitFor(() => expect(screen.getByText("Community help")).toBeTruthy());
     expect(screen.queryByTestId("link-/forum/post?id=thread-community-help")).toBeNull();
@@ -608,7 +609,7 @@ describe("Forum and feed separation copy", () => {
     expect(screen.queryByText("Inbox notifications")).toBeNull();
     expect(screen.queryByLabelText("Open notification settings")).toBeNull();
     expect(mockListNotifications).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Show 2 replies for Community help"));
+    await fireEvent.press(screen.getByLabelText("Show 2 replies for Community help"));
     await waitFor(() =>
       expect(mockListForumComments).toHaveBeenCalledWith("thread-community-help")
     );
@@ -617,7 +618,7 @@ describe("Forum and feed separation copy", () => {
   });
 
   it("uses forum group wording for personal membership fallbacks", async () => {
-    const screen = render(<CommunityTab />);
+    const screen = await render(<CommunityTab />);
 
     await waitFor(() => expect(mockListGuilds).toHaveBeenCalled());
     expect(screen.getByText("No forum groups returned.")).toBeTruthy();

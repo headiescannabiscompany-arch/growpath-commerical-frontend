@@ -63,7 +63,7 @@ describe("Personal billing Night theme", () => {
     expect(styles.cancelButton.borderColor).toBe(nightPalette.danger);
     expect(styles.cancelButtonText.color).toBe(nightPalette.danger);
 
-    const screen = render(<BillingHome />);
+    const screen = await render(<BillingHome />);
     await waitFor(() => expect(getSubscription).toHaveBeenCalled());
     expect(StyleSheet.flatten(screen.getByText("Billing").props.style).color).toBe(
       nightPalette.text

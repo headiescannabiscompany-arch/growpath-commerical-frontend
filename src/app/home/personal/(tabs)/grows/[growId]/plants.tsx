@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { Link, useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
@@ -70,8 +70,11 @@ function GrowPlantsContent({
   const [timingOffsetDays, setTimingOffsetDays] = useState("");
   const [phenoLabel, setPhenoLabel] = useState("");
   const [feedback, setFeedback] = useState("");
-  const canWritePlants = read.status === "ready" &&
-    (workspace === "commercial" || hasPlantWriteCapability || maxPlants > read.plants.length);
+  const canWritePlants =
+    read.status === "ready" &&
+    (workspace === "commercial" ||
+      hasPlantWriteCapability ||
+      maxPlants > read.plants.length);
   const saveNeedsCheck = saveReview === "unconfirmed" || saveReview === "checking";
   const saveDisabled = !canWritePlants || !name.trim() || creating || saveNeedsCheck;
   const basePath = growWorkspaceBasePath(workspace);
@@ -214,7 +217,11 @@ function GrowPlantsContent({
         phenoLabel: phenoLabel.trim() || undefined,
         stage: "seedling"
       });
-      if (typeof created?.id !== "string" || !created.id.trim() || created.growId !== growId) {
+      if (
+        typeof created?.id !== "string" ||
+        !created.id.trim() ||
+        created.growId !== growId
+      ) {
         setSaveReview("unconfirmed");
         return;
       }
@@ -238,9 +245,13 @@ function GrowPlantsContent({
       if (status === 400 || status === 422) {
         setFeedback("Could not save the plant. Check the plant details and try again.");
       } else if (status === 401 || status === 403) {
-        setFeedback("Could not save the plant. Check your sign-in and access to this grow.");
+        setFeedback(
+          "Could not save the plant. Check your sign-in and access to this grow."
+        );
       } else if (status === 404) {
-        setFeedback("Could not save the plant. Check that the grow and any linked crop profile are available.");
+        setFeedback(
+          "Could not save the plant. Check that the grow and any linked crop profile are available."
+        );
       } else {
         setSaveReview("unconfirmed");
       }
@@ -317,15 +328,19 @@ function GrowPlantsContent({
       {!growId ? <Text style={styles.subtitle}>No grow selected.</Text> : null}
       {growId && read.status === "failed" ? (
         <View style={styles.form}>
-          <Text accessibilityRole="alert" style={styles.readError}>Could not load plants</Text>
+          <Text accessibilityRole="alert" style={styles.readError}>
+            Could not load plants
+          </Text>
           <Text style={styles.help}>Try again to reload the plants in this grow.</Text>
-          {!saveNeedsCheck ? <Pressable
-            accessibilityRole="button"
-            style={[styles.secondaryButton, styles.retry]}
-            onPress={() => setAttempt((previous) => previous + 1)}
-          >
-            <Text style={styles.secondaryButtonText}>Retry</Text>
-          </Pressable> : null}
+          {!saveNeedsCheck ? (
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.secondaryButton, styles.retry]}
+              onPress={() => setAttempt((previous) => previous + 1)}
+            >
+              <Text style={styles.secondaryButtonText}>Retry</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
       <PersonalFeedPlacement
@@ -357,7 +372,8 @@ function GrowPlantsContent({
         </View>
       ) : null}
 
-      {showForm && (read.status !== "ready" || canWritePlants || saveReview !== "idle") ? (
+      {showForm &&
+      (read.status !== "ready" || canWritePlants || saveReview !== "idle") ? (
         <View style={styles.form}>
           <Text style={styles.label}>Plant name *</Text>
           <TextInput
@@ -425,7 +441,10 @@ function GrowPlantsContent({
             </Pressable>
             {!cropProfileId && (cropCommonName.trim() || scientificName.trim()) ? (
               <Pressable
-                style={[styles.secondaryButton, (!canWritePlants || profileDrafting) && styles.disabled]}
+                style={[
+                  styles.secondaryButton,
+                  (!canWritePlants || profileDrafting) && styles.disabled
+                ]}
                 disabled={!canWritePlants || profileDrafting}
                 onPress={createDraftCropProfile}
                 accessibilityRole="button"
@@ -514,116 +533,117 @@ function GrowPlantsContent({
       {growId && read.status === "loading" ? (
         <ActivityIndicator accessibilityLabel="Loading plants" color={palette.accent} />
       ) : null}
-      {read.status === "ready" && (read.plants.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={styles.cardTitle}>No plants yet</Text>
-          <Text style={styles.subtitle}>
-            Add the first plant to start plant-level tracking.
-          </Text>
-          <PersonalFeedPlacement
-            placement="top"
-            routeKey="personal_grows_growid_plants"
-            longContent
-          />
-        </View>
-      ) : (
-        read.plants.map((plant, index) => {
-          const currentPlantId = getRowId(plant);
-          const isSelected = Boolean(routePlantId && routePlantId === currentPlantId);
-          return (
-            <View
-              key={currentPlantId || `plant-${index}`}
-              accessibilityLabel={
-                isSelected ? `Selected plant ${routePlantId}` : undefined
-              }
-              style={[styles.card, isSelected ? styles.cardFocused : null]}
-            >
-              <Text style={styles.cardTitle}>{plant.name || "Untitled plant"}</Text>
-              <Text style={styles.subtitle}>
-                {plant.cultivar || plant.strain || "Unknown cultivar"} -{" "}
-                {plant.stage || plant.status || "stage not set"}
-              </Text>
-              <PersonalFeedPlacement
-                placement="top"
-                routeKey="personal_grows_growid_plants"
-                longContent
-              />
-              {plant.medium ? (
-                <Text style={styles.meta}>Medium: {plant.medium}</Text>
-              ) : null}
-              {plant.cropCommonName || plant.scientificName ? (
-                <Text style={styles.meta}>
-                  Species: {plant.cropCommonName || "Unknown common name"}
-                  {plant.scientificName ? ` (${plant.scientificName})` : ""}
+      {read.status === "ready" &&
+        (read.plants.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.cardTitle}>No plants yet</Text>
+            <Text style={styles.subtitle}>
+              Add the first plant to start plant-level tracking.
+            </Text>
+            <PersonalFeedPlacement
+              placement="top"
+              routeKey="personal_grows_growid_plants"
+              longContent
+            />
+          </View>
+        ) : (
+          read.plants.map((plant, index) => {
+            const currentPlantId = getRowId(plant);
+            const isSelected = Boolean(routePlantId && routePlantId === currentPlantId);
+            return (
+              <View
+                key={currentPlantId || `plant-${index}`}
+                accessibilityLabel={
+                  isSelected ? `Selected plant ${routePlantId}` : undefined
+                }
+                style={[styles.card, isSelected ? styles.cardFocused : null]}
+              >
+                <Text style={styles.cardTitle}>{plant.name || "Untitled plant"}</Text>
+                <Text style={styles.subtitle}>
+                  {plant.cultivar || plant.strain || "Unknown cultivar"} -{" "}
+                  {plant.stage || plant.status || "stage not set"}
                 </Text>
-              ) : null}
-              {plant.cropProfileId ? (
-                <Text style={styles.meta}>Crop profile linked</Text>
-              ) : null}
-              {growthOverlayLine(plant) ? (
-                <Text style={styles.meta}>
-                  Growth overlay: {growthOverlayLine(plant)}
-                </Text>
-              ) : null}
-              <View style={styles.actions}>
-                <Link
-                  href={withPlant(
-                    workspace === "commercial"
-                      ? `${basePath}/tools/diagnose`
-                      : `${basePath}/diagnose`,
-                    plant
-                  )}
-                  asChild
-                >
-                  <Pressable
-                    style={styles.quickAction}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Diagnose ${plant.name || "plant"}`}
+                <PersonalFeedPlacement
+                  placement="top"
+                  routeKey="personal_grows_growid_plants"
+                  longContent
+                />
+                {plant.medium ? (
+                  <Text style={styles.meta}>Medium: {plant.medium}</Text>
+                ) : null}
+                {plant.cropCommonName || plant.scientificName ? (
+                  <Text style={styles.meta}>
+                    Species: {plant.cropCommonName || "Unknown common name"}
+                    {plant.scientificName ? ` (${plant.scientificName})` : ""}
+                  </Text>
+                ) : null}
+                {plant.cropProfileId ? (
+                  <Text style={styles.meta}>Crop profile linked</Text>
+                ) : null}
+                {growthOverlayLine(plant) ? (
+                  <Text style={styles.meta}>
+                    Growth overlay: {growthOverlayLine(plant)}
+                  </Text>
+                ) : null}
+                <View style={styles.actions}>
+                  <Link
+                    href={withPlant(
+                      workspace === "commercial"
+                        ? `${basePath}/tools/diagnose`
+                        : `${basePath}/diagnose`,
+                      plant
+                    )}
+                    asChild
                   >
-                    <Text style={styles.quickActionText}>Diagnose</Text>
-                  </Pressable>
-                </Link>
-                <Link
-                  href={withPlant(
-                    workspace === "commercial"
-                      ? `${basePath}/tools`
-                      : `${basePath}/tools/watering`,
-                    plant,
-                    workspace === "commercial" ? "watering" : undefined
-                  )}
-                  asChild
-                >
-                  <Pressable
-                    style={styles.quickAction}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Plan watering for ${plant.name || "plant"}`}
+                    <Pressable
+                      style={styles.quickAction}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Diagnose ${plant.name || "plant"}`}
+                    >
+                      <Text style={styles.quickActionText}>Diagnose</Text>
+                    </Pressable>
+                  </Link>
+                  <Link
+                    href={withPlant(
+                      workspace === "commercial"
+                        ? `${basePath}/tools`
+                        : `${basePath}/tools/watering`,
+                      plant,
+                      workspace === "commercial" ? "watering" : undefined
+                    )}
+                    asChild
                   >
-                    <Text style={styles.quickActionText}>Watering</Text>
-                  </Pressable>
-                </Link>
-                <Link
-                  href={withPlant(
-                    workspace === "commercial"
-                      ? `${basePath}/tools`
-                      : `${basePath}/tools/timeline-planner`,
-                    plant,
-                    workspace === "commercial" ? "timeline-planner" : undefined
-                  )}
-                  asChild
-                >
-                  <Pressable
-                    style={styles.quickAction}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Plan timeline for ${plant.name || "plant"}`}
+                    <Pressable
+                      style={styles.quickAction}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Plan watering for ${plant.name || "plant"}`}
+                    >
+                      <Text style={styles.quickActionText}>Watering</Text>
+                    </Pressable>
+                  </Link>
+                  <Link
+                    href={withPlant(
+                      workspace === "commercial"
+                        ? `${basePath}/tools`
+                        : `${basePath}/tools/timeline-planner`,
+                      plant,
+                      workspace === "commercial" ? "timeline-planner" : undefined
+                    )}
+                    asChild
                   >
-                    <Text style={styles.quickActionText}>Timeline</Text>
-                  </Pressable>
-                </Link>
+                    <Pressable
+                      style={styles.quickAction}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Plan timeline for ${plant.name || "plant"}`}
+                    >
+                      <Text style={styles.quickActionText}>Timeline</Text>
+                    </Pressable>
+                  </Link>
+                </View>
               </View>
-            </View>
-          );
-        })
-      ))}
+            );
+          })
+        ))}
 
       <PersonalFeedPlacement
         placement="bottom"

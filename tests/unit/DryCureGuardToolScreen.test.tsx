@@ -110,30 +110,30 @@ describe("DryCureGuardToolScreen", () => {
     });
   });
 
-  function enterRequiredReadings(screen: ReturnType<typeof render>) {
-    fireEvent.changeText(screen.getByLabelText("Dry / Cure Guard Stage"), "curing");
-    fireEvent.changeText(
+  async function enterRequiredReadings(screen: Awaited<ReturnType<typeof render>>) {
+    await fireEvent.changeText(screen.getByLabelText("Dry / Cure Guard Stage"), "curing");
+    await fireEvent.changeText(
       screen.getByLabelText("Dry / Cure Guard Days in current stage"),
       "2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Dry / Cure Guard Measured room temperature"),
       "68"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Dry / Cure Guard Measured room RH"),
       "60"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Dry / Cure Guard Light condition"),
       "dark"
     );
   }
 
   it("does not run with blank measurements or invent default readings", async () => {
-    const screen = render(<DryCureGuardToolScreen />);
+    const screen = await render(<DryCureGuardToolScreen />);
 
-    fireEvent.press(screen.getByLabelText("Run Dry / Cure Guard"));
+    await fireEvent.press(screen.getByLabelText("Run Dry / Cure Guard"));
 
     await waitFor(() =>
       expect(
@@ -148,14 +148,14 @@ describe("DryCureGuardToolScreen", () => {
   });
 
   it("creates dry/cure monitoring tasks from the saved ToolRun", async () => {
-    const screen = render(<DryCureGuardToolScreen />);
+    const screen = await render(<DryCureGuardToolScreen />);
 
-    enterRequiredReadings(screen);
-    fireEvent.changeText(
+    await enterRequiredReadings(screen);
+    await fireEvent.changeText(
       screen.getByLabelText("Dry / Cure Guard Equilibrated jar or bag RH (during cure)"),
       "63"
     );
-    fireEvent.press(screen.getByLabelText("Run Dry / Cure Guard"));
+    await fireEvent.press(screen.getByLabelText("Run Dry / Cure Guard"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -173,7 +173,7 @@ describe("DryCureGuardToolScreen", () => {
     );
     await waitFor(() => expect(screen.getByText("Dry / Cure Guard result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Create Dry/Cure Monitoring Tasks"));
+    await fireEvent.press(screen.getByText("Create Dry/Cure Monitoring Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -223,26 +223,26 @@ describe("DryCureGuardToolScreen", () => {
   });
 
   it("saves dry/cure readings to a harvest batch record", async () => {
-    const screen = render(<DryCureGuardToolScreen />);
+    const screen = await render(<DryCureGuardToolScreen />);
 
-    enterRequiredReadings(screen);
-    fireEvent.changeText(
+    await enterRequiredReadings(screen);
+    await fireEvent.changeText(
       screen.getByLabelText("Dry / Cure Guard Coldest surface temperature (recommended)"),
       "59"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Dry / Cure Guard Equilibrated jar or bag RH (during cure)"),
       "63"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Dry / Cure Guard Harvest batch ID (optional)"),
       "harvest-1"
     );
-    fireEvent.press(screen.getByLabelText("Run Dry / Cure Guard"));
+    await fireEvent.press(screen.getByLabelText("Run Dry / Cure Guard"));
 
     await waitFor(() => expect(screen.getByText("Dry / Cure Guard result")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Save to Harvest Batch"));
+    await fireEvent.press(screen.getByText("Save to Harvest Batch"));
 
     await waitFor(() => expect(mockGetHarvestBatch).toHaveBeenCalledWith("harvest-1"));
     expect(mockUpdateHarvestBatch).toHaveBeenCalledWith(
@@ -273,8 +273,8 @@ describe("DryCureGuardToolScreen", () => {
     );
   });
 
-  it("explains darkness and stage timing without calling 24 hours completion", () => {
-    const screen = render(<DryCureGuardToolScreen />);
+  it("explains darkness and stage timing without calling 24 hours completion", async () => {
+    const screen = await render(<DryCureGuardToolScreen />);
 
     expect(screen.getByText(/Keep drying and curing material dark/i)).toBeTruthy();
     expect(screen.getByText(/Plan controlled drying around 10-14 days/i)).toBeTruthy();

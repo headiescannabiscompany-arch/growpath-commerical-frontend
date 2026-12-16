@@ -581,7 +581,11 @@ export default function NewGrowScreen({
       let photoUpdateUnconfirmed = false;
       if (uploadedPhotos.length) {
         try {
-          const updated = await appendWorkspaceGrowPhotos(workspace, createdId, uploadedPhotos);
+          const updated = await appendWorkspaceGrowPhotos(
+            workspace,
+            createdId,
+            uploadedPhotos
+          );
           const updatedPhotos = updated?.photos;
           photoUpdateUnconfirmed =
             getRowId(updated) !== createdId ||
@@ -1650,7 +1654,11 @@ export default function NewGrowScreen({
           routeKey="personal_new_grow"
           longContent
         />
-        <Modal visible={createdGrow?.showNextSteps === true} transparent animationType="fade">
+        <Modal
+          visible={createdGrow?.showNextSteps === true}
+          transparent
+          animationType="fade"
+        >
           <View
             style={{
               flex: 1,
@@ -1691,7 +1699,8 @@ export default function NewGrowScreen({
                   accessibilityRole="alert"
                   style={{ color: palette.text, lineHeight: 20 }}
                 >
-                  We couldn’t confirm the photo update. Open the Grow Dashboard to check your photos.
+                  We couldn’t confirm the photo update. Open the Grow Dashboard to check
+                  your photos.
                 </Text>
               ) : null}
               <Text style={{ color: palette.textMuted, lineHeight: 20 }}>

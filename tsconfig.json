@@ -6,9 +6,9 @@
     "esModuleInterop": true,
     "strict": true,
     "moduleResolution": "bundler",
-    "baseUrl": ".",
+    "types": ["node", "jest"],
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["./src/*"]
     },
     "forceConsistentCasingInFileNames": true
   },

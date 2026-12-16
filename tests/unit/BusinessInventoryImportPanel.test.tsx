@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, userEvent, waitFor } from "@testing-library/react-native";
 
 import { BusinessInventoryImportPanel } from "@/components/inventory/BusinessInventoryImportPanel";
 
@@ -103,9 +103,9 @@ const requiredOnlyMapping = {
 
 const requiredWithUnitMapping = { ...requiredOnlyMapping, unit: "unit" };
 
-function renderPanel(canWrite = true) {
+async function renderPanel(canWrite = true) {
   const onApplied = jest.fn().mockResolvedValue(undefined);
-  const screen = render(
+  const screen = await render(
     <BusinessInventoryImportPanel
       canWrite={canWrite}
       onApplied={onApplied}
@@ -126,8 +126,8 @@ describe("BusinessInventoryImportPanel", () => {
     mockWithdrawImport.mockReset();
   });
 
-  it("exposes an explicit read-only state without import actions", () => {
-    const { screen } = renderPanel(false);
+  it("exposes an explicit read-only state without import actions", async () => {
+    const { screen } = await renderPanel(false);
 
     expect(
       screen.getByLabelText("Inventory CSV import").props.accessibilityState
@@ -149,18 +149,18 @@ describe("BusinessInventoryImportPanel", () => {
         rowSummary: { ...reviewedRecord.rowSummary, applied: 2 }
       }
     });
-    const { onApplied, screen } = renderPanel();
+    const { onApplied, screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Inventory import source name"),
       " supplier.csv "
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "sku,name,quantity,unit\nSOIL-1,Living Soil,4,bag\nKELP-1,Kelp Meal,2,lb"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() => expect(mockPreviewImport).toHaveBeenCalledTimes(1));
     expect(mockPreviewImport).toHaveBeenCalledWith(
@@ -181,9 +181,9 @@ describe("BusinessInventoryImportPanel", () => {
         .disabled
     ).toBe(true);
 
-    fireEvent.press(screen.getByRole("radio", { name: "Update existing fields" }));
-    fireEvent.press(screen.getByRole("radio", { name: "On-hand snapshot" }));
-    fireEvent.press(screen.getByLabelText("Confirm inventory import review"));
+    await fireEvent.press(screen.getByRole("radio", { name: "Update existing fields" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "On-hand snapshot" }));
+    await fireEvent.press(screen.getByLabelText("Confirm inventory import review"));
 
     await waitFor(() => expect(mockReviewImport).toHaveBeenCalledTimes(1));
     expect(mockReviewImport).toHaveBeenCalledWith(
@@ -206,9 +206,7 @@ describe("BusinessInventoryImportPanel", () => {
       ).toBe(false)
     );
 
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Apply reviewed inventory import"));
-    });
+    await fireEvent.press(screen.getByLabelText("Apply reviewed inventory import"));
     await waitFor(() => expect(mockApplyImport).toHaveBeenCalledTimes(1));
     expect(mockApplyImport).toHaveBeenCalledWith(
       { facilityId: "facility-1" },
@@ -228,14 +226,14 @@ describe("BusinessInventoryImportPanel", () => {
 
   it("leaves absent optional columns blank in the preview mapping", async () => {
     mockPreviewImport.mockResolvedValue(previewRecord);
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "sku,name,quantity\nSOIL-1,Living Soil,4"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() => expect(mockPreviewImport).toHaveBeenCalledTimes(1));
     expect(mockPreviewImport.mock.calls[0][1].mapping).toEqual(requiredOnlyMapping);
@@ -281,16 +279,16 @@ describe("BusinessInventoryImportPanel", () => {
       .mockRejectedValueOnce(new Error("Apply connection interrupted"))
       .mockResolvedValueOnce({ import: applied });
     mockGetImport.mockResolvedValueOnce(resetAfterFailure);
-    const { onApplied, screen } = renderPanel();
+    const { onApplied, screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "sku,name,quantity\nSOIL-1,Living Soil,4\nKELP-1,Kelp Meal,2"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
     await waitFor(() => expect(mockPreviewImport).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByLabelText("Confirm inventory import review"));
+    await fireEvent.press(screen.getByLabelText("Confirm inventory import review"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Apply reviewed inventory import").props.accessibilityState
@@ -298,7 +296,7 @@ describe("BusinessInventoryImportPanel", () => {
       ).toBe(false)
     );
 
-    fireEvent.press(screen.getByLabelText("Apply reviewed inventory import"));
+    await fireEvent.press(screen.getByLabelText("Apply reviewed inventory import"));
     await waitFor(() => expect(mockGetImport).toHaveBeenCalledTimes(1));
     expect(mockGetImport).toHaveBeenCalledWith({ facilityId: "facility-1" }, "import-1");
     expect(screen.getByRole("alert")).toHaveTextContent("Apply connection interrupted");
@@ -317,7 +315,7 @@ describe("BusinessInventoryImportPanel", () => {
         .disabled
     ).toBe(true);
 
-    fireEvent.press(screen.getByLabelText("Confirm inventory import review"));
+    await fireEvent.press(screen.getByLabelText("Confirm inventory import review"));
     await waitFor(() => expect(mockReviewImport).toHaveBeenCalledTimes(2));
     expect(
       screen.getByLabelText("Apply reviewed inventory import").props.accessibilityState
@@ -329,9 +327,7 @@ describe("BusinessInventoryImportPanel", () => {
           .busy
       ).toBe(false)
     );
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Apply reviewed inventory import"));
-    });
+    await fireEvent.press(screen.getByLabelText("Apply reviewed inventory import"));
     await waitFor(() => expect(mockApplyImport).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
     expect(screen.getByText("Import status: applied")).toBeTruthy();
@@ -357,16 +353,16 @@ describe("BusinessInventoryImportPanel", () => {
     mockReviewImport.mockResolvedValue(savedReview);
     mockApplyImport.mockRejectedValue(new Error("Response interrupted"));
     mockGetImport.mockResolvedValue(applied);
-    const { onApplied, screen } = renderPanel();
+    const { onApplied, screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "sku,name,quantity\nSOIL-1,Living Soil,4\nKELP-1,Kelp Meal,2"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
     await waitFor(() => expect(mockPreviewImport).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByLabelText("Confirm inventory import review"));
+    await fireEvent.press(screen.getByLabelText("Confirm inventory import review"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Apply reviewed inventory import").props.accessibilityState
@@ -380,9 +376,7 @@ describe("BusinessInventoryImportPanel", () => {
       ).toBe(false)
     );
 
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Apply reviewed inventory import"));
-    });
+    await fireEvent.press(screen.getByLabelText("Apply reviewed inventory import"));
     await waitFor(() => expect(mockGetImport).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
     expect(screen.getByText(/Import status: applied at/)).toBeTruthy();
@@ -419,13 +413,13 @@ describe("BusinessInventoryImportPanel", () => {
         "Expiry Date"
       ]
     });
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
     const csv =
       "SKU,Description,Qty,UOM,Min Stock,Item Category,Supplier Name,Shelf,Unit Cost,Currency Code,Source As Of,Lot Number,Batch Number,Date Received,Expiry Date\nSOIL-1,Living Soil,4,bag,1,soil,Vendor A,Shelf A,12.50,USD,2026-08-01,LOT-1,BATCH-1,2026-08-02,2027-08-02";
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(screen.getByLabelText("Paste inventory CSV"), csv);
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(screen.getByLabelText("Paste inventory CSV"), csv);
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() => expect(mockPreviewImport).toHaveBeenCalledTimes(1));
     expect(mockPreviewImport.mock.calls[0][1].mapping).toEqual({
@@ -481,14 +475,14 @@ describe("BusinessInventoryImportPanel", () => {
     mockPreviewImport.mockRejectedValue(duplicateError);
     mockGetImport.mockResolvedValue(resumed);
     mockWithdrawImport.mockResolvedValue({ ...resumed, status: "rejected" });
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "SKU,Name,Qty\nSOIL-1,Living Soil,4"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() => expect(mockGetImport).toHaveBeenCalledTimes(1));
     expect(mockGetImport).toHaveBeenCalledWith({ facilityId: "facility-1" }, "import-1");
@@ -508,7 +502,7 @@ describe("BusinessInventoryImportPanel", () => {
         .disabled
     ).toBe(false);
 
-    fireEvent.press(screen.getByLabelText("Withdraw reviewed inventory import"));
+    await fireEvent.press(screen.getByLabelText("Withdraw reviewed inventory import"));
     await waitFor(() => expect(mockWithdrawImport).toHaveBeenCalledTimes(1));
     expect(mockWithdrawImport).toHaveBeenCalledWith(
       { facilityId: "facility-1" },
@@ -562,14 +556,14 @@ describe("BusinessInventoryImportPanel", () => {
     };
     mockPreviewImport.mockResolvedValue(blockedRecord);
     mockReviewImport.mockResolvedValue(blockedRecord);
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "sku,name,quantity\nSOIL-1,Living Soil,4\nKELP-1,Kelp Meal,2"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() =>
       expect(
@@ -593,7 +587,7 @@ describe("BusinessInventoryImportPanel", () => {
         .disabled
     ).toBe(true);
 
-    fireEvent.press(screen.getByLabelText("Confirm inventory import review"));
+    await fireEvent.press(screen.getByLabelText("Confirm inventory import review"));
     await waitFor(() => expect(mockReviewImport).toHaveBeenCalledTimes(1));
     expect(
       screen.getByLabelText("Apply reviewed inventory import").props.accessibilityState
@@ -621,14 +615,14 @@ describe("BusinessInventoryImportPanel", () => {
         quantityMode: "receive"
       }
     });
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "sku,name,quantity\nSOIL-1,Living Soil,4"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() => expect(mockGetImport).toHaveBeenCalledTimes(1));
     expect(
@@ -649,14 +643,14 @@ describe("BusinessInventoryImportPanel", () => {
       previewRows: undefined,
       rowSummary: { total: 2, applied: 2 }
     });
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "sku,name,quantity\nSOIL-1,Living Soil,4"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() =>
       expect(screen.getByText(/Import status: applied at/)).toBeTruthy()
@@ -681,16 +675,17 @@ describe("BusinessInventoryImportPanel", () => {
           resolvePreview = resolve;
         })
     );
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "sku,name\nSOIL-1,Living Soil"
     );
     const preview = screen.getByLabelText("Preview inventory import");
-    fireEvent.press(preview);
-    fireEvent.press(preview);
+    const user = userEvent.setup();
+    await user.press(preview);
+    await user.press(preview);
 
     expect(mockPreviewImport).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Paste inventory CSV").props.editable).toBe(false);
@@ -714,10 +709,10 @@ describe("BusinessInventoryImportPanel", () => {
     });
     mockReadAsStringAsync.mockResolvedValue(csv);
     mockPreviewImport.mockResolvedValue(previewRecord);
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.press(screen.getByLabelText("Choose inventory CSV file"));
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.press(screen.getByLabelText("Choose inventory CSV file"));
 
     await waitFor(() => expect(mockPreviewImport).toHaveBeenCalledTimes(1));
     expect(mockReadAsStringAsync).toHaveBeenCalledWith("file:///warehouse-export.csv");
@@ -728,14 +723,14 @@ describe("BusinessInventoryImportPanel", () => {
   });
 
   it("rejects duplicate normalized headers before sending an import preview", async () => {
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "SKU, sku ,name\nONE,TWO,Living Soil"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(
@@ -746,14 +741,14 @@ describe("BusinessInventoryImportPanel", () => {
   });
 
   it("rejects CSV rows whose width does not match the header", async () => {
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "sku,name,quantity\nSOIL-1,Living Soil"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(
@@ -781,14 +776,14 @@ describe("BusinessInventoryImportPanel", () => {
         requiresReview: true
       }
     });
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(
       screen.getByLabelText("Paste inventory CSV"),
       "sku,name,quantity\nSOIL-1,Living Soil,4"
     );
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() =>
       expect(screen.getByText(/1 rows were already applied/)).toBeTruthy()
@@ -806,12 +801,12 @@ describe("BusinessInventoryImportPanel", () => {
 
   it("reports preview failures in page without clearing source text", async () => {
     mockPreviewImport.mockRejectedValue(new Error("Preview service unavailable"));
-    const { screen } = renderPanel();
+    const { screen } = await renderPanel();
     const csv = "sku,name\nSOIL-1,Living Soil";
 
-    fireEvent.press(screen.getByLabelText("Inventory CSV import"));
-    fireEvent.changeText(screen.getByLabelText("Paste inventory CSV"), csv);
-    fireEvent.press(screen.getByLabelText("Preview inventory import"));
+    await fireEvent.press(screen.getByLabelText("Inventory CSV import"));
+    await fireEvent.changeText(screen.getByLabelText("Paste inventory CSV"), csv);
+    await fireEvent.press(screen.getByLabelText("Preview inventory import"));
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Preview service unavailable")

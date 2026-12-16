@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { Link } from "expo-router";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -183,10 +183,7 @@ export default function PersonalHomeTab() {
               <View style={styles.actions}>
                 <ActionLink href={growHref} label="Open grow" />
                 {canCreateLog ? (
-                  <ActionLink
-                    href={homeJournalHref}
-                    label="Add journal entry"
-                  />
+                  <ActionLink href={homeJournalHref} label="Add journal entry" />
                 ) : null}
               </View>
             </View>
@@ -343,10 +340,7 @@ export default function PersonalHomeTab() {
           </Link>
           <View style={styles.actions}>
             {canCreateLog ? (
-              <ActionLink
-                href={`${homeJournalHref}&focus=photos`}
-                label="Add Photo"
-              />
+              <ActionLink href={`${homeJournalHref}&focus=photos`} label="Add Photo" />
             ) : null}
             <ActionLink
               href={`/home/personal/tools?growId=${encodeURIComponent(growId)}`}
@@ -463,10 +457,7 @@ export default function PersonalHomeTab() {
                 : "No photos have been attached to this grow yet."}
             </Text>
             {canCreateLog ? (
-              <ActionLink
-                href={`${homeJournalHref}&focus=photos`}
-                label="Add Photo"
-              />
+              <ActionLink href={`${homeJournalHref}&focus=photos`} label="Add Photo" />
             ) : null}
           </AppCard>
           <AppCard>

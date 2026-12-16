@@ -339,19 +339,25 @@ describe("API Wrappers Unit Tests", () => {
     ).toBe(true);
   });
 
-  it("Commercial API: public dispensary search supports state and distance", async () => {
-    await storefrontApi.searchPublicStorefronts({
-      storefrontType: "dispensary",
+  it("Commercial API: rejects unavailable dispensary discovery and preserves general store distance filters", async () => {
+    const filters = {
       stateCode: "MA",
       latitude: 42.3601,
       longitude: -71.0589,
       radiusMiles: 25,
       limit: 25
-    });
+    };
+    await expect(
+      storefrontApi.searchPublicStorefronts({ ...filters, storefrontType: "dispensary" })
+    ).rejects.toMatchObject({ code: "DISPENSARY_DISCOVERY_UNAVAILABLE" });
+    expect(fetchCalls).toHaveLength(0);
+
+    await storefrontApi.searchPublicStorefronts({ ...filters, storefrontType: "general" });
+    expect(fetchCalls).toHaveLength(1);
     expect(fetchCalls[0].options.method).toBe("GET");
     expect(
       fetchCalls[0].url.endsWith(
-        "/api/commercial/storefront/public?storefrontType=dispensary&state=MA&latitude=42.3601&longitude=-71.0589&radiusMiles=25&limit=25"
+        "/api/commercial/storefront/public?storefrontType=general&state=MA&latitude=42.3601&longitude=-71.0589&radiusMiles=25&limit=25"
       )
     ).toBe(true);
   });

@@ -89,13 +89,13 @@ describe("PhEcToolScreen", () => {
   });
 
   it("creates pH and EC follow-up tasks from warning output", async () => {
-    const screen = render(<PhEcToolScreen />);
+    const screen = await render(<PhEcToolScreen />);
 
-    fireEvent.changeText(screen.getByLabelText("pH / EC Range Check Medium"), "coco");
-    fireEvent.changeText(screen.getByLabelText("pH / EC Range Check Stage"), "flower");
-    fireEvent.changeText(screen.getByLabelText("pH / EC Range Check Runoff EC"), "2.4");
-    fireEvent.changeText(screen.getByLabelText("pH / EC Range Check EC unit"), "mS/cm");
-    fireEvent.press(screen.getByLabelText("Run pH / EC Range Check"));
+    await fireEvent.changeText(screen.getByLabelText("pH / EC Range Check Medium"), "coco");
+    await fireEvent.changeText(screen.getByLabelText("pH / EC Range Check Stage"), "flower");
+    await fireEvent.changeText(screen.getByLabelText("pH / EC Range Check Runoff EC"), "2.4");
+    await fireEvent.changeText(screen.getByLabelText("pH / EC Range Check EC unit"), "mS/cm");
+    await fireEvent.press(screen.getByLabelText("Run pH / EC Range Check"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -114,7 +114,7 @@ describe("PhEcToolScreen", () => {
       expect(screen.getByText("pH / EC Range Check result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create pH / EC Task Plan"));
+    await fireEvent.press(screen.getByText("Create pH / EC Task Plan"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(

@@ -51,7 +51,7 @@ describe("gift checkout recovery action", () => {
         canReconcile: true
       }
     });
-    const screen = render(<GiftCheckoutRecoveryAction />);
+    const screen = await render(<GiftCheckoutRecoveryAction />);
 
     await waitFor(() =>
       expect(
@@ -61,7 +61,7 @@ describe("gift checkout recovery action", () => {
     expect(
       screen.getByText(/active yearly Pro gift checkout for \$45\.67/i)
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Check active gift checkout for this account"));
+    await fireEvent.press(screen.getByLabelText("Check active gift checkout for this account"));
     expect(mockPush).toHaveBeenCalledWith("/account/gift-checkout/recover");
   });
 
@@ -79,12 +79,12 @@ describe("gift checkout recovery action", () => {
         canReconcile: true
       }
     });
-    const screen = render(<GiftCheckoutRecoveryAction />);
+    const screen = await render(<GiftCheckoutRecoveryAction />);
     await waitFor(() => expect(screen.getByText(/\$45\.67/)).toBeTruthy());
 
     mockToken = "buyer-b-token";
     mockUser = { id: "buyer-b" };
-    screen.rerender(<GiftCheckoutRecoveryAction />);
+    await screen.rerender(<GiftCheckoutRecoveryAction />);
 
     expect(screen.queryByText(/\$45\.67/)).toBeNull();
     expect(screen.queryByLabelText("Saved gift checkout recovery")).toBeNull();
@@ -106,12 +106,12 @@ describe("gift checkout recovery action", () => {
         canReconcile: true
       }
     });
-    const screen = render(<GiftCheckoutRecoveryAction />);
+    const screen = await render(<GiftCheckoutRecoveryAction />);
     await waitFor(() => expect(screen.getByText(/\$45\.67/)).toBeTruthy());
 
     mockToken = null;
     mockUser = null;
-    screen.rerender(<GiftCheckoutRecoveryAction />);
+    await screen.rerender(<GiftCheckoutRecoveryAction />);
 
     expect(screen.queryByText(/\$45\.67/)).toBeNull();
     expect(screen.queryByLabelText("Saved gift checkout recovery")).toBeNull();
@@ -124,13 +124,13 @@ describe("gift checkout recovery action", () => {
       state: "support",
       attempt: null
     });
-    const screen = render(<GiftCheckoutRecoveryAction />);
+    const screen = await render(<GiftCheckoutRecoveryAction />);
 
     await waitFor(() =>
       expect(screen.getByText("Checkout support review is required")).toBeTruthy()
     );
     expect(screen.queryByText(/\$/)).toBeNull();
-    fireEvent.press(screen.getByLabelText("Review gift checkout support status"));
+    await fireEvent.press(screen.getByLabelText("Review gift checkout support status"));
     expect(mockPush).toHaveBeenCalledWith("/account/gift-checkout/recover");
   });
 
@@ -140,7 +140,7 @@ describe("gift checkout recovery action", () => {
       phase: "checkout_requested",
       legacyVersion: false
     });
-    const screen = render(<GiftCheckoutRecoveryAction />);
+    const screen = await render(<GiftCheckoutRecoveryAction />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Check saved checkout from this browser")).toBeTruthy()
@@ -150,7 +150,7 @@ describe("gift checkout recovery action", () => {
         /Sign in with the purchasing account to check its authoritative state/i
       )
     ).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Check saved checkout from this browser"));
+    await fireEvent.press(screen.getByLabelText("Check saved checkout from this browser"));
     expect(mockPush).toHaveBeenCalledWith(
       "/account/gift-checkout/cancel?checkout_attempt_id=123e4567-e89b-42d3-a456-426614174000"
     );
@@ -160,7 +160,7 @@ describe("gift checkout recovery action", () => {
     (getGiftCheckoutRecovery as jest.Mock).mockRejectedValueOnce(
       new Error("Service unavailable")
     );
-    const screen = render(<GiftCheckoutRecoveryAction />);
+    const screen = await render(<GiftCheckoutRecoveryAction />);
 
     await waitFor(() =>
       expect(
@@ -168,12 +168,12 @@ describe("gift checkout recovery action", () => {
       ).toBeTruthy()
     );
     expect(screen.queryByText("Service unavailable")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Review gift checkout support status"));
+    await fireEvent.press(screen.getByLabelText("Review gift checkout support status"));
     expect(mockPush).toHaveBeenCalledWith("/account/gift-checkout/recover");
   });
 
   it("renders nothing when both account and browser report no attempt", async () => {
-    const screen = render(<GiftCheckoutRecoveryAction />);
+    const screen = await render(<GiftCheckoutRecoveryAction />);
 
     await waitFor(() => expect(getGiftCheckoutRecovery).toHaveBeenCalledTimes(1));
     expect(screen.queryByLabelText("Saved gift checkout recovery")).toBeNull();
@@ -182,7 +182,7 @@ describe("gift checkout recovery action", () => {
   it("renders nothing and makes no authenticated recovery call when anonymous", async () => {
     mockToken = null;
     mockUser = null;
-    const screen = render(<GiftCheckoutRecoveryAction />);
+    const screen = await render(<GiftCheckoutRecoveryAction />);
 
     await waitFor(() => expect(getStoredGiftCheckoutAttempt).toHaveBeenCalledTimes(1));
     expect(getGiftCheckoutRecovery).not.toHaveBeenCalled();
@@ -197,7 +197,7 @@ describe("gift checkout recovery action", () => {
       phase: "checkout_requested",
       legacyVersion: false
     });
-    const screen = render(<GiftCheckoutRecoveryAction />);
+    const screen = await render(<GiftCheckoutRecoveryAction />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Check saved checkout from this browser")).toBeTruthy()
@@ -208,14 +208,14 @@ describe("gift checkout recovery action", () => {
       )
     ).toBeTruthy();
     expect(getGiftCheckoutRecovery).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Check saved checkout from this browser"));
+    await fireEvent.press(screen.getByLabelText("Check saved checkout from this browser"));
     expect(mockPush).toHaveBeenCalledWith(
       "/account/gift-checkout/cancel?checkout_attempt_id=123e4567-e89b-42d3-a456-426614174000"
     );
   });
 
-  it("renders no child and calls neither source when hidden", () => {
-    const screen = render(<GiftCheckoutRecoveryAction visible={false} />);
+  it("renders no child and calls neither source when hidden", async () => {
+    const screen = await render(<GiftCheckoutRecoveryAction visible={false} />);
 
     expect(screen.queryByLabelText("Saved gift checkout recovery")).toBeNull();
     expect(getStoredGiftCheckoutAttempt).not.toHaveBeenCalled();
@@ -224,7 +224,7 @@ describe("gift checkout recovery action", () => {
 
   it("does not call protected recovery for a token without a verified user", async () => {
     mockUser = null;
-    const screen = render(<GiftCheckoutRecoveryAction />);
+    const screen = await render(<GiftCheckoutRecoveryAction />);
 
     await waitFor(() => expect(getStoredGiftCheckoutAttempt).toHaveBeenCalledTimes(1));
     expect(getGiftCheckoutRecovery).not.toHaveBeenCalled();

@@ -70,7 +70,7 @@ describe("VideoLibraryPicker", () => {
       ]
     });
 
-    const screen = render(<VideoLibraryPicker onSelect={mockOnSelect} />);
+    const screen = await render(<VideoLibraryPicker onSelect={mockOnSelect} />);
 
     await waitFor(() => {
       expect(screen.getByText("Reusable lesson clip")).toBeTruthy();
@@ -83,7 +83,7 @@ describe("VideoLibraryPicker", () => {
       expect.arrayContaining([expect.objectContaining({ minHeight: 44 })])
     );
 
-    fireEvent.press(screen.getByLabelText("Show my uploads videos"));
+    await fireEvent.press(screen.getByLabelText("Show my uploads videos"));
     expect(
       screen.getByLabelText("Show my uploads videos").props.accessibilityState
     ).toEqual({
@@ -95,7 +95,7 @@ describe("VideoLibraryPicker", () => {
     });
     expect(screen.queryByText("Published workspace clip")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Use library video Reusable lesson clip"));
+    await fireEvent.press(screen.getByLabelText("Use library video Reusable lesson clip"));
     expect(mockOnSelect).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "video-1",
@@ -117,14 +117,14 @@ describe("VideoLibraryPicker", () => {
       ]
     });
 
-    const screen = render(
+    const screen = await render(
       <VideoLibraryPicker selectedId="video-1" onSelect={mockOnSelect} />
     );
 
     await waitFor(() => {
       expect(screen.getByText("Reusable lesson clip")).toBeTruthy();
     });
-    fireEvent.press(screen.getByLabelText("Detach selected library video"));
+    await fireEvent.press(screen.getByLabelText("Detach selected library video"));
     expect(mockOnSelect).toHaveBeenCalledWith(null);
   });
 });

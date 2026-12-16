@@ -30,8 +30,8 @@ describe("PersonalMoreRoute", () => {
     mockUseAuth.mockReturnValue({ user: { role: "user" } });
   });
 
-  it("keeps overflow tools and learning routes reachable", () => {
-    const screen = render(<PersonalMoreRoute />);
+  it("keeps overflow tools and learning routes reachable", async () => {
+    const screen = await render(<PersonalMoreRoute />);
 
     expect(screen.getByText("More Personal Workspaces")).toBeTruthy();
     expect(screen.getByLabelText("Open AI Tools")).toBeTruthy();
@@ -46,8 +46,8 @@ describe("PersonalMoreRoute", () => {
     expect(screen.queryByLabelText("Open Admin Tools")).toBeNull();
   });
 
-  it("groups existing creator destinations without requiring another signup or activation", () => {
-    const screen = render(<PersonalMoreRoute />);
+  it("groups existing creator destinations without requiring another signup or activation", async () => {
+    const screen = await render(<PersonalMoreRoute />);
 
     expect(screen.getByRole("header", { name: "Creator tools" })).toBeTruthy();
     expect(screen.getByText(/No separate creator signup is needed/)).toBeTruthy();
@@ -76,8 +76,8 @@ describe("PersonalMoreRoute", () => {
     expect(screen.queryByLabelText("Open Profile links")).toBeNull();
   });
 
-  it("preserves every unrelated destination", () => {
-    const screen = render(<PersonalMoreRoute />);
+  it("preserves every unrelated destination", async () => {
+    const screen = await render(<PersonalMoreRoute />);
     const destinations = [
       ["Schedule / Agenda", "/home/schedule?from=personal-more"],
       ["AI Tools", "/home/personal/tools"],
@@ -96,10 +96,10 @@ describe("PersonalMoreRoute", () => {
     }
   });
 
-  it("exposes platform administration to an admin on compact navigation", () => {
+  it("exposes platform administration to an admin on compact navigation", async () => {
     mockUseAuth.mockReturnValue({ user: { role: "admin" } });
 
-    const screen = render(<PersonalMoreRoute />);
+    const screen = await render(<PersonalMoreRoute />);
 
     expect(screen.getByText("Platform administration")).toBeTruthy();
     expect(screen.getByLabelText("Open Admin Tools")).toBeTruthy();

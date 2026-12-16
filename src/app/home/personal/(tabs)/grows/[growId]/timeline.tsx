@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { Link, useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
@@ -337,7 +337,13 @@ export default function GrowTimelineScreen({
   );
 }
 
-function GrowTimelineContent({ growId, workspace }: { growId: string; workspace: GrowWorkspace }) {
+function GrowTimelineContent({
+  growId,
+  workspace
+}: {
+  growId: string;
+  workspace: GrowWorkspace;
+}) {
   const { palette } = useAppTheme();
   const styles = useMemo(() => createGrowTimelineStyles(palette), [palette]);
   const basePath = growWorkspaceBasePath(workspace);
@@ -354,27 +360,28 @@ function GrowTimelineContent({ growId, workspace }: { growId: string; workspace:
   useFocusEffect(
     useCallback(() => {
       if (!growId) return;
-      let current = true;
+      let activeAttempt: number | null = attempt;
       if (!refreshInPlace.current) setRead({ status: "loading" });
       refreshInPlace.current = false;
       void getWorkspaceGrowTimeline(workspace, growId, { verifyRecords: true }).then(
         (events) => {
-          if (current) setRead({ status: "ready", events });
+          if (activeAttempt === attempt) setRead({ status: "ready", events });
         },
         () => {
-          if (current) setRead({ status: "failed" });
+          if (activeAttempt === attempt) setRead({ status: "failed" });
         }
       );
       return () => {
-        current = false;
+        activeAttempt = null;
       };
     }, [attempt, growId, workspace])
   );
 
   const visibleEvents = useMemo(
-    () => read.status === "ready"
-      ? read.events.filter((event) => eventMatchesFilter(event, filter))
-      : [],
+    () =>
+      read.status === "ready"
+        ? read.events.filter((event) => eventMatchesFilter(event, filter))
+        : [],
     [read, filter]
   );
   const consolidatedEvents = useMemo(
@@ -467,7 +474,9 @@ function GrowTimelineContent({ growId, workspace }: { growId: string; workspace:
       ) : null}
       {growId && read.status === "failed" ? (
         <View>
-          <Text accessibilityRole="alert" style={styles.error}>Could not load this timeline</Text>
+          <Text accessibilityRole="alert" style={styles.error}>
+            Could not load this timeline
+          </Text>
           <Pressable
             accessibilityRole="button"
             style={[styles.sourceAction, styles.retry]}
@@ -485,7 +494,10 @@ function GrowTimelineContent({ growId, workspace }: { growId: string; workspace:
       <GrowWorkspaceNav growId={growId} active="timeline" />
       {growId ? (
         <Link href={`${basePath}/logs/new?growId=${encodeURIComponent(growId)}`} asChild>
-          <Pressable accessibilityRole="link" style={StyleSheet.flatten([styles.sourceAction, styles.retry])}>
+          <Pressable
+            accessibilityRole="link"
+            style={StyleSheet.flatten([styles.sourceAction, styles.retry])}
+          >
             <Text style={styles.sourceActionText}>Add journal entry</Text>
           </Pressable>
         </Link>

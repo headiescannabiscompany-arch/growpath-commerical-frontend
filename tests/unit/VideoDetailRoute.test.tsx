@@ -163,12 +163,12 @@ describe("VideoDetailRoute reporting", () => {
   it("waits for access readiness before video and discussion reads", async () => {
     mockHydrating = true;
     mockReady = false;
-    const view = render(<VideoDetailRoute />);
+    const view = await render(<VideoDetailRoute />);
     expect(mockGetVideo).not.toHaveBeenCalled();
     expect(mockListVideoComments).not.toHaveBeenCalled();
     mockHydrating = false;
     mockReady = true;
-    view.rerender(<VideoDetailRoute />);
+    await view.rerender(<VideoDetailRoute />);
     await screen.findByText(video.title);
   });
 
@@ -181,12 +181,12 @@ describe("VideoDetailRoute reporting", () => {
           finish = resolve;
         })
     );
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
     await screen.findByText("Video unavailable");
     expect(mockListVideoComments).not.toHaveBeenCalled();
     const retry = screen.getByLabelText("Retry video");
-    fireEvent.press(retry);
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
+    await fireEvent.press(retry);
     expect(mockGetVideo).toHaveBeenCalledTimes(2);
     await act(async () => finish(video));
     await screen.findByText(video.title);
@@ -198,9 +198,9 @@ describe("VideoDetailRoute reporting", () => {
     async (change) => {
       mockGetVideo.mockResolvedValueOnce(video);
       mockGetVideo.mockImplementationOnce(() => new Promise(() => {}));
-      const view = render(<VideoDetailRoute />);
+      const view = await render(<VideoDetailRoute />);
       await screen.findByText(video.title);
-      fireEvent.changeText(
+      await fireEvent.changeText(
         screen.getByLabelText("Write a video comment"),
         "Private unfinished comment"
       );
@@ -211,7 +211,7 @@ describe("VideoDetailRoute reporting", () => {
         mockUserId = "";
         mockAuthed = false;
       }
-      view.rerender(<VideoDetailRoute />);
+      await view.rerender(<VideoDetailRoute />);
       expect(screen.queryByText(video.title)).toBeNull();
       expect(screen.queryByDisplayValue("Private unfinished comment")).toBeNull();
       expect(mockGetVideo).toHaveBeenCalledTimes(2);
@@ -221,11 +221,11 @@ describe("VideoDetailRoute reporting", () => {
   it("retries failed comments without claiming an empty discussion or losing the composer", async () => {
     mockListVideoComments.mockRejectedValueOnce(new Error("discussion offline"));
     mockListVideoComments.mockResolvedValueOnce([]);
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
     await screen.findByText("Discussion unavailable");
     expect(screen.queryByText("No comments yet. Start the discussion.")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Write a video comment"), "Keep my draft");
-    fireEvent.press(screen.getByLabelText("Retry video discussion"));
+    await fireEvent.changeText(screen.getByLabelText("Write a video comment"), "Keep my draft");
+    await fireEvent.press(screen.getByLabelText("Retry video discussion"));
     await screen.findByText("No comments yet. Start the discussion.");
     expect(screen.getByDisplayValue("Keep my draft")).toBeTruthy();
     expect(mockGetVideo).toHaveBeenCalledTimes(1);
@@ -233,7 +233,7 @@ describe("VideoDetailRoute reporting", () => {
 
   it("rejects an empty or mismatched video payload without mounting media or sharing", async () => {
     mockGetVideo.mockResolvedValue({ ...video, id: "wrong-id" });
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
     await screen.findByText("Video unavailable");
     expect(mockLessonMediaCardProps).toBeNull();
     expect(mockPublicShareProps).toBeNull();
@@ -249,9 +249,9 @@ describe("VideoDetailRoute reporting", () => {
         })
     );
     mockGetVideo.mockResolvedValueOnce({ ...video, title: "Current account video" });
-    const view = render(<VideoDetailRoute />);
+    const view = await render(<VideoDetailRoute />);
     mockUserId = "another-viewer";
-    view.rerender(<VideoDetailRoute />);
+    await view.rerender(<VideoDetailRoute />);
     await screen.findByText("Current account video");
     await act(async () => finishOld(video));
     expect(screen.queryByText(video.title)).toBeNull();
@@ -273,11 +273,11 @@ describe("VideoDetailRoute reporting", () => {
       title: "Second video",
       socialPreviewUrl: "https://api.growpathai.com/api/videos/video-2/share?v=new"
     });
-    const view = render(<VideoDetailRoute />);
+    const view = await render(<VideoDetailRoute />);
     await screen.findByText(video.title);
     await waitFor(() => expect(mockListVideoComments).toHaveBeenCalledTimes(1));
     mockVideoId = "video-2";
-    view.rerender(<VideoDetailRoute />);
+    await view.rerender(<VideoDetailRoute />);
     await screen.findByText("Second video");
     await act(async () =>
       finishOld([
@@ -301,9 +301,9 @@ describe("VideoDetailRoute reporting", () => {
     mockAuthed = false;
     mockVideoId = "6abec74c4b377597a8599928";
     mockGetVideo.mockResolvedValue({ ...video, id: mockVideoId });
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
     await screen.findByText(video.title);
-    fireEvent.press(screen.getByRole("link", { name: "Sign in to join the discussion" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Sign in to join the discussion" }));
     expect(mockPush).toHaveBeenCalledWith(
       "/login?next=%2Fvideos%2F6abec74c4b377597a8599928"
     );
@@ -315,7 +315,7 @@ describe("VideoDetailRoute reporting", () => {
   it("keeps signed-out video discovery read-only after a successful public response", async () => {
     mockAuthed = false;
     mockUserId = "";
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
     await screen.findByText(video.title);
     expect(screen.queryByLabelText("Write a video comment")).toBeNull();
     expect(screen.queryByText("Report Video")).toBeNull();
@@ -326,7 +326,7 @@ describe("VideoDetailRoute reporting", () => {
   });
 
   it("uses exactly one shared back action with a videos fallback", async () => {
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Living soil walkthrough")).toBeTruthy());
     expect(screen.getAllByLabelText("Shared back /videos")).toHaveLength(1);
@@ -337,10 +337,10 @@ describe("VideoDetailRoute reporting", () => {
   });
 
   it("lets a signed-in non-owner open an exact video report", async () => {
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Report Video")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Report Living soil walkthrough"));
+    await fireEvent.press(screen.getByLabelText("Report Living soil walkthrough"));
 
     await waitFor(() =>
       expect(mockReportProps).toEqual(
@@ -366,17 +366,17 @@ describe("VideoDetailRoute reporting", () => {
   });
 
   it("opens the canonical creator profile from the video owner", async () => {
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Living Soil Labs")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Open Living Soil Labs profile"));
+    await fireEvent.press(screen.getByLabelText("Open Living Soil Labs profile"));
 
     expect(mockPush).toHaveBeenCalledWith("/creators/owner-1");
   });
 
   it("does not offer an owner a report action on their own video", async () => {
     mockUserId = "owner-1";
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Living soil walkthrough")).toBeTruthy());
     expect(screen.queryByText("Report Video")).toBeNull();
@@ -388,7 +388,7 @@ describe("VideoDetailRoute reporting", () => {
       playbackUrl: "https://r2.example/signed-playback"
     });
 
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
 
     await waitFor(() => expect(mockLessonMediaCardProps).toBeTruthy());
     expect(mockLessonMediaCardProps).toEqual(
@@ -405,7 +405,7 @@ describe("VideoDetailRoute reporting", () => {
 
   it("lets the owner replace the thumbnail used by the existing social share action", async () => {
     mockUserId = "owner-1";
-    render(<VideoDetailRoute />);
+    await render(<VideoDetailRoute />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Upload thumbnail for this video")).toBeTruthy()
@@ -418,7 +418,7 @@ describe("VideoDetailRoute reporting", () => {
       })
     );
 
-    fireEvent.press(screen.getByLabelText("Upload thumbnail for this video"));
+    await fireEvent.press(screen.getByLabelText("Upload thumbnail for this video"));
 
     await waitFor(() =>
       expect(mockPersistImageUri).toHaveBeenCalledWith("file:///selected-thumbnail.jpg")

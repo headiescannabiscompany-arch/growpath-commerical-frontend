@@ -51,20 +51,28 @@ export default function CommercialLessonMediaReview({
   const [reloadRequired, setReloadRequired] = useState(false);
   const [issue, setIssue] = useState("");
   const requestRef = useRef<AbortController | null>(null);
-  const savedMedia = normalizeLessonMediaDraft(lessonMediaDraftFromLesson(lesson)).mediaSource;
+  const savedMedia = normalizeLessonMediaDraft(
+    lessonMediaDraftFromLesson(lesson)
+  ).mediaSource;
   const activeSession = Boolean(
-    authorId && auth.token && session.authorId === authorId && session.token === auth.token
+    authorId &&
+    auth.token &&
+    session.authorId === authorId &&
+    session.token === auth.token
   );
   const busy = Boolean(pending) || disabled;
 
-  useEffect(() => () => {
-    const request = requestRef.current;
-    if (request) {
-      requestRef.current = null;
-      request.abort();
-      onBusyChange(false);
-    }
-  }, [onBusyChange]);
+  useEffect(
+    () => () => {
+      const request = requestRef.current;
+      if (request) {
+        requestRef.current = null;
+        request.abort();
+        onBusyChange(false);
+      }
+    },
+    [onBusyChange]
+  );
 
   useEffect(() => {
     if (!activeSession) {
@@ -127,13 +135,20 @@ export default function CommercialLessonMediaReview({
       } else if (error instanceof ApiError && error.status === 409) {
         setShowPlayback(false);
         setReloadRequired(true);
-        setIssue("The saved video changed. Reload the lesson before reviewing its current video.");
-      } else if (error instanceof ApiError && (error.status === 400 || error.status === 422)) {
+        setIssue(
+          "The saved video changed. Reload the lesson before reviewing its current video."
+        );
+      } else if (
+        error instanceof ApiError &&
+        (error.status === 400 || error.status === 422)
+      ) {
         setIssue("The review could not be saved. Check the details below and try again.");
       } else {
         setShowPlayback(false);
         setReloadRequired(true);
-        setIssue("GrowPath could not confirm the review was saved. Reload the lesson to check its status.");
+        setIssue(
+          "GrowPath could not confirm the review was saved. Reload the lesson to check its status."
+        );
       }
     } finally {
       if (requestRef.current === request) {
@@ -165,8 +180,12 @@ export default function CommercialLessonMediaReview({
         >
           <Text style={styles.primaryText}>
             {reloadRequired
-              ? pending === "reload" ? "Reloading…" : "Reload saved lesson"
-              : pending === "save" ? "Saving review…" : "Save review"}
+              ? pending === "reload"
+                ? "Reloading…"
+                : "Reload saved lesson"
+              : pending === "save"
+                ? "Saving review…"
+                : "Save review"}
           </Text>
         </Pressable>
         <Pressable
@@ -185,7 +204,11 @@ export default function CommercialLessonMediaReview({
 function createStyles(palette: ThemePalette) {
   return StyleSheet.create({
     actions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-    primaryAction: { backgroundColor: palette.accent, borderRadius: radius.card, padding: 12 },
+    primaryAction: {
+      backgroundColor: palette.accent,
+      borderRadius: radius.card,
+      padding: 12
+    },
     primaryText: { color: palette.accentText, fontWeight: "700" },
     secondaryAction: {
       borderColor: palette.border,

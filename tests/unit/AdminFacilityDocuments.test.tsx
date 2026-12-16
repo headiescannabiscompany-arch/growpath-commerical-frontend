@@ -51,17 +51,17 @@ beforeEach(() => {
   mock(api.newDocumentControlId).mockReturnValueOnce(REVIEW).mockReturnValue(EXEC);
 });
 async function open() {
-  const s = render(<AdminFacilityDocuments />);
+  const s = await render(<AdminFacilityDocuments />);
   expect(api.readDocumentRecovery).not.toHaveBeenCalled();
-  fireEvent.press(s.getByText("Open / refresh document review"));
-  fireEvent.press(await s.findByText("Review this document"));
+  await fireEvent.press(s.getByText("Open / refresh document review"));
+  await fireEvent.press(await s.findByText("Review this document"));
   await s.findByLabelText("Document review confirmation");
   return s;
 }
-test("no automatic access and no controls without a fresh passkey", () => {
+test("no automatic access and no controls without a fresh passkey", async () => {
   mockExpiry = null;
-  const s = render(<AdminFacilityDocuments />);
-  fireEvent.press(s.getByText("Open / refresh document review"));
+  const s = await render(<AdminFacilityDocuments />);
+  await fireEvent.press(s.getByText("Open / refresh document review"));
   expect(api.readDocumentRecovery).not.toHaveBeenCalled();
 });
 test("pending scans and unproved writers show instructions without a retention mutation button", async () => {
@@ -75,23 +75,23 @@ test("pending scans and unproved writers show instructions without a retention m
     ],
     nextAfterId: null
   });
-  const s = render(<AdminFacilityDocuments />);
-  fireEvent.press(s.getByText("Open / refresh document review"));
+  const s = await render(<AdminFacilityDocuments />);
+  await fireEvent.press(s.getByText("Open / refresh document review"));
   await s.findByText("Preserve pending writer");
   expect(s.queryByText("Review this document")).toBeNull();
   expect(api.inspectDocumentReview).not.toHaveBeenCalled();
 });
 test("review requires exact confirmation and does not execute deletion", async () => {
   const s = await open();
-  fireEvent.press(s.getByText("Request a separate cleanup review"));
-  fireEvent.changeText(s.getByLabelText("Document review confirmation"), "yes");
-  fireEvent.press(s.getByText("Record document review"));
+  await fireEvent.press(s.getByText("Request a separate cleanup review"));
+  await fireEvent.changeText(s.getByLabelText("Document review confirmation"), "yes");
+  await fireEvent.press(s.getByText("Record document review"));
   expect(api.recordDocumentReview).not.toHaveBeenCalled();
-  fireEvent.changeText(
+  await fireEvent.changeText(
     s.getByLabelText("Document review confirmation"),
     `REVIEW ${ID} request_cleanup`
   );
-  fireEvent.press(s.getByText("Record document review"));
+  await fireEvent.press(s.getByText("Record document review"));
   await s.findByText(/Review recorded/);
   expect(api.recordDocumentReview).toHaveBeenCalledWith(
     ID,
@@ -119,14 +119,14 @@ test("ambiguous deletion preserves exact execution across refresh and explicit r
     .mockResolvedValue(true);
   const s = await open();
   const phrase = `DELETE REVOKED ${ID} ${REVIEW}`;
-  fireEvent.changeText(s.getByLabelText("Document review confirmation"), phrase);
-  fireEvent.press(s.getByText("Permanently remove reviewed revoked copy"));
+  await fireEvent.changeText(s.getByLabelText("Document review confirmation"), phrase);
+  await fireEvent.press(s.getByText("Permanently remove reviewed revoked copy"));
   await s.findByText(/Not confirmed/);
-  fireEvent.press(s.getByText("Open / refresh document review"));
+  await fireEvent.press(s.getByText("Open / refresh document review"));
   await waitFor(() => expect(api.readDocumentRecovery).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(s.queryByText("Checking…")).toBeNull());
-  fireEvent.changeText(s.getByLabelText("Document review confirmation"), phrase);
-  fireEvent.press(s.getByText("Permanently remove reviewed revoked copy"));
+  await fireEvent.changeText(s.getByLabelText("Document review confirmation"), phrase);
+  await fireEvent.press(s.getByText("Permanently remove reviewed revoked copy"));
   await s.findByText(/Server confirmed removal/);
   expect(api.cleanupReviewedDocument).toHaveBeenCalledTimes(2);
   for (const call of mock(api.cleanupReviewedDocument).mock.calls)
@@ -142,17 +142,17 @@ test("duplicate clicks do not duplicate review; security changes discard late re
       })
   );
   const s = await open();
-  fireEvent.changeText(
+  await fireEvent.changeText(
     s.getByLabelText("Document review confirmation"),
     `REVIEW ${ID} retain`
   );
   const button = s.getByText("Record document review");
-  fireEvent.press(button);
-  fireEvent.press(button);
+  await fireEvent.press(button);
+  await fireEvent.press(button);
   expect(api.recordDocumentReview).toHaveBeenCalledTimes(1);
   mockEpoch += 1;
   mockExpiry = null;
-  s.rerender(<AdminFacilityDocuments />);
+  await s.rerender(<AdminFacilityDocuments />);
   await act(async () => finish(reviewed));
   expect(s.queryByText(/Review recorded/)).toBeNull();
   expect(s.queryByLabelText("Document review confirmation")).toBeNull();
@@ -176,9 +176,9 @@ async function openHandoff() {
     executionId: EXEC,
     released: false
   });
-  const s = render(<AdminFacilityDocuments />);
-  fireEvent.press(s.getByText("Open / refresh document review"));
-  fireEvent.press(await s.findByText("Review cleanup reassignment"));
+  const s = await render(<AdminFacilityDocuments />);
+  await fireEvent.press(s.getByText("Open / refresh document review"));
+  await fireEvent.press(await s.findByText("Review cleanup reassignment"));
   return s;
 }
 test("opening and canceling handoff never mutates or asks for manually entered IDs", async () => {
@@ -186,7 +186,7 @@ test("opening and canceling handoff never mutates or asks for manually entered I
   expect(s.getByText(/To reassign only, type:/)).toHaveTextContent(
     `To reassign only, type: ${handoffPhrase}`
   );
-  fireEvent.press(s.getByText("Cancel reassignment"));
+  await fireEvent.press(s.getByText("Cancel reassignment"));
   expect(s.queryByLabelText("Cleanup reassignment confirmation")).toBeNull();
   expect(api.reassignDocumentCleanup).not.toHaveBeenCalled();
   expect(api.newDocumentControlId).not.toHaveBeenCalled();
@@ -194,14 +194,14 @@ test("opening and canceling handoff never mutates or asks for manually entered I
 });
 test("handoff and removal require two different deliberate confirmations and reuse successor IDs", async () => {
   const s = await openHandoff();
-  fireEvent.changeText(s.getByLabelText("Cleanup reassignment confirmation"), "yes");
-  fireEvent.press(s.getByText("Confirm cleanup reassignment"));
+  await fireEvent.changeText(s.getByLabelText("Cleanup reassignment confirmation"), "yes");
+  await fireEvent.press(s.getByText("Confirm cleanup reassignment"));
   expect(api.reassignDocumentCleanup).not.toHaveBeenCalled();
-  fireEvent.changeText(
+  await fireEvent.changeText(
     s.getByLabelText("Cleanup reassignment confirmation"),
     handoffPhrase
   );
-  fireEvent.press(s.getByText("Confirm cleanup reassignment"));
+  await fireEvent.press(s.getByText("Confirm cleanup reassignment"));
   await s.findByText(/Cleanup reassigned\./);
   expect(api.reassignDocumentCleanup).toHaveBeenCalledWith(
     ID,
@@ -212,11 +212,11 @@ test("handoff and removal require two different deliberate confirmations and reu
   );
   expect(api.cleanupReviewedDocument).not.toHaveBeenCalled();
   expect(s.getByLabelText("Document review confirmation")).toHaveProp("value", "");
-  fireEvent.press(s.getByText("Permanently remove reviewed revoked copy"));
+  await fireEvent.press(s.getByText("Permanently remove reviewed revoked copy"));
   expect(api.cleanupReviewedDocument).not.toHaveBeenCalled();
   const phrase = `DELETE REVOKED ${ID} ${REVIEW}`;
-  fireEvent.changeText(s.getByLabelText("Document review confirmation"), phrase);
-  fireEvent.press(s.getByText("Permanently remove reviewed revoked copy"));
+  await fireEvent.changeText(s.getByLabelText("Document review confirmation"), phrase);
+  await fireEvent.press(s.getByText("Permanently remove reviewed revoked copy"));
   await s.findByText(/Server confirmed removal/);
   expect(api.cleanupReviewedDocument).toHaveBeenCalledWith(ID, REVIEW, EXEC, phrase);
   expect(api.newDocumentControlId).toHaveBeenCalledTimes(2);
@@ -225,29 +225,29 @@ test("handoff and removal require two different deliberate confirmations and reu
 test("lost handoff response retains payload through refresh, blocks switching and permits exact retry", async () => {
   const s = await openHandoff();
   mock(api.reassignDocumentCleanup).mockRejectedValueOnce(new Error("lost"));
-  fireEvent.changeText(
+  await fireEvent.changeText(
     s.getByLabelText("Cleanup reassignment confirmation"),
     handoffPhrase
   );
-  fireEvent.press(s.getByText("Confirm cleanup reassignment"));
+  await fireEvent.press(s.getByText("Confirm cleanup reassignment"));
   await s.findByText(/Not confirmed/);
-  fireEvent.press(s.getByText("Cancel reassignment"));
+  await fireEvent.press(s.getByText("Cancel reassignment"));
   expect(s.getByLabelText("Cleanup reassignment confirmation")).toBeTruthy();
   mock(api.readDocumentRecovery).mockResolvedValue({
     rows: [{ ...interrupted, assetId: "666666666666666666666666" }],
     nextAfterId: null
   });
-  fireEvent.press(s.getByText("Open / refresh document review"));
+  await fireEvent.press(s.getByText("Open / refresh document review"));
   await waitFor(() => expect(s.queryByText("Checking…")).toBeNull());
-  fireEvent.press(s.getByText("Review cleanup reassignment"));
+  await fireEvent.press(s.getByText("Review cleanup reassignment"));
   expect(s.getByText(/To reassign only, type:/)).toHaveTextContent(
     `To reassign only, type: ${handoffPhrase}`
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     s.getByLabelText("Cleanup reassignment confirmation"),
     handoffPhrase
   );
-  fireEvent.press(s.getByText("Confirm cleanup reassignment"));
+  await fireEvent.press(s.getByText("Confirm cleanup reassignment"));
   await s.findByText(/Cleanup reassigned\./);
   expect(api.reassignDocumentCleanup).toHaveBeenCalledTimes(2);
   for (const call of mock(api.reassignDocumentCleanup).mock.calls)
@@ -266,12 +266,12 @@ test.each(["resolve", "reject"])(
           reject = no;
         })
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       s.getByLabelText("Cleanup reassignment confirmation"),
       handoffPhrase
     );
-    fireEvent.press(s.getByText("Confirm cleanup reassignment"));
-    fireEvent.press(s.getByText("Confirm cleanup reassignment"));
+    await fireEvent.press(s.getByText("Confirm cleanup reassignment"));
+    await fireEvent.press(s.getByText("Confirm cleanup reassignment"));
     expect(api.reassignDocumentCleanup).toHaveBeenCalledTimes(1);
     expect(s.getByLabelText("Cleanup reassignment confirmation")).toHaveProp(
       "editable",
@@ -279,7 +279,7 @@ test.each(["resolve", "reject"])(
     );
     mockEpoch++;
     mockIdentityEpoch++;
-    s.rerender(<AdminFacilityDocuments />);
+    await s.rerender(<AdminFacilityDocuments />);
     await act(async () =>
       outcome === "resolve"
         ? resolve({ reviewId: REVIEW, executionId: EXEC, released: false })
@@ -300,27 +300,27 @@ test("passkey expiry hides metadata; same-account reverification retains uncerta
         resolve = yes;
       })
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     s.getByLabelText("Cleanup reassignment confirmation"),
     handoffPhrase
   );
-  fireEvent.press(s.getByText("Confirm cleanup reassignment"));
+  await fireEvent.press(s.getByText("Confirm cleanup reassignment"));
   mockEpoch++;
   mockExpiry = null;
-  s.rerender(<AdminFacilityDocuments />);
+  await s.rerender(<AdminFacilityDocuments />);
   expect(s.queryByText("Interrupted cleanup")).toBeNull();
   await act(async () =>
     resolve({ reviewId: REVIEW, executionId: EXEC, released: false })
   );
   mockEpoch++;
   mockExpiry = new Date(Date.now() + 60000).toISOString();
-  s.rerender(<AdminFacilityDocuments />);
+  await s.rerender(<AdminFacilityDocuments />);
   expect(s.queryByText(/Cleanup reassigned\./)).toBeNull();
-  fireEvent.changeText(
+  await fireEvent.changeText(
     s.getByLabelText("Cleanup reassignment confirmation"),
     handoffPhrase
   );
-  fireEvent.press(s.getByText("Confirm cleanup reassignment"));
+  await fireEvent.press(s.getByText("Confirm cleanup reassignment"));
   await s.findByText(/Cleanup reassigned\./);
   expect(mock(api.reassignDocumentCleanup).mock.calls[1]).toEqual(
     mock(api.reassignDocumentCleanup).mock.calls[0]
@@ -334,22 +334,22 @@ test("server-reported completed retry offers no further removal", async () => {
     executionId: EXEC,
     released: true
   });
-  fireEvent.changeText(
+  await fireEvent.changeText(
     s.getByLabelText("Cleanup reassignment confirmation"),
     handoffPhrase
   );
-  fireEvent.press(s.getByText("Confirm cleanup reassignment"));
+  await fireEvent.press(s.getByText("Confirm cleanup reassignment"));
   await s.findByText(/already complete/);
   expect(s.queryByText("Permanently remove reviewed revoked copy")).toBeNull();
   expect(api.cleanupReviewedDocument).not.toHaveBeenCalled();
 });
 test("an expired proof at click time cannot submit even before another render", async () => {
   const s = await openHandoff();
-  fireEvent.changeText(
+  await fireEvent.changeText(
     s.getByLabelText("Cleanup reassignment confirmation"),
     handoffPhrase
   );
   mockExpiry = new Date(Date.now() - 1000).toISOString();
-  fireEvent.press(s.getByText("Confirm cleanup reassignment"));
+  await fireEvent.press(s.getByText("Confirm cleanup reassignment"));
   expect(api.reassignDocumentCleanup).not.toHaveBeenCalled();
 });

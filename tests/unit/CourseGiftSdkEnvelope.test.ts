@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 // Actual installed @sentry/react-native web initializer/client/default integrations.
 // Only transport/DSN/release/native availability are test seams. Envelopes never
 // leave memory. This is not a browser/native crash or Sentry-hosted acceptance.
@@ -10,6 +9,7 @@ import tls from "node:tls";
 
 const mockEnvelopes: unknown[] = [];
 const mockInitOptions: any[] = [];
+let mockInitError: unknown;
 jest.mock("@/config/config", () => ({
   config: { sentryDsn: "https://synthetic@monitoring.invalid/1", env: "synthetic-test" }
 }));
@@ -19,19 +19,24 @@ jest.mock("@sentry/react-native", () => {
     ...actual,
     init: (options: any) => {
       mockInitOptions.push(options);
-      return actual.init({
-        ...options,
-        enableNative: false,
-        enableNativeNagger: false,
-        release: "synthetic-local-only",
-        transport: () => ({
-          send: async (envelope: unknown) => {
-            mockEnvelopes.push(envelope);
-            return { statusCode: 200 };
-          },
-          flush: async () => true
-        })
-      });
+      try {
+        return actual.init({
+          ...options,
+          enableNative: false,
+          enableNativeNagger: false,
+          release: "synthetic-local-only",
+          transport: () => ({
+            send: async (envelope: unknown) => {
+              mockEnvelopes.push(envelope);
+              return { statusCode: 200 };
+            },
+            flush: async () => true
+          })
+        });
+      } catch (error) {
+        mockInitError = error;
+        throw error;
+      }
     }
   };
 });
@@ -39,8 +44,6 @@ jest.mock("@sentry/react-native", () => {
 const INVITATION = "d".repeat(64);
 const PRIVATE = "/claim-course-gift#token=" + INVITATION;
 const originalOS = Platform.OS;
-const originalFetch = global.fetch;
-const originalWebSocket = global.WebSocket;
 let sdk: any, core: any, monitoring: any;
 let networkAttempts: string[];
 let restorers: (() => void)[];
@@ -60,17 +63,21 @@ function blocked(name: string): never {
   networkAttempts.push(name);
   throw new Error("External transport forbidden by isolated fixture");
 }
-function denyTransport(object: any, key: string, name: string) {
+function replaceGlobalProperty(object: any, key: string, value: unknown) {
   const descriptor = Object.getOwnPropertyDescriptor(object, key);
   Object.defineProperty(object, key, {
     configurable: true,
     writable: true,
-    value: () => blocked(name)
+    value
   });
   restorers.push(() => {
     if (descriptor) Object.defineProperty(object, key, descriptor);
     else delete object[key];
   });
+}
+
+function denyTransport(object: any, key: string, name: string) {
+  replaceGlobalProperty(object, key, () => blocked(name));
 }
 
 beforeAll(() => {
@@ -79,31 +86,48 @@ beforeAll(() => {
   Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
   navigate("/ordinary");
   // Plain replacements survive Jest's per-case resetMocks/restoreMocks settings.
-  global.fetch = (() => blocked("fetch")) as typeof global.fetch;
-  global.WebSocket = class {
+  class DeniedWebSocket {
     constructor() {
       blocked("websocket");
     }
-  } as any;
+  }
+  for (const realm of new Set([globalThis, window])) {
+    denyTransport(realm, "fetch", "fetch");
+    replaceGlobalProperty(realm, "WebSocket", DeniedWebSocket);
+  }
+  const xhrPrototypes = new Set([
+    globalThis.XMLHttpRequest?.prototype,
+    window.XMLHttpRequest.prototype
+  ]);
+  for (const prototype of xhrPrototypes) {
+    if (prototype) denyTransport(prototype, "send", "xhr");
+  }
+  replaceGlobalProperty(globalThis, "XMLHttpRequest", window.XMLHttpRequest);
   for (const [object, method, name] of [
     [http, "request", "http"],
     [https, "request", "https"],
     [net, "connect", "net"],
     [net, "createConnection", "net.createConnection"],
-    [tls, "connect", "tls"],
-    [XMLHttpRequest.prototype, "send", "xhr"]
+    [tls, "connect", "tls"]
   ] as const) {
     denyTransport(object, method, name);
   }
   if (typeof navigator.sendBeacon === "function") {
     denyTransport(navigator, "sendBeacon", "beacon");
   }
+  // Sentry takes browser events from globalThis. Use this suite's real DOM event target.
+  for (const key of ["addEventListener", "removeEventListener", "dispatchEvent"] as const) {
+    replaceGlobalProperty(globalThis, key, window[key].bind(window));
+  }
   // Import only after the network deny-all is installed. No real config/DSN read.
   sdk = require("@sentry/react-native");
   // Session helpers belong to the installed core package, not the RN barrel.
   core = require("@sentry/core");
   monitoring = require("../../src/utils/monitoring");
-  expect(monitoring.initMonitoring().enabled).toBe(true);
+  const status = monitoring.initMonitoring();
+  // Surface the original SDK failure in this synthetic fixture only.
+  if (mockInitError) throw mockInitError;
+  expect(status.enabled).toBe(true);
 });
 beforeEach(async () => {
   navigate("/ordinary");
@@ -126,13 +150,14 @@ afterAll(async () => {
     expect(networkAttempts).toEqual([]);
   } finally {
     for (const restore of restorers) restore();
-    global.fetch = originalFetch;
-    global.WebSocket = originalWebSocket;
     Object.defineProperty(Platform, "OS", { configurable: true, value: originalOS });
     navigate("/");
     mockEnvelopes.length = 0;
   }
 });
+
+// Register DOM cleanup after SDK close and transport restoration.
+require("../fixtures/scopedJestDom");
 
 test("app initializer reaches the installed client with sampling/session defaults intact", () => {
   expect(mockInitOptions).toHaveLength(1);

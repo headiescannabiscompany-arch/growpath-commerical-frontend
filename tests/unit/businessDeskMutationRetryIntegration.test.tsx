@@ -118,13 +118,13 @@ describe("Business Desk mutation retry integration", () => {
         version: 1,
         payload: { lead: { interest: "soil consultation" } }
       });
-    const screen = render(<CreateLeadProbe />);
+    const screen = await render(<CreateLeadProbe />);
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(1));
 
-    fireEvent.press(screen.getByLabelText("Save lead"));
+    await fireEvent.press(screen.getByLabelText("Save lead"));
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     await screen.findByText("Connection ended before the response");
-    fireEvent.press(screen.getByLabelText("Save lead"));
+    await fireEvent.press(screen.getByLabelText("Save lead"));
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
 
     const firstKey = mockCreate.mock.calls[0][1].idempotencyKey;
@@ -137,13 +137,13 @@ describe("Business Desk mutation retry integration", () => {
     mockUpdate
       .mockRejectedValueOnce(new Error("Connection ended before transition response"))
       .mockResolvedValueOnce({ ...existingVendor, status: "ordered", version: 4 });
-    const screen = render(<VendorTransitionProbe current={existingVendor} />);
+    const screen = await render(<VendorTransitionProbe current={existingVendor} />);
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(1));
 
-    fireEvent.press(screen.getByLabelText("Record vendor order"));
+    await fireEvent.press(screen.getByLabelText("Record vendor order"));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     await screen.findByText("Connection ended before transition response");
-    fireEvent.press(screen.getByLabelText("Record vendor order"));
+    await fireEvent.press(screen.getByLabelText("Record vendor order"));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
 
     const firstBody = mockUpdate.mock.calls[0][2];

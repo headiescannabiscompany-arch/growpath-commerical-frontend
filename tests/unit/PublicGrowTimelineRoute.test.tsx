@@ -86,13 +86,13 @@ beforeEach(() => {
 
 describe("PublicGrowTimelineRoute", () => {
   it("renders only the frozen viewer fields and provides the unified report workflow", async () => {
-    const screen = render(<PublicGrowTimelineRoute />);
+    const screen = await render(<PublicGrowTimelineRoute />);
     await waitFor(() => expect(screen.getByText("Tomato season")).toBeTruthy());
     expect(screen.getByText("A reviewed public timeline.")).toBeTruthy();
     expect(screen.getAllByText("Week one").length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Timeline photo for Week one")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Report shared grow timeline"));
+    await fireEvent.press(screen.getByLabelText("Report shared grow timeline"));
     expect(reportProps).toEqual(
       expect.objectContaining({
         contentType: "growTimelinePublicCopy",
@@ -106,7 +106,7 @@ describe("PublicGrowTimelineRoute", () => {
     mockGetPublicCopy.mockRejectedValue(
       Object.assign(new Error("unavailable"), { status: 404 })
     );
-    const screen = render(<PublicGrowTimelineRoute />);
+    const screen = await render(<PublicGrowTimelineRoute />);
     await waitFor(() =>
       expect(
         screen.getByText(
@@ -119,7 +119,7 @@ describe("PublicGrowTimelineRoute", () => {
 
   it("returns a visitor to the exact shared timeline after signing in", async () => {
     mockGetPublicCopy.mockRejectedValueOnce({ status: 404 });
-    const screen = render(<PublicGrowTimelineRoute />);
+    const screen = await render(<PublicGrowTimelineRoute />);
     await screen.findByText("Sign in and return to this timeline");
     expect(mockLink).toHaveBeenCalledWith(
       "/login?next=" + encodeURIComponent("/grow-timeline/" + mockToken)
@@ -128,17 +128,17 @@ describe("PublicGrowTimelineRoute", () => {
 
   it("recovers a temporary error without requiring sign-in", async () => {
     mockGetPublicCopy.mockRejectedValueOnce({ status: 503 });
-    const screen = render(<PublicGrowTimelineRoute />);
+    const screen = await render(<PublicGrowTimelineRoute />);
     await screen.findByText("The shared timeline could not be loaded. Try again.");
     expect(screen.queryByText("Sign in and return to this timeline")).toBeNull();
-    fireEvent.press(screen.getByText("Try again"));
+    await fireEvent.press(screen.getByText("Try again"));
     await screen.findByText("Tomato season");
   });
 
   it("does not prompt a signed-in reader to log in again for a restricted link", async () => {
     mockAuth.token = "test-session";
     mockGetPublicCopy.mockRejectedValueOnce({ status: 404 });
-    const screen = render(<PublicGrowTimelineRoute />);
+    const screen = await render(<PublicGrowTimelineRoute />);
     await screen.findByText("Try again");
     expect(screen.queryByText("Sign in and return to this timeline")).toBeNull();
   });
@@ -151,12 +151,12 @@ describe("PublicGrowTimelineRoute", () => {
           resolveOld = resolve;
         })
     );
-    const screen = render(<PublicGrowTimelineRoute />);
+    const screen = await render(<PublicGrowTimelineRoute />);
     await waitFor(() => expect(mockGetPublicCopy).toHaveBeenCalledTimes(1));
     const old = mockToken;
     mockToken = "B".repeat(43);
     mockGetPublicCopy.mockRejectedValueOnce({ status: 404 });
-    screen.rerender(<PublicGrowTimelineRoute />);
+    await screen.rerender(<PublicGrowTimelineRoute />);
     await screen.findByText("Try again");
     await act(async () =>
       resolveOld({ token: old, status: "published", title: "Previous timeline" })
@@ -193,7 +193,7 @@ describe("PublicGrowTimelineRoute", () => {
       publishedAt: "2026-08-08T12:00:00.000Z"
     });
 
-    const screen = render(<PublicGrowTimelineRoute />);
+    const screen = await render(<PublicGrowTimelineRoute />);
     await waitFor(() => expect(screen.getByText("Tomato season list")).toBeTruthy());
 
     expect(screen.getByText("Week one list entry")).toBeTruthy();
@@ -201,3 +201,8 @@ describe("PublicGrowTimelineRoute", () => {
     expect(screen.queryByLabelText("Visual grow timeline flowchart")).toBeNull();
   });
 });
+
+// SDK 58 routes consume the Expo Router navigation facade.
+jest.mock("expo-router/react-navigation", () =>
+  jest.requireMock("@react-navigation/native")
+);

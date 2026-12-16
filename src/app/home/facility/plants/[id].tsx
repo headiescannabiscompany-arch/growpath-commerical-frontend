@@ -282,7 +282,9 @@ function FacilityPlantDetailContent({
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => load({ refresh: true })}
+            onRefresh={async () => {
+              await load({ refresh: true });
+            }}
             tintColor={palette.accent}
             colors={[palette.accent]}
             progressBackgroundColor={palette.surface}

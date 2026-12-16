@@ -65,7 +65,13 @@ jest.mock("../src/components/FollowButton", () => {
 
 // Avoid rendering the real embed in tests
 jest.mock("../src/screens/LiveSessionTwitchEmbed", () => "LiveSessionTwitchEmbed");
-jest.mock("../src/screens/GrowPathHostedLivePlayer", () => "GrowPathHostedLivePlayer");
+jest.mock("../src/screens/GrowPathHostedLivePlayer", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return function MockHostedLivePlayer() {
+    return React.createElement(View, { testID: "growpath-hosted-live-player" });
+  };
+});
 
 jest.mock("expo-router", () => {
   const React = require("react");
@@ -133,7 +139,7 @@ describe("LiveSessionScreen QA", () => {
     mockUseAuth.mockReturnValue({ user: { _id: "viewer-1" } });
     mockUseEntitlements.mockReturnValue({ can: () => false });
 
-    const { getByTestId, getByText } = renderWithNav({});
+    const { getByTestId, getByText } = await renderWithNav({});
 
     await waitFor(() =>
       expect(getByText("Choose a live session from Lives.")).toBeTruthy()
@@ -200,7 +206,7 @@ describe("LiveSessionScreen QA", () => {
       replayUrl: "https://www.twitch.tv/videos/123"
     });
 
-    const { getByRole, getByTestId, getByText, queryByText } = renderWithNav({
+    const { getByRole, getByTestId, getByText, queryByText } = await renderWithNav({
       sessionId: "abc123"
     });
 
@@ -227,7 +233,7 @@ describe("LiveSessionScreen QA", () => {
     expect(
       getByTestId("live-link-/home/commercial/feed?campaignId=campaign-1")
     ).toBeTruthy();
-    fireEvent.press(getByText("Open Replay"));
+    await fireEvent.press(getByText("Open Replay"));
     expect(Linking.openURL).toHaveBeenCalledWith("https://www.twitch.tv/videos/123");
   });
 
@@ -242,7 +248,7 @@ describe("LiveSessionScreen QA", () => {
       isPublished: false
     });
 
-    const { getByText, queryByText } = renderWithNav({ sessionId: "draft-1" });
+    const { getByText, queryByText } = await renderWithNav({ sessionId: "draft-1" });
 
     await waitFor(() => expect(getByText("private draft")).toBeTruthy());
     expect(queryByText("public")).toBeNull();
@@ -291,17 +297,27 @@ describe("LiveSessionScreen QA", () => {
             : Promise.reject(new Error("Playback unavailable"));
         return Promise.resolve({});
       });
-      const { queryByText, UNSAFE_queryByType } = renderWithNav({
+      const { queryByTestId, queryByText } = await renderWithNav({
         sessionId: "preview-check"
       });
-      await act(async () => {});
       await waitFor(() =>
         expect(mockApiRequest).toHaveBeenCalledWith(
           "/api/lives/preview-check/hosted-status"
         )
       );
-      expect(Boolean(UNSAFE_queryByType("GrowPathHostedLivePlayer"))).toBe(
-        expectedPlayer
+      if (lifecycle !== "ready") {
+        await waitFor(() =>
+          expect(mockApiRequest).toHaveBeenCalledWith(
+            "/api/lives/preview-check/playback",
+            { method: "POST", body: {} }
+          )
+        );
+      }
+      await act(async () => {});
+      await waitFor(() =>
+        expect(Boolean(queryByTestId("growpath-hosted-live-player"))).toBe(
+          expectedPlayer
+        )
       );
       if (!isPublished) {
         expect(queryByText("private draft")).toBeTruthy();
@@ -334,7 +350,7 @@ describe("LiveSessionScreen QA", () => {
       chatEnabled: true
     });
 
-    const { getByTestId, getByText, queryByText } = renderWithNav({
+    const { getByTestId, getByText, queryByText } = await renderWithNav({
       sessionId: "premiere-1"
     });
 
@@ -357,9 +373,9 @@ describe("LiveSessionScreen QA", () => {
     ]);
     mockCreatePersonalTask.mockResolvedValueOnce({ _id: "task-live" });
 
-    const { getByText } = renderWithNav({ sessionId: "live-1" });
+    const { getByText } = await renderWithNav({ sessionId: "live-1" });
     await waitFor(() => expect(getByText("Add live reminder to My Tasks")).toBeTruthy());
-    fireEvent.press(getByText("Add live reminder to My Tasks"));
+    await fireEvent.press(getByText("Add live reminder to My Tasks"));
 
     await waitFor(() => {
       expect(mockCreatePersonalTask).toHaveBeenCalledWith(
@@ -387,9 +403,9 @@ describe("LiveSessionScreen QA", () => {
       .mockResolvedValueOnce({ rsvped: false })
       .mockResolvedValueOnce({ rsvped: true, rsvpCount: 1 });
 
-    const { getByText } = renderWithNav({ sessionId: "live-rsvp" });
+    const { getByText } = await renderWithNav({ sessionId: "live-rsvp" });
     await waitFor(() => expect(getByText("RSVP / Remind Me")).toBeTruthy());
-    fireEvent.press(getByText("RSVP / Remind Me"));
+    await fireEvent.press(getByText("RSVP / Remind Me"));
 
     await waitFor(() => expect(getByText("Going · Cancel RSVP")).toBeTruthy());
     expect(mockApiRequest).toHaveBeenCalledWith("/api/lives/live-rsvp/rsvp", {
@@ -408,7 +424,7 @@ describe("LiveSessionScreen QA", () => {
       linkedFeedCampaignId: "campaign-public"
     });
 
-    const { getByTestId, queryByText } = renderWithNav();
+    const { getByTestId, queryByText } = await renderWithNav();
 
     await waitFor(() => {
       expect(queryByText(/Public Session/i)).toBeTruthy();
@@ -426,7 +442,7 @@ describe("LiveSessionScreen QA", () => {
       title: "Session 1"
     });
 
-    const { queryByText } = renderWithNav();
+    const { queryByText } = await renderWithNav();
 
     await waitFor(() => {
       expect(queryByText(/Open Twitch Moderation/i)).toBeNull();
@@ -444,7 +460,7 @@ describe("LiveSessionScreen QA", () => {
       title: "Session 1"
     });
 
-    const { queryByText } = renderWithNav();
+    const { queryByText } = await renderWithNav();
 
     await waitFor(() => {
       expect(queryByText(/Session 1/i)).toBeTruthy();
@@ -484,9 +500,9 @@ describe("LiveSessionScreen QA", () => {
     });
     const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 
-    const { getByText } = renderWithNav({ sessionId: "hosted-1" });
+    const { getByText } = await renderWithNav({ sessionId: "hosted-1" });
     await waitFor(() => expect(getByText("Rotate OBS Stream Key")).toBeTruthy());
-    fireEvent.press(getByText("Rotate OBS Stream Key"));
+    await fireEvent.press(getByText("Rotate OBS Stream Key"));
 
     expect(alertSpy).toHaveBeenCalledWith(
       "Rotate OBS stream key?",
@@ -547,9 +563,9 @@ describe("LiveSessionScreen QA", () => {
     globalThis.confirm = confirmSpy;
 
     try {
-      const { getByText } = renderWithNav({ sessionId: "hosted-1" });
+      const { getByText } = await renderWithNav({ sessionId: "hosted-1" });
       await waitFor(() => expect(getByText("Rotate OBS Stream Key")).toBeTruthy());
-      fireEvent.press(getByText("Rotate OBS Stream Key"));
+      await fireEvent.press(getByText("Rotate OBS Stream Key"));
 
       expect(confirmSpy).toHaveBeenCalledWith(
         expect.stringContaining("current key will stop working immediately")
@@ -607,8 +623,8 @@ describe("LiveSessionScreen QA", () => {
       return Promise.resolve({});
     });
 
-    const { getByText } = renderWithNav({ sessionId: "hosted-end" });
-    fireEvent.press(await waitFor(() => getByText("End broadcast")));
+    const { getByText } = await renderWithNav({ sessionId: "hosted-end" });
+    await fireEvent.press(await waitFor(() => getByText("End broadcast")));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/lives/hosted-end/end", {
@@ -669,14 +685,14 @@ describe("LiveSessionScreen QA", () => {
       return Promise.resolve({});
     });
 
-    const { getByText, queryByText } = renderWithNav({
+    const { getByText, queryByText } = await renderWithNav({
       sessionId: "hosted-retry"
     });
-    fireEvent.press(await waitFor(() => getByText("End broadcast")));
+    await fireEvent.press(await waitFor(() => getByText("End broadcast")));
 
     await waitFor(() => expect(getByText("Retry provider stop")).toBeTruthy());
     expect(getByText("Video provider stop pending")).toBeTruthy();
-    fireEvent.press(getByText("Retry provider stop"));
+    await fireEvent.press(getByText("Retry provider stop"));
 
     await waitFor(() => expect(endAttempts).toBe(2));
     await waitFor(() => expect(queryByText("Video provider stop pending")).toBeNull());
@@ -720,8 +736,8 @@ describe("LiveSessionScreen QA", () => {
       return Promise.resolve({});
     });
 
-    const { getByText } = renderWithNav({ sessionId: "external-scheduled" });
-    fireEvent.press(await waitFor(() => getByText("Start live session")));
+    const { getByText } = await renderWithNav({ sessionId: "external-scheduled" });
+    await fireEvent.press(await waitFor(() => getByText("Start live session")));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith("/api/lives/external-scheduled/start", {
@@ -756,7 +772,7 @@ describe("LiveSessionScreen QA", () => {
       return Promise.resolve({});
     });
 
-    const { getByText, queryByText } = renderWithNav({
+    const { getByText, queryByText } = await renderWithNav({
       sessionId: "twitch-scheduled"
     });
 
@@ -798,9 +814,9 @@ describe("LiveSessionScreen QA", () => {
       return Promise.resolve({});
     });
 
-    const { getByText } = renderWithNav({ sessionId: "external-race" });
-    fireEvent.press(await waitFor(() => getByText("Start live session")));
-    fireEvent.press(getByText("End scheduled session"));
+    const { getByText } = await renderWithNav({ sessionId: "external-race" });
+    await fireEvent.press(await waitFor(() => getByText("Start live session")));
+    await fireEvent.press(getByText("End scheduled session"));
 
     expect(endCalls).toBe(0);
     await act(async () => {
@@ -864,9 +880,9 @@ describe("LiveSessionScreen QA", () => {
       return Promise.resolve({});
     });
 
-    const { getByText } = renderWithNav({ sessionId: "hosted-stale" });
+    const { getByText } = await renderWithNav({ sessionId: "hosted-stale" });
     await waitFor(() => expect(hostedStatusRequested).toBe(true));
-    fireEvent.press(getByText("End broadcast"));
+    await fireEvent.press(getByText("End broadcast"));
     await waitFor(() => expect(getByText("Retry provider stop")).toBeTruthy());
 
     await act(async () => {
@@ -909,7 +925,7 @@ describe("LiveSessionScreen QA", () => {
       return Promise.resolve({});
     });
 
-    const { getByText, queryByText } = renderWithNav({
+    const { getByText, queryByText } = await renderWithNav({
       sessionId: "hosted-promoted"
     });
 
@@ -933,7 +949,7 @@ describe("LiveSessionScreen QA", () => {
       isPublished: true
     });
 
-    const { getByLabelText, getByText } = renderWithNav({ sessionId: "creator-live" });
+    const { getByLabelText, getByText } = await renderWithNav({ sessionId: "creator-live" });
 
     await waitFor(() => expect(getByText("Hosted by Living Soil Labs")).toBeTruthy());
     expect(getByLabelText("Follow creator-1")).toBeTruthy();
@@ -948,14 +964,14 @@ describe("LiveSessionScreen QA", () => {
       title: "Live soil questions"
     });
 
-    const { getByLabelText } = renderWithNav({
+    const { getByLabelText } = await renderWithNav({
       sessionId: "live-report-1"
     });
 
     await waitFor(() =>
       expect(getByLabelText("Report Live soil questions")).toBeTruthy()
     );
-    fireEvent.press(getByLabelText("Report Live soil questions"));
+    await fireEvent.press(getByLabelText("Report Live soil questions"));
 
     await waitFor(() =>
       expect(mockReportProps).toEqual(
@@ -980,7 +996,7 @@ describe("LiveSessionScreen QA", () => {
       relatedProductId: "product-1"
     });
 
-    const { getByTestId, queryByText } = renderWithNav();
+    const { getByTestId, queryByText } = await renderWithNav();
 
     await waitFor(() => {
       expect(queryByText(/Session 1/i)).toBeTruthy();
@@ -1001,7 +1017,7 @@ describe("LiveSessionScreen QA", () => {
       relatedCourseId: "course-1"
     });
 
-    const { getByTestId, queryByText } = renderWithNav();
+    const { getByTestId, queryByText } = await renderWithNav();
 
     await waitFor(() => {
       expect(queryByText(/Session 1/i)).toBeTruthy();
@@ -1021,7 +1037,7 @@ describe("LiveSessionScreen QA", () => {
 
     mockApiRequest.mockRejectedValueOnce(new Error("No session found"));
 
-    const { getByRole, queryByText } = renderWithNav();
+    const { getByRole, queryByText } = await renderWithNav();
 
     await waitFor(() => {
       expect(queryByText("This live session is unavailable.")).toBeTruthy();
@@ -1039,7 +1055,7 @@ describe("LiveSessionScreen QA", () => {
       new Error('Cast to ObjectId failed for value "session-1" at path "_id"')
     );
 
-    const { queryByText } = renderWithNav({ sessionId: "bad-id" });
+    const { queryByText } = await renderWithNav({ sessionId: "bad-id" });
 
     await waitFor(() =>
       expect(queryByText("This live session is unavailable.")).toBeTruthy()

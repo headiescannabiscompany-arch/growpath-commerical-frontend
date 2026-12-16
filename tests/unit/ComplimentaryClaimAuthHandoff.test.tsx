@@ -49,8 +49,8 @@ describe("complimentary claim authentication handoff", () => {
     mockSignup.mockResolvedValue({ token: "new-account-token" });
   });
 
-  it("keeps registration text readable at phone widths without changing input semantics", () => {
-    const screen = render(<RegisterScreen />);
+  it("keeps registration text readable at phone widths without changing input semantics", async () => {
+    const screen = await render(<RegisterScreen />);
     for (const label of ["Register name", "Register email", "Register password"]) {
       expect(StyleSheet.flatten(screen.getByLabelText(label).props.style).fontSize).toBe(
         16
@@ -63,11 +63,11 @@ describe("complimentary claim authentication handoff", () => {
   });
 
   it("returns a successful login to the tokenless complimentary claim route", async () => {
-    const screen = render(<LoginScreen />);
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.changeText(screen.getByPlaceholderText("Email"), "Recipient@Example.com");
-    fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
-    fireEvent.press(screen.getByLabelText("Sign in"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "Recipient@Example.com");
+    await fireEvent.changeText(screen.getByPlaceholderText("Password"), "password123");
+    await fireEvent.press(screen.getByLabelText("Sign in"));
 
     await waitFor(() => {
       expect(mockLogin).toHaveBeenCalledWith("recipient@example.com", "password123");
@@ -75,10 +75,10 @@ describe("complimentary claim authentication handoff", () => {
     });
   });
 
-  it("passes only the tokenless claim route from login to registration", () => {
-    const screen = render(<LoginScreen />);
+  it("passes only the tokenless claim route from login to registration", async () => {
+    const screen = await render(<LoginScreen />);
 
-    fireEvent.press(screen.getByLabelText("Create account"));
+    await fireEvent.press(screen.getByLabelText("Create account"));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/register",
@@ -88,7 +88,7 @@ describe("complimentary claim authentication handoff", () => {
   });
 
   it("creates a Free personal recipient account before returning to claim", async () => {
-    const screen = render(<RegisterScreen />);
+    const screen = await render(<RegisterScreen />);
 
     expect(screen.getByText("Complimentary access recipient")).toBeTruthy();
     expect(
@@ -98,14 +98,14 @@ describe("complimentary claim authentication handoff", () => {
     ).toBeTruthy();
     expect(screen.queryByLabelText("Select Commercial account")).toBeNull();
 
-    fireEvent.changeText(screen.getByLabelText("Register name"), "Recipient User");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Register name"), "Recipient User");
+    await fireEvent.changeText(
       screen.getByLabelText("Register email"),
       " Recipient@Example.com "
     );
-    fireEvent.changeText(screen.getByLabelText("Register password"), "password123");
-    fireEvent.changeText(screen.getByLabelText("Register date of birth"), "1990-01-01");
-    fireEvent.press(screen.getByLabelText("Create Free account"));
+    await fireEvent.changeText(screen.getByLabelText("Register password"), "password123");
+    await fireEvent.changeText(screen.getByLabelText("Register date of birth"), "1990-01-01");
+    await fireEvent.press(screen.getByLabelText("Create Free account"));
 
     await waitFor(() =>
       expect(mockSignup).toHaveBeenCalledWith({
@@ -122,14 +122,14 @@ describe("complimentary claim authentication handoff", () => {
     expect(mockReplace).toHaveBeenCalledWith("/claim-complimentary-access");
   });
 
-  it("keeps the tokenless claim continuation when returning to login", () => {
-    const screen = render(<RegisterScreen />);
-    fireEvent.changeText(
+  it("keeps the tokenless claim continuation when returning to login", async () => {
+    const screen = await render(<RegisterScreen />);
+    await fireEvent.changeText(
       screen.getByLabelText("Register email"),
       "Recipient@Example.com"
     );
 
-    fireEvent.press(screen.getByLabelText("Back to login"));
+    await fireEvent.press(screen.getByLabelText("Back to login"));
 
     expect(mockReplace).toHaveBeenCalledWith(
       "/login?email=recipient%40example.com&next=%2Fclaim-complimentary-access"

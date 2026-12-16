@@ -41,11 +41,11 @@ describe("TrichomeAnalysisScreen", () => {
   });
 
   it("uploads a selected trichome photo before sending AI analysis", async () => {
-    const screen = render(
+    const screen = await render(
       <TrichomeAnalysisScreen facilityId="facility-1" growId="grow-1" />
     );
 
-    fireEvent.press(screen.getByLabelText("Upload trichome photo"));
+    await fireEvent.press(screen.getByLabelText("Upload trichome photo"));
 
     await waitFor(() =>
       expect(mockUploadImage).toHaveBeenCalledWith("file:///tmp/trichome.jpg")
@@ -54,7 +54,7 @@ describe("TrichomeAnalysisScreen", () => {
       expect(screen.getByDisplayValue("/uploads/trichome.jpg")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByLabelText("Analyze trichome image"));
+    await fireEvent.press(screen.getByLabelText("Analyze trichome image"));
 
     await waitFor(() =>
       expect(mockCallAI).toHaveBeenCalledWith(

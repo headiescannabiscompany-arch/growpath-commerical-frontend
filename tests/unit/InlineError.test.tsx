@@ -21,25 +21,25 @@ jest.mock("@/theme/appTheme", () => {
 });
 
 describe("InlineError", () => {
-  it("renders nothing for empty error state", () => {
-    const screen = render(<InlineError error={null} />);
+  it("renders nothing for empty error state", async () => {
+    const screen = await render(<InlineError error={null} />);
 
     expect(screen.queryByText("Something went wrong")).toBeNull();
   });
 
-  it("renders the default title when an error object is present", () => {
-    const screen = render(<InlineError error={{}} />);
+  it("renders the default title when an error object is present", async () => {
+    const screen = await render(<InlineError error={{}} />);
 
     expect(screen.getByText("Something went wrong")).toBeTruthy();
   });
 
   it.each(["day", "night"] as const)(
     "renders metadata and retry behavior with the active %s palette",
-    (mode) => {
+    async (mode) => {
       mockThemeMode = mode;
       const palette = getThemePalette(mode, mode === "night" ? "dark" : "light");
       const onRetry = jest.fn();
-      const screen = render(
+      const screen = await render(
         <InlineError
           title="Connection failed"
           message="The live records could not be loaded."
@@ -71,7 +71,7 @@ describe("InlineError", () => {
       );
       expect(StyleSheet.flatten(retry.props.style).color).toBe(palette.link);
 
-      fireEvent.press(retry);
+      await fireEvent.press(retry);
       expect(onRetry).toHaveBeenCalledTimes(1);
     }
   );

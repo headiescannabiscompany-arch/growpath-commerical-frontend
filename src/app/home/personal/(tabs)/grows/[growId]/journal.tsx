@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { Link, useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
@@ -82,8 +82,17 @@ export type GrowJournalScreenProps = {
 };
 
 const JOURNAL_FILTERS = [
-  "all", "log", "tool_run", "task", "watering", "feed", "training",
-  "environment", "issues", "diagnosis", "harvest"
+  "all",
+  "log",
+  "tool_run",
+  "task",
+  "watering",
+  "feed",
+  "training",
+  "environment",
+  "issues",
+  "diagnosis",
+  "harvest"
 ] as const;
 
 type JournalRead =
@@ -108,7 +117,10 @@ export default function GrowJournalScreen({
 function GrowJournalContent({
   growId,
   workspace
-}: { growId: string; workspace: NonNullable<GrowJournalScreenProps["workspace"]> }) {
+}: {
+  growId: string;
+  workspace: NonNullable<GrowJournalScreenProps["workspace"]>;
+}) {
   const { palette } = useAppTheme();
   const styles = useMemo(() => createGrowJournalStyles(palette), [palette]);
   const basePath = workspace === "commercial" ? "/home/commercial" : "/home/personal";
@@ -120,14 +132,14 @@ function GrowJournalContent({
   useFocusEffect(
     useCallback(() => {
       if (!growId) return;
-      let current = true;
+      let activeAttempt: number | null = attempt;
       setRead({ status: "loading" });
       void Promise.allSettled([
         listWorkspaceLogs(workspace, growId, { verifyRecords: true }),
         listToolRuns({ growId, workspaceType: workspace }),
         listWorkspaceTasks(workspace, growId, { verifyRecords: true })
       ]).then(([logs, runs, tasks]) => {
-        if (!current) return;
+        if (activeAttempt !== attempt) return;
         setRead({
           status: [logs, runs, tasks].every((source) => source.status === "fulfilled")
             ? "ready"
@@ -140,7 +152,7 @@ function GrowJournalContent({
         });
       });
       return () => {
-        current = false;
+        activeAttempt = null;
       };
     }, [growId, workspace, attempt])
   );
@@ -164,7 +176,7 @@ function GrowJournalContent({
       {read.status === "incomplete" ? (
         <View style={styles.card}>
           <Text accessibilityRole="alert" style={styles.cardText}>
-            Some journal activity couldn't be loaded.
+            Some journal activity couldn&apos;t be loaded.
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -220,7 +232,9 @@ function GrowJournalContent({
         </View>
       ) : read.status === "ready" && filteredItems.length === 0 ? (
         <Text style={styles.empty}>
-          {read.items.length === 0 ? "No journal activity yet." : "No activity matches this filter."}
+          {read.items.length === 0
+            ? "No journal activity yet."
+            : "No activity matches this filter."}
         </Text>
       ) : (
         filteredItems.map((item) => {

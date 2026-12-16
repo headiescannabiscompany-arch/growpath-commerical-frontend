@@ -1,12 +1,12 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import ResultQuestionCard from "../ResultQuestionCard";
 
 describe("ResultQuestionCard", () => {
-  it("keeps blank submissions disabled and explains the AI credit", () => {
+  it("keeps blank submissions disabled and explains the AI credit", async () => {
     const onSubmit = jest.fn();
-    const screen = render(
+    const screen = await render(
       <ResultQuestionCard sourceKey="run-1" suggestions={[]} onSubmit={onSubmit} />
     );
 
@@ -18,7 +18,7 @@ describe("ResultQuestionCard", () => {
     ).toBeTruthy();
     const submit = screen.getByLabelText("Ask AI about this result for 1 AI credit");
     expect(submit.props.accessibilityState).toEqual({ disabled: true, busy: false });
-    fireEvent.press(submit);
+    await fireEvent.press(submit);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
@@ -29,7 +29,7 @@ describe("ResultQuestionCard", () => {
       evidenceInspected: true,
       limitations: ["Add a sharp node close-up.", "Use neutral light."]
     });
-    const screen = render(
+    const screen = await render(
       <ResultQuestionCard
         sourceKey="run-1"
         suggestions={["Male, female, intersex, or unclear?"]}
@@ -37,18 +37,18 @@ describe("ResultQuestionCard", () => {
       />
     );
 
-    fireEvent.press(
+    await fireEvent.press(
       screen.getByLabelText("Use suggested question: Male, female, intersex, or unclear?")
     );
     const input = screen.getByLabelText("Ask about this result");
     expect(input.props.value).toBe("Male, female, intersex, or unclear?");
     expect(onSubmit).not.toHaveBeenCalled();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       input,
       "Male, female, intersex, or still unclear from these photos?"
     );
-    fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
+    await fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
 
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith(
@@ -74,23 +74,29 @@ describe("ResultQuestionCard", () => {
           rejectRequest = reject;
         })
     );
-    const screen = render(
+    const screen = await render(
       <ResultQuestionCard sourceKey="run-1" suggestions={[]} onSubmit={onSubmit} />
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Ask about this result"),
       "What is missing?"
     );
-    fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
+    // The press completes after the controlled request settles.
+    const submission = fireEvent.press(
+      screen.getByLabelText("Ask AI about this result for 1 AI credit")
+    );
 
-    expect(screen.getByText("Asking AI about this result...")).toBeTruthy();
+    expect(await screen.findByText("Asking AI about this result...")).toBeTruthy();
     expect(
       screen.getByLabelText("Ask AI about this result for 1 AI credit").props
         .accessibilityState
     ).toEqual({ disabled: true, busy: true });
 
-    rejectRequest(new Error("The image review service is unavailable."));
+    await act(async () => {
+      rejectRequest(new Error("The image review service is unavailable."));
+      await submission;
+    });
     expect(
       await screen.findByText("The image review service is unavailable.")
     ).toBeTruthy();
@@ -107,7 +113,7 @@ describe("ResultQuestionCard", () => {
       answer: "Inspect the leaf underside.",
       evidenceInspected: false
     });
-    const screen = render(
+    const screen = await render(
       <ResultQuestionCard
         sourceKey="run-1"
         suggestions={["What should I photograph next?"]}
@@ -115,16 +121,16 @@ describe("ResultQuestionCard", () => {
       />
     );
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Ask about this result"),
       "What should I photograph next?"
     );
-    fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
+    await fireEvent.press(screen.getByLabelText("Ask AI about this result for 1 AI credit"));
     expect(await screen.findByText("Inspect the leaf underside.")).toBeTruthy();
     expect(screen.getByText("Provider: Not reported")).toBeTruthy();
     expect(screen.getByText("Evidence inspected: No")).toBeTruthy();
 
-    screen.rerender(
+    await screen.rerender(
       <ResultQuestionCard
         sourceKey="run-1"
         suggestions={["What visible evidence supports this?"]}
@@ -136,7 +142,7 @@ describe("ResultQuestionCard", () => {
     );
     expect(screen.getByText("Inspect the leaf underside.")).toBeTruthy();
 
-    screen.rerender(
+    await screen.rerender(
       <ResultQuestionCard
         sourceKey="run-2"
         suggestions={["What visible evidence supports this?"]}

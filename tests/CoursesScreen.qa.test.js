@@ -319,7 +319,7 @@ describe("CoursesScreen QA (capability-driven)", () => {
       expect(getByText("Unpublish")).toBeTruthy();
     });
 
-    fireEvent.press(getByText("Unpublish"));
+    await fireEvent.press(getByText("Unpublish"));
 
     expect(
       await findByText("Course unpublished and removed from public discovery.")
@@ -357,22 +357,29 @@ describe("CoursesScreen QA (capability-driven)", () => {
         cap === "COURSES_VIEW" || cap === "SEE_PAID_COURSES" || cap === "COMMERCIAL_HOME"
     });
     inviteOk = true;
-    const { getByLabelText, getByText, findByText, queryByText } = await renderWithNav();
-    // Defensive: skip if Invite button is not rendered
-    if (!queryByText("Invite")) {
-      console.warn("Invite button not rendered; skipping test");
-      return;
-    }
-    fireEvent.press(getByText("Invite"));
+    const { getByLabelText, findByText } = await renderWithNav();
+    await fireEvent.press(await findByText("Invite"));
+    expect(await findByText("Failed to invite user")).toBeTruthy();
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/invite$/),
+      expect.any(Object)
+    );
     const inviteField = getByLabelText("Invite user name input");
     const inviteFieldStyle = StyleSheet.flatten(inviteField.props.style);
     expect(inviteFieldStyle.backgroundColor).toBeTruthy();
     expect(inviteFieldStyle.borderColor).toBeTruthy();
     expect(inviteFieldStyle.color).toBeTruthy();
     expect(inviteField.props.placeholderTextColor).toBeTruthy();
-    fireEvent.changeText(inviteField, "Test User");
-    fireEvent.press(getByText("Invite"));
+    await fireEvent.changeText(inviteField, "Test User");
+    await fireEvent.press(await findByText("Invite"));
     expect(await findByText("Invite sent!")).toBeTruthy();
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/invite$/),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ name: "Test User" })
+      })
+    );
   });
 
   it("shows error feedback on failed API call", async () => {
@@ -384,13 +391,16 @@ describe("CoursesScreen QA (capability-driven)", () => {
         cap === "COURSES_VIEW" || cap === "SEE_PAID_COURSES" || cap === "COMMERCIAL_HOME"
     });
     inviteOk = false;
-    const { getByText, findByText, queryByText } = await renderWithNav();
-    if (!queryByText("Invite")) {
-      console.warn("Invite button not rendered; skipping test");
-      return;
-    }
-    fireEvent.press(getByText("Invite"));
-    fireEvent.press(getByText("Invite"));
+    const { findByLabelText, findByText } = await renderWithNav();
+    await fireEvent.changeText(await findByLabelText("Invite user name input"), "Test User");
+    await fireEvent.press(await findByText("Invite"));
     expect(await findByText("Failed to invite user")).toBeTruthy();
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/invite$/),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ name: "Test User" })
+      })
+    );
   });
 });

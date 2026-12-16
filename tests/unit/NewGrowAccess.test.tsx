@@ -17,17 +17,17 @@ let mockPlan = "pro";
 let mockSearchParams: Record<string, string> = {};
 let mockGrowInterests: Record<string, string[]> = {};
 
-function chooseDate(
-  screen: ReturnType<typeof render>,
+async function chooseDate(
+  screen: Awaited<ReturnType<typeof render>>,
   accessibilityLabel: string,
   value: string
 ) {
   const [year, month] = value.split("-").map(Number);
-  fireEvent.press(screen.getByLabelText(accessibilityLabel));
-  fireEvent(screen.getByLabelText(`${accessibilityLabel} year`), "valueChange", year);
-  fireEvent(screen.getByLabelText(`${accessibilityLabel} month`), "valueChange", month);
-  fireEvent.press(screen.getByLabelText(`${accessibilityLabel} day ${value}`));
-  fireEvent.press(screen.getByLabelText(`${accessibilityLabel} use selected date`));
+  await fireEvent.press(screen.getByLabelText(accessibilityLabel));
+  await fireEvent(screen.getByLabelText(`${accessibilityLabel} year`), "valueChange", year);
+  await fireEvent(screen.getByLabelText(`${accessibilityLabel} month`), "valueChange", month);
+  await fireEvent.press(screen.getByLabelText(`${accessibilityLabel} day ${value}`));
+  await fireEvent.press(screen.getByLabelText(`${accessibilityLabel} use selected date`));
 }
 
 jest.mock("expo-router", () => ({
@@ -131,7 +131,7 @@ describe("NewGrowScreen access", () => {
     mockLimits = { maxGrows: 1 };
     mockListPersonalGrows.mockResolvedValue([{ id: "grow-1" }]);
 
-    render(<NewGrowScreen />);
+    await render(<NewGrowScreen />);
 
     await waitFor(() => expect(screen.getByText("Free grow limit reached")).toBeTruthy());
     expect(screen.getByText("Shared Back /home/personal/grows history")).toBeTruthy();
@@ -155,7 +155,7 @@ describe("NewGrowScreen access", () => {
       mockLimits = { maxGrows };
       mockPlan = "free";
       mockListPersonalGrows.mockRejectedValueOnce(new Error("Network unavailable"));
-      render(<NewGrowScreen />);
+      await render(<NewGrowScreen />);
 
       await waitFor(() =>
         expect(screen.getByRole("alert")).toHaveTextContent(
@@ -168,7 +168,7 @@ describe("NewGrowScreen access", () => {
       expect(screen.queryByLabelText("Create grow")).toBeNull();
       expect(mockApiRequest).not.toHaveBeenCalled();
 
-      fireEvent.press(screen.getByLabelText("Try checking grow limit again"));
+      await fireEvent.press(screen.getByLabelText("Try checking grow limit again"));
       await waitFor(() => expect(screen.getByLabelText("Grow name")).toBeTruthy());
       expect(mockListPersonalGrows).toHaveBeenCalledTimes(2);
       expect(mockListPersonalGrows).toHaveBeenCalledWith({ throwOnError: true });
@@ -185,11 +185,11 @@ describe("NewGrowScreen access", () => {
         mockLimits = { maxGrows: 1 };
         mockEntitlementsCan.mockReturnValue(canCreate);
         mockListPersonalGrows.mockResolvedValue([{ id: "grow-1" }]);
-        render(<NewGrowScreen />);
+        await render(<NewGrowScreen />);
         await screen.findByText("Free grow limit reached");
 
         if (canCreate) {
-          fireEvent.press(screen.getByRole("button", { name: "Compare plans" }));
+          await fireEvent.press(screen.getByRole("button", { name: "Compare plans" }));
           expect(mockPush).toHaveBeenCalledWith("/offers");
         } else {
           expect(screen.queryByRole("button", { name: "Compare plans" })).toBeNull();
@@ -207,10 +207,10 @@ describe("NewGrowScreen access", () => {
     mockListPersonalGrows
       .mockRejectedValueOnce(new Error("Network unavailable"))
       .mockResolvedValueOnce([{ id: "existing-grow" }]);
-    render(<NewGrowScreen />);
+    await render(<NewGrowScreen />);
 
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Try checking grow limit again"));
+    await fireEvent.press(screen.getByLabelText("Try checking grow limit again"));
     await waitFor(() => expect(screen.getByText("Free grow limit reached")).toBeTruthy());
     expect(screen.queryByLabelText("Create grow")).toBeNull();
     expect(mockApiRequest).not.toHaveBeenCalled();
@@ -221,14 +221,14 @@ describe("NewGrowScreen access", () => {
     mockLimits = { maxGrows: 1 };
     mockListPersonalGrows.mockResolvedValue([]);
 
-    render(<NewGrowScreen />);
+    await render(<NewGrowScreen />);
 
     await waitFor(() => expect(screen.getByLabelText("Grow name")).toBeTruthy());
     expect(screen.getByRole("header", { name: "New Grow" })).toHaveProp("aria-level", 1);
     expect(screen.getByText("Shared Back /home/personal/grows history")).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Grow name"), "First Free Grow");
-    chooseDate(screen, "Anchor date", "2026-01-01");
-    fireEvent.press(screen.getByLabelText("Create grow"));
+    await fireEvent.changeText(screen.getByLabelText("Grow name"), "First Free Grow");
+    await chooseDate(screen, "Anchor date", "2026-01-01");
+    await fireEvent.press(screen.getByLabelText("Create grow"));
 
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
     expect(mockApiRequest).toHaveBeenCalledWith(
@@ -249,7 +249,7 @@ describe("NewGrowScreen access", () => {
       environment: ["Indoor"],
       methods: ["Living Soil / No-Till"]
     };
-    render(<NewGrowScreen />);
+    await render(<NewGrowScreen />);
 
     expect(screen.getByText("Shared Back /home/personal/grows history")).toBeTruthy();
     await waitFor(() =>
@@ -258,20 +258,20 @@ describe("NewGrowScreen access", () => {
     expect(screen.getByLabelText("Plant count")).toBeTruthy();
     expect(screen.getByLabelText("Veg length (weeks)")).toBeTruthy();
     expect(screen.getByLabelText("Expected flower days")).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Grow name"), "Bruce Banner Auto");
-    chooseDate(screen, "Anchor date", "2026-01-01");
-    fireEvent.press(screen.getByLabelText("Show advanced fields"));
-    chooseDate(screen, "Start date", "2026-01-01");
-    chooseDate(screen, "Germination date", "2026-01-03");
-    chooseDate(screen, "Clone cut date", "2026-01-04");
-    chooseDate(screen, "Transplant date", "2026-01-15");
-    chooseDate(screen, "Flip date", "2026-02-14");
-    chooseDate(screen, "Flower day 1", "2026-02-15");
-    chooseDate(screen, "Expected harvest date", "2026-04-15");
-    chooseDate(screen, "Actual harvest date", "2026-04-20");
-    chooseDate(screen, "Dry start date", "2026-04-20");
-    chooseDate(screen, "Cure start date", "2026-04-30");
-    fireEvent.press(screen.getByLabelText("Create grow"));
+    await fireEvent.changeText(screen.getByLabelText("Grow name"), "Bruce Banner Auto");
+    await chooseDate(screen, "Anchor date", "2026-01-01");
+    await fireEvent.press(screen.getByLabelText("Show advanced fields"));
+    await chooseDate(screen, "Start date", "2026-01-01");
+    await chooseDate(screen, "Germination date", "2026-01-03");
+    await chooseDate(screen, "Clone cut date", "2026-01-04");
+    await chooseDate(screen, "Transplant date", "2026-01-15");
+    await chooseDate(screen, "Flip date", "2026-02-14");
+    await chooseDate(screen, "Flower day 1", "2026-02-15");
+    await chooseDate(screen, "Expected harvest date", "2026-04-15");
+    await chooseDate(screen, "Actual harvest date", "2026-04-20");
+    await chooseDate(screen, "Dry start date", "2026-04-20");
+    await chooseDate(screen, "Cure start date", "2026-04-30");
+    await fireEvent.press(screen.getByLabelText("Create grow"));
 
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
     expect(mockApiRequest).toHaveBeenCalledWith(
@@ -297,7 +297,7 @@ describe("NewGrowScreen access", () => {
     await waitFor(() =>
       expect(screen.getByText("Grow created: Bruce Banner Auto")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Open Grow Dashboard"));
+    await fireEvent.press(screen.getByText("Open Grow Dashboard"));
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/grows/grow-bruce-banner");
     expect(screen.queryByText("Grow created: Bruce Banner Auto")).toBeNull();
   });
@@ -321,17 +321,17 @@ describe("NewGrowScreen access", () => {
   )(
     "dismisses the retained $workspace success popup when choosing $action",
     async ({ workspace, action, destination }) => {
-      render(<NewGrowScreen workspace={workspace} />);
+      await render(<NewGrowScreen workspace={workspace} />);
 
       await waitFor(() => expect(screen.getByLabelText("Grow name")).toBeTruthy());
-      fireEvent.changeText(screen.getByLabelText("Grow name"), "Journal handoff grow");
-      chooseDate(screen, "Anchor date", "2026-01-01");
-      fireEvent.press(screen.getByLabelText("Create grow"));
+      await fireEvent.changeText(screen.getByLabelText("Grow name"), "Journal handoff grow");
+      await chooseDate(screen, "Anchor date", "2026-01-01");
+      await fireEvent.press(screen.getByLabelText("Create grow"));
 
       await waitFor(() =>
         expect(screen.getByText("Grow created: Journal handoff grow")).toBeTruthy()
       );
-      fireEvent.press(screen.getByRole("button", { name: action }));
+      await fireEvent.press(screen.getByRole("button", { name: action }));
 
       if (action === "Create Grow Calendar") {
         const target = new URL(mockReplace.mock.calls[0][0], "https://growpathai.com");
@@ -360,13 +360,13 @@ describe("NewGrowScreen access", () => {
     mockPersistImageUris.mockResolvedValueOnce([photo]);
     mockAppendGrowPhotos.mockRejectedValueOnce(new Error("Photo update unavailable"));
 
-    render(<NewGrowScreen />);
+    await render(<NewGrowScreen />);
     await waitFor(() => expect(screen.getByLabelText("Grow name")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Grow name"), "Patio seedlings");
-    chooseDate(screen, "Anchor date", "2026-01-01");
-    fireEvent.changeText(screen.getByLabelText("Grow photo URL"), photo);
-    fireEvent.press(screen.getByLabelText("Add grow photo URL"));
-    fireEvent.press(screen.getByLabelText("Create grow"));
+    await fireEvent.changeText(screen.getByLabelText("Grow name"), "Patio seedlings");
+    await chooseDate(screen, "Anchor date", "2026-01-01");
+    await fireEvent.changeText(screen.getByLabelText("Grow photo URL"), photo);
+    await fireEvent.press(screen.getByLabelText("Add grow photo URL"));
+    await fireEvent.press(screen.getByLabelText("Create grow"));
 
     await waitFor(() =>
       expect(screen.getByText("Grow created: Patio seedlings")).toBeTruthy()
@@ -377,10 +377,10 @@ describe("NewGrowScreen access", () => {
     );
     expect(screen.queryByText("Photo update unavailable")).toBeNull();
 
-    fireEvent.press(screen.getByRole("button", { name: "Open Grow Dashboard" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Open Grow Dashboard" }));
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/grows/grow-bruce-banner");
     expect(screen.getByLabelText("Create grow")).toBeDisabled();
-    fireEvent.press(screen.getByLabelText("Create grow"));
+    await fireEvent.press(screen.getByLabelText("Create grow"));
     expect(
       mockApiRequest.mock.calls.filter(
         ([path, options]) => path === "/api/personal/grows" && options?.method === "POST"
@@ -389,11 +389,11 @@ describe("NewGrowScreen access", () => {
   });
 
   it("keeps the created-grow popup available when navigation fails immediately", async () => {
-    render(<NewGrowScreen />);
+    await render(<NewGrowScreen />);
     await waitFor(() => expect(screen.getByLabelText("Grow name")).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Grow name"), "Retry navigation grow");
-    chooseDate(screen, "Anchor date", "2026-01-01");
-    fireEvent.press(screen.getByLabelText("Create grow"));
+    await fireEvent.changeText(screen.getByLabelText("Grow name"), "Retry navigation grow");
+    await chooseDate(screen, "Anchor date", "2026-01-01");
+    await fireEvent.press(screen.getByLabelText("Create grow"));
     await waitFor(() =>
       expect(screen.getByText("Grow created: Retry navigation grow")).toBeTruthy()
     );
@@ -401,11 +401,11 @@ describe("NewGrowScreen access", () => {
       throw new Error("Navigation unavailable");
     });
 
-    expect(() => fireEvent.press(screen.getByText("Create First Journal Entry"))).toThrow(
-      "Navigation unavailable"
-    );
+    await expect(
+      fireEvent.press(screen.getByText("Create First Journal Entry"))
+    ).rejects.toThrow("Navigation unavailable");
     expect(screen.getByText("Grow created: Retry navigation grow")).toBeTruthy();
-    fireEvent.press(screen.getByText("Create First Journal Entry"));
+    await fireEvent.press(screen.getByText("Create First Journal Entry"));
     expect(mockReplace).toHaveBeenLastCalledWith(
       "/home/personal/logs/new?growId=grow-bruce-banner"
     );
@@ -418,7 +418,7 @@ describe("NewGrowScreen access", () => {
   });
 
   it("keeps an ordinary crop grow neutral until reviewed crop guidance is chosen", async () => {
-    render(<NewGrowScreen />);
+    await render(<NewGrowScreen />);
 
     await waitFor(() => expect(screen.getByLabelText("Grow name")).toBeTruthy());
     expect(screen.getByLabelText("Establishment weeks").props.value).toBe("");
@@ -435,7 +435,7 @@ describe("NewGrowScreen access", () => {
       screen.getByLabelText("Grow start type culture / spawn / inoculated block")
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Show advanced fields"));
+    await fireEvent.press(screen.getByLabelText("Show advanced fields"));
     expect(screen.queryByLabelText("Flip date")).toBeNull();
     expect(screen.queryByLabelText("Flower day 1")).toBeNull();
     expect(screen.queryByLabelText("Cure start date")).toBeNull();
@@ -454,7 +454,7 @@ describe("NewGrowScreen access", () => {
       sourceToolRunId: "plant-id-run-1"
     };
 
-    render(<NewGrowScreen />);
+    await render(<NewGrowScreen />);
 
     await waitFor(() => expect(screen.getByDisplayValue("Tomato grow")).toBeTruthy());
     expect(
@@ -466,8 +466,8 @@ describe("NewGrowScreen access", () => {
     expect(screen.getByDisplayValue("Solanum lycopersicum")).toBeTruthy();
     expect(screen.getByLabelText("Establishment weeks")).toBeTruthy();
     expect(screen.getByLabelText("Expected days to first harvest")).toBeTruthy();
-    chooseDate(screen, "Anchor date", "2026-08-14");
-    fireEvent.press(screen.getByLabelText("Create grow"));
+    await chooseDate(screen, "Anchor date", "2026-08-14");
+    await fireEvent.press(screen.getByLabelText("Create grow"));
 
     await waitFor(() =>
       expect(mockApiRequest).toHaveBeenCalledWith(

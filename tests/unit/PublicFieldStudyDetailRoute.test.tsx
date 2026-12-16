@@ -29,7 +29,7 @@ describe("Public Field Study detail route", () => {
   });
 
   it("stops loading without a slug and does not request a synthetic study", async () => {
-    const screen = render(<PublicFieldStudyScreen />);
+    const screen = await render(<PublicFieldStudyScreen />);
 
     await waitFor(() =>
       expect(
@@ -65,7 +65,7 @@ describe("Public Field Study detail route", () => {
       ]
     });
 
-    const screen = render(<PublicFieldStudyScreen />);
+    const screen = await render(<PublicFieldStudyScreen />);
 
     await waitFor(() => expect(screen.getByText("Woodland Study")).toBeTruthy());
     expect(mockGetPublicFieldStudy).toHaveBeenCalledWith("woodland-study");

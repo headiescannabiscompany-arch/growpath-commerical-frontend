@@ -161,7 +161,7 @@ describe("exportToCsv", () => {
     const remove = jest.fn();
     const anchor = { href: "", download: "", click, remove };
     const appendChild = jest.fn();
-    const createObjectURL = jest.fn(() => "blob:audit");
+    const createObjectURL = jest.fn<typeof URL.createObjectURL>(() => "blob:audit");
     const revokeObjectURL = jest.fn();
     const raw = '"recordType","reason"\r\n"movement","=reviewed"';
 

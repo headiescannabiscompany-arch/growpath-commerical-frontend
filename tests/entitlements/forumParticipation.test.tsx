@@ -88,13 +88,13 @@ function session({
 }
 
 async function mountProvider() {
-  const screen = render(<App />);
+  const screen = await render(<App />);
   // Settle the mocked persisted-mode read as well as the provider's real effects.
   await act(async () => {});
   return {
     snapshot: () => JSON.parse(screen.getByTestId("entitlements").props.children),
     reapplyAuth: async () => {
-      screen.rerender(<App />);
+      await screen.rerender(<App />);
       await act(async () => {});
     }
   };

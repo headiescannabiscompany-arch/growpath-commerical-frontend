@@ -39,19 +39,19 @@ describe("Commercial sales navigation", () => {
     ["My Storefront Offers", "/home/commercial/storefront/offers"],
     ["Orders", "/home/commercial/orders"],
     ["Billing and seller payouts", "/account/billing"]
-  ])("opens the existing %s destination only on deliberate navigation", (label, href) => {
-    const screen = render(<CommercialMoreRoute />);
+  ])("opens the existing %s destination only on deliberate navigation", async (label, href) => {
+    const screen = await render(<CommercialMoreRoute />);
     expect(mockPush).not.toHaveBeenCalled();
     const links = screen.getAllByRole("link", { name: `Open ${label}` });
     expect(links).toHaveLength(1);
     expect(links[0].props.href).toBe(href);
-    fireEvent.press(links[0]);
+    await fireEvent.press(links[0]);
     expect(mockPush).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith(href);
   });
 
-  it("distinguishes product orders, digital aggregates and bank settlement", () => {
-    const screen = render(<CommercialMoreRoute />);
+  it("distinguishes product orders, digital aggregates and bank settlement", async () => {
+    const screen = await render(<CommercialMoreRoute />);
     expect(
       screen.getByText(/Product orders and downloadable offers use separate sales views/)
     ).toBeTruthy();
@@ -66,9 +66,9 @@ describe("Commercial sales navigation", () => {
     ).toBeNull();
   });
 
-  it("retains all existing destinations and their capability boundary", () => {
+  it("retains all existing destinations and their capability boundary", async () => {
     mockCan.mockReturnValue(false);
-    const screen = render(<CommercialMoreRoute />);
+    const screen = await render(<CommercialMoreRoute />);
     for (const label of [
       "Dashboard",
       "Grows",

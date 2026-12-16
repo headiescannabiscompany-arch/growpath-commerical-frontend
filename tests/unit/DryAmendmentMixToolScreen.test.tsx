@@ -98,13 +98,13 @@ describe("DryAmendmentMixToolScreen", () => {
   });
 
   it("creates source-linked dry amendment batch tasks from the saved ToolRun", async () => {
-    const screen = render(<DryAmendmentMixToolScreen />);
+    const screen = await render(<DryAmendmentMixToolScreen />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Dry Amendment Mix Builder Recipe name"),
       "Veg topdress blend"
     );
-    fireEvent.press(screen.getByLabelText("Run Dry Amendment Mix Builder"));
+    await fireEvent.press(screen.getByLabelText("Run Dry Amendment Mix Builder"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -131,7 +131,7 @@ describe("DryAmendmentMixToolScreen", () => {
       expect(screen.getByText("Dry Amendment Mix Builder result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Create Blend Batch Tasks"));
+    await fireEvent.press(screen.getByText("Create Blend Batch Tasks"));
 
     await waitFor(() =>
       expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledWith(
@@ -172,19 +172,19 @@ describe("DryAmendmentMixToolScreen", () => {
   });
 
   it("converts dry amendment blends into commercial product drafts", async () => {
-    const screen = render(<DryAmendmentMixToolScreen />);
+    const screen = await render(<DryAmendmentMixToolScreen />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Dry Amendment Mix Builder Recipe name"),
       "Veg topdress blend"
     );
-    fireEvent.press(screen.getByLabelText("Run Dry Amendment Mix Builder"));
+    await fireEvent.press(screen.getByLabelText("Run Dry Amendment Mix Builder"));
 
     await waitFor(() =>
       expect(screen.getByText("Dry Amendment Mix Builder result")).toBeTruthy()
     );
 
-    fireEvent.press(screen.getByText("Convert to Product Draft"));
+    await fireEvent.press(screen.getByText("Convert to Product Draft"));
 
     await waitFor(() =>
       expect(mockCreateProduct).toHaveBeenCalledWith(
@@ -236,13 +236,13 @@ describe("DryAmendmentMixToolScreen", () => {
   });
 
   it("converts dry amendment blends into production batches", async () => {
-    const screen = render(<DryAmendmentMixToolScreen />);
+    const screen = await render(<DryAmendmentMixToolScreen />);
 
-    fireEvent.press(screen.getByLabelText("Run Dry Amendment Mix Builder"));
+    await fireEvent.press(screen.getByLabelText("Run Dry Amendment Mix Builder"));
     await waitFor(() =>
       expect(screen.getByText("Dry Amendment Mix Builder result")).toBeTruthy()
     );
-    fireEvent.press(screen.getByText("Create Production Batch"));
+    await fireEvent.press(screen.getByText("Create Production Batch"));
 
     await waitFor(() =>
       expect(mockCreateSoilNutrientBatch).toHaveBeenCalledWith(
@@ -257,29 +257,29 @@ describe("DryAmendmentMixToolScreen", () => {
     );
   });
 
-  it("builds an AI dry amendment brief without replacing calculator math", () => {
-    const screen = render(<DryAmendmentMixToolScreen />);
+  it("builds an AI dry amendment brief without replacing calculator math", async () => {
+    const screen = await render(<DryAmendmentMixToolScreen />);
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Dry Amendment Mix Builder Recipe name"),
       "Veg topdress blend"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Dry Amendment Mix Builder Desired stage"),
       "veg"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText(
         "Dry Amendment Mix Builder Ingredient A guaranteed analysis N-P2O5-K2O"
       ),
       "3-1-2"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Dry Amendment Mix Builder Ingredient B release"),
       "slow"
     );
 
-    fireEvent.press(screen.getByLabelText("Ask AI to build dry amendment blend"));
+    await fireEvent.press(screen.getByLabelText("Ask AI to build dry amendment blend"));
 
     expect(screen.getByText("AI dry amendment brief")).toBeTruthy();
     expect(

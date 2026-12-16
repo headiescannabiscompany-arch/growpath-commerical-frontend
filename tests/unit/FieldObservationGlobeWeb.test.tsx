@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+import "../fixtures/scopedJestDom";
 
 import React from "react";
 import renderer, { act } from "react-test-renderer";

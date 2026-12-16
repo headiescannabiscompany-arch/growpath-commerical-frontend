@@ -198,27 +198,27 @@ describe("PersonalTaskCenterRoute", () => {
   });
 
   it("filters the personal queue by status and source", async () => {
-    const screen = render(<PersonalTaskCenterRoute />);
+    const screen = await render(<PersonalTaskCenterRoute />);
 
     await waitFor(() => expect(screen.getByText("Inspect IPM issue")).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText("Personal task queue filter assigned"));
+    await fireEvent.press(screen.getByLabelText("Personal task queue filter assigned"));
     expect(screen.getByText("Inspect IPM issue")).toBeTruthy();
     expect(screen.queryByText(/Mixed soil/)).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Personal task queue filter completed"));
+    await fireEvent.press(screen.getByLabelText("Personal task queue filter completed"));
     expect(screen.getByText(/Mixed soil/)).toBeTruthy();
     expect(screen.queryByText("Inspect IPM issue")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Personal task queue filter all"));
-    fireEvent.press(screen.getByLabelText("Personal task source filter ai_diagnosis"));
+    await fireEvent.press(screen.getByLabelText("Personal task queue filter all"));
+    await fireEvent.press(screen.getByLabelText("Personal task source filter ai_diagnosis"));
     expect(screen.getByText("Review AI diagnosis")).toBeTruthy();
     expect(screen.queryByText(/Mixed soil/)).toBeNull();
   });
 
   it("opens only the exact task linked from a notification", async () => {
     mockFocusedTaskId = "task-complete";
-    const screen = render(<PersonalTaskCenterRoute />);
+    const screen = await render(<PersonalTaskCenterRoute />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("Focused personal task task-complete")).toBeTruthy()
@@ -233,7 +233,7 @@ describe("PersonalTaskCenterRoute", () => {
   });
 
   it("groups existing tasks and creates source-linked schedule tasks", async () => {
-    const screen = render(<PersonalTaskCenterRoute />);
+    const screen = await render(<PersonalTaskCenterRoute />);
 
     await waitFor(() => expect(screen.getByText("Task Center / Schedule")).toBeTruthy());
     expect(screen.getByText("Task planning tools")).toBeTruthy();
@@ -308,18 +308,18 @@ describe("PersonalTaskCenterRoute", () => {
     expect(screen.queryByLabelText("Task center source facility_run")).toBeNull();
     expect(screen.queryByLabelText("Task center source sop")).toBeNull();
 
-    fireEvent.changeText(screen.getByLabelText("Task center grow ID"), "grow-2");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Task center grow ID"), "grow-2");
+    await fireEvent.changeText(
       screen.getByLabelText("Task center title"),
       "Topdress follow-up"
     );
-    fireEvent.press(screen.getByLabelText("Task center quick date In 21 days"));
-    fireEvent.press(screen.getByLabelText("Task center source product_batch"));
-    fireEvent.changeText(screen.getByLabelText("Task center source object"), "batch-1");
-    fireEvent.changeText(screen.getByLabelText("Task center ToolRun"), "run-2");
-    fireEvent.press(screen.getByLabelText("Task center reminder preset 24 hours before"));
-    fireEvent.press(screen.getByLabelText("Task center recurrence preset every 21 days"));
-    fireEvent.press(screen.getByLabelText("Create task center task"));
+    await fireEvent.press(screen.getByLabelText("Task center quick date In 21 days"));
+    await fireEvent.press(screen.getByLabelText("Task center source product_batch"));
+    await fireEvent.changeText(screen.getByLabelText("Task center source object"), "batch-1");
+    await fireEvent.changeText(screen.getByLabelText("Task center ToolRun"), "run-2");
+    await fireEvent.press(screen.getByLabelText("Task center reminder preset 24 hours before"));
+    await fireEvent.press(screen.getByLabelText("Task center recurrence preset every 21 days"));
+    await fireEvent.press(screen.getByLabelText("Create task center task"));
 
     await waitFor(() =>
       expect(mockCreatePersonalTask).toHaveBeenCalledWith(
@@ -342,11 +342,11 @@ describe("PersonalTaskCenterRoute", () => {
     );
     await waitFor(() => expect(screen.getByText("Task created.")).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText("Task center grow ID"), "grow-2");
-    fireEvent.changeText(screen.getByLabelText("Task center title"), "Review diagnosis");
-    fireEvent.press(screen.getByLabelText("Task center source ai_diagnosis"));
-    fireEvent.changeText(screen.getByLabelText("Task center source object"), "diag-2");
-    fireEvent.press(screen.getByLabelText("Create task center task"));
+    await fireEvent.changeText(screen.getByLabelText("Task center grow ID"), "grow-2");
+    await fireEvent.changeText(screen.getByLabelText("Task center title"), "Review diagnosis");
+    await fireEvent.press(screen.getByLabelText("Task center source ai_diagnosis"));
+    await fireEvent.changeText(screen.getByLabelText("Task center source object"), "diag-2");
+    await fireEvent.press(screen.getByLabelText("Create task center task"));
 
     await waitFor(() =>
       expect(mockCreatePersonalTask).toHaveBeenLastCalledWith(
@@ -361,17 +361,17 @@ describe("PersonalTaskCenterRoute", () => {
       )
     );
 
-    fireEvent.changeText(screen.getByLabelText("Task center grow ID"), "grow-2");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Task center grow ID"), "grow-2");
+    await fireEvent.changeText(
       screen.getByLabelText("Task center title"),
       "Inspect sensor alert"
     );
-    fireEvent.press(screen.getByLabelText("Task center source sensor_alert"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Task center source sensor_alert"));
+    await fireEvent.changeText(
       screen.getByLabelText("Task center source object"),
       "sensor-alert-2"
     );
-    fireEvent.press(screen.getByLabelText("Create task center task"));
+    await fireEvent.press(screen.getByLabelText("Create task center task"));
 
     await waitFor(() =>
       expect(mockCreatePersonalTask).toHaveBeenLastCalledWith(
@@ -386,17 +386,17 @@ describe("PersonalTaskCenterRoute", () => {
       )
     );
 
-    fireEvent.changeText(screen.getByLabelText("Task center grow ID"), "grow-2");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Task center grow ID"), "grow-2");
+    await fireEvent.changeText(
       screen.getByLabelText("Task center title"),
       "Upload course assignment"
     );
-    fireEvent.press(screen.getByLabelText("Task center source course_assignment"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Task center source course_assignment"));
+    await fireEvent.changeText(
       screen.getByLabelText("Task center source object"),
       "assignment-2"
     );
-    fireEvent.press(screen.getByLabelText("Create task center task"));
+    await fireEvent.press(screen.getByLabelText("Create task center task"));
 
     await waitFor(() =>
       expect(mockCreatePersonalTask).toHaveBeenLastCalledWith(
@@ -411,7 +411,7 @@ describe("PersonalTaskCenterRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getAllByLabelText("Complete task")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Complete task")[0]);
     await waitFor(() =>
       expect(mockUpdatePersonalTask).toHaveBeenCalledWith("task-overdue", {
         completed: true

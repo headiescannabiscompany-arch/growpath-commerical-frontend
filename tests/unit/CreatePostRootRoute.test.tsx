@@ -23,26 +23,26 @@ describe("CreatePostRoute", () => {
     mockEntitlements.mockReset();
   });
 
-  it("sends personal users to Forum/Q&A post creation", () => {
+  it("sends personal users to Forum/Q&A post creation", async () => {
     mockEntitlements.mockReturnValue({ mode: "personal" });
 
-    const screen = render(<CreatePostRoute />);
+    const screen = await render(<CreatePostRoute />);
 
     expect(screen.getByLabelText("Redirect /home/personal/forum/new-post")).toBeTruthy();
   });
 
-  it("sends commercial users to Feed / Campaigns", () => {
+  it("sends commercial users to Feed / Campaigns", async () => {
     mockEntitlements.mockReturnValue({ mode: "commercial" });
 
-    const screen = render(<CreatePostRoute />);
+    const screen = await render(<CreatePostRoute />);
 
     expect(screen.getByLabelText("Redirect /home/commercial/feed")).toBeTruthy();
   });
 
-  it("sends facility users to facility outreach campaigns", () => {
+  it("sends facility users to facility outreach campaigns", async () => {
     mockEntitlements.mockReturnValue({ mode: "facility" });
 
-    const screen = render(<CreatePostRoute />);
+    const screen = await render(<CreatePostRoute />);
 
     expect(screen.getByLabelText("Redirect /home/facility/feed")).toBeTruthy();
   });

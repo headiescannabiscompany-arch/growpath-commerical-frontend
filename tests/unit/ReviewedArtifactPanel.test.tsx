@@ -125,10 +125,10 @@ describe("ReviewedArtifactPanel", () => {
   });
 
   it("requires preview, supports cancel, and clears transient plaintext", async () => {
-    const screen = render(panel());
+    const screen = await render(panel());
     expect(screen.queryByLabelText("PII-redacted job CSV preview content")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Preview PII-redacted job CSV"));
+    await fireEvent.press(screen.getByLabelText("Preview PII-redacted job CSV"));
     expect(
       (await screen.findByLabelText("PII-redacted job CSV preview content")).props
         .children
@@ -139,7 +139,7 @@ describe("ReviewedArtifactPanel", () => {
     ).toBeTruthy();
     expect(mockPrepare).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Cancel PII-redacted job CSV preview"));
+    await fireEvent.press(screen.getByLabelText("Cancel PII-redacted job CSV preview"));
     expect(screen.queryByLabelText("PII-redacted job CSV preview content")).toBeNull();
     expect(
       screen.getByText(/No artifact was prepared, shared, delivered, or accepted/i)
@@ -148,11 +148,11 @@ describe("ReviewedArtifactPanel", () => {
   });
 
   it("invalidates a preview when the exact revision selection changes", async () => {
-    const screen = render(panel());
-    fireEvent.press(screen.getByLabelText("Preview PII-redacted job CSV"));
+    const screen = await render(panel());
+    await fireEvent.press(screen.getByLabelText("Preview PII-redacted job CSV"));
     await screen.findByLabelText("PII-redacted job CSV preview content");
 
-    screen.rerender(
+    await screen.rerender(
       panel({
         revisionSelections: [{ recordId: RECORD_ID, revisionNumber: 5 }],
         selectionLabel: "Pinned to saved job revision 5."
@@ -170,13 +170,13 @@ describe("ReviewedArtifactPanel", () => {
     mockPrepare
       .mockRejectedValueOnce(new Error("Connection closed after request"))
       .mockResolvedValueOnce(preparedFixture(previewFixture(), true));
-    const screen = render(panel());
-    fireEvent.press(screen.getByLabelText("Preview PII-redacted job CSV"));
+    const screen = await render(panel());
+    await fireEvent.press(screen.getByLabelText("Preview PII-redacted job CSV"));
     await screen.findByLabelText("PII-redacted job CSV preview content");
 
-    fireEvent.press(screen.getByLabelText("Confirm and export redacted job CSV"));
+    await fireEvent.press(screen.getByLabelText("Confirm and export redacted job CSV"));
     expect(await screen.findByText(/Connection closed after request/i)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Confirm and export redacted job CSV"));
+    await fireEvent.press(screen.getByLabelText("Confirm and export redacted job CSV"));
 
     await waitFor(() => expect(mockPrepare).toHaveBeenCalledTimes(2));
     expect(mockPrepare.mock.calls[1][1].idempotencyKey).toBe(
@@ -197,11 +197,11 @@ describe("ReviewedArtifactPanel", () => {
   });
 
   it("clears preview and retry state on workspace switch", async () => {
-    const screen = render(panel());
-    fireEvent.press(screen.getByLabelText("Preview PII-redacted job CSV"));
+    const screen = await render(panel());
+    await fireEvent.press(screen.getByLabelText("Preview PII-redacted job CSV"));
     await screen.findByLabelText("PII-redacted job CSV preview content");
 
-    screen.rerender(
+    await screen.rerender(
       panel({
         workspace: { workspaceType: "facility", facilityId: "facility-two" }
       })

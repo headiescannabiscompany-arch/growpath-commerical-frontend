@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import JobNotesTool, {
   allowedJobTransitions
@@ -218,7 +218,7 @@ describe("JobNotesTool", () => {
       },
       sourceLinks: input.sourceLinks
     }));
-    const screen = render(
+    const screen = await render(
       <JobNotesTool
         workspace={workspace}
         workspaceLabel="Facility"
@@ -228,38 +228,38 @@ describe("JobNotesTool", () => {
     await screen.findByLabelText("Related quote Pump quote");
     await screen.findByText(/Authoritative setting: America\/New_York · version 4/i);
 
-    fireEvent.changeText(screen.getByLabelText("Job record title"), "Pump replacement");
-    fireEvent.changeText(screen.getByLabelText("Job project name"), "Greenhouse pump");
-    fireEvent.changeText(screen.getByLabelText("Job customer name"), "Casey Grower");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Job record title"), "Pump replacement");
+    await fireEvent.changeText(screen.getByLabelText("Job project name"), "Greenhouse pump");
+    await fireEvent.changeText(screen.getByLabelText("Job customer name"), "Casey Grower");
+    await fireEvent.changeText(
       screen.getByLabelText("Job customer email"),
       "CASEY@EXAMPLE.COM"
     );
-    fireEvent.changeText(screen.getByLabelText("Job private location"), "Room 4");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Job private location"), "Room 4");
+    await fireEvent.changeText(
       screen.getByLabelText("Job scope"),
       "Replace failed circulation pump"
     );
-    fireEvent.press(screen.getByLabelText("Job scheduled start date and time"));
-    fireEvent.press(screen.getByLabelText("Job scheduled end date and time"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Job scheduled start date and time"));
+    await fireEvent.press(screen.getByLabelText("Job scheduled end date and time"));
+    await fireEvent.changeText(
       screen.getByLabelText("Job next action"),
       "Confirm parts onsite"
     );
-    fireEvent.press(screen.getByLabelText("Related quote Pump quote"));
-    fireEvent.changeText(
+    await fireEvent.press(screen.getByLabelText("Related quote Pump quote"));
+    await fireEvent.changeText(
       screen.getByLabelText("Job unverified external provider"),
       "Stripe"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Job unverified external reference ID"),
       "in_123"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Job unverified external reference URL"),
       "https://example.test/in_123"
     );
-    fireEvent.press(screen.getByLabelText("Save job record"));
+    await fireEvent.press(screen.getByLabelText("Save job record"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate).toHaveBeenCalledWith(
@@ -352,19 +352,19 @@ describe("JobNotesTool", () => {
       payload: input.payload,
       sourceLinks: input.sourceLinks
     }));
-    const screen = render(
+    const screen = await render(
       <JobNotesTool
         workspace={workspace}
         workspaceLabel="Facility"
         basePath="/home/facility/business-desk"
       />
     );
-    fireEvent.press(await screen.findByLabelText("Open job notes First attachment job"));
+    await fireEvent.press(await screen.findByLabelText("Open job notes First attachment job"));
     expect(screen.getByText(`Protected attachment IDs: ${firstId}`)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Open job notes Second attachment job"));
+    await fireEvent.press(screen.getByLabelText("Open job notes Second attachment job"));
     expect(screen.getByText(`Protected attachment IDs: ${secondId}`)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Test add job_attachment attachment"));
-    fireEvent.press(screen.getByLabelText("Save job record"));
+    await fireEvent.press(screen.getByLabelText("Test add job_attachment attachment"));
+    await fireEvent.press(screen.getByLabelText("Save job record"));
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     expect(mockUpdate.mock.calls[0][2].payload.job.attachmentRefs).toEqual([
@@ -402,27 +402,27 @@ describe("JobNotesTool", () => {
         }
       };
     });
-    const screen = render(
+    const screen = await render(
       <JobNotesTool
         workspace={workspace}
         workspaceLabel="Facility"
         basePath="/home/facility/business-desk"
       />
     );
-    fireEvent.press(await screen.findByLabelText("Open job notes Existing pump job"));
-    fireEvent.press(screen.getByLabelText("Next job status Complete"));
-    fireEvent.press(screen.getByLabelText("Change job status"));
+    await fireEvent.press(await screen.findByLabelText("Open job notes Existing pump job"));
+    await fireEvent.press(screen.getByLabelText("Next job status Complete"));
+    await fireEvent.press(screen.getByLabelText("Change job status"));
 
     expect(
       await screen.findByText(/Save completion notes on this exact revision/i)
     ).toBeTruthy();
     expect(mockUpdate).not.toHaveBeenCalled();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Job completion notes"),
       "Pump tested under load"
     );
-    fireEvent.press(screen.getByLabelText("Save job record"));
+    await fireEvent.press(screen.getByLabelText("Save job record"));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     expect(mockUpdate.mock.calls[0][2]).toEqual(
       expect.objectContaining({
@@ -433,8 +433,8 @@ describe("JobNotesTool", () => {
       })
     );
 
-    fireEvent.press(screen.getByLabelText("Next job status Complete"));
-    fireEvent.press(screen.getByLabelText("Change job status"));
+    await fireEvent.press(screen.getByLabelText("Next job status Complete"));
+    await fireEvent.press(screen.getByLabelText("Change job status"));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
     const transition = mockUpdate.mock.calls[1][2];
     expect(transition).toEqual({
@@ -459,15 +459,15 @@ describe("JobNotesTool", () => {
     mockList.mockImplementation(async (_workspace, options) =>
       options?.kind === "job" ? [existing] : [quote]
     );
-    const screen = render(
+    const screen = await render(
       <JobNotesTool
         workspace={workspace}
         workspaceLabel="Facility"
         basePath="/home/facility/business-desk"
       />
     );
-    fireEvent.press(await screen.findByLabelText("Open job notes Existing pump job"));
-    fireEvent.press(screen.getByLabelText("Save job record"));
+    await fireEvent.press(await screen.findByLabelText("Open job notes Existing pump job"));
+    await fireEvent.press(screen.getByLabelText("Save job record"));
 
     expect(
       await screen.findByText(/related quote is no longer available in this workspace/i)
@@ -477,7 +477,7 @@ describe("JobNotesTool", () => {
 
   it("rejects nonexistent and ambiguous job wall times in the authoritative zone", async () => {
     mockJobStart = "2026-03-08T02:30";
-    const gapScreen = render(
+    const gapScreen = await render(
       <JobNotesTool
         workspace={workspace}
         workspaceLabel="Facility"
@@ -485,15 +485,15 @@ describe("JobNotesTool", () => {
       />
     );
     await gapScreen.findByText(/Authoritative setting: America\/New_York · version 4/i);
-    fireEvent.changeText(gapScreen.getByLabelText("Job record title"), "DST gap");
-    fireEvent.changeText(gapScreen.getByLabelText("Job notes"), "Review schedule");
-    fireEvent.press(gapScreen.getByLabelText("Job scheduled start date and time"));
-    fireEvent.press(gapScreen.getByLabelText("Save job record"));
+    await fireEvent.changeText(gapScreen.getByLabelText("Job record title"), "DST gap");
+    await fireEvent.changeText(gapScreen.getByLabelText("Job notes"), "Review schedule");
+    await fireEvent.press(gapScreen.getByLabelText("Job scheduled start date and time"));
+    await fireEvent.press(gapScreen.getByLabelText("Save job record"));
     await gapScreen.findByText(/does not exist in America\/New_York/i);
-    gapScreen.unmount();
+    await gapScreen.unmount();
 
     mockJobStart = "2026-11-01T01:30";
-    const overlapScreen = render(
+    const overlapScreen = await render(
       <JobNotesTool
         workspace={workspace}
         workspaceLabel="Facility"
@@ -503,10 +503,10 @@ describe("JobNotesTool", () => {
     await overlapScreen.findByText(
       /Authoritative setting: America\/New_York · version 4/i
     );
-    fireEvent.changeText(overlapScreen.getByLabelText("Job record title"), "DST overlap");
-    fireEvent.changeText(overlapScreen.getByLabelText("Job notes"), "Review schedule");
-    fireEvent.press(overlapScreen.getByLabelText("Job scheduled start date and time"));
-    fireEvent.press(overlapScreen.getByLabelText("Save job record"));
+    await fireEvent.changeText(overlapScreen.getByLabelText("Job record title"), "DST overlap");
+    await fireEvent.changeText(overlapScreen.getByLabelText("Job notes"), "Review schedule");
+    await fireEvent.press(overlapScreen.getByLabelText("Job scheduled start date and time"));
+    await fireEvent.press(overlapScreen.getByLabelText("Save job record"));
     await overlapScreen.findByText(/occurs twice in America\/New_York/i);
     expect(mockCreate).not.toHaveBeenCalled();
   });
@@ -528,7 +528,7 @@ describe("JobNotesTool", () => {
       payload: input.payload,
       sourceLinks: input.sourceLinks
     }));
-    const screen = render(
+    const screen = await render(
       <JobNotesTool
         workspace={workspace}
         workspaceLabel="Facility"
@@ -544,9 +544,9 @@ describe("JobNotesTool", () => {
       screen.getByLabelText("Job scheduled start date and time").props.accessibilityState
         .disabled
     ).toBe(true);
-    fireEvent.changeText(screen.getByLabelText("Job record title"), "Unscheduled note");
-    fireEvent.changeText(screen.getByLabelText("Job notes"), "Call before scheduling");
-    fireEvent.press(screen.getByLabelText("Save job record"));
+    await fireEvent.changeText(screen.getByLabelText("Job record title"), "Unscheduled note");
+    await fireEvent.changeText(screen.getByLabelText("Job notes"), "Call before scheduling");
+    await fireEvent.press(screen.getByLabelText("Save job record"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate.mock.calls[0][1].payload.job).toEqual(
@@ -570,7 +570,7 @@ describe("JobNotesTool", () => {
       selectedByRole: "OWNER",
       selectedAt: "2026-08-22T14:00:00.000Z"
     });
-    const screen = render(
+    const screen = await render(
       <JobNotesTool
         workspace={workspace}
         workspaceLabel="Facility"
@@ -579,17 +579,17 @@ describe("JobNotesTool", () => {
       />
     );
     await screen.findByText(/Authoritative setting: America\/New_York · version 4/i);
-    fireEvent.press(screen.getByLabelText("Job scheduled start date and time"));
+    await fireEvent.press(screen.getByLabelText("Job scheduled start date and time"));
     await waitFor(() =>
       expect(
         screen.getByLabelText("Job scheduled start date and time").props.testValue
       ).toBe("2026-08-24T09:00")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("IANA workspace time zone"),
       "America/Chicago"
     );
-    fireEvent.press(screen.getByLabelText("Save workspace time zone"));
+    await fireEvent.press(screen.getByLabelText("Save workspace time zone"));
 
     await screen.findByText(/Authoritative setting: America\/Chicago · version 5/i);
     expect(
@@ -598,7 +598,7 @@ describe("JobNotesTool", () => {
     expect(
       screen.getByLabelText("Save job record").props.accessibilityState.disabled
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Keep job unscheduled after time zone change"));
+    await fireEvent.press(screen.getByLabelText("Keep job unscheduled after time zone change"));
     expect(
       screen.getByLabelText("Save job record").props.accessibilityState.disabled
     ).toBe(false);
@@ -654,20 +654,20 @@ describe("JobNotesTool", () => {
       },
       sourceLinks: input.sourceLinks
     }));
-    const screen = render(
+    const screen = await render(
       <JobNotesTool
         workspace={workspace}
         workspaceLabel="Facility"
         basePath="/home/facility/business-desk"
       />
     );
-    fireEvent.press(await screen.findByLabelText("Open job notes Existing pump job"));
-    fireEvent.press(await screen.findByLabelText("Propose job assignee Alice Active"));
+    await fireEvent.press(await screen.findByLabelText("Open job notes Existing pump job"));
+    await fireEvent.press(await screen.findByLabelText("Propose job assignee Alice Active"));
     expect(screen.queryByLabelText(/Bob Invited/i)).toBeNull();
     expect(screen.queryByLabelText(/Carol Removed/i)).toBeNull();
     expect(screen.queryByLabelText(/Legacy Admin/i)).toBeNull();
     expect(screen.queryByLabelText(/assignee user ID/i)).toBeNull();
-    fireEvent.press(screen.getByLabelText("Save job record"));
+    await fireEvent.press(screen.getByLabelText("Save job record"));
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     expect(mockUpdate.mock.calls[0][2].payload.job.assigneeUserId).toBe("user-alice");
@@ -692,7 +692,7 @@ describe("JobNotesTool", () => {
       payload: input.payload,
       sourceLinks: input.sourceLinks
     }));
-    const screen = render(
+    const screen = await render(
       <JobNotesTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -700,9 +700,9 @@ describe("JobNotesTool", () => {
         currentUser={{ userId: "owner-1", label: "Commercial Owner" }}
       />
     );
-    fireEvent.press(await screen.findByLabelText("Open job notes Existing pump job"));
-    fireEvent.press(screen.getByLabelText("Propose job assignee Commercial Owner"));
-    fireEvent.press(screen.getByLabelText("Save job record"));
+    await fireEvent.press(await screen.findByLabelText("Open job notes Existing pump job"));
+    await fireEvent.press(screen.getByLabelText("Propose job assignee Commercial Owner"));
+    await fireEvent.press(screen.getByLabelText("Save job record"));
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     expect(mockUpdate.mock.calls[0][2].payload.job.assigneeUserId).toBe("owner-1");
@@ -720,19 +720,19 @@ describe("JobNotesTool", () => {
       options?.kind === "job" ? [existing] : [quote]
     );
     mockUpdate.mockRejectedValue(accessChanged);
-    const screen = render(
+    const screen = await render(
       <JobNotesTool
         workspace={workspace}
         workspaceLabel="Facility"
         basePath="/home/facility/business-desk"
       />
     );
-    fireEvent.press(await screen.findByLabelText("Open job notes Existing pump job"));
-    fireEvent.changeText(
+    await fireEvent.press(await screen.findByLabelText("Open job notes Existing pump job"));
+    await fireEvent.changeText(
       screen.getByLabelText("Job record title"),
       "Draft retained after drift"
     );
-    fireEvent.press(screen.getByLabelText("Save job record"));
+    await fireEvent.press(screen.getByLabelText("Save job record"));
 
     expect(
       await screen.findAllByText(/Workspace access changed\. Reload before retrying/i)
@@ -742,8 +742,23 @@ describe("JobNotesTool", () => {
     );
     expect(screen.getByLabelText("Reload job authorization data")).toBeTruthy();
     const listCallsBeforeReload = mockList.mock.calls.length;
-    fireEvent.press(screen.getByLabelText("Reload job authorization data"));
-    await screen.findByText(/Loading authoritative workspace time zone/i);
+    await screen.findByText(/Authoritative setting: America\/New_York · version 4/i);
+    const readTimeZone = mockGetWorkspaceTimeZone.getMockImplementation();
+    if (!readTimeZone) throw new Error("The existing workspace time-zone fixture is missing.");
+    let finishReload!: () => void;
+    const reloadPending = new Promise<void>((resolve) => {
+      finishReload = resolve;
+    });
+    mockGetWorkspaceTimeZone.mockImplementationOnce(async (...args: any[]) => {
+      await reloadPending;
+      return readTimeZone(...args);
+    });
+    try {
+      await fireEvent.press(screen.getByLabelText("Reload job authorization data"));
+      await screen.findByText(/Loading authoritative workspace time zone/i);
+    } finally {
+      await act(async () => finishReload());
+    }
     await waitFor(() =>
       expect(mockList.mock.calls.length).toBeGreaterThan(listCallsBeforeReload)
     );
@@ -753,7 +768,7 @@ describe("JobNotesTool", () => {
   });
 
   it("rejects incomplete or non-http manual provider references", async () => {
-    const screen = render(
+    const screen = await render(
       <JobNotesTool
         workspace={{ workspaceType: "commercial" }}
         workspaceLabel="Commercial"
@@ -761,26 +776,26 @@ describe("JobNotesTool", () => {
       />
     );
     await waitFor(() => expect(mockList).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByLabelText("Job record title"), "Provider note");
-    fireEvent.changeText(screen.getByLabelText("Job notes"), "Reference supplied");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByLabelText("Job record title"), "Provider note");
+    await fireEvent.changeText(screen.getByLabelText("Job notes"), "Reference supplied");
+    await fireEvent.changeText(
       screen.getByLabelText("Job unverified external provider"),
       "Stripe"
     );
-    fireEvent.press(screen.getByLabelText("Save job record"));
+    await fireEvent.press(screen.getByLabelText("Save job record"));
     expect(
       await screen.findByText(/needs both the provider name and reference ID/i)
     ).toBeTruthy();
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Job unverified external reference ID"),
       "in_123"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Job unverified external reference URL"),
       "javascript:alert(1)"
     );
-    fireEvent.press(screen.getByLabelText("Save job record"));
+    await fireEvent.press(screen.getByLabelText("Save job record"));
     expect(
       await screen.findByText(/must start with http:\/\/ or https:\/\//i)
     ).toBeTruthy();

@@ -13,7 +13,7 @@ const mockRestorePersonalGrow = jest.fn();
 const mockPush = jest.fn();
 let mockIsFocused = true;
 
-jest.mock("@react-navigation/native", () => ({
+jest.mock("expo-router/react-navigation", () => ({
   useIsFocused: () => mockIsFocused
 }));
 let mockEntitlements = {
@@ -34,7 +34,7 @@ function deferredRows() {
   return { promise, resolve, reject };
 }
 
-function expectNoUnverifiedGrowClaims(screen: ReturnType<typeof render>) {
+function expectNoUnverifiedGrowClaims(screen: Awaited<ReturnType<typeof render>>) {
   for (const text of [
     "Free grow limit reached",
     "Grow limit reached",
@@ -144,11 +144,11 @@ describe("PersonalGrowsRoute", () => {
         mockListPersonalGrows.mockImplementation(async (options?: { archived?: boolean }) =>
           options?.archived ? [] : [{ id: "grow-1", name: "Basil" }]
         );
-        const screen = render(<PersonalGrowsRoute />);
+        const screen = await render(<PersonalGrowsRoute />);
         await screen.findByText("Free grow limit reached");
 
         if (platform === "web") {
-          fireEvent.press(screen.getByRole("link", { name: "Compare plans" }));
+          await fireEvent.press(screen.getByRole("link", { name: "Compare plans" }));
           expect(mockPush).toHaveBeenCalledWith("/offers");
           expect(screen.queryByText("Manage Billing")).toBeNull();
         } else {
@@ -162,7 +162,7 @@ describe("PersonalGrowsRoute", () => {
   );
 
   it("uses the normal grows feed policy instead of the Home featured feed", async () => {
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
 
     await screen.findByText("No grows yet");
 
@@ -185,21 +185,21 @@ describe("PersonalGrowsRoute", () => {
   it("opens the first grow’s journal on return to a previously empty mounted list", async () => {
     mockEntitlements.plan = "free";
     mockEntitlements.limits.maxGrows = 1;
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
     await screen.findByText("No grows yet");
-    fireEvent.press(screen.getByTestId("btn-new-grow"));
+    await fireEvent.press(screen.getByTestId("btn-new-grow"));
     expect(mockPush).toHaveBeenCalledWith("/home/personal/grows/new");
     mockIsFocused = false;
-    screen.rerender(<PersonalGrowsRoute />);
+    await screen.rerender(<PersonalGrowsRoute />);
     mockListPersonalGrows.mockImplementation(async (options?: { archived?: boolean }) =>
       options?.archived ? [] : [{ id: "grow-basil", name: "Windowsill Basil" }]
     );
     mockIsFocused = true;
-    screen.rerender(<PersonalGrowsRoute />);
+    await screen.rerender(<PersonalGrowsRoute />);
     await screen.findByText("1 total");
     expect(screen.queryByText("No grows yet")).toBeNull();
     expect(screen.queryByTestId("btn-new-grow")).toBeNull();
-    fireEvent.press(screen.getAllByText("Journal")[0]);
+    await fireEvent.press(screen.getAllByText("Journal")[0]);
     expect(mockPush).toHaveBeenCalledWith("/home/personal/grows/grow-basil/journal");
   });
 
@@ -208,14 +208,14 @@ describe("PersonalGrowsRoute", () => {
     mockListPersonalGrows.mockImplementation((options?: { archived?: boolean }) =>
       options?.archived ? Promise.resolve([]) : earlier.promise
     );
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
     mockIsFocused = false;
-    screen.rerender(<PersonalGrowsRoute />);
+    await screen.rerender(<PersonalGrowsRoute />);
     mockListPersonalGrows.mockImplementation(async (options?: { archived?: boolean }) =>
       options?.archived ? [] : [{ id: "grow-basil", name: "Windowsill Basil" }]
     );
     mockIsFocused = true;
-    screen.rerender(<PersonalGrowsRoute />);
+    await screen.rerender(<PersonalGrowsRoute />);
     await screen.findByText("1 total");
     await act(async () => earlier.resolve([]));
     expect(screen.getByText("1 total")).toBeTruthy();
@@ -229,7 +229,7 @@ describe("PersonalGrowsRoute", () => {
       options?.archived ? archived.promise : active.promise
     );
     mockEntitlements.limits.maxGrows = 1;
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
 
     expect(screen.getByText("Loading grow dashboard...")).toBeTruthy();
     expectNoUnverifiedGrowClaims(screen);
@@ -257,7 +257,7 @@ describe("PersonalGrowsRoute", () => {
       mockListPersonalGrows.mockRejectedValue(
         Object.assign(new Error(message), { status })
       );
-      const screen = render(<PersonalGrowsRoute />);
+      const screen = await render(<PersonalGrowsRoute />);
 
       await screen.findByText("Unable to load grows");
       expect(screen.getByText(message)).toBeTruthy();
@@ -277,7 +277,7 @@ describe("PersonalGrowsRoute", () => {
       if (options?.archived) throw new Error("Archived grows unavailable");
       return [];
     });
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
 
     await screen.findByText("Archived grows unavailable");
     expectNoUnverifiedGrowClaims(screen);
@@ -288,7 +288,7 @@ describe("PersonalGrowsRoute", () => {
     async (full) => {
       mockEntitlements.limits.maxGrows = 1;
       mockListPersonalGrows.mockRejectedValue(new Error("Not authenticated"));
-      const screen = render(<PersonalGrowsRoute />);
+      const screen = await render(<PersonalGrowsRoute />);
       await screen.findByText("Unable to load grows");
 
       const active = deferredRows();
@@ -296,7 +296,7 @@ describe("PersonalGrowsRoute", () => {
       mockListPersonalGrows.mockImplementation((options?: { archived?: boolean }) =>
         options?.archived ? archived.promise : active.promise
       );
-      fireEvent.press(screen.getByLabelText("Try loading grows again"));
+      await fireEvent.press(screen.getByLabelText("Try loading grows again"));
       expect(screen.getByText("Loading grow dashboard...")).toBeTruthy();
       expect(screen.queryByText("Unable to load grows")).toBeNull();
       expectNoUnverifiedGrowClaims(screen);
@@ -323,12 +323,12 @@ describe("PersonalGrowsRoute", () => {
 
   it("keeps a failed retry unavailable instead of leaving a loading or empty state", async () => {
     mockListPersonalGrows.mockRejectedValue(new Error("Not authenticated"));
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
     await screen.findByText("Unable to load grows");
     const retry = deferredRows();
     mockListPersonalGrows.mockReturnValue(retry.promise);
 
-    fireEvent.press(screen.getByLabelText("Try loading grows again"));
+    await fireEvent.press(screen.getByLabelText("Try loading grows again"));
     expect(screen.getByText("Loading grow dashboard...")).toBeTruthy();
     await act(async () => retry.reject(new Error("Service unavailable")));
     expect(screen.getByText("Service unavailable")).toBeTruthy();
@@ -351,7 +351,7 @@ describe("PersonalGrowsRoute", () => {
       mockListPersonalGrows.mockResolvedValue(
         full ? [{ id: "grow-1", name: "Basil" }] : []
       );
-      const screen = render(<PersonalGrowsRoute />);
+      const screen = await render(<PersonalGrowsRoute />);
 
       await screen.findByText(full ? "1 total" : "0 total");
       expect(screen.queryByText("Free grow limit reached")).toBeNull();
@@ -363,7 +363,7 @@ describe("PersonalGrowsRoute", () => {
   it("does not mistake missing write permission for a reached numeric limit", async () => {
     mockEntitlements.can = () => false;
     mockEntitlements.limits.maxGrows = 1;
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
 
     await screen.findByText("No grows yet");
     expect(screen.queryByText("Free grow limit reached")).toBeNull();
@@ -375,7 +375,7 @@ describe("PersonalGrowsRoute", () => {
     async (maxGrows) => {
       mockEntitlements.limits.maxGrows = maxGrows;
       mockListPersonalGrows.mockResolvedValue([{ id: "grow-1", name: "Basil" }]);
-      const screen = render(<PersonalGrowsRoute />);
+      const screen = await render(<PersonalGrowsRoute />);
 
       await screen.findByText("1 total");
       expect(screen.queryByText("Free grow limit reached")).toBeNull();
@@ -399,7 +399,7 @@ describe("PersonalGrowsRoute", () => {
       }
     ]);
 
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Front Yard").length).toBeGreaterThan(0)
@@ -417,7 +417,7 @@ describe("PersonalGrowsRoute", () => {
     expect(screen.getAllByText("Journal").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Timeline").length).toBeGreaterThan(0);
 
-    fireEvent.press(screen.getAllByText("Timeline")[0]);
+    await fireEvent.press(screen.getAllByText("Timeline")[0]);
     expect(mockPush).toHaveBeenCalledWith("/home/personal/grows/grow-1/timeline");
   });
 
@@ -435,14 +435,14 @@ describe("PersonalGrowsRoute", () => {
         : []
     );
 
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
 
     await waitFor(() => expect(screen.getByText("Show (1)")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Show archived grows"));
+    await fireEvent.press(screen.getByLabelText("Show archived grows"));
     expect(screen.getByText("Archived Tomato")).toBeTruthy();
     expect(screen.getByText(/Their records remain retained/)).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Restore Archived Tomato"));
+    await fireEvent.press(screen.getByLabelText("Restore Archived Tomato"));
     await waitFor(() =>
       expect(mockRestorePersonalGrow).toHaveBeenCalledWith("archived-grow-1")
     );
@@ -457,12 +457,12 @@ describe("PersonalGrowsRoute", () => {
         ? [{ id: "archived-grow-1", name: "Archived Basil", archivedAt: "2026-08-20" }]
         : []
     );
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
     await screen.findByText("Show (1)");
-    fireEvent.press(screen.getByLabelText("Show archived grows"));
+    await fireEvent.press(screen.getByLabelText("Show archived grows"));
 
     mockListPersonalGrows.mockRejectedValue(new Error("Service unavailable"));
-    fireEvent.press(screen.getByLabelText("Restore Archived Basil"));
+    await fireEvent.press(screen.getByLabelText("Restore Archived Basil"));
     await screen.findByText("Service unavailable");
     expectNoUnverifiedGrowClaims(screen);
     expect(screen.queryByText("Archived Basil")).toBeNull();
@@ -476,10 +476,10 @@ describe("PersonalGrowsRoute", () => {
         : [{ id: "grow-1", name: "Current Basil" }]
     );
     mockRestorePersonalGrow.mockRejectedValue(new Error("Restore unavailable"));
-    const screen = render(<PersonalGrowsRoute />);
+    const screen = await render(<PersonalGrowsRoute />);
     await screen.findByText("Show (1)");
-    fireEvent.press(screen.getByLabelText("Show archived grows"));
-    fireEvent.press(screen.getByLabelText("Restore Archived Basil"));
+    await fireEvent.press(screen.getByLabelText("Show archived grows"));
+    await fireEvent.press(screen.getByLabelText("Restore Archived Basil"));
 
     await screen.findByText("Restore unavailable");
     expect(screen.getByText("1 total")).toBeTruthy();

@@ -6,6 +6,13 @@ import { useEntitlements } from "@/entitlements";
 import { useFacility } from "@/state/useFacility";
 import { useAppTheme } from "@/theme/appTheme";
 
+// Expo Router 58 redirects hidden screens. Hide only the button and its layout slot
+// so links and deep links still reach these screens after the workspace access check.
+const detailTabOptions = {
+  tabBarButton: () => null,
+  tabBarItemStyle: { display: "none" }
+} as const;
+
 export const FACILITY_TASKS_TAB_LABEL = "Tasks";
 export const FACILITY_COMPLIANCE_TAB_LABEL = "Compliance";
 export const FACILITY_GROWS_TAB_LABEL = "Grows";
@@ -92,7 +99,9 @@ export default function FacilityTabsLayout() {
         tabBarLabelStyle: {
           fontSize: compactTabs ? 9 : 10,
           fontWeight: "700",
-          textAlign: "center"
+          textAlign: "center",
+          marginStart: 0,
+          marginEnd: 0
         },
         tabBarItemStyle: { flex: 1, minWidth: 0 },
         tabBarStyle: hideTabBar
@@ -113,7 +122,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Facility Rooms & Workspaces",
           headerShown: shouldShowFacilityRouteHeader("rooms"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -129,7 +138,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: FACILITY_PLANTS_ROUTE_TITLE,
           headerShown: shouldShowFacilityRouteHeader("plants"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -142,7 +151,7 @@ export default function FacilityTabsLayout() {
       />
       <Tabs.Screen
         name="sop-runs"
-        options={{ title: "SOPs", headerShown: false, href: null }}
+        options={{ title: "SOPs", headerShown: false, ...detailTabOptions }}
       />
       <Tabs.Screen
         name="compliance"
@@ -157,19 +166,19 @@ export default function FacilityTabsLayout() {
         options={{
           title: FACILITY_LOGS_ROUTE_TITLE,
           headerShown: shouldShowFacilityRouteHeader("logs"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="audit-logs"
-        options={{ title: "Audit", headerShown: false, href: null }}
+        options={{ title: "Audit", headerShown: false, ...detailTabOptions }}
       />
       <Tabs.Screen
         name="inventory"
         options={{
           title: FACILITY_INVENTORY_ROUTE_TITLE,
           headerShown: shouldShowFacilityRouteHeader("inventory"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -177,7 +186,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Licensed Sales & Transfers",
           headerShown: shouldShowFacilityRouteHeader("transfers"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -185,7 +194,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Facility Team",
           headerShown: shouldShowFacilityRouteHeader("team"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -193,7 +202,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Facility Reports",
           headerShown: shouldShowFacilityRouteHeader("reports"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -201,7 +210,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Facility Courses",
           headerShown: shouldShowFacilityRouteHeader("courses"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -209,7 +218,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Facility Analytics",
           headerShown: shouldShowFacilityRouteHeader("analytics"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -217,7 +226,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Connect rooms and sensor data",
           headerShown: shouldShowFacilityRouteHeader("integrations"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -225,12 +234,12 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Facility Grow Intelligence",
           headerShown: shouldShowFacilityRouteHeader("ai-tools"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="ai-ask"
-        options={{ title: "AI", tabBarLabel: "AI", href: null }}
+        options={{ title: "AI", tabBarLabel: "AI", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="more"
@@ -245,7 +254,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Plant Issue Diagnosis",
           headerShown: shouldShowFacilityRouteHeader("ai-diagnosis-photo"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -253,7 +262,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "AI Templates",
           headerShown: shouldShowFacilityRouteHeader("ai-template"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -261,7 +270,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "AI Validation Lab",
           headerShown: shouldShowFacilityRouteHeader("ai-validation"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -269,35 +278,38 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Environment Review",
           headerShown: shouldShowFacilityRouteHeader("tools/environment"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="tools/ph-ec"
-        options={{ title: "pH / EC Range Check", href: null }}
+        options={{ title: "pH / EC Range Check", ...detailTabOptions }}
       />
-      <Tabs.Screen name="tools/pulse" options={{ title: "Connect Pulse", href: null }} />
+      <Tabs.Screen
+        name="tools/pulse"
+        options={{ title: "Connect Pulse", ...detailTabOptions }}
+      />
       <Tabs.Screen
         name="tools/history-import"
-        options={{ title: "Import Grow History", href: null }}
+        options={{ title: "Import Grow History", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="tools/recipe-builder"
         options={{
           title: "Soil & Nutrient Mix Builders",
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="tools/dry-amendment-mix"
-        options={{ title: "Dry Amendment Mix", href: null }}
+        options={{ title: "Dry Amendment Mix", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="tools/ingredient-library"
         options={{
           title: "Products & Label Library",
           headerShown: shouldShowFacilityRouteHeader("tools/ingredient-library"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -305,7 +317,7 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Nutrient Mix Builder",
           headerShown: shouldShowFacilityRouteHeader("tools/npk"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
@@ -313,29 +325,32 @@ export default function FacilityTabsLayout() {
         options={{
           title: "Soil Mix Builder",
           headerShown: shouldShowFacilityRouteHeader("tools/soil-builder"),
-          href: null
+          ...detailTabOptions
         }}
       />
       <Tabs.Screen
         name="tools/feeding-schedule"
-        options={{ title: "Feeding Schedule", href: null }}
+        options={{ title: "Feeding Schedule", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="tools/harvest-readiness"
-        options={{ title: "Harvest Readiness", href: null }}
+        options={{ title: "Harvest Readiness", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="tools/species-crop-id"
-        options={{ title: "Plant & Crop Identification", href: null }}
+        options={{ title: "Plant & Crop Identification", ...detailTabOptions }}
       />
       <Tabs.Screen
         name="tools/auto-grow-calendar"
-        options={{ title: "Auto Grow Calendar", href: null }}
+        options={{ title: "Auto Grow Calendar", ...detailTabOptions }}
       />
-      <Tabs.Screen name="tools/ipm-scout" options={{ title: "IPM Scout", href: null }} />
+      <Tabs.Screen
+        name="tools/ipm-scout"
+        options={{ title: "IPM Scout", ...detailTabOptions }}
+      />
       <Tabs.Screen
         name="tools/saved-runs"
-        options={{ title: "Saved AI Runs", href: null }}
+        options={{ title: "Saved AI Runs", ...detailTabOptions }}
       />
     </Tabs>
   );

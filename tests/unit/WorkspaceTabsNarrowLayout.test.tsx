@@ -28,7 +28,9 @@ jest.mock("expo-router", () => {
   const Tabs = (props: any) => {
     mockTabs(props);
     const visibleScreens = React.Children.toArray(props.children).filter(
-      (child: any) => child.props.options?.href !== null
+      (child: any) =>
+        child.props.options?.tabBarButton?.() !== null &&
+        child.props.options?.tabBarItemStyle?.display !== "none"
     );
 
     return React.createElement(
@@ -88,8 +90,31 @@ jest.mock("@/theme/appTheme", () => ({
   })
 }));
 
-function renderedTabNames(screen: ReturnType<typeof render>) {
+function renderedTabNames(screen: Awaited<ReturnType<typeof render>>) {
   return screen.getAllByRole("tab").map((tab) => tab.props.testID);
+}
+
+function offBarRouteNames(screens: React.ReactElement<any>[], screenOptions: any) {
+  expect(screenOptions.hidden).not.toBe(true);
+  expect(screenOptions.href).not.toBeNull();
+  expect(screenOptions.tabBarButton).toBeUndefined();
+  expect(screenOptions.tabBarItemStyle?.display).not.toBe("none");
+  const names: string[] = [];
+  for (const { props } of screens) {
+    const { options } = props;
+    expect(props.redirect).toBeFalsy();
+    expect(props.hidden).not.toBe(true);
+    expect(options.hidden).not.toBe(true);
+    expect(options.href).not.toBeNull();
+    if (options.tabBarButton === undefined) {
+      expect(options.tabBarItemStyle?.display).not.toBe("none");
+    } else {
+      expect(options.tabBarButton()).toBeNull();
+      expect(options.tabBarItemStyle?.display).toBe("none");
+      names.push(props.name);
+    }
+  }
+  return names;
 }
 
 describe("workspace bottom tabs at narrow widths", () => {
@@ -98,7 +123,7 @@ describe("workspace bottom tabs at narrow widths", () => {
     mockUseWindowDimensions.mockReset();
   });
 
-  it("renders exactly the six intended Commercial tabs at 375px", () => {
+  it("renders exactly the six intended Commercial tabs at 375px", async () => {
     mockMode = "commercial";
     mockUseWindowDimensions.mockReturnValue({
       width: 375,
@@ -107,7 +132,7 @@ describe("workspace bottom tabs at narrow widths", () => {
       fontScale: 1
     });
 
-    const screen = render(<CommercialTabsLayout />);
+    const screen = await render(<CommercialTabsLayout />);
 
     expect(renderedTabNames(screen)).toEqual([
       "rendered-tab-index",
@@ -135,11 +160,20 @@ describe("workspace bottom tabs at narrow widths", () => {
 
     const { children, screenOptions } = mockTabs.mock.calls[0][0];
     const allScreens = React.Children.toArray(children) as React.ReactElement<any>[];
-    expect(
-      allScreens
-        .filter((child) => child.props.name.startsWith("business-desk/"))
-        .map((child) => child.props.name)
-    ).toEqual([
+    const offBar = offBarRouteNames(allScreens, screenOptions);
+    expect(offBar).toHaveLength(67);
+    expect(offBar).toEqual([
+      "grows/index",
+      "tools/index",
+      "discover",
+      "courses",
+      "courses/[courseId]",
+      "products/index",
+      "lives",
+      "regulated-commerce",
+      "orders",
+      "inventory",
+      "analytics",
       "business-desk/index",
       "business-desk/price-margin",
       "business-desk/quotes",
@@ -149,20 +183,54 @@ describe("workspace bottom tabs at narrow widths", () => {
       "business-desk/vendors",
       "business-desk/cash-flow",
       "business-desk/ask-ai",
-      "business-desk/source"
+      "business-desk/source",
+      "horticulture",
+      "storefront/edit",
+      "storefront/preview",
+      "storefront/offers",
+      "tools/library",
+      "batch-planner",
+      "product-lines",
+      "trials",
+      "tasks",
+      "tasks/[id]",
+      "marketing",
+      "social-tools",
+      "links",
+      "inventory-create",
+      "inventory/new",
+      "inventory-item/[id]",
+      "inventory/[id]",
+      "grows/new",
+      "grows/[growId]",
+      "logs/new",
+      "evidence-runs/index",
+      "evidence-runs/new",
+      "evidence-runs/[id]",
+      "products/new",
+      "products/import",
+      "products/[productId]",
+      "batch-planner/[batchId]",
+      "product-lines/[lineId]",
+      "trials/[trialId]",
+      "tools/ask-ai",
+      "tools/diagnose",
+      "tools/environment",
+      "tools/recipe-builder",
+      "tools/npk",
+      "tools/soil-builder",
+      "tools/dry-amendment-mix",
+      "tools/ingredient-library",
+      "tools/harvest-readiness",
+      "tools/soil-nutrient-batch",
+      "tools/report",
+      "tools/integrations",
+      "tools/auto-grow-calendar",
+      "tools/history-import",
+      "tools/ipm-scout",
+      "tools/saved-runs",
+      "tools/species-crop-id"
     ]);
-    expect(
-      allScreens
-        .filter((child) => child.props.name.startsWith("business-desk/"))
-        .every((child) => child.props.options?.href === null)
-    ).toBe(true);
-    expect(
-      allScreens.find((child) => child.props.name === "horticulture")?.props.options?.href
-    ).toBeNull();
-    expect(
-      allScreens.find((child) => child.props.name === "regulated-commerce")?.props.options
-        ?.href
-    ).toBeNull();
     expect(
       allScreens.filter((child) => child.props.name === "courses/[courseId]")
     ).toHaveLength(1);
@@ -176,7 +244,7 @@ describe("workspace bottom tabs at narrow widths", () => {
 
   it.each([375, 1280])(
     "hides the duplicate collection detail header at %ipx",
-    (width) => {
+    async (width) => {
       mockMode = "commercial";
       mockUseWindowDimensions.mockReturnValue({
         width,
@@ -185,7 +253,7 @@ describe("workspace bottom tabs at narrow widths", () => {
         fontScale: 1
       });
 
-      render(<CommercialTabsLayout />);
+      await render(<CommercialTabsLayout />);
 
       const allScreens = React.Children.toArray(
         mockTabs.mock.calls[0][0].children
@@ -194,15 +262,20 @@ describe("workspace bottom tabs at narrow widths", () => {
         (child) => child.props.name === "product-lines/[lineId]"
       );
       expect(detailScreens).toHaveLength(1);
+      const { screenOptions } = mockTabs.mock.calls[0][0];
+      expect(offBarRouteNames(detailScreens, screenOptions)).toEqual([
+        "product-lines/[lineId]"
+      ]);
       expect(detailScreens[0].props.options).toEqual({
         title: "Product Line",
-        href: null,
+        tabBarButton: expect.any(Function),
+        tabBarItemStyle: expect.objectContaining({ display: "none" }),
         headerShown: false
       });
     }
   );
 
-  it("renders exactly the six intended Facility tabs at 390px", () => {
+  it("renders exactly the six intended Facility tabs at 390px", async () => {
     mockMode = "facility";
     mockUseWindowDimensions.mockReturnValue({
       width: 390,
@@ -211,7 +284,7 @@ describe("workspace bottom tabs at narrow widths", () => {
       fontScale: 1
     });
 
-    const screen = render(<FacilityTabsLayout />);
+    const screen = await render(<FacilityTabsLayout />);
 
     expect(renderedTabNames(screen)).toEqual([
       "rendered-tab-dashboard",
@@ -248,11 +321,42 @@ describe("workspace bottom tabs at narrow widths", () => {
       allScreens.find((child) => child.props.name === "audit-logs")?.props.options
         ?.headerShown
     ).toBe(false);
-    for (const name of ["tools/ph-ec", "tools/auto-grow-calendar"]) {
-      expect(
-        allScreens.find((child) => child.props.name === name)?.props.options?.href
-      ).toBeNull();
-    }
+    const offBar = offBarRouteNames(allScreens, screenOptions);
+    expect(offBar).toHaveLength(32);
+    expect(offBar).toEqual([
+      "rooms",
+      "plants",
+      "sop-runs",
+      "logs",
+      "audit-logs",
+      "inventory",
+      "transfers",
+      "team",
+      "reports",
+      "courses",
+      "analytics",
+      "integrations",
+      "ai-tools",
+      "ai-ask",
+      "ai-diagnosis-photo",
+      "ai-template",
+      "ai-validation",
+      "tools/environment",
+      "tools/ph-ec",
+      "tools/pulse",
+      "tools/history-import",
+      "tools/recipe-builder",
+      "tools/dry-amendment-mix",
+      "tools/ingredient-library",
+      "tools/npk",
+      "tools/soil-builder",
+      "tools/feeding-schedule",
+      "tools/harvest-readiness",
+      "tools/species-crop-id",
+      "tools/auto-grow-calendar",
+      "tools/ipm-scout",
+      "tools/saved-runs"
+    ]);
     expect(screenOptions.tabBarActiveTintColor).toBe("#166534");
     expect(screenOptions.tabBarInactiveTintColor).toBe("#5F6F5F");
     expect(screenOptions.tabBarLabelStyle.fontSize).toBe(9);

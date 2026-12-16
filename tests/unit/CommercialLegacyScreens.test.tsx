@@ -49,7 +49,7 @@ describe("commercial legacy screens", () => {
   });
 
   it("frames campaigns as a marketing planner and saves linked content context", async () => {
-    const screen = render(<CampaignsScreen />);
+    const screen = await render(<CampaignsScreen />);
 
     expect(screen.getByText("Marketing Planner")).toBeTruthy();
     expect(screen.getByText(/Feed \/ Campaigns/i)).toBeTruthy();
@@ -58,31 +58,31 @@ describe("commercial legacy screens", () => {
     expect(screen.getByText("Link clicks")).toBeTruthy();
     expect(screen.getByText("19")).toBeTruthy();
 
-    fireEvent.changeText(screen.getByPlaceholderText("Plan name"), "Spring soil drop");
-    fireEvent.changeText(
+    await fireEvent.changeText(screen.getByPlaceholderText("Plan name"), "Spring soil drop");
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Linked product, course, evidence run, or store URL"),
       "product-1"
     );
-    fireEvent.press(screen.getByLabelText("Marketing plan launch date"));
-    fireEvent(
+    await fireEvent.press(screen.getByLabelText("Marketing plan launch date"));
+    await fireEvent(
       screen.getByLabelText("Marketing plan launch date year"),
       "valueChange",
       2026
     );
-    fireEvent(
+    await fireEvent(
       screen.getByLabelText("Marketing plan launch date month"),
       "valueChange",
       4
     );
-    fireEvent.press(screen.getByLabelText("Marketing plan launch date day 2026-04-15"));
-    fireEvent.press(
+    await fireEvent.press(screen.getByLabelText("Marketing plan launch date day 2026-04-15"));
+    await fireEvent.press(
       screen.getByLabelText("Marketing plan launch date use selected date")
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByPlaceholderText("Content notes, platform notes, budget notes, or CTA"),
       "Announce trial results through a feed campaign"
     );
-    fireEvent.press(screen.getByText("Add Marketing Plan"));
+    await fireEvent.press(screen.getByText("Add Marketing Plan"));
 
     await waitFor(() =>
       expect(mockCreateCampaign).toHaveBeenCalledWith(
@@ -97,8 +97,8 @@ describe("commercial legacy screens", () => {
     );
   });
 
-  it("frames orders as internal checkout plus external tracking context", () => {
-    const screen = render(<CommercialOrdersScreen />);
+  it("frames orders as internal checkout plus external tracking context", async () => {
+    const screen = await render(<CommercialOrdersScreen />);
 
     expect(screen.getByText("Orders")).toBeTruthy();
     expect(screen.getByText(/Internal checkout orders appear here/i)).toBeTruthy();

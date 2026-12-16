@@ -53,26 +53,26 @@ it.each([
 ])("offers an explicit return to %s without replacing checkout", async (path, kind) => {
   mockRead.mockResolvedValue(record(path));
   mockConsume.mockResolvedValue(record(path));
-  const screen = render(<WalkthroughsScreen />);
+  const screen = await render(<WalkthroughsScreen />);
   await screen.findByLabelText(`Return to ${kind}`);
   expect(screen.getByLabelText("Continue to Pro checkout")).toBeTruthy();
   expect(mockConsume).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByLabelText(`Return to ${kind}`));
+  await fireEvent.press(screen.getByLabelText(`Return to ${kind}`));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(path));
   expect(mockConsume).toHaveBeenCalledTimes(1);
 });
 it("preserves the existing checkout action and does not consume on it", async () => {
-  const screen = render(<WalkthroughsScreen />);
+  const screen = await render(<WalkthroughsScreen />);
   await screen.findByLabelText("Return to product");
-  fireEvent.press(screen.getByLabelText("Continue to Pro checkout"));
+  await fireEvent.press(screen.getByLabelText("Continue to Pro checkout"));
   expect(mockReplace).toHaveBeenCalledWith("/offers");
   expect(mockConsume).not.toHaveBeenCalled();
 });
 it("uses a strict immediate-session return without consuming unrelated account state", async () => {
   mockParams.shopperNext = course;
-  const screen = render(<WalkthroughsScreen />);
-  fireEvent.press(screen.getByLabelText("Return to course"));
+  const screen = await render(<WalkthroughsScreen />);
+  await fireEvent.press(screen.getByLabelText("Return to course"));
   expect(mockReplace).toHaveBeenCalledWith(course);
   expect(mockRead).not.toHaveBeenCalled();
   expect(mockConsume).not.toHaveBeenCalled();
@@ -82,27 +82,27 @@ it.each(["https://evil.example", "/claim-gift", [course]])(
   async (path) => {
     mockParams.shopperNext = path;
     mockRead.mockResolvedValue(null);
-    const screen = render(<WalkthroughsScreen />);
+    const screen = await render(<WalkthroughsScreen />);
     await waitFor(() => expect(mockRead).toHaveBeenCalled());
     expect(screen.queryByLabelText("Return to course")).toBeNull();
     expect(screen.queryByLabelText("Return to product")).toBeNull();
   }
 );
-it("does not read while authentication is unsettled", () => {
+it("does not read while authentication is unsettled", async () => {
   mockAuth.meStatus = "loading";
-  render(<WalkthroughsScreen />);
+  await render(<WalkthroughsScreen />);
   expect(mockRead).not.toHaveBeenCalled();
 });
 it("keeps checkout working when optional read fails", async () => {
   mockRead.mockRejectedValue(new Error("Unavailable"));
-  const screen = render(<WalkthroughsScreen />);
+  const screen = await render(<WalkthroughsScreen />);
   await act(async () => {});
   expect(screen.getByLabelText("Continue to Pro checkout")).toBeTruthy();
   expect(screen.queryByLabelText("Return to product")).toBeNull();
 });
 it("does not show another selected plan's return", async () => {
   mockRead.mockResolvedValue({ ...record(), plan: "commercial", mode: "commercial" });
-  const screen = render(<WalkthroughsScreen />);
+  const screen = await render(<WalkthroughsScreen />);
   await act(async () => {});
   expect(screen.queryByLabelText("Return to product")).toBeNull();
 });
@@ -111,15 +111,20 @@ it.each(["read", "consume"])(
   async (stage) => {
     const pending = deferred();
     (stage === "read" ? mockRead : mockConsume).mockReturnValueOnce(pending.promise);
-    const screen = render(<WalkthroughsScreen />);
+    const screen = await render(<WalkthroughsScreen />);
+    let submission: ReturnType<typeof fireEvent.press> | undefined;
     if (stage === "consume") {
       await screen.findByLabelText("Return to product");
-      fireEvent.press(screen.getByLabelText("Return to product"));
+      submission = fireEvent.press(screen.getByLabelText("Return to product"));
+      await screen.findByText("Opening…");
     } else await waitFor(() => expect(mockRead).toHaveBeenCalled());
     mockRead.mockResolvedValue(null);
     mockAuth = { ...mockAuth, token: "session-b", user: { id: "user-b" } };
-    screen.rerender(<WalkthroughsScreen />);
-    await act(async () => pending.resolve(record()));
+    await screen.rerender(<WalkthroughsScreen />);
+    await act(async () => {
+      pending.resolve(record());
+      await submission;
+    });
     expect(mockReplace).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Return to product")).toBeNull();
   }
@@ -127,12 +132,16 @@ it.each(["read", "consume"])(
 it("does not double-submit or retry an uncertain consume", async () => {
   const pending = deferred();
   mockConsume.mockReturnValueOnce(pending.promise);
-  const screen = render(<WalkthroughsScreen />);
+  const screen = await render(<WalkthroughsScreen />);
   await screen.findByLabelText("Return to product");
-  fireEvent.press(screen.getByLabelText("Return to product"));
-  fireEvent.press(screen.getByLabelText("Return to product"));
+  const submission = fireEvent.press(screen.getByLabelText("Return to product"));
+  await screen.findByText("Opening…");
+  await fireEvent.press(screen.getByLabelText("Return to product"));
   expect(mockConsume).toHaveBeenCalledTimes(1);
-  await act(async () => pending.resolve(null));
+  await act(async () => {
+    pending.resolve(null);
+    await submission;
+  });
   expect(mockReplace).not.toHaveBeenCalled();
   expect(screen.getByText(/already used/)).toBeTruthy();
 });

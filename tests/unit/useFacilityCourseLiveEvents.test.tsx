@@ -121,7 +121,7 @@ describe("useFacilityCourseLiveEvents", () => {
     }
   ])("does not fetch when $label", async ({ arrange }) => {
     arrange();
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
 
     await act(async () => {
       await Promise.resolve();
@@ -138,7 +138,7 @@ describe("useFacilityCourseLiveEvents", () => {
     mockFacilityState.selected = null;
     mockListFacilityCourseLiveEvents.mockResolvedValue([liveEvent("session-a")]);
 
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
 
     await waitFor(() =>
       expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledWith("facility-public-a")
@@ -155,7 +155,7 @@ describe("useFacilityCourseLiveEvents", () => {
       }
     };
 
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
 
     await act(async () => {
       await Promise.resolve();
@@ -168,12 +168,12 @@ describe("useFacilityCourseLiveEvents", () => {
 
   it("does not refetch when provider objects change identity but scope values stay stable", async () => {
     mockListFacilityCourseLiveEvents.mockResolvedValue([liveEvent("session-a")]);
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
 
     expect(await screen.findByText("session-a")).toBeTruthy();
     expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(1);
 
-    screen.rerender(<Probe marker="rerendered" />);
+    await screen.rerender(<Probe marker="rerendered" />);
     expect(screen.getByText("rerendered")).toBeTruthy();
     await act(async () => {
       await Promise.resolve();
@@ -185,13 +185,13 @@ describe("useFacilityCourseLiveEvents", () => {
   it("single-flights refresh calls for the same user and Facility", async () => {
     const request = deferred<FacilityCourseLiveEvent[]>();
     mockListFacilityCourseLiveEvents.mockReturnValue(request.promise);
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await waitFor(() =>
       expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(1)
     );
 
-    fireEvent.press(screen.getByLabelText("refresh Facility course events"));
-    fireEvent.press(screen.getByLabelText("refresh Facility course events"));
+    await fireEvent.press(screen.getByLabelText("refresh Facility course events"));
+    await fireEvent.press(screen.getByLabelText("refresh Facility course events"));
     expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -207,7 +207,7 @@ describe("useFacilityCourseLiveEvents", () => {
     mockListFacilityCourseLiveEvents
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await waitFor(() =>
       expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(1)
     );
@@ -222,7 +222,7 @@ describe("useFacilityCourseLiveEvents", () => {
       selectedId: "facility-public-b",
       selected: null
     };
-    screen.rerender(<Probe marker="facility-b" />);
+    await screen.rerender(<Probe marker="facility-b" />);
     await waitFor(() =>
       expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(2)
     );
@@ -248,7 +248,7 @@ describe("useFacilityCourseLiveEvents", () => {
     mockListFacilityCourseLiveEvents
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     await waitFor(() =>
       expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(1)
     );
@@ -263,7 +263,7 @@ describe("useFacilityCourseLiveEvents", () => {
       selectedId: "facility-public-b",
       selected: null
     };
-    screen.rerender(<Probe marker="facility-b" />);
+    await screen.rerender(<Probe marker="facility-b" />);
     await waitFor(() =>
       expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(2)
     );
@@ -285,12 +285,12 @@ describe("useFacilityCourseLiveEvents", () => {
 
   it("clears Facility events immediately on logout without another request", async () => {
     mockListFacilityCourseLiveEvents.mockResolvedValue([liveEvent("session-a")]);
-    const screen = render(<Probe />);
+    const screen = await render(<Probe />);
     expect(await screen.findByText("session-a")).toBeTruthy();
     expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(1);
 
     mockAuthState = { user: null };
-    screen.rerender(<Probe marker="logged-out" />);
+    await screen.rerender(<Probe marker="logged-out" />);
 
     await waitFor(() => expect(screen.getByTestId("events").props.children).toBe("none"));
     expect(screen.getByTestId("loading").props.children).toBe("idle");

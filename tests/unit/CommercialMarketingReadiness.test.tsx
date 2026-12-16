@@ -61,7 +61,7 @@ describe("Marketing Planner read readiness", () => {
         resolve = done;
       })
     );
-    const screen = render(<CommercialMarketingRoute />);
+    const screen = await render(<CommercialMarketingRoute />);
     expect(screen.getByText("Loading marketing plans...")).toBeTruthy();
     expect(screen.getAllByText("—")).toHaveLength(4);
     expect(screen.queryByText(/No marketing plans yet/)).toBeNull();
@@ -73,14 +73,14 @@ describe("Marketing Planner read readiness", () => {
 
   it("retries an initial failure without clearing the form or creating a plan", async () => {
     mockFetch.mockRejectedValueOnce(new Error("Network unavailable"));
-    const screen = render(<CommercialMarketingRoute />);
+    const screen = await render(<CommercialMarketingRoute />);
     await waitFor(() =>
       expect(screen.getByText("Unable to load marketing plans")).toBeTruthy()
     );
     expect(screen.queryByText(/No marketing plans yet/)).toBeNull();
     expect(screen.getAllByText("—")).toHaveLength(4);
-    fireEvent.changeText(screen.getByLabelText("Marketing plan name"), "Unsaved draft");
-    fireEvent.press(screen.getByRole("button", { name: "Retry marketing plans" }));
+    await fireEvent.changeText(screen.getByLabelText("Marketing plan name"), "Unsaved draft");
+    await fireEvent.press(screen.getByRole("button", { name: "Retry marketing plans" }));
     await waitFor(() => expect(screen.getByText(/No marketing plans yet/)).toBeTruthy());
     expect(screen.getByLabelText("Marketing plan name").props.value).toBe(
       "Unsaved draft"
@@ -90,13 +90,13 @@ describe("Marketing Planner read readiness", () => {
 
   it("does not turn a related product-line failure into a successful empty plan list", async () => {
     mockLines.mockRejectedValueOnce(new Error("Lines unavailable"));
-    const screen = render(<CommercialMarketingRoute />);
+    const screen = await render(<CommercialMarketingRoute />);
     await waitFor(() =>
       expect(screen.getByText("Unable to load marketing plans")).toBeTruthy()
     );
     expect(screen.queryByText(/No marketing plans yet/)).toBeNull();
     expect(screen.getAllByText("—")).toHaveLength(4);
-    fireEvent.press(screen.getByRole("button", { name: "Retry marketing plans" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry marketing plans" }));
     await waitFor(() => expect(screen.getByText(/No marketing plans yet/)).toBeTruthy());
   });
 
@@ -104,10 +104,10 @@ describe("Marketing Planner read readiness", () => {
     mockFetch.mockResolvedValueOnce([
       { id: "plan-1", name: "Saved plan", clicks: 7, status: "active" }
     ]);
-    const screen = render(<CommercialMarketingRoute />);
+    const screen = await render(<CommercialMarketingRoute />);
     await waitFor(() => expect(screen.getByText("Saved plan")).toBeTruthy());
     mockFetch.mockRejectedValueOnce(new Error("Refresh failed"));
-    fireEvent.press(screen.getByRole("button", { name: "Refresh marketing plans" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Refresh marketing plans" }));
     await waitFor(() =>
       expect(screen.getByText(/Showing previously loaded plans and totals/)).toBeTruthy()
     );
@@ -117,10 +117,10 @@ describe("Marketing Planner read readiness", () => {
   });
 
   it("does not present a previous empty result as current after refresh failure", async () => {
-    const screen = render(<CommercialMarketingRoute />);
+    const screen = await render(<CommercialMarketingRoute />);
     await waitFor(() => expect(screen.getByText(/No marketing plans yet/)).toBeTruthy());
     mockFetch.mockRejectedValueOnce(new Error("Refresh failed"));
-    fireEvent.press(screen.getByRole("button", { name: "Refresh marketing plans" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Refresh marketing plans" }));
     await waitFor(() =>
       expect(screen.getByText("Unable to load marketing plans")).toBeTruthy()
     );
@@ -130,7 +130,7 @@ describe("Marketing Planner read readiness", () => {
 
   it("coalesces repeated retry actions into one read", async () => {
     mockFetch.mockRejectedValueOnce(new Error("Failed"));
-    const screen = render(<CommercialMarketingRoute />);
+    const screen = await render(<CommercialMarketingRoute />);
     await waitFor(() =>
       expect(screen.getByText("Unable to load marketing plans")).toBeTruthy()
     );
@@ -141,9 +141,9 @@ describe("Marketing Planner read readiness", () => {
       })
     );
     const retry = screen.getByRole("button", { name: "Retry marketing plans" });
-    act(() => {
-      fireEvent.press(retry);
-      fireEvent.press(retry);
+    await act(async () => {
+      await fireEvent.press(retry);
+      await fireEvent.press(retry);
     });
     expect(mockFetch).toHaveBeenCalledTimes(2);
     await act(async () => resolve([]));
@@ -185,11 +185,11 @@ describe("Marketing Planner read readiness", () => {
   });
 
   it("reloads after creation and preserves the original payload semantics", async () => {
-    const screen = render(<CommercialMarketingRoute />);
+    const screen = await render(<CommercialMarketingRoute />);
     await waitFor(() => expect(screen.getByText(/No marketing plans yet/)).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText("Marketing plan name"), "Draft plan");
+    await fireEvent.changeText(screen.getByLabelText("Marketing plan name"), "Draft plan");
     mockFetch.mockResolvedValueOnce([{ id: "created", name: "Draft plan" }]);
-    fireEvent.press(screen.getByRole("button", { name: "Create marketing plan" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Create marketing plan" }));
     await waitFor(() => expect(screen.getByText("Draft plan")).toBeTruthy());
     expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -208,10 +208,10 @@ describe("Marketing Planner read readiness", () => {
         resolveOld = done;
       })
     );
-    const screen = render(<CommercialMarketingRoute />);
-    fireEvent.changeText(screen.getByLabelText("Marketing plan name"), "New plan");
+    const screen = await render(<CommercialMarketingRoute />);
+    await fireEvent.changeText(screen.getByLabelText("Marketing plan name"), "New plan");
     mockFetch.mockResolvedValueOnce([{ id: "new", name: "New plan" }]);
-    fireEvent.press(screen.getByRole("button", { name: "Create marketing plan" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Create marketing plan" }));
     await waitFor(() => expect(screen.getByText("New plan")).toBeTruthy());
     await act(async () => resolveOld([{ id: "old", name: "Stale plan" }]));
     expect(screen.queryByText("Stale plan")).toBeNull();

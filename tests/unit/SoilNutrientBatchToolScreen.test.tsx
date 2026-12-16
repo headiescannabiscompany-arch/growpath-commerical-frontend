@@ -73,28 +73,28 @@ jest.mock("@/features/personal/tools/saveToolRunAndOpenJournal", () => ({
   saveToolRunAndCreateTask: jest.fn()
 }));
 
-function enterRequiredBatchFields(screen: ReturnType<typeof render>) {
-  fireEvent.changeText(
+async function enterRequiredBatchFields(screen: Awaited<ReturnType<typeof render>>) {
+  await fireEvent.changeText(
     screen.getByLabelText("Soil & Nutrient Batch Planner Production batch name"),
     "Starter Mix 2026-07"
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Soil & Nutrient Batch Planner Purpose"),
     "seedling"
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Soil & Nutrient Batch Planner Batch volume"),
     "120"
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Soil & Nutrient Batch Planner Batch and bag volume unit"),
     "gal"
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText("Soil & Nutrient Batch Planner Bag size"),
     "1.5"
   );
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText(/Soil & Nutrient Batch Planner Ingredients:/),
     "Verified compost, 40, gal, 80, 1, 1, 1, slow, high, compost"
   );
@@ -144,17 +144,17 @@ describe("SoilNutrientBatchToolRoute", () => {
     mockCreateCommercialTask.mockResolvedValue({ id: "commercial-task-1" });
   });
 
-  it("redirects the retired Personal route to the Commercial tool", () => {
-    const screen = render(<LegacyPersonalSoilNutrientBatchRoute />);
+  it("redirects the retired Personal route to the Commercial tool", async () => {
+    const screen = await render(<LegacyPersonalSoilNutrientBatchRoute />);
     expect(
       screen.getByText("Redirect /home/commercial/tools/soil-nutrient-batch")
     ).toBeTruthy();
   });
 
   it("saves a durable Commercial production batch and linked task plan", async () => {
-    const screen = render(<SoilNutrientBatchToolRoute />);
-    enterRequiredBatchFields(screen);
-    fireEvent.press(screen.getByLabelText("Run Soil & Nutrient Batch Planner"));
+    const screen = await render(<SoilNutrientBatchToolRoute />);
+    await enterRequiredBatchFields(screen);
+    await fireEvent.press(screen.getByLabelText("Run Soil & Nutrient Batch Planner"));
 
     await waitFor(() =>
       expect(mockRunCalculator).toHaveBeenCalledWith(
@@ -177,7 +177,7 @@ describe("SoilNutrientBatchToolRoute", () => {
       )
     );
 
-    fireEvent.press(screen.getByText("Save Production Batch & Tasks"));
+    await fireEvent.press(screen.getByText("Save Production Batch & Tasks"));
 
     await waitFor(() =>
       expect(mockCreateSoilNutrientBatch).toHaveBeenCalledWith(
@@ -203,19 +203,19 @@ describe("SoilNutrientBatchToolRoute", () => {
     );
   });
 
-  it("keeps the optional AI brief separate from deterministic production math", () => {
-    const screen = render(<SoilNutrientBatchToolRoute />);
-    enterRequiredBatchFields(screen);
-    fireEvent.changeText(
+  it("keeps the optional AI brief separate from deterministic production math", async () => {
+    const screen = await render(<SoilNutrientBatchToolRoute />);
+    await enterRequiredBatchFields(screen);
+    await fireEvent.changeText(
       screen.getByLabelText("Soil & Nutrient Batch Planner Crop stage"),
       "seedling"
     );
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Soil & Nutrient Batch Planner Recipe ID or version"),
       "Base Soil Mix"
     );
 
-    fireEvent.press(screen.getByLabelText("Ask AI to plan soil nutrient batch"));
+    await fireEvent.press(screen.getByLabelText("Ask AI to plan soil nutrient batch"));
 
     expect(screen.getByText("AI soil batch brief")).toBeTruthy();
     expect(screen.getByText(/Purpose\/stage: seedling \/ seedling/)).toBeTruthy();

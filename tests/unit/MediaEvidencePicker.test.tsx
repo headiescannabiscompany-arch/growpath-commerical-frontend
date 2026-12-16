@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 
 import MediaEvidencePicker from "@/components/media/MediaEvidencePicker";
 import { API_URL } from "@/api/apiRequest";
@@ -43,6 +44,17 @@ jest.mock("@/features/personal/harvest/videoFrameExtraction", () => ({
   extractVideoFrameCandidates: (...args: any[]) => mockExtractVideoFrames(...args)
 }));
 
+// Commit the real press before proceeding, while the test still owns settlement.
+async function startPendingPicker(button: Parameters<typeof findEventHandler>[0]) {
+  const { handler } = findEventHandler(button, "press", { bubbles: true });
+  if (!handler) throw new Error("Expected the enabled evidence picker action.");
+  let completion: unknown;
+  await act(() => {
+    completion = handler();
+  });
+  return { completion };
+}
+
 describe("MediaEvidencePicker", () => {
   beforeEach(() => {
     jest.resetAllMocks();
@@ -72,8 +84,8 @@ describe("MediaEvidencePicker", () => {
     mockDeleteEvidence.mockResolvedValue({ deleted: true });
   });
 
-  it("can expose its title as an explicit workflow heading", () => {
-    const screen = render(
+  it("can expose its title as an explicit workflow heading", async () => {
+    const screen = await render(
       <MediaEvidencePicker purpose="diagnosis" titleHeadingLevel={2} />
     );
 
@@ -106,7 +118,7 @@ describe("MediaEvidencePicker", () => {
       ]
     });
     const onChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker
         aiUsable
         purpose="diagnosis"
@@ -115,7 +127,7 @@ describe("MediaEvidencePicker", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
 
     await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
     const uploadInput = mockUpload.mock.calls[0][0];
@@ -183,7 +195,7 @@ describe("MediaEvidencePicker", () => {
         }
       ]
     });
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker
         purpose="diagnosis"
         videoWorkspaceType="commercial"
@@ -191,7 +203,7 @@ describe("MediaEvidencePicker", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockUpload.mock.calls[0][0]).toEqual(
@@ -217,9 +229,9 @@ describe("MediaEvidencePicker", () => {
       canceled: false,
       assets: [{ uri: "file:///label.jpg", type: "image", mimeType: "image/jpeg" }]
     });
-    const screen = render(<MediaEvidencePicker purpose="product" />);
+    const screen = await render(<MediaEvidencePicker purpose="product" />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
 
     await waitFor(() =>
       expect(mockCreate).toHaveBeenCalledWith(
@@ -241,11 +253,11 @@ describe("MediaEvidencePicker", () => {
       uploadStatus: "uploaded" as const,
       qualityWarnings: []
     }));
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker purpose="diagnosis" value={existing} maxPhotos={10} />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
 
     await waitFor(() =>
       expect(mockPicker).toHaveBeenCalledWith(
@@ -254,8 +266,8 @@ describe("MediaEvidencePicker", () => {
     );
   });
 
-  it("resolves backend-relative evidence URLs for preview", () => {
-    const screen = render(
+  it("resolves backend-relative evidence URLs for preview", async () => {
+    const screen = await render(
       <MediaEvidencePicker
         purpose="diagnosis"
         value={[
@@ -278,8 +290,8 @@ describe("MediaEvidencePicker", () => {
     );
   });
 
-  it("prefers a recovered durable preview over a stale device-local URI", () => {
-    const screen = render(
+  it("prefers a recovered durable preview over a stale device-local URI", async () => {
+    const screen = await render(
       <MediaEvidencePicker
         purpose="crop_identification"
         value={[
@@ -304,38 +316,43 @@ describe("MediaEvidencePicker", () => {
 
   it("refreshes protected photo playback before the signed URL expires", async () => {
     jest.useFakeTimers();
-    const screen = render(
-      <MediaEvidencePicker
-        purpose="diagnosis"
-        value={[
-          {
-            id: "protected-photo",
-            assetType: "photo",
-            originalUri: "/api/evidence-assets/uploads/protected-asset/object",
-            durableUrl: "/api/evidence-assets/uploads/protected-asset/object",
-            source: "upload",
-            purpose: "diagnosis",
-            uploadStatus: "uploaded",
-            qualityWarnings: []
-          }
-        ]}
-      />
-    );
+    try {
+      const screen = await render(
+        <MediaEvidencePicker
+          purpose="diagnosis"
+          value={[
+            {
+              id: "protected-photo",
+              assetType: "photo",
+              originalUri: "/api/evidence-assets/uploads/protected-asset/object",
+              durableUrl: "/api/evidence-assets/uploads/protected-asset/object",
+              source: "upload",
+              purpose: "diagnosis",
+              uploadStatus: "uploaded",
+              qualityWarnings: []
+            }
+          ]}
+        />
+      );
+      try {
+        await waitFor(() => expect(mockGetEvidencePlayback).toHaveBeenCalledTimes(1));
+        await waitFor(() =>
+          expect(screen.getByLabelText("Evidence photo 1").props.source.uri).toBe(
+            "https://r2.example/protected-photo"
+          )
+        );
 
-    await waitFor(() => expect(mockGetEvidencePlayback).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(screen.getByLabelText("Evidence photo 1").props.source.uri).toBe(
-        "https://r2.example/protected-photo"
-      )
-    );
-
-    await act(async () => {
-      jest.advanceTimersByTime(59 * 60 * 1000);
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(mockGetEvidencePlayback).toHaveBeenCalledTimes(2));
-    screen.unmount();
-    jest.useRealTimers();
+        await act(async () => {
+          jest.advanceTimersByTime(59 * 60 * 1000);
+          await Promise.resolve();
+        });
+        await waitFor(() => expect(mockGetEvidencePlayback).toHaveBeenCalledTimes(2));
+      } finally {
+        await screen.unmount();
+      }
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("removes a saved EvidenceAsset through the record endpoint", async () => {
@@ -357,9 +374,9 @@ describe("MediaEvidencePicker", () => {
         <MediaEvidencePicker purpose="diagnosis" value={value} onChange={setValue} />
       );
     }
-    const screen = render(<Harness />);
+    const screen = await render(<Harness />);
 
-    fireEvent.press(screen.getByLabelText("Remove evidence local-saved-photo"));
+    await fireEvent.press(screen.getByLabelText("Remove evidence local-saved-photo"));
 
     expect(screen.queryByLabelText("Evidence photo 1")).toBeNull();
     await waitFor(() =>
@@ -390,9 +407,9 @@ describe("MediaEvidencePicker", () => {
       ]);
       return <MediaEvidencePicker purpose="other" value={value} onChange={setValue} />;
     }
-    const screen = render(<Harness />);
+    const screen = await render(<Harness />);
 
-    fireEvent.press(screen.getByLabelText("Remove evidence restore-photo"));
+    await fireEvent.press(screen.getByLabelText("Remove evidence restore-photo"));
 
     expect(
       await screen.findByText(
@@ -461,9 +478,9 @@ describe("MediaEvidencePicker", () => {
         />
       );
     }
-    const screen = render(<Harness />);
+    const screen = await render(<Harness />);
 
-    fireEvent.press(screen.getByLabelText("Remove evidence source-video-local"));
+    await fireEvent.press(screen.getByLabelText("Remove evidence source-video-local"));
 
     expect(screen.queryByLabelText("Remove evidence source-video-local")).toBeNull();
     expect(screen.queryByLabelText("Remove evidence generated-frame-one")).toBeNull();
@@ -536,9 +553,9 @@ describe("MediaEvidencePicker", () => {
         />
       );
     }
-    const screen = render(<Harness />);
+    const screen = await render(<Harness />);
 
-    fireEvent.press(screen.getByLabelText("Remove evidence source-video-local"));
+    await fireEvent.press(screen.getByLabelText("Remove evidence source-video-local"));
 
     expect(
       await screen.findByText(
@@ -592,7 +609,7 @@ describe("MediaEvidencePicker", () => {
         frameIndex: 1
       }
     ];
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker
         allowVideo
         purpose="harvest"
@@ -616,7 +633,7 @@ describe("MediaEvidencePicker", () => {
       screen.queryByLabelText("Select retained video frame 2 for private save or share")
     ).toBeNull();
 
-    fireEvent.press(firstChoice);
+    await fireEvent.press(firstChoice);
     expect(onSelectionChange).toHaveBeenCalledWith(["generated-frame-record-one"]);
     await waitFor(() =>
       expect(mockGetEvidencePlayback).toHaveBeenCalledWith("frame-one", {
@@ -628,7 +645,7 @@ describe("MediaEvidencePicker", () => {
     });
   });
 
-  it("only deselects recovered Saved Run photos and videos without deleting them", () => {
+  it("only deselects recovered Saved Run photos and videos without deleting them", async () => {
     function Harness() {
       const [value, setValue] = React.useState<any[]>([
         {
@@ -680,10 +697,10 @@ describe("MediaEvidencePicker", () => {
         />
       );
     }
-    const screen = render(<Harness />);
+    const screen = await render(<Harness />);
 
-    fireEvent.press(screen.getByLabelText("Remove evidence recovered-photo-local"));
-    fireEvent.press(screen.getByLabelText("Remove evidence recovered-video-local"));
+    await fireEvent.press(screen.getByLabelText("Remove evidence recovered-photo-local"));
+    await fireEvent.press(screen.getByLabelText("Remove evidence recovered-video-local"));
 
     expect(screen.queryByLabelText("Remove evidence recovered-photo-local")).toBeNull();
     expect(screen.queryByLabelText("Remove evidence recovered-video-local")).toBeNull();
@@ -705,11 +722,11 @@ describe("MediaEvidencePicker", () => {
         }
       ]
     });
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker purpose="clone" allowVideo maxVideoSeconds={30} />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence video"));
+    await fireEvent.press(screen.getByLabelText("Add evidence video"));
 
     await waitFor(() =>
       expect(screen.getByText("Video must be 30 seconds or shorter.")).toBeTruthy()
@@ -762,7 +779,7 @@ describe("MediaEvidencePicker", () => {
       id: `saved-${input.fileName}`,
       _id: `saved-${input.fileName}`
     }));
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker
         aiUsable
         allowVideo
@@ -776,7 +793,7 @@ describe("MediaEvidencePicker", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence video"));
+    await fireEvent.press(screen.getByLabelText("Add evidence video"));
 
     await waitFor(() =>
       expect(mockExtractVideoFrames).toHaveBeenCalledWith({
@@ -870,7 +887,7 @@ describe("MediaEvidencePicker", () => {
       ]
     });
     const onChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker
         aiUsable
         allowVideo
@@ -882,7 +899,7 @@ describe("MediaEvidencePicker", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence video"));
+    await fireEvent.press(screen.getByLabelText("Add evidence video"));
 
     expect(
       await screen.findByText(/Private source video uploaded.*durable server job/i)
@@ -954,7 +971,7 @@ describe("MediaEvidencePicker", () => {
       id: `saved-${input.fileName}`,
       _id: `saved-${input.fileName}`
     }));
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker
         aiUsable
         allowVideo
@@ -966,7 +983,7 @@ describe("MediaEvidencePicker", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence video"));
+    await fireEvent.press(screen.getByLabelText("Add evidence video"));
 
     expect(
       await screen.findByText(
@@ -997,7 +1014,7 @@ describe("MediaEvidencePicker", () => {
       })
     );
     const onChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker
         aiUsable
         allowVideo
@@ -1008,25 +1025,29 @@ describe("MediaEvidencePicker", () => {
       />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence video"));
-    await waitFor(() => expect(mockExtractVideoFrames).toHaveBeenCalledTimes(1));
-    const changesBeforeUnmount = onChange.mock.calls.length;
-    screen.unmount();
-
-    await act(async () => {
-      finishFrames?.([
-        {
-          uri: "file:///late-frame.jpg",
-          fileName: "late-frame.jpg",
-          mimeType: "image/jpeg",
-          width: 1600,
-          height: 1200,
-          timeSeconds: 4
-        }
-      ]);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    let changesBeforeUnmount = 0;
+    const picking = await startPendingPicker(screen.getByLabelText("Add evidence video"));
+    try {
+      await waitFor(() => expect(mockExtractVideoFrames).toHaveBeenCalledTimes(1));
+      changesBeforeUnmount = onChange.mock.calls.length;
+      await screen.unmount();
+    } finally {
+      await act(async () => {
+        finishFrames?.([
+          {
+            uri: "file:///late-frame.jpg",
+            fileName: "late-frame.jpg",
+            mimeType: "image/jpeg",
+            width: 1600,
+            height: 1200,
+            timeSeconds: 4
+          }
+        ]);
+        await Promise.resolve();
+        await Promise.resolve();
+        await picking.completion;
+      });
+    }
 
     expect(mockUpload).not.toHaveBeenCalled();
     expect(onChange).toHaveBeenCalledTimes(changesBeforeUnmount);
@@ -1038,12 +1059,12 @@ describe("MediaEvidencePicker", () => {
       assets: [{ uri: "file:///failed.jpg", type: "image" }]
     });
     mockUpload.mockRejectedValue(new Error("Upload failed"));
-    const screen = render(<MediaEvidencePicker purpose="ipm" />);
+    const screen = await render(<MediaEvidencePicker purpose="ipm" />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
     await waitFor(() => expect(screen.getByText("Upload failed")).toBeTruthy());
 
-    fireEvent.press(screen.getByText("Remove"));
+    await fireEvent.press(screen.getByText("Remove"));
     expect(screen.queryByText("Upload failed")).toBeNull();
   });
 
@@ -1057,9 +1078,9 @@ describe("MediaEvidencePicker", () => {
         code: "NETWORK_ERROR"
       })
     );
-    const screen = render(<MediaEvidencePicker purpose="other" />);
+    const screen = await render(<MediaEvidencePicker purpose="other" />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
 
     expect(
       await screen.findByText(
@@ -1071,91 +1092,101 @@ describe("MediaEvidencePicker", () => {
 
   it("ends a photo upload that stops making progress and offers Retry", async () => {
     jest.useFakeTimers();
-    mockPicker.mockResolvedValue({
-      canceled: false,
-      assets: [{ uri: "file:///stalled-flower.jpg", type: "image" }]
-    });
-    mockUpload.mockImplementation(
-      (input) =>
-        new Promise((_resolve, reject) => {
-          input.signal.addEventListener(
-            "abort",
-            () => reject(Object.assign(new Error("aborted"), { code: "ABORTED" })),
-            { once: true }
-          );
-        })
-    );
-    const screen = render(<MediaEvidencePicker purpose="other" />);
+    try {
+      mockPicker.mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: "file:///stalled-flower.jpg", type: "image" }]
+      });
+      mockUpload.mockImplementation(
+        (input) =>
+          new Promise((_resolve, reject) => {
+            input.signal.addEventListener(
+              "abort",
+              () => reject(Object.assign(new Error("aborted"), { code: "ABORTED" })),
+              { once: true }
+            );
+          })
+      );
+      const screen = await render(<MediaEvidencePicker purpose="other" />);
 
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Add evidence photos"));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(mockUpload).toHaveBeenCalledTimes(1);
+      const uploading = await startPendingPicker(screen.getByLabelText("Add evidence photos"));
+      try {
+        await screen.findByText("uploading");
+        expect(mockUpload).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      jest.advanceTimersByTime(75 * 1000);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(
-      screen.getByText(
-        "The photo upload took too long on this connection. Try Wi-Fi or a stronger signal, then tap Retry."
-      )
-    ).toBeTruthy();
-    expect(screen.getByText("Retry")).toBeTruthy();
-    screen.unmount();
-    jest.useRealTimers();
+        await act(async () => {
+          jest.advanceTimersByTime(75 * 1000);
+          await Promise.resolve();
+          await Promise.resolve();
+          await uploading.completion;
+        });
+        expect(
+          screen.getByText(
+            "The photo upload took too long on this connection. Try Wi-Fi or a stronger signal, then tap Retry."
+          )
+        ).toBeTruthy();
+        expect(screen.getByText("Retry")).toBeTruthy();
+      } finally {
+        await screen.unmount();
+        await uploading.completion;
+      }
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("ends a video upload that stops making progress and offers Retry", async () => {
     jest.useFakeTimers();
-    mockPicker.mockResolvedValue({
-      canceled: false,
-      assets: [
-        {
-          uri: "file:///stalled-walk.mov",
-          type: "video",
-          mimeType: "video/quicktime",
-          duration: 14000
-        }
-      ]
-    });
-    mockUploadVideo.mockImplementation(
-      (_file, _workspace, _onProgress, options) =>
-        new Promise((_resolve, reject) => {
-          options.signal.addEventListener(
-            "abort",
-            () => reject(Object.assign(new Error("aborted"), { code: "ABORTED" })),
-            { once: true }
-          );
-        })
-    );
-    const screen = render(
-      <MediaEvidencePicker purpose="other" allowVideo maxVideoSeconds={30} />
-    );
+    try {
+      mockPicker.mockResolvedValue({
+        canceled: false,
+        assets: [
+          {
+            uri: "file:///stalled-walk.mov",
+            type: "video",
+            mimeType: "video/quicktime",
+            duration: 14000
+          }
+        ]
+      });
+      mockUploadVideo.mockImplementation(
+        (_file, _workspace, _onProgress, options) =>
+          new Promise((_resolve, reject) => {
+            options.signal.addEventListener(
+              "abort",
+              () => reject(Object.assign(new Error("aborted"), { code: "ABORTED" })),
+              { once: true }
+            );
+          })
+      );
+      const screen = await render(
+        <MediaEvidencePicker purpose="other" allowVideo maxVideoSeconds={30} />
+      );
 
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Add evidence video"));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(mockUploadVideo).toHaveBeenCalledTimes(1);
+      const uploading = await startPendingPicker(screen.getByLabelText("Add evidence video"));
+      try {
+        await screen.findByText("uploading");
+        expect(mockUploadVideo).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      jest.advanceTimersByTime(90 * 1000);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(
-      screen.getByText(
-        "The video upload took too long on this connection. Try Wi-Fi or a stronger signal, then tap Retry."
-      )
-    ).toBeTruthy();
-    expect(screen.getByText("Retry")).toBeTruthy();
-    screen.unmount();
-    jest.useRealTimers();
+        await act(async () => {
+          jest.advanceTimersByTime(90 * 1000);
+          await Promise.resolve();
+          await Promise.resolve();
+          await uploading.completion;
+        });
+        expect(
+          screen.getByText(
+            "The video upload took too long on this connection. Try Wi-Fi or a stronger signal, then tap Retry."
+          )
+        ).toBeTruthy();
+        expect(screen.getByText("Retry")).toBeTruthy();
+      } finally {
+        await screen.unmount();
+        await uploading.completion;
+      }
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("explains what to do when a prepared phone photo still exceeds the server limit", async () => {
@@ -1169,9 +1200,9 @@ describe("MediaEvidencePicker", () => {
         status: 413
       })
     );
-    const screen = render(<MediaEvidencePicker purpose="other" />);
+    const screen = await render(<MediaEvidencePicker purpose="other" />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
 
     expect(
       await screen.findByText(
@@ -1201,16 +1232,16 @@ describe("MediaEvidencePicker", () => {
         _id: "saved-rose"
       }));
     const onChange = jest.fn();
-    const screen = render(<MediaEvidencePicker purpose="other" onChange={onChange} />);
+    const screen = await render(<MediaEvidencePicker purpose="other" onChange={onChange} />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
     expect(
       await screen.findByText(
         "The file uploaded, but GrowPath could not finish saving it. Tap Retry; the file will not upload again."
       )
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Retry"));
+    await fireEvent.press(screen.getByText("Retry"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
     expect(mockUpload).toHaveBeenCalledTimes(1);
@@ -1255,27 +1286,30 @@ describe("MediaEvidencePicker", () => {
         finishUpload = resolve;
       });
     });
-    const screen = render(<MediaEvidencePicker purpose="other" />);
+    const screen = await render(<MediaEvidencePicker purpose="other" />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    const picking = await startPendingPicker(screen.getByLabelText("Add evidence photos"));
+    try {
 
-    expect(await screen.findByText("Uploading 37%")).toBeTruthy();
-    expect(mockUpload.mock.calls[0][0]).toEqual(
-      expect.objectContaining({
-        assetType: "photo",
-        clientUploadKey: expect.stringMatching(/^evidence_/),
-        workspaceType: "personal"
-      })
-    );
-
-    await act(async () => {
-      finishUpload?.({
-        assetId: "protected-photo-1",
-        url: "/api/evidence-assets/protected-photo-1/content",
-        mimeType: "image/jpeg",
-        bytes: 2048
+      expect(await screen.findByText("Uploading 37%")).toBeTruthy();
+      expect(mockUpload.mock.calls[0][0]).toEqual(
+        expect.objectContaining({
+          assetType: "photo",
+          clientUploadKey: expect.stringMatching(/^evidence_/),
+          workspaceType: "personal"
+        })
+      );
+    } finally {
+      await act(async () => {
+        finishUpload?.({
+          assetId: "protected-photo-1",
+          url: "/api/evidence-assets/protected-photo-1/content",
+          mimeType: "image/jpeg",
+          bytes: 2048
+        });
+        await picking.completion;
       });
-    });
+    }
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
   });
 
@@ -1311,13 +1345,22 @@ describe("MediaEvidencePicker", () => {
         _id: "reconciled-record",
         durableUrl: "/api/evidence-assets/uploads/protected-photo-remove/object"
       });
-    const screen = render(<MediaEvidencePicker purpose="other" />);
+    const screen = await render(<MediaEvidencePicker purpose="other" />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
-    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-    fireEvent.press(screen.getByText("Remove"));
+    const picking = await startPendingPicker(screen.getByLabelText("Add evidence photos"));
+    try {
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+      await fireEvent.press(screen.getByText("Remove"));
 
-    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+    } catch (error) {
+      await screen.unmount();
+      throw error;
+    } finally {
+      await act(async () => {
+        await picking.completion;
+      });
+    }
     for (const [registrationInput] of mockCreate.mock.calls) {
       expect(registrationInput).toEqual(
         expect.objectContaining({ workspaceType: "personal" })
@@ -1352,11 +1395,11 @@ describe("MediaEvidencePicker", () => {
         status: 422
       })
     );
-    const screen = render(<MediaEvidencePicker purpose="other" />);
+    const screen = await render(<MediaEvidencePicker purpose="other" />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
     await waitFor(() => expect(screen.getByText("Retry")).toBeTruthy());
-    fireEvent.press(screen.getByText("Remove"));
+    await fireEvent.press(screen.getByText("Remove"));
 
     await waitFor(() =>
       expect(mockAbortEvidence).toHaveBeenCalledWith("terminal-object", {
@@ -1387,21 +1430,24 @@ describe("MediaEvidencePicker", () => {
         finishRegistration = resolve;
       })
     );
-    const screen = render(<MediaEvidencePicker purpose="other" />);
+    const screen = await render(<MediaEvidencePicker purpose="other" />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
-    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-    screen.unmount();
-
-    await act(async () => {
-      finishRegistration?.({
-        id: "saved-after-unmount",
-        _id: "saved-after-unmount",
-        durableUrl: "/api/evidence-assets/uploads/protected-photo-unmount/object"
+    const picking = await startPendingPicker(screen.getByLabelText("Add evidence photos"));
+    try {
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+      await screen.unmount();
+    } finally {
+      await act(async () => {
+        finishRegistration?.({
+          id: "saved-after-unmount",
+          _id: "saved-after-unmount",
+          durableUrl: "/api/evidence-assets/uploads/protected-photo-unmount/object"
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+        await picking.completion;
       });
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    }
     expect(mockAbortEvidence).not.toHaveBeenCalled();
     expect(mockDeleteEvidence).not.toHaveBeenCalled();
   });
@@ -1427,32 +1473,35 @@ describe("MediaEvidencePicker", () => {
         finishVideo = resolve;
       });
     });
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker purpose="other" allowVideo maxVideoSeconds={30} />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence video"));
+    const picking = await startPendingPicker(screen.getByLabelText("Add evidence video"));
+    try {
 
-    expect(await screen.findByText("Uploading 42%")).toBeTruthy();
-    expect(mockUpload).not.toHaveBeenCalled();
-    expect(mockUploadVideo).toHaveBeenCalledWith(
-      expect.objectContaining({
-        uri: "file:///plant-walk.mov",
-        fileName: "plant-walk.mov"
-      }),
-      { workspaceType: "personal" },
-      expect.any(Function),
-      expect.objectContaining({ signal: expect.anything() })
-    );
-
-    await act(async () => {
-      finishVideo?.({
-        assetId: "video-asset-2",
-        url: "/api/videos/assets/video-asset-2/stream",
-        mimeType: "video/quicktime",
-        bytes: 2048
+      expect(await screen.findByText("Uploading 42%")).toBeTruthy();
+      expect(mockUpload).not.toHaveBeenCalled();
+      expect(mockUploadVideo).toHaveBeenCalledWith(
+        expect.objectContaining({
+          uri: "file:///plant-walk.mov",
+          fileName: "plant-walk.mov"
+        }),
+        { workspaceType: "personal" },
+        expect.any(Function),
+        expect.objectContaining({ signal: expect.anything() })
+      );
+    } finally {
+      await act(async () => {
+        finishVideo?.({
+          assetId: "video-asset-2",
+          url: "/api/videos/assets/video-asset-2/stream",
+          mimeType: "video/quicktime",
+          bytes: 2048
+        });
+        await picking.completion;
       });
-    });
+    }
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
   });
 
@@ -1468,16 +1517,19 @@ describe("MediaEvidencePicker", () => {
       })
     );
     const onChange = jest.fn();
-    const screen = render(<MediaEvidencePicker purpose="other" onChange={onChange} />);
+    const screen = await render(<MediaEvidencePicker purpose="other" onChange={onChange} />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
-    expect(await screen.findByText("uploading")).toBeTruthy();
-    fireEvent.press(screen.getByText("Remove"));
-    expect(screen.queryByText("uploading")).toBeNull();
-
-    await act(async () => {
-      finishUpload?.({ url: "/uploads/slow-photo.jpg", mimeType: "image/jpeg" });
-    });
+    const picking = await startPendingPicker(screen.getByLabelText("Add evidence photos"));
+    try {
+      expect(await screen.findByText("uploading")).toBeTruthy();
+      await fireEvent.press(screen.getByText("Remove"));
+      expect(screen.queryByText("uploading")).toBeNull();
+    } finally {
+      await act(async () => {
+        finishUpload?.({ url: "/uploads/slow-photo.jpg", mimeType: "image/jpeg" });
+        await picking.completion;
+      });
+    }
 
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith([]));
     expect(mockCreate).not.toHaveBeenCalled();
@@ -1496,16 +1548,19 @@ describe("MediaEvidencePicker", () => {
       })
     );
     const onBusyChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker purpose="other" onBusyChange={onBusyChange} />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
-    await waitFor(() => expect(onBusyChange).toHaveBeenCalledWith(true));
-
-    await act(async () => {
-      finishUpload?.({ url: "/uploads/busy-photo.jpg", mimeType: "image/jpeg" });
-    });
+    const picking = await startPendingPicker(screen.getByLabelText("Add evidence photos"));
+    try {
+      await waitFor(() => expect(onBusyChange).toHaveBeenCalledWith(true));
+    } finally {
+      await act(async () => {
+        finishUpload?.({ url: "/uploads/busy-photo.jpg", mimeType: "image/jpeg" });
+        await picking.completion;
+      });
+    }
 
     await waitFor(() => expect(onBusyChange).toHaveBeenLastCalledWith(false));
   });
@@ -1524,11 +1579,11 @@ describe("MediaEvidencePicker", () => {
         }
       ]
     });
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker aiUsable purpose="diagnosis" maxPhotos={12} />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
 
     await waitFor(() =>
       expect(
@@ -1554,7 +1609,7 @@ describe("MediaEvidencePicker", () => {
         }
       ]
     });
-    const screen = render(<MediaEvidencePicker aiUsable purpose="ipm" maxPhotos={12} />);
+    const screen = await render(<MediaEvidencePicker aiUsable purpose="ipm" maxPhotos={12} />);
 
     expect(screen.getByText("0/12 photos")).toBeTruthy();
     expect(screen.getByText(/One zoomed-out plant or scout-zone photo/i)).toBeTruthy();
@@ -1566,7 +1621,7 @@ describe("MediaEvidencePicker", () => {
       screen.getByText(/name the intended target and add a dedicated macro/i)
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
 
     await waitFor(() =>
       expect(screen.getByText(/Photo check: Resolution is limited/i)).toBeTruthy()
@@ -1584,14 +1639,14 @@ describe("MediaEvidencePicker", () => {
     });
     mockUpload.mockRejectedValueOnce(new Error("Temporary upload failure"));
     const onChange = jest.fn();
-    const screen = render(
+    const screen = await render(
       <MediaEvidencePicker purpose="other" allowVideo onChange={onChange} />
     );
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
+    await fireEvent.press(screen.getByLabelText("Add evidence photos"));
     expect(await screen.findByRole("button", { name: /Retry evidence/i })).toBeTruthy();
 
-    screen.rerender(
+    await screen.rerender(
       <MediaEvidencePicker purpose="other" allowVideo disabled onChange={onChange} />
     );
     const addPhotos = screen.getByLabelText("Add evidence photos");
@@ -1621,10 +1676,10 @@ describe("MediaEvidencePicker", () => {
     mockUpload.mockClear();
     mockCreate.mockClear();
     mockDeleteEvidence.mockClear();
-    fireEvent.press(addPhotos);
-    fireEvent.press(addVideo);
-    fireEvent.press(retry);
-    fireEvent.press(remove);
+    await fireEvent.press(addPhotos);
+    await fireEvent.press(addVideo);
+    await fireEvent.press(retry);
+    await fireEvent.press(remove);
     expect(mockPicker).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
     expect(mockCreate).not.toHaveBeenCalled();
@@ -1640,18 +1695,22 @@ describe("MediaEvidencePicker", () => {
       })
     );
     const onChange = jest.fn();
-    const screen = render(<MediaEvidencePicker purpose="other" onChange={onChange} />);
+    const screen = await render(<MediaEvidencePicker purpose="other" onChange={onChange} />);
 
-    fireEvent.press(screen.getByLabelText("Add evidence photos"));
-    await waitFor(() => expect(mockPicker).toHaveBeenCalledTimes(1));
-    screen.rerender(<MediaEvidencePicker purpose="other" disabled onChange={onChange} />);
-    await act(async () => {
-      finishPicker?.({
-        canceled: false,
-        assets: [{ uri: "file:///late-photo.jpg", type: "image" }]
+    const picking = await startPendingPicker(screen.getByLabelText("Add evidence photos"));
+    try {
+      await waitFor(() => expect(mockPicker).toHaveBeenCalledTimes(1));
+      await screen.rerender(<MediaEvidencePicker purpose="other" disabled onChange={onChange} />);
+    } finally {
+      await act(async () => {
+        finishPicker?.({
+          canceled: false,
+          assets: [{ uri: "file:///late-photo.jpg", type: "image" }]
+        });
+        await Promise.resolve();
+        await picking.completion;
       });
-      await Promise.resolve();
-    });
+    }
 
     expect(mockUpload).not.toHaveBeenCalled();
     expect(mockCreate).not.toHaveBeenCalled();

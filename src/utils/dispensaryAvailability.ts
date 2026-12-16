@@ -23,7 +23,10 @@ export function isPublicStorefrontAvailable(storefront: unknown): boolean {
   return (
     record.isDispensary !== true &&
     ![record.storefrontType, record.businessType, record.type].some(
-      (value) => String(value || "").trim().toLowerCase() === "dispensary"
+      (value) =>
+        String(value || "")
+          .trim()
+          .toLowerCase() === "dispensary"
     )
   );
 }

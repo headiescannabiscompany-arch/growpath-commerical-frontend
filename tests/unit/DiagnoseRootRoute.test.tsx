@@ -23,28 +23,28 @@ describe("DiagnoseRootRoute", () => {
     mockEntitlements.mockReset();
   });
 
-  it("redirects personal users to the personal diagnosis workspace", () => {
+  it("redirects personal users to the personal diagnosis workspace", async () => {
     mockEntitlements.mockReturnValue({ ready: true, mode: "personal" });
 
-    const screen = render(<DiagnoseRootRoute />);
+    const screen = await render(<DiagnoseRootRoute />);
 
     expect(screen.getByLabelText("Redirect /home/personal/diagnose")).toBeTruthy();
   });
 
-  it("redirects facility users to facility diagnosis intake", () => {
+  it("redirects facility users to facility diagnosis intake", async () => {
     mockEntitlements.mockReturnValue({ ready: true, mode: "facility" });
 
-    const screen = render(<DiagnoseRootRoute />);
+    const screen = await render(<DiagnoseRootRoute />);
 
     expect(
       screen.getByLabelText("Redirect /home/facility/ai-diagnosis-photo")
     ).toBeTruthy();
   });
 
-  it("keeps commercial users out of personal diagnosis", () => {
+  it("keeps commercial users out of personal diagnosis", async () => {
     mockEntitlements.mockReturnValue({ ready: true, mode: "commercial" });
 
-    const screen = render(<DiagnoseRootRoute />);
+    const screen = await render(<DiagnoseRootRoute />);
 
     expect(screen.getByLabelText("Redirect /home/commercial")).toBeTruthy();
     expect(screen.queryByLabelText("Redirect /home/personal/diagnose")).toBeNull();

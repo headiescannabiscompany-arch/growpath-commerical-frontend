@@ -19,8 +19,8 @@ jest.mock("@/screens/commercial/StorefrontOwnerScreen", () => {
 });
 
 describe("StorefrontScreen", () => {
-  it("delegates legacy storefront imports to the canonical commercial storefront workspace", () => {
-    const screen = render(<StorefrontScreen />);
+  it("delegates legacy storefront imports to the canonical commercial storefront workspace", async () => {
+    const screen = await render(<StorefrontScreen />);
 
     expect(
       screen.getByLabelText("Canonical commercial storefront owner screen")
