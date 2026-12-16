@@ -53,6 +53,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "website-personal-assistant-multiline",
       "website-checkout-return-billing",
       "website-order-status-recovery",
       "website-timeline-phone-downloads",
@@ -751,7 +752,7 @@ describe("public Updates page", () => {
       ["Not started", 3],
       ["On pause", 0],
       ["Working on it", 9],
-      ["Done", 101]
+      ["Done", 102]
     ]);
     const history = PUBLIC_UPDATE_GROUPS.flatMap(updateGroupSections);
     const ids = (id: string) =>
@@ -765,7 +766,7 @@ describe("public Updates page", () => {
       "final-web-acceptance", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
       "recovery-release", "timeline-improvements"
     ]);
-    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(113);
+    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(114);
     expect(PUBLIC_UPDATE_GROUPS.filter(item => item.status === "complete")).toHaveLength(4);
     expect(PUBLIC_UPDATE_GROUPS).toHaveLength(14);
   });
@@ -785,12 +786,16 @@ describe("public Updates page", () => {
     const checkoutNotes = () =>
       screen.queryAllByRole("button", { name: "Check your plan after checkout" });
     const beforeDone = checkoutNotes().length;
-    choose("Done, 101 updates");
+    const composerNotes = () => screen.queryAllByRole("button", { name: "Keep report rows when pasting into Personal Assistant" });
+    const beforeComposer = composerNotes().length;
+    choose("Done, 102 updates");
     expect(checkoutNotes()).toHaveLength(beforeDone + 1);
+    expect(composerNotes()).toHaveLength(beforeComposer + 1);
     expect(screen.queryByText(/These offline features are not released/)).toBeNull();
     expect(screen.getByRole("button", { name: "Larger journal photos and safer retries" })).toBeTruthy();
     choose("Show all");
     expect(checkoutNotes()).toHaveLength(beforeDone);
+    expect(composerNotes()).toHaveLength(beforeComposer);
     expect(screen.getByRole("button", { name: "View Courses milestone" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
   });
@@ -988,11 +993,13 @@ describe("public Updates page", () => {
     const today = new Date(2026, 11, 16, 12);
     const recent = recentPublicReleases(today);
     expect(recent.map((entry) => entry.id)).toEqual([
+      "website-personal-assistant-multiline",
       "website-checkout-return-billing",
-      "website-order-status-recovery",
-      "website-timeline-phone-downloads"
+      "website-order-status-recovery"
     ]);
-    const [note] = recent;
+    const note = PUBLIC_UPDATE_SECTIONS[0].entries.find(
+      (entry) => entry.id === "website-checkout-return-billing"
+    )!;
     expect(note).toEqual({
       id: "website-checkout-return-billing",
       title: "Check your plan after checkout",
@@ -1009,6 +1016,29 @@ describe("public Updates page", () => {
     expect(latestGroupRelease(billing, new Date(2026, 11, 15, 12))).toBe(
       "November 14, 2026"
     );
+  });
+
+  it("records the website Personal Assistant composer in Done history", () => {
+    const today = new Date(2026, 11, 16, 12);
+    const prior = new Date(today);
+    prior.setDate(prior.getDate() - 1);
+    const [note] = recentPublicReleases(today);
+    expect(note).toEqual({
+      id: "website-personal-assistant-multiline",
+      title: "Keep report rows when pasting into Personal Assistant",
+      date: "December 16, 2026",
+      dateLabel: "Released",
+      summary:
+        "In the Personal Assistant on the website, paste a report with its rows intact. Press Enter for a new line, then choose Send when you’re ready."
+    });
+    expect(recentPublicReleases(prior).some((entry) => entry.id === note.id)).toBe(false);
+    const assistant = PUBLIC_UPDATE_GROUPS.find((group) => group.id === "assistant")!;
+    expect(assistant.status).toBe("partial");
+    const done = updateGroupSections(assistant).find((section) => section.id === "live")!;
+    expect(done.title).toBe("Done");
+    expect(done.entries.filter((entry) => entry.id === note.id)).toEqual([note]);
+    expect(latestGroupRelease(assistant, today)).toBe(note.date);
+    expect(PUBLIC_UPDATE_GROUPS.filter((group) => group.entryIds.includes(note.id))).toEqual([assistant]);
   });
 
   it("groups the scoped website releases while retaining unfinished work", () => {
@@ -1083,6 +1113,7 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "website-personal-assistant-multiline",
       "website-checkout-return-billing",
       "website-order-status-recovery",
       "website-timeline-phone-downloads",

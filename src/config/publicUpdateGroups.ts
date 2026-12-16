@@ -99,6 +99,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     live: "Photo requests keep recoverable drafts, and mobile scrolling reaches Send. Lab-report replies preserve report sections; text feeding-schedule replies can open in the planner for review before saving a note or task.",
     next: "Improve photo-answer reliability and memory recovery, and compare report answers with independently measured samples. Identification and report interpretation remain subject to uncertainty.",
     entryIds: [
+      "website-personal-assistant-multiline",
       "assistant-feeding-schedule-review",
       "assistant-soil-water-lab-reports",
       "assistant-photo-privacy",

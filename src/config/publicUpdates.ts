@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "website-personal-assistant-multiline",
+        title: "Keep report rows when pasting into Personal Assistant",
+        date: "December 16, 2026",
+        dateLabel: "Released",
+        summary:
+          "In the Personal Assistant on the website, paste a report with its rows intact. Press Enter for a new line, then choose Send when you’re ready."
+      },
+      {
         id: "website-checkout-return-billing",
         title: "Check your plan after checkout",
         date: "December 16, 2026",
