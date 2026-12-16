@@ -511,10 +511,51 @@ describe("Offers billing safety", () => {
     await waitFor(() => expect(mockRetryMe).toHaveBeenCalledTimes(1));
     expect(
       screen.getByText(
-        "Stripe checkout completed. GrowPath is refreshing your plan. If access does not update yet, reload in a moment."
+        "You’re back from Stripe. Your plan may take a moment to update. Check Billing before starting another checkout."
       )
     ).toBeTruthy();
     expect(screen.queryByText(/prepaid Pro gift will be delivered/i)).toBeNull();
+    fireEvent.press(screen.getByLabelText("Check my plan in Billing"));
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith("/account/billing");
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+    expect(createGiftCheckoutQuote).not.toHaveBeenCalled();
+  });
+
+  it("opens Billing without repeating checkout when the return refresh fails", async () => {
+    mockSearchParams.subscription = "success";
+    mockRetryMe.mockRejectedValueOnce(new Error("offline"));
+    const screen = render(<Offers />);
+    await screen.findByText(
+      "GrowPath couldn’t refresh your plan. Check Billing before starting another checkout."
+    );
+    fireEvent.press(screen.getByLabelText("Check my plan in Billing"));
+    expect(mockRetryMe).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith("/account/billing");
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+    expect(createGiftCheckoutQuote).not.toHaveBeenCalled();
+  });
+
+  it("keeps the return action out of canceled checkouts", async () => {
+    mockSearchParams.subscription = "canceled";
+    const screen = render(<Offers />);
+    await screen.findByText("Checkout canceled. No new payment was submitted by this checkout.");
+    expect(screen.queryByLabelText("Check my plan in Billing")).toBeNull();
+    expect(mockRetryMe).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("does not present a private plan link on a signed-out return", async () => {
+    mockSearchParams.subscription = "success";
+    mockToken = null;
+    mockRetryMe.mockResolvedValueOnce(undefined);
+    const screen = render(<Offers />);
+    await waitFor(() => expect(getSubscriptionSetupStatus).toHaveBeenCalled());
+    expect(screen.queryByLabelText("Check my plan in Billing")).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(createCheckoutSession).not.toHaveBeenCalled();
   });
 
   it("blocks every gift control while production setup reports disabled", async () => {
