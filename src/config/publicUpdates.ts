@@ -57,6 +57,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "On the website, you can see ingredient amounts for a Soil Mix calculation and reopen the result from Saved Runs."
       },
       {
+        id: "website-navigation-and-draft-controls",
+        title: "Easier navigation and draft controls on the website",
+        date: "December 15, 2026",
+        dateLabel: "Released",
+        summary:
+          "On short screens, scroll past Add Plant to reach your Facility plants. The AI Assistant identifies the selected grow for assistive technology. On Updates, the focused tab stays in view as you use the keyboard. In Personal Journal, you can discard the selected text draft from this device."
+      },
+      {
         id: "product-label-clearing",
         title: "Keep cleared product-label fields empty",
         date: "December 12, 2026",

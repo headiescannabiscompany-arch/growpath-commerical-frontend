@@ -52,6 +52,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "website-navigation-and-draft-controls",
       "nutrient-mix-kitchen-measures",
       "commercial-lesson-video-removal",
       "genetics-catalogs-cross-planning",
@@ -925,6 +926,7 @@ describe("public Updates page", () => {
     const testing = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!.entries;
     for (const [id, groupId, status, date] of [
       ["course-media-replacement-detachment", "courses", "partial", "December 15, 2026"],
+      ["website-navigation-and-draft-controls", "app-review", "progress", "December 15, 2026"],
       ["facility-external-plant-labels", "app-review", "progress", "December 15, 2026"],
       ["public-feedback-retry", "feedback", "complete", "December 15, 2026"],
       ["public-founder-company-information", "public-website", "partial", "December 15, 2026"],
@@ -940,6 +942,11 @@ describe("public Updates page", () => {
     }
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "app-review")?.next).toContain("Facility records and manual file exports");
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "courses")?.next).toContain("general public document availability and remaining mobile and sharing flows");
+    const controls = recent.find(entry => entry.id === "website-navigation-and-draft-controls")!;
+    expect(controls.summary).toContain("scroll past Add Plant");
+    expect(controls.summary).toContain("selected grow for assistive technology");
+    expect(controls.summary).toContain("focused tab stays in view");
+    expect(controls.summary).toContain("discard the selected text draft from this device");
     expect(testing.find(entry => entry.id === "facility-records-manual-exports")?.summary).toContain("manual CSV downloads and editable waste records");
     expect(testing.find(entry => entry.id === "offline-journal-drafts")?.summary).toContain("These offline features are not released");
   });
@@ -964,6 +971,7 @@ describe("public Updates page", () => {
       "public-founder-company-information",
       "journal-newer-device-draft-preservation",
       "soil-mix-calculation-follow-up",
+      "website-navigation-and-draft-controls",
       "product-label-clearing",
       "timeline-calendar-date-exports",
       "tissue-culture-owned-genetics",
