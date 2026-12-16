@@ -1506,6 +1506,7 @@ function AiWorkspace({
                       accessibilityRole="radio"
                       accessibilityLabel={`Select AI grow ${grow.name || id}`}
                       accessibilityState={{ checked: active }}
+                      aria-checked={active}
                       onPress={() => {
                         if (id === selectedGrowId) return;
                         reviewView.active = false;
