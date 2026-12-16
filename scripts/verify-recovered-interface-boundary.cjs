@@ -6,7 +6,7 @@ const path = require("node:path");
 const BASE_SHA = String(
   process.env.GROWPATH_INTERFACE_BASE_SHA ||
     // The owner approved the live December 12 design for this SDK 58 migration only.
-    (require("../package.json").dependencies?.expo === "~58.1.1"
+    (require("../package.json").dependencies?.expo === "~58.1.3"
       ? "e7dafb86b721ffc62d81a4a478676e7dba967e80"
       : "302f5029ff824eee9ebf1627e249b25b6107fe29")
 ).trim();
