@@ -10,12 +10,12 @@ export default function TermsPage() {
   return (
     <PublicInfoPage
       title="Terms of Service"
-      updated="November 6, 2026"
+      updated="December 16, 2026"
       intro="These terms govern access to GrowPath apps, websites, APIs, subscriptions, AI tools, and facility workflows."
       sections={[
         {
           title: "Platform Operator",
-          body: `GrowPathAI is operated by John Collins, a sole proprietor in Maryland, United States. Business and legal-notice address: 14328 Twig Rd, Silver Spring, MD 20905, United States. Email: ${SUPPORT_CONTACTS.legal}. Interactive Framework Builders LLC is planned and has not yet been formed. Independent creators supply their own seller details for their courses.`
+          body: `Triple Bag Genetics, LLC operates GrowPathAI. The mailing address for business correspondence and legal notices is 14328 Twig Rd, Silver Spring, MD 20905, United States. You can reach us at ${SUPPORT_CONTACTS.legal}. Independent creators supply their own seller details for their courses.`
         },
         {
           title: "Use of GrowPath",

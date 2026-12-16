@@ -135,6 +135,7 @@ describe("seller disclosure buyer copy", () => {
       "does not limit any refund, cancellation or other remedy required by applicable law"
     );
     expect(section.body).not.toMatch(/no liability|Stripe.approved|merchant of record/i);
-    expect(props.updated).toBe("October 21, 2026");
+    expect(props.updated).toBe("December 16, 2026");
+    expect(props.children.props.href).toBe("/course-withdrawal");
   });
 });

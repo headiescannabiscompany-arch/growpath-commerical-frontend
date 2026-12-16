@@ -5,21 +5,46 @@ import PrivacyPage from "@/app/privacy";
 import TermsPage from "@/app/terms";
 
 jest.mock("expo-router", () => ({
+  Link: ({ children, href }: { children: React.ReactNode; href: string }) => {
+    const { Text } = require("react-native");
+    return (
+      <Text accessibilityRole="link" accessibilityHint={href}>
+        {children}
+      </Text>
+    );
+  },
   useRouter: () => ({ back: jest.fn(), canGoBack: () => true, replace: jest.fn() })
 }));
 
 describe("owner-confirmed policy contacts", () => {
   it.each([
-    ["Privacy Policy", PrivacyPage, "October 4, 2026"],
-    ["Terms of Service", TermsPage, "October 21, 2026"]
+    ["Privacy Policy", PrivacyPage, "November 11, 2026"],
+    ["Terms of Service", TermsPage, "December 16, 2026"]
   ] as const)("shows the monitored mailbox on %s", (title, Page, updated) => {
     const screen = render(<Page />);
     expect(screen.getByRole("header", { name: title })).toBeTruthy();
-    expect(screen.getByText(/admin@growpathai\.com/)).toBeTruthy();
+    const contact = Page === TermsPage
+      ? /^For terms, legal, or account notices, contact admin@growpathai\.com\./
+      : /^For privacy questions or data-rights requests, contact admin@growpathai\.com\. For legal notices, use admin@growpathai\.com\./;
+    expect(screen.getByText(contact)).toBeTruthy();
     expect(screen.queryByText(/privacy@growpathai\.com/)).toBeNull();
     expect(screen.queryByText(/legal@growpathai\.com/)).toBeNull();
     expect(screen.getByText(`Last updated: ${updated}`)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+  });
+
+  it("keeps the LLC, notice contacts and independent course sellers distinct", () => {
+    const screen = render(<TermsPage />);
+    expect(screen.getByRole("header", { name: "Platform Operator" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Triple Bag Genetics, LLC operates GrowPathAI. The mailing address for business correspondence and legal notices is 14328 Twig Rd, Silver Spring, MD 20905, United States. You can reach us at admin@growpathai.com. Independent creators supply their own seller details for their courses."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/sole proprietor|Interactive Framework Builders/i)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Withdraw from a course contract / Vertrag widerrufen" })
+    ).toHaveProp("accessibilityHint", "/course-withdrawal");
   });
 
   it("customer rights clarification separates payment processing from refund rights", () => {
