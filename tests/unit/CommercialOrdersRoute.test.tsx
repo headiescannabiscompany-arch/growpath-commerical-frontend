@@ -371,13 +371,116 @@ describe("Commercial Orders route", () => {
       })
     );
 
-    expect(
-      await screen.findByText(
-        "Error: The order update response was incomplete. Reload and try again."
-      )
-    ).toBeTruthy();
+    expect(await screen.findByText("Status unconfirmed")).toBeTruthy();
     expect(screen.getByText("Living Soil Tote")).toBeTruthy();
-    expect(screen.getByText("unfulfilled")).toBeTruthy();
+    expect(screen.getByText(/USD\s+129\.98/)).toBeTruthy();
+    expect(screen.queryByText("unfulfilled")).toBeNull();
+    expect(screen.queryByText("Living Soil Tote marked fulfilled.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Check order status" })).toBeTruthy();
+  });
+
+  it.each<[string, { id: string; fulfillmentStatus?: string }]>([
+    ["another order", { id: "order-2", fulfillmentStatus: "fulfilled" }],
+    ["a different status", { id: "order-1", fulfillmentStatus: "canceled" }],
+    ["no status", { id: "order-1" }]
+  ])("does not confirm an update with %s in the reply", async (_name, values) => {
+    const baseline = mockApiRequest.getMockImplementation();
+    mockApiRequest.mockImplementation((path: string, options?: any) =>
+      options?.method === "PATCH"
+        ? Promise.resolve({ order: { ...values, productName: "Unexpected item" } })
+        : baseline?.(path, options)
+    );
+    const screen = render(<CommercialOrdersRoute />);
+    fireEvent.press(
+      await screen.findByRole("button", { name: "Mark order Living Soil Tote fulfilled" })
+    );
+    expect(await screen.findByText("Status unconfirmed")).toBeTruthy();
+    expect(screen.getByText("Living Soil Tote")).toBeTruthy();
+    expect(screen.queryByText("Unexpected item")).toBeNull();
+    expect(screen.queryByText("Living Soil Tote marked fulfilled.")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Cancel order Living Soil Tote" })
+    ).toBeNull();
+  });
+
+  it("reads back a lost cancellation once without sending it again", async () => {
+    const baseline = mockApiRequest.getMockImplementation();
+    const list = "/api/commercial/orders";
+    const original = (await baseline?.(list, { method: "GET" })).orders[0];
+    const second = { ...original, id: "order-2", productName: "Seed tray" };
+    let canceled = false;
+    let finishCheck: (reply: any) => void = () => {};
+    mockApiRequest.mockImplementation((path: string, options?: any) => {
+      if (options?.method === "PATCH") {
+        canceled = true;
+        return Promise.reject(new Error("Lost response"));
+      }
+      if (canceled) {
+        return new Promise((resolve) => {
+          finishCheck = resolve;
+        });
+      }
+      return Promise.resolve({ orders: [original, second] });
+    });
+
+    const screen = render(<CommercialOrdersRoute />);
+    const button = (name: string) => screen.getByRole("button", { name });
+    fireEvent.press(
+      await screen.findByRole("button", { name: "Cancel order Living Soil Tote" })
+    );
+    fireEvent.press(button("Confirm cancel order Living Soil Tote"));
+
+    const check = await screen.findByRole("button", { name: "Check order status" });
+    expect(screen.getByText("Status unconfirmed")).toBeTruthy();
+    expect(screen.queryByText("Confirm Cancel")).toBeNull();
+    expect(screen.getByText("Unconfirmed")).toBeTruthy();
+    expect(button("Mark order Seed tray fulfilled")).toBeEnabled();
+    expect(mockApiRequest).toHaveBeenCalledTimes(2);
+    fireEvent.press(check);
+    fireEvent.press(check);
+    expect(mockApiRequest.mock.calls).toEqual([
+      [list, { method: "GET" }],
+      [list + "/order-1", { method: "PATCH", body: { fulfillmentStatus: "canceled" } }],
+      [list, { method: "GET" }]
+    ]);
+    await act(async () => {
+      finishCheck({ orders: [second, { ...original, fulfillmentStatus: "canceled" }] });
+    });
+    expect(await screen.findByText("canceled")).toBeTruthy();
+    expect(button("Reopen order Living Soil Tote")).toBeEnabled();
+    expect(screen.queryByText("Status unconfirmed")).toBeNull();
+    expect(mockApiRequest).toHaveBeenCalledTimes(3);
+  });
+
+  it("preserves the pending check on bad reads and permits a later explicit change", async () => {
+    const baseline = mockApiRequest.getMockImplementation();
+    const list = "/api/commercial/orders";
+    const original = (await baseline?.(list, { method: "GET" })).orders[0];
+    mockApiRequest
+      .mockResolvedValueOnce({ orders: [original] })
+      .mockRejectedValueOnce(new Error("Lost response"))
+      .mockRejectedValueOnce(new Error("Read failed"))
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ orders: [{ ...original, fulfillmentStatus: undefined }] })
+      .mockResolvedValueOnce({ orders: [original] });
+    const screen = render(<CommercialOrdersRoute />);
+    const action = () =>
+      screen.findByRole("button", { name: "Mark order Living Soil Tote fulfilled" });
+    fireEvent.press(await action());
+    for (let n = 1; n <= 4; n++) {
+      const check = await screen.findByRole("button", { name: "Check order status" });
+      expect(screen.queryByText("No Orders Yet")).toBeNull();
+      expect(screen.queryByText("Mark Fulfilled")).toBeNull();
+      await act(async () => {
+        fireEvent.press(check);
+      });
+      expect(mockApiRequest).toHaveBeenNthCalledWith(n + 2, list, { method: "GET" });
+    }
+    const retry = await action();
+    expect(mockApiRequest).toHaveBeenCalledTimes(6);
+    fireEvent.press(retry);
+    expect(await screen.findByText("Living Soil Tote marked fulfilled.")).toBeTruthy();
+    expect(mockApiRequest).toHaveBeenCalledTimes(7);
   });
 });
 

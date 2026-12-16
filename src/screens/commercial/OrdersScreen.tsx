@@ -39,9 +39,17 @@ type CommercialOrder = {
 };
 
 function asOrders(res: any): CommercialOrder[] {
-  if (Array.isArray(res)) return res;
-  if (Array.isArray(res?.orders)) return res.orders;
-  return [];
+  const rows = Array.isArray(res) ? res : res?.orders;
+  const ids = new Set<string>();
+  if (!Array.isArray(rows)) throw new Error("Unable to confirm the current orders.");
+  for (const order of rows) {
+    const id = order && orderKey(order);
+    if (!id || ids.has(id)) {
+      throw new Error("Unable to confirm the current orders.");
+    }
+    ids.add(id);
+  }
+  return rows;
 }
 
 function orderKey(order: CommercialOrder) {
@@ -255,6 +263,10 @@ export function createCommercialOrdersStyles(palette: ThemePalette) {
       paddingHorizontal: 8,
       paddingVertical: 5
     },
+    verification: {
+      gap: 10,
+      marginTop: 14
+    },
     actions: {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -321,7 +333,8 @@ export default function Orders() {
   const [hasLoaded, setHasLoaded] = useState(false);
   const [savingId, setSavingId] = useState("");
   const [loadError, setLoadError] = useState<UiErrorState | null>(null);
-  const [actionError, setActionError] = useState<UiErrorState | null>(null);
+  // A lost reply can mean the update already landed. Only a fresh read can resolve it.
+  const [unconfirmed, setUnconfirmed] = useState<string[]>([]);
   const [feedback, setFeedback] = useState("");
   const [pendingCancelId, setPendingCancelId] = useState("");
   const loadInFlightRef = useRef(false);
@@ -334,12 +347,22 @@ export default function Orders() {
       if (opts?.refresh) setRefreshing(true);
       else setLoading(true);
       setFeedback("");
-      setActionError(null);
       setPendingCancelId("");
       try {
         setLoadError(null);
         const res = await apiRequest(endpoints.commercial.orders, { method: "GET" });
-        setOrders(asOrders(res));
+        const current = asOrders(res);
+        setOrders(current);
+        setUnconfirmed(
+          current
+            .filter(
+              (row) =>
+                !["unfulfilled", "fulfilled", "canceled"].includes(
+                  row.fulfillmentStatus || ""
+                )
+            )
+            .map(orderKey)
+        );
         setHasLoaded(true);
       } catch (e) {
         setLoadError(mapApiError.toInlineError(e));
@@ -361,15 +384,11 @@ export default function Orders() {
     const unfulfilled = orders.filter(
       (order) => order.fulfillmentStatus === "unfulfilled"
     ).length;
-    const fulfilled = orders.filter(
-      (order) => order.fulfillmentStatus === "fulfilled"
-    ).length;
     const sales = summarizeCommercialOrderSales(orders);
     return {
       count: orders.length,
       paid,
       unfulfilled,
-      fulfilled,
       sales
     };
   }, [orders]);
@@ -380,31 +399,41 @@ export default function Orders() {
     fulfillmentStatus: FulfillmentStatus
   ) {
     const id = orderKey(order);
-    if (!id || loadInFlightRef.current || writeInFlightRef.current) return;
+    if (
+      !id ||
+      unconfirmed.includes(id) ||
+      loadInFlightRef.current ||
+      writeInFlightRef.current
+    ) {
+      return;
+    }
     writeInFlightRef.current = true;
     setSavingId(id);
     setFeedback("");
     try {
       setLoadError(null);
-      setActionError(null);
       const res = await apiRequest(endpoints.commercial.order(id), {
         method: "PATCH",
         body: { fulfillmentStatus }
       });
       const updated = res?.order ?? res;
-      if (!updated || !orderKey(updated)) {
-        throw new Error(
-          "The order update response was incomplete. Reload and try again."
-        );
+      if (
+        !updated ||
+        orderKey(updated) !== id ||
+        updated.fulfillmentStatus !== fulfillmentStatus
+      ) {
+        throw new Error("Order status unconfirmed.");
       }
       setOrders((current) =>
-        current.map((candidate) => (orderKey(candidate) === id ? updated : candidate))
+        current.map((candidate) =>
+          orderKey(candidate) === id ? { ...candidate, ...updated } : candidate
+        )
       );
-      setPendingCancelId("");
       setFeedback(`${order.productName || "Order"} marked ${fulfillmentStatus}.`);
-    } catch (e) {
-      setActionError(mapApiError.toInlineError(e));
+    } catch {
+      setUnconfirmed((ids) => (ids.includes(id) ? ids : [...ids, id]));
     } finally {
+      setPendingCancelId("");
       writeInFlightRef.current = false;
       setSavingId("");
     }
@@ -412,9 +441,8 @@ export default function Orders() {
 
   function requestCancel(order: CommercialOrder) {
     const id = orderKey(order);
-    if (!id || interactionBusy) return;
+    if (!id || interactionBusy || unconfirmed.includes(id)) return;
     setLoadError(null);
-    setActionError(null);
     setFeedback("");
     setPendingCancelId(id);
   }
@@ -439,7 +467,6 @@ export default function Orders() {
       }
     >
       {loadError ? <InlineError error={loadError} onRetry={() => void load()} /> : null}
-      {actionError ? <InlineError error={actionError} /> : null}
       {feedback ? (
         <Text accessibilityLiveRegion="polite" style={styles.feedback}>
           {feedback}
@@ -484,7 +511,9 @@ export default function Orders() {
                 <Text style={styles.summaryLabel}>Paid</Text>
               </View>
               <View style={styles.summaryCard}>
-                <Text style={styles.summaryValue}>{summary.unfulfilled}</Text>
+                <Text style={styles.summaryValue}>
+                  {unconfirmed.length ? "Unconfirmed" : summary.unfulfilled}
+                </Text>
                 <Text style={styles.summaryLabel}>Needs Fulfillment</Text>
               </View>
               <View style={styles.summaryCard}>
@@ -545,6 +574,7 @@ export default function Orders() {
             order.fulfillmentStatus || "unfulfilled"
           ) as FulfillmentStatus;
           const saving = savingId === id;
+          const needsCheck = unconfirmed.includes(id);
           return (
             <AppCard
               key={id || `${order.productName}-${order.createdAt}`}
@@ -560,11 +590,13 @@ export default function Orders() {
                 <Text
                   style={[
                     styles.statusPill,
-                    fulfillmentStatus === "fulfilled" && styles.fulfilledPill,
-                    fulfillmentStatus === "canceled" && styles.canceledPill
+                    !needsCheck &&
+                      fulfillmentStatus === "fulfilled" &&
+                      styles.fulfilledPill,
+                    !needsCheck && fulfillmentStatus === "canceled" && styles.canceledPill
                   ]}
                 >
-                  {statusLabel(fulfillmentStatus)}
+                  {needsCheck ? "Status unconfirmed" : statusLabel(fulfillmentStatus)}
                 </Text>
               </View>
               <Text style={styles.cardDesc}>
@@ -577,101 +609,129 @@ export default function Orders() {
                 <Text style={styles.metaPill}>{statusLabel(order.status)}</Text>
                 <Text style={styles.metaPill}>{formatDate(order.createdAt)}</Text>
               </View>
-              <View style={styles.actions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Mark order ${order.productName || id} fulfilled`}
-                  accessibilityState={{
-                    disabled: interactionBusy || fulfillmentStatus === "fulfilled"
-                  }}
-                  disabled={interactionBusy || fulfillmentStatus === "fulfilled"}
-                  onPress={() => void updateFulfillment(order, "fulfilled")}
-                  style={[
-                    styles.actionButton,
-                    (interactionBusy || fulfillmentStatus === "fulfilled") &&
-                      styles.disabledButton
-                  ]}
-                >
-                  <Text style={styles.actionText}>
-                    {saving ? "Updating..." : "Mark Fulfilled"}
+              {needsCheck ? (
+                <View style={styles.verification}>
+                  <Text accessibilityRole="alert" style={styles.muted}>
+                    {loadError
+                      ? "We couldn’t check this order. Try checking again."
+                      : "Check the latest status before changing this order. Your last change may have saved."}
                   </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Reopen order ${order.productName || id}`}
-                  accessibilityState={{
-                    disabled: interactionBusy || fulfillmentStatus === "unfulfilled"
-                  }}
-                  disabled={interactionBusy || fulfillmentStatus === "unfulfilled"}
-                  onPress={() => void updateFulfillment(order, "unfulfilled")}
-                  style={[
-                    styles.actionButton,
-                    styles.secondaryButton,
-                    (interactionBusy || fulfillmentStatus === "unfulfilled") &&
-                      styles.disabledButton
-                  ]}
-                >
-                  <Text style={[styles.actionText, styles.secondaryActionText]}>
-                    Reopen
-                  </Text>
-                </Pressable>
-                {pendingCancelId === id ? (
-                  <>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Confirm cancel order ${order.productName || id}`}
-                      accessibilityState={{ disabled: interactionBusy }}
-                      disabled={interactionBusy}
-                      onPress={() => void updateFulfillment(order, "canceled")}
-                      style={[
-                        styles.actionButton,
-                        styles.dangerButton,
-                        interactionBusy && styles.disabledButton
-                      ]}
-                    >
-                      <Text style={[styles.actionText, styles.dangerActionText]}>
-                        Confirm Cancel
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Keep order ${order.productName || id}`}
-                      accessibilityState={{ disabled: interactionBusy }}
-                      disabled={interactionBusy}
-                      onPress={() => setPendingCancelId("")}
-                      style={[
-                        styles.actionButton,
-                        styles.secondaryButton,
-                        interactionBusy && styles.disabledButton
-                      ]}
-                    >
-                      <Text style={[styles.actionText, styles.secondaryActionText]}>
-                        Keep Order
-                      </Text>
-                    </Pressable>
-                  </>
-                ) : (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Cancel order ${order.productName || id}`}
+                    accessibilityLabel="Check order status"
                     accessibilityState={{
-                      disabled: interactionBusy || fulfillmentStatus === "canceled"
+                      disabled: interactionBusy,
+                      busy: loading || refreshing
                     }}
-                    disabled={interactionBusy || fulfillmentStatus === "canceled"}
-                    onPress={() => requestCancel(order)}
+                    disabled={interactionBusy}
+                    onPress={() => void load({ refresh: true })}
                     style={[
                       styles.actionButton,
-                      styles.dangerButton,
-                      (interactionBusy || fulfillmentStatus === "canceled") &&
+                      interactionBusy && styles.disabledButton
+                    ]}
+                  >
+                    <Text style={styles.actionText}>
+                      {loading || refreshing ? "Checking..." : "Check order status"}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <View style={styles.actions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Mark order ${order.productName || id} fulfilled`}
+                    accessibilityState={{
+                      disabled: interactionBusy || fulfillmentStatus === "fulfilled"
+                    }}
+                    disabled={interactionBusy || fulfillmentStatus === "fulfilled"}
+                    onPress={() => void updateFulfillment(order, "fulfilled")}
+                    style={[
+                      styles.actionButton,
+                      (interactionBusy || fulfillmentStatus === "fulfilled") &&
                         styles.disabledButton
                     ]}
                   >
-                    <Text style={[styles.actionText, styles.dangerActionText]}>
-                      Cancel
+                    <Text style={styles.actionText}>
+                      {saving ? "Updating..." : "Mark Fulfilled"}
                     </Text>
                   </Pressable>
-                )}
-              </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Reopen order ${order.productName || id}`}
+                    accessibilityState={{
+                      disabled: interactionBusy || fulfillmentStatus === "unfulfilled"
+                    }}
+                    disabled={interactionBusy || fulfillmentStatus === "unfulfilled"}
+                    onPress={() => void updateFulfillment(order, "unfulfilled")}
+                    style={[
+                      styles.actionButton,
+                      styles.secondaryButton,
+                      (interactionBusy || fulfillmentStatus === "unfulfilled") &&
+                        styles.disabledButton
+                    ]}
+                  >
+                    <Text style={[styles.actionText, styles.secondaryActionText]}>
+                      Reopen
+                    </Text>
+                  </Pressable>
+                  {pendingCancelId === id ? (
+                    <>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Confirm cancel order ${order.productName || id}`}
+                        accessibilityState={{ disabled: interactionBusy }}
+                        disabled={interactionBusy}
+                        onPress={() => void updateFulfillment(order, "canceled")}
+                        style={[
+                          styles.actionButton,
+                          styles.dangerButton,
+                          interactionBusy && styles.disabledButton
+                        ]}
+                      >
+                        <Text style={[styles.actionText, styles.dangerActionText]}>
+                          Confirm Cancel
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Keep order ${order.productName || id}`}
+                        accessibilityState={{ disabled: interactionBusy }}
+                        disabled={interactionBusy}
+                        onPress={() => setPendingCancelId("")}
+                        style={[
+                          styles.actionButton,
+                          styles.secondaryButton,
+                          interactionBusy && styles.disabledButton
+                        ]}
+                      >
+                        <Text style={[styles.actionText, styles.secondaryActionText]}>
+                          Keep Order
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cancel order ${order.productName || id}`}
+                      accessibilityState={{
+                        disabled: interactionBusy || fulfillmentStatus === "canceled"
+                      }}
+                      disabled={interactionBusy || fulfillmentStatus === "canceled"}
+                      onPress={() => requestCancel(order)}
+                      style={[
+                        styles.actionButton,
+                        styles.dangerButton,
+                        (interactionBusy || fulfillmentStatus === "canceled") &&
+                          styles.disabledButton
+                      ]}
+                    >
+                      <Text style={[styles.actionText, styles.dangerActionText]}>
+                        Cancel
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
             </AppCard>
           );
         })}
