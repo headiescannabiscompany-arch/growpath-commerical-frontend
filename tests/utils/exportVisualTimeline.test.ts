@@ -291,6 +291,19 @@ describe("viewer-friendly timeline file export", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:local-timeline-download");
   });
 
+  it("keeps long record labels and photos inside narrow timeline cards", async () => {
+    const label = "AB12".repeat(12);
+    const serial = "0189".repeat(25);
+    await exportVisualTimeline(label, [{ ...event([], serial), title: label }]);
+
+    const html = await downloadedHtml();
+    expect(html).toContain(`<h1>${label}</h1>`);
+    expect(html).toContain(`<h2>${label}</h2>`);
+    expect(html).toContain(`<p>${serial}</p>`);
+    expect(html).toMatch(/body\{[^}]*overflow-wrap:anywhere/);
+    expect(html).toMatch(/\.photos img\{[^}]*max-width:100%/);
+  });
+
   it("escapes titles and prose and keeps saved machine details out of the downloaded file", async () => {
     await exportVisualTimeline('Tomato <script>alert("x")</script> & story', [
       {
