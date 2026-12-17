@@ -327,6 +327,14 @@ function GrowOverviewContent({
   }
 
   const { grow, counts, timeline, cannabisGrow } = read;
+  const personalWorkflow = workspace === "personal";
+  const assistantHref = {
+    pathname: "/home/personal/ai" as const,
+    params: {
+      growId,
+      prompt: "What do the supplied records show about this grow, and what would be useful to check? Separate observations from missing information."
+    }
+  };
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 28 }}>
       <Text accessibilityRole="header" style={styles.title}>
@@ -343,10 +351,47 @@ function GrowOverviewContent({
       <GrowWorkspaceNav growId={growId} active="overview" />
 
       <View style={styles.panel}>
-        <Text style={styles.subtitle}>
-          Grow is the parent object. Journal entries, tool runs, and personal tasks attach
-          here.
-        </Text>
+        {personalWorkflow ? (
+          <>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Grow records</Text>
+            <Text style={styles.subtitle}>Keep observations, tasks and tool results together for this grow.</Text>
+            <View style={styles.quickRow}>
+              <Link href={`${basePath}/logs/new?growId=${encodeURIComponent(growId)}`} asChild>
+                <Pressable style={styles.action}>
+                  <Text style={styles.actionText}>Add journal entry</Text>
+                </Pressable>
+              </Link>
+              <Link href={`${basePath}/grows/${growId}/tasks`} asChild>
+                <Pressable style={styles.action}>
+                  <Text style={styles.actionText}>Review tasks</Text>
+                </Pressable>
+              </Link>
+              <Link href={`${basePath}/grows/${growId}/timeline`} asChild>
+                <Pressable style={styles.action}>
+                  <Text style={styles.actionText}>Review timeline</Text>
+                </Pressable>
+              </Link>
+              <Link href={`${basePath}/tools/pdf-export?growId=${encodeURIComponent(growId)}`} asChild>
+                <Pressable style={styles.action}>
+                  <Text style={styles.actionText}>Export grow report</Text>
+                </Pressable>
+              </Link>
+            </View>
+            <View style={styles.quickRow}>
+              <Link href={assistantHref} asChild>
+                <Pressable style={styles.action}>
+                  <Text style={styles.actionText}>Draft an AI grow check</Text>
+                </Pressable>
+              </Link>
+            </View>
+            <Text style={styles.subtitle}>Review the draft before sending. An AI reply may use GrowPath credits.</Text>
+          </>
+        ) : (
+          <Text style={styles.subtitle}>
+            Grow is the parent object. Journal entries, tool runs, and personal tasks attach
+            here.
+          </Text>
+        )}
         <View style={styles.stats}>
           <View style={styles.stat}>
             <Text style={styles.statLabel}>Journal</Text>
@@ -466,16 +511,18 @@ function GrowOverviewContent({
             here after they are saved to this grow.
           </Text>
         )}
-        <Link href={`${basePath}/grows/${growId}/timeline`} asChild>
-          <Pressable
-            style={StyleSheet.flatten([
-              styles.action,
-              { alignSelf: "flex-start", marginTop: 12 }
-            ])}
-          >
-            <Text style={styles.actionText}>Open Timeline</Text>
-          </Pressable>
-        </Link>
+        {!personalWorkflow ? (
+          <Link href={`${basePath}/grows/${growId}/timeline`} asChild>
+            <Pressable
+              style={StyleSheet.flatten([
+                styles.action,
+                { alignSelf: "flex-start", marginTop: 12 }
+              ])}
+            >
+              <Text style={styles.actionText}>Open Timeline</Text>
+            </Pressable>
+          </Link>
+        ) : null}
       </View>
 
       <PersonalFeedPlacement
@@ -485,21 +532,25 @@ function GrowOverviewContent({
       />
 
       <View style={styles.quickRow}>
-        <Link href={`${basePath}/logs/new?growId=${encodeURIComponent(growId)}`} asChild>
-          <Pressable style={styles.action}>
-            <Text style={styles.actionText}>+ Journal Entry</Text>
-          </Pressable>
-        </Link>
+        {!personalWorkflow ? (
+          <Link href={`${basePath}/logs/new?growId=${encodeURIComponent(growId)}`} asChild>
+            <Pressable style={styles.action}>
+              <Text style={styles.actionText}>+ Journal Entry</Text>
+            </Pressable>
+          </Link>
+        ) : null}
         <Link href={`${basePath}/grows/${growId}/tools`} asChild>
           <Pressable style={styles.action}>
             <Text style={styles.actionText}>Grow Intelligence</Text>
           </Pressable>
         </Link>
-        <Link href={`${basePath}/grows/${growId}/tasks`} asChild>
-          <Pressable style={styles.action}>
-            <Text style={styles.actionText}>Add Task</Text>
-          </Pressable>
-        </Link>
+        {!personalWorkflow ? (
+          <Link href={`${basePath}/grows/${growId}/tasks`} asChild>
+            <Pressable style={styles.action}>
+              <Text style={styles.actionText}>Add Task</Text>
+            </Pressable>
+          </Link>
+        ) : null}
         <Link
           href={`${basePath}/tools/integrations?growId=${encodeURIComponent(growId)}`}
           asChild
@@ -508,14 +559,16 @@ function GrowOverviewContent({
             <Text style={styles.actionText}>Data Integrations</Text>
           </Pressable>
         </Link>
-        <Link
-          href={`${basePath}/tools/${basePath === "/home/commercial" ? "report" : "pdf-export"}?growId=${encodeURIComponent(growId)}`}
-          asChild
-        >
-          <Pressable style={styles.action}>
-            <Text style={styles.actionText}>Export Report</Text>
-          </Pressable>
-        </Link>
+        {!personalWorkflow ? (
+          <Link
+            href={`${basePath}/tools/${basePath === "/home/commercial" ? "report" : "pdf-export"}?growId=${encodeURIComponent(growId)}`}
+            asChild
+          >
+            <Pressable style={styles.action}>
+              <Text style={styles.actionText}>Export Report</Text>
+            </Pressable>
+          </Link>
+        ) : null}
         <Link href={shareGrowHref(grow, growId, basePath) as any} asChild>
           <Pressable style={styles.action} accessibilityLabel="Share grow to forum">
             <Text style={styles.actionText}>Share Grow</Text>

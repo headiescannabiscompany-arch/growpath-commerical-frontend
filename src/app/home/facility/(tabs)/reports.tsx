@@ -208,6 +208,7 @@ function FacilityReportsContent() {
   const [report, setReport] = useState<FacilityReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [showExternalReporting, setShowExternalReporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportFeedback, setExportFeedback] = useState("");
   const [exportSummary, setExportSummary] = useState<ExportSummary | null>(null);
@@ -368,11 +369,15 @@ function FacilityReportsContent() {
         {error ? <InlineError error={error} /> : null}
 
         <View style={styles.headerRow}>
-          <View>
+          <View style={styles.headerCopy}>
             <Text accessibilityRole="header" aria-level={1} style={styles.h1}>
               Facility Reports
             </Text>
-            <Text style={styles.muted}>Summary from the facility reports endpoint.</Text>
+            <Text style={styles.muted}>
+              {canExportCompliance
+                ? "Download evidence JSON for internal review. Filing is separate."
+                : "Review activity in this Facility."}
+            </Text>
           </View>
           <View style={styles.actions}>
             <Pressable
@@ -404,12 +409,50 @@ function FacilityReportsContent() {
                 onPress={exportCompliancePacket}
               >
                 <Text style={styles.buttonText}>
-                  {exporting ? "Exporting..." : "Export"}
+                  {exporting ? "Exporting..." : "Export compliance packet"}
                 </Text>
               </Pressable>
             ) : null}
           </View>
         </View>
+        {facilityId && canExportCompliance && !readFailed ? (
+          <View style={styles.card}>
+            <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>Review records before exporting</Text>
+            <Text style={styles.muted}>Check the selected Facility’s plants and compliance records before downloading the evidence packet.</Text>
+            <View style={styles.nextActions}>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() => router.push("/home/facility/plants")}
+              >
+                <Text style={styles.secondaryButtonText}>Review plants</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() => router.push("/home/facility/compliance")}
+              >
+                <Text style={styles.secondaryButtonText}>Review compliance records</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showExternalReporting }}
+                aria-expanded={showExternalReporting}
+                style={styles.secondaryButton}
+                onPress={() => setShowExternalReporting(value => !value)}
+              >
+                <Text style={styles.secondaryButtonText}>External reporting options</Text>
+              </Pressable>
+            </View>
+            {showExternalReporting ? (
+              <Text style={styles.muted}>
+                Download the evidence JSON for internal review. For a required filing,
+                use the official reporting system and the format it specifies. This
+                page downloads the packet and leaves submission to you.
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         {exportFeedback ? (
           <Text accessibilityLiveRegion="polite" style={styles.success}>
             {exportFeedback}
@@ -660,7 +703,9 @@ function FacilityReportsContent() {
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     container: { padding: 16, paddingBottom: 32 },
+    headerCopy: { flexBasis: 260, flexGrow: 1, flexShrink: 1, minWidth: 0 },
     headerRow: {
+      flexWrap: "wrap",
       alignItems: "flex-start",
       flexDirection: "row",
       gap: 12,
@@ -670,6 +715,7 @@ const createStyles = (palette: ThemePalette) =>
     h1: { color: palette.text, fontSize: 22, fontWeight: "900", marginBottom: 4 },
     muted: { color: palette.textMuted },
     button: {
+      maxWidth: "100%",
       backgroundColor: palette.accent,
       borderRadius: radius.card,
       paddingHorizontal: 12,
@@ -678,10 +724,11 @@ const createStyles = (palette: ThemePalette) =>
     buttonDisabled: { opacity: 0.6 },
     buttonText: { color: palette.accentText, fontWeight: "900" },
     actions: {
+      maxWidth: "100%",
       flexDirection: "row",
       flexWrap: "wrap",
       gap: 8,
-      justifyContent: "flex-end"
+      justifyContent: "flex-start"
     },
     success: { color: palette.success, fontWeight: "800", marginBottom: 8 },
     exportHeader: {
