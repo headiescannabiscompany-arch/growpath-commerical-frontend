@@ -53,6 +53,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "website-grow-records-assistant-draft",
       "website-personal-assistant-multiline",
       "website-checkout-return-billing",
       "website-order-status-recovery",
@@ -88,7 +89,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 16, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 17, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -752,7 +753,7 @@ describe("public Updates page", () => {
       ["Not started", 3],
       ["On pause", 0],
       ["Working on it", 9],
-      ["Done", 102]
+      ["Done", 103]
     ]);
     const history = PUBLIC_UPDATE_GROUPS.flatMap(updateGroupSections);
     const ids = (id: string) =>
@@ -766,7 +767,7 @@ describe("public Updates page", () => {
       "final-web-acceptance", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
       "recovery-release", "timeline-improvements"
     ]);
-    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(114);
+    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(115);
     expect(PUBLIC_UPDATE_GROUPS.filter(item => item.status === "complete")).toHaveLength(4);
     expect(PUBLIC_UPDATE_GROUPS).toHaveLength(14);
   });
@@ -788,7 +789,7 @@ describe("public Updates page", () => {
     const beforeDone = checkoutNotes().length;
     const composerNotes = () => screen.queryAllByRole("button", { name: "Keep report rows when pasting into Personal Assistant" });
     const beforeComposer = composerNotes().length;
-    choose("Done, 102 updates");
+    choose("Done, 103 updates");
     expect(checkoutNotes()).toHaveLength(beforeDone + 1);
     expect(composerNotes()).toHaveLength(beforeComposer + 1);
     expect(screen.queryByText(/These offline features are not released/)).toBeNull();
@@ -1018,6 +1019,29 @@ describe("public Updates page", () => {
     );
   });
 
+  it("shows the website grow draft in Done only after release and keeps Assistant partial", () => {
+    const today = new Date(2026, 11, 17, 12);
+    const prior = new Date(2026, 11, 16, 12);
+    const [note, earlier] = recentPublicReleases(today);
+    expect(note).toEqual({
+      id: "website-grow-records-assistant-draft",
+      title: "Review a grow before asking the Assistant",
+      date: "December 17, 2026",
+      dateLabel: "Released",
+      summary:
+        "On the website, open Grow records to add a Journal entry, review tasks or the timeline, or export a report. Choose Draft an AI grow check to open a question with that grow selected. You can edit it before choosing Send."
+    });
+    expect(earlier.id).toBe("website-personal-assistant-multiline");
+    expect(recentPublicReleases(prior).some(entry => entry.id === note.id)).toBe(false);
+    const assistant = PUBLIC_UPDATE_GROUPS.find(group => group.id === "assistant")!;
+    expect(assistant.status).toBe("partial");
+    expect(PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(note.id))).toEqual([assistant]);
+    const done = updateGroupSections(assistant).find(section => section.id === "live")!;
+    expect(done.title).toBe("Done");
+    expect(done.entries.slice(0, 2)).toEqual([note, earlier]);
+    expect(latestGroupRelease(assistant, today)).toBe(note.date);
+  });
+
   it("records the website Personal Assistant composer in Done history", () => {
     const today = new Date(2026, 11, 16, 12);
     const prior = new Date(today);
@@ -1113,6 +1137,7 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "website-grow-records-assistant-draft",
       "website-personal-assistant-multiline",
       "website-checkout-return-billing",
       "website-order-status-recovery",

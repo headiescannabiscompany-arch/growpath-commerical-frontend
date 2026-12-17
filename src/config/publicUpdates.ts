@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 16, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 17, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "website-grow-records-assistant-draft",
+        title: "Review a grow before asking the Assistant",
+        date: "December 17, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, open Grow records to add a Journal entry, review tasks or the timeline, or export a report. Choose Draft an AI grow check to open a question with that grow selected. You can edit it before choosing Send."
+      },
       {
         id: "website-personal-assistant-multiline",
         title: "Keep report rows when pasting into Personal Assistant",
