@@ -60,8 +60,12 @@ describe("batched Jest CI runner", () => {
     expect(source).toContain("if (result.stdout) process.stdout.write(result.stdout)");
   });
 
-  function simulateRun({ collectFailures = false, statuses = [], listStatus = 0 } = {}) {
-    const exitSignal = {};
+  function simulateRun({
+    collectFailures = false,
+    statuses = [],
+    listStatus = 0,
+    stderr = ""
+  } = {}) {
     const output = [];
     let exitCode = 0;
     let calls = 0;
@@ -75,36 +79,50 @@ describe("batched Jest CI runner", () => {
       if (calls === 1) {
         return { status: listStatus, stdout: JSON.stringify(testPaths), stderr: "" };
       }
-      return { status: statuses[calls - 2] ?? 0, stdout: "", stderr: "" };
+      return { status: statuses[calls - 2] ?? 0, stdout: "", stderr };
     });
-    try {
-      vm.runInNewContext(source, {
-        __dirname: "/repo/scripts",
-        require: (name) => (name === "child_process" ? { spawnSync } : require(name)),
-        console: {
-          log: (message) => output.push(message),
-          error: (message) => output.push(message)
+    // Mirror the CommonJS wrapper so the CLI can return and drain its output.
+    vm.runInNewContext(`(function () {${source}\n})();`, {
+      __dirname: "/repo/scripts",
+      require: (name) => (name === "child_process" ? { spawnSync } : require(name)),
+      console: {
+        log: (message) => output.push(message),
+        error: (message) => output.push(message)
+      },
+      process: {
+        execPath: "node",
+        env: {
+          CI: "true",
+          JEST_CI_BATCH_SIZE: "1",
+          JEST_CI_LANES: "1",
+          JEST_CI_COLLECT_FAILURES: collectFailures ? "1" : "0"
         },
-        process: {
-          execPath: "node",
-          env: {
-            JEST_CI_BATCH_SIZE: "1",
-            JEST_CI_LANES: "1",
-            JEST_CI_COLLECT_FAILURES: collectFailures ? "1" : "0"
-          },
-          stdout: { write: () => {} },
-          stderr: { write: () => {} },
-          exit: (code) => {
-            exitCode = code;
-            throw exitSignal;
-          }
+        stdout: { write: (text) => output.push(text) },
+        stderr: { write: (text) => output.push(text) },
+        set exitCode(code) {
+          exitCode = code;
         }
-      });
-    } catch (error) {
-      if (error !== exitSignal) throw error;
-    }
+      }
+    });
     return { exitCode, calls, output };
   }
+
+  it("keeps CI failure summaries while withholding verbose received values", () => {
+    const result = simulateRun({
+      collectFailures: true,
+      statuses: [1, 0, 2],
+      stderr: [
+        "FAIL two.test.js",
+        "Received: private fixture",
+        "Test Suites: 1 failed, 1 total",
+        "Tests:       1 failed, 1 total"
+      ].join("\n")
+    });
+    expect(result.output).toContain("FAIL two.test.js");
+    expect(result.output).toContain("Tests:       1 failed, 1 total");
+    expect(result.output).toContain("[jest-batches] 2/3 batches failed: 1, 3");
+    expect(result.output.join("\n")).not.toContain("private fixture");
+  });
 
   it("collects solo and regular batch failures but still exits unsuccessfully", () => {
     const result = simulateRun({ collectFailures: true, statuses: [1, 2, 0] });

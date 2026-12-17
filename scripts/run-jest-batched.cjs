@@ -10,6 +10,7 @@ const heapMb = Math.max(1024, Number(process.env.JEST_CI_HEAP_MB || 12288));
 const outputBufferMb = Math.max(8, Number(process.env.JEST_CI_OUTPUT_BUFFER_MB || 64));
 const traceFile = process.env.JEST_CI_TRACE_FILE || "";
 const collectFailures = process.env.JEST_CI_COLLECT_FAILURES === "1";
+const onCI = Boolean(process.env.CI || process.env.GITHUB_ACTIONS);
 const failedBatches = [];
 const soloTestPatterns = [
   "CommercialWorkflowPages.test.tsx",
@@ -23,6 +24,11 @@ function trace(message) {
   fs.appendFileSync(traceFile, `${message}\n`, "utf8");
 }
 
+// Return from the CommonJS entry point and let Node drain both output pipes.
+function finish(code) {
+  process.exitCode = code;
+}
+
 function run(command, args, options = {}) {
   const { echo = true, ...spawnOptions } = options;
   const result = spawnSync(command, args, {
@@ -33,33 +39,63 @@ function run(command, args, options = {}) {
     ...spawnOptions
   });
 
-  if (echo && result.stdout) process.stdout.write(result.stdout);
-  if (echo && result.stderr) process.stderr.write(result.stderr);
+  if (!onCI && echo && result.stdout) process.stdout.write(result.stdout);
+  if (!onCI && echo && result.stderr) process.stderr.write(result.stderr);
   if (result.error) {
-    console.error(
-      `[jest-batches] child process failed: ${result.error.message || result.error}`
-    );
+    const detail = onCI
+      ? result.error.code || "unknown"
+      : result.error.message || result.error;
+    console.error(`[jest-batches] child process failed: ${detail}`);
   }
 
   return result;
 }
 
-function reportBatchFailure(result, label) {
-  if (result.stdout) process.stdout.write(result.stdout);
-  if (result.stderr) process.stderr.write(result.stderr);
+function reportBatchFailure(result, label, tests = []) {
   console.error(
     `[jest-batches] ${label} failed ` +
       `(status=${String(result.status)}, signal=${String(result.signal || "none")})`
   );
+  if (!onCI) {
+    if (result.stdout) process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
+    return;
+  }
+
+  // Received values can include entire source files or private fixture data.
+  // Only publish known test paths and numeric Jest summaries.
+  const report = String(result.stderr || "").replace(/\x1b\[[0-9;]*m/g, "");
+  const paths = tests.slice(0, 10).map((test) => {
+    const file = path.relative(root, test).replace(/\\/g, "/");
+    return /^[\w./-]{1,160}\.(test|spec)\.[jt]sx?$/.test(file) && !file.startsWith("../")
+      ? file
+      : "(path omitted)";
+  });
+  if (paths.length) {
+    console.error(`[jest-batches] ${label} files: ${paths.join(", ")}`);
+    const failed = new Set();
+    for (const [, file] of report.matchAll(/^FAIL +(\S+)/gm)) {
+      if (paths.includes(file)) failed.add(file);
+    }
+    for (const file of failed) console.error(`FAIL ${file}`);
+  }
+  for (const kind of ["Test Suites", "Tests"]) {
+    const counts = report.match(
+      new RegExp(
+        `^${kind}: {1,12}(?:\\d{1,9} (?:failed|skipped|todo|passed), ){0,4}\\d{1,9} total$`,
+        "m"
+      )
+    );
+    if (counts) console.error(counts[0]);
+  }
 }
 
 const listResult = run(process.execPath, [jestBin, "--listTests", "--json"], {
   echo: false
 });
 if (listResult.status !== 0) {
-  if (listResult.stdout) process.stdout.write(listResult.stdout);
-  if (listResult.stderr) process.stderr.write(listResult.stderr);
-  process.exit(listResult.status || 1);
+  reportBatchFailure(listResult, "test discovery");
+  return finish(listResult.status || 1);
 }
 
 let tests;
@@ -67,13 +103,13 @@ try {
   tests = JSON.parse(String(listResult.stdout || "[]").trim() || "[]");
 } catch (error) {
   console.error("Failed to parse Jest test list.");
-  console.error(error);
-  process.exit(1);
+  if (!onCI) console.error(error);
+  return finish(1);
 }
 
 if (!Array.isArray(tests) || tests.length === 0) {
   console.log("No Jest tests found.");
-  process.exit(0);
+  return finish(0);
 }
 
 if (traceFile) {
@@ -127,7 +163,7 @@ for (const test of soloTests) {
   );
 
   if (result.status !== 0) {
-    reportBatchFailure(result, `batch ${batchNumber}/${totalBatches}`);
+    reportBatchFailure(result, `batch ${batchNumber}/${totalBatches}`, [test]);
     trace(
       JSON.stringify({
         batchNumber,
@@ -137,7 +173,7 @@ for (const test of soloTests) {
         failed: true
       })
     );
-    if (!collectFailures) process.exit(result.status || 1);
+    if (!collectFailures) return finish(result.status || 1);
     failedBatches.push(batchNumber);
     continue;
   }
@@ -190,7 +226,7 @@ for (let laneIndex = 0; laneIndex < lanes.length; laneIndex++) {
     );
 
     if (result.status !== 0) {
-      reportBatchFailure(result, `batch ${batchNumber}/${totalBatches}`);
+      reportBatchFailure(result, `batch ${batchNumber}/${totalBatches}`, batch);
       trace(
         JSON.stringify({
           batchNumber,
@@ -202,7 +238,7 @@ for (let laneIndex = 0; laneIndex < lanes.length; laneIndex++) {
           failed: true
         })
       );
-      if (!collectFailures) process.exit(result.status || 1);
+      if (!collectFailures) return finish(result.status || 1);
       failedBatches.push(batchNumber);
       continue;
     }
@@ -228,5 +264,5 @@ if (failedBatches.length) {
     `[jest-batches] ${failedBatches.length}/${totalBatches} batches failed: ` +
       failedBatches.join(", ")
   );
-  process.exit(1);
+  process.exitCode = 1;
 }

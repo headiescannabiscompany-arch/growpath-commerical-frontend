@@ -470,11 +470,15 @@ test("06U Commercial author page has a saved-identity, nonpreview, read-ready ou
     path.resolve(__dirname, "../../src/app/home/commercial/courses/[courseId].tsx"),
     "utf8"
   );
-  expect(source).toMatch(
+  const entry = source.match(/<CourseGiftCourseEntry\b[^>]*\/>/)?.[0];
+  expect(entry).toMatch(
     /<CourseGiftCourseEntry[\s\S]*?courseId=\{course\?\.id \|\| course\?\._id\}[\s\S]*?requestedCourseId=\{courseId\}[\s\S]*?mode="creator"/
   );
   expect(source).toContain(
-    "course && !loading && !error && !courseBusy && !learnerPreview"
+    "const ordinaryCourseBusy = saving || addingLesson || publishing || archiving;"
+  );
+  expect(entry).toMatch(
+    /eligible=\{Boolean\(\s*course && !loading && !error && !ordinaryCourseBusy && !learnerPreview\s*\)\}/
   );
   const root = fs.readFileSync(
     path.resolve(__dirname, "../../src/app/_layout.tsx"),

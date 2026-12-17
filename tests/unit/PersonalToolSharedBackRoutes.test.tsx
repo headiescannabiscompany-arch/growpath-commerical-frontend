@@ -14,6 +14,7 @@ const mockCan = jest.fn();
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({}),
+  usePathname: () => "/home/personal/tools/feeding-schedule",
   useRouter: () => ({
     push: jest.fn(),
     replace: jest.fn()

@@ -167,7 +167,7 @@ describe("PublicLandingPage", () => {
 
   it("puts a single founder introduction near the homepage footer without changing the hero", async () => {
     const screen = await render(<PublicLandingPage page="home" />);
-    const mention = "Built by Jay, founder of GrowPathAI.";
+    const mention = "John Collins, who goes by Jay, founded GrowPathAI.";
     const rendered = JSON.stringify(screen.toJSON());
 
     expect(screen.getAllByText(mention)).toHaveLength(1);

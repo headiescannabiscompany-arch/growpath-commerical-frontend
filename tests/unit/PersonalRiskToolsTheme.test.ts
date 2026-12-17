@@ -59,7 +59,7 @@ describe("Personal risk tool active palettes", () => {
     expect(ipmScout.evidenceGuidance.color).toBe(palette.textMuted);
   });
 
-  it("keeps all 122 active risk-tool fields and source colors palette-aware", () => {
+  it("keeps all 123 active risk-tool fields and source colors palette-aware", () => {
     const sources = SOURCE_FILES.map((file) =>
       fs.readFileSync(path.join(process.cwd(), file), "utf8")
     );
@@ -71,8 +71,8 @@ describe("Personal risk tool active palettes", () => {
       "utf8"
     );
 
-    expect(sources.map(fieldCount)).toEqual([15, 24, 67, 16]);
-    expect(sources.map(fieldCount).reduce((sum, count) => sum + count, 0)).toBe(122);
+    expect(sources.map(fieldCount)).toEqual([15, 24, 68, 16]);
+    expect(sources.map(fieldCount).reduce((sum, count) => sum + count, 0)).toBe(123);
 
     expect(backendSource).toContain("placeholderTextColor={palette.textMuted}");
     expect(backendSource).toContain("selectionColor={palette.accent}");
