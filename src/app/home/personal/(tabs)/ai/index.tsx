@@ -666,7 +666,7 @@ function AiWorkspace({
     [initialGrowId, initialPrompt, workspaceType]
   );
   const [handledLink, setHandledLink] = useState(linkedDraft);
-  const [pendingLink, setPendingLink] = useState<typeof linkedDraft>(null);
+  const [pendingGrowDraft, setPendingGrowDraft] = useState<{ growId: string; prompt?: string } | null>(null);
   const previouslyLinked = useRef(Boolean(linkedDraft));
   const activeFacilityId = facilityId || firstQueryValue(params.facilityId);
   const facilityPreset =
@@ -713,9 +713,9 @@ function AiWorkspace({
   );
 
   const multilineComposer = Platform.OS === "web" && workspaceType === "personal";
-  const preparingLinkedGrow = Boolean(linkedDraft &&
-    (linkedDraft !== handledLink || (linkedDraft.growId === selectedGrowId && !context)));
-  const canSend = draft.trim().length > 0 && !sending && !pendingLink && !preparingLinkedGrow;
+  const preparingGrow = workspaceType === "personal" && Boolean(selectedGrowId) && !context;
+  const canSend = draft.trim().length > 0 && !sending && !pendingGrowDraft &&
+    linkedDraft === handledLink && !preparingGrow;
 
   const resetConversation = useCallback(() => {
     setMessages([
@@ -735,22 +735,22 @@ function AiWorkspace({
     setFeedingHandoff(null);
   }, [defaultAssistantMessage, facilityPreset?.intro]);
 
-  const openLinkedDraft = useCallback((link: NonNullable<typeof linkedDraft>) => {
-    if (link.growId !== selectedGrowId) {
+  const openGrowDraft = useCallback(({ growId, prompt }: NonNullable<typeof pendingGrowDraft>) => {
+    if (growId !== selectedGrowId) {
       reviewView.active = false;
       setContext(null);
-      setSelectedGrowId(link.growId);
+      setSelectedGrowId(growId);
     }
     setEvidenceAssets([]);
-    setDraft(link.prompt);
+    if (prompt !== undefined) setDraft(prompt);
     resetConversation();
-    setPendingLink(null);
+    setPendingGrowDraft(null);
   }, [resetConversation, reviewView, selectedGrowId]);
 
   useLayoutEffect(() => {
     if (linkedDraft === handledLink) return;
     setHandledLink(linkedDraft);
-    setPendingLink(null);
+    setPendingGrowDraft(null);
     if (!linkedDraft || (linkedDraft.growId === selectedGrowId && linkedDraft.prompt === handledLink?.prompt)) return;
 
     const hasCurrentWork = sending || messages.length > 1 || conversationId || evidenceAssets.length > 0 ||
@@ -758,12 +758,12 @@ function AiWorkspace({
     const hasManualSelection = handledLink && selectedGrowId !== handledLink.growId &&
       selectedGrowId !== linkedDraft.growId;
     if (hasCurrentWork || hasManualSelection) {
-      setPendingLink(linkedDraft);
+      setPendingGrowDraft(linkedDraft);
     } else {
-      openLinkedDraft(linkedDraft);
+      openGrowDraft(linkedDraft);
     }
   }, [conversationId, draft, evidenceAssets.length, handledLink, linkedDraft, messages.length,
-    openLinkedDraft, selectedGrowId, sending]);
+    openGrowDraft, selectedGrowId, sending]);
 
   useEffect(() => {
     const hadLinkedDraft = previouslyLinked.current;
@@ -1346,6 +1346,27 @@ function AiWorkspace({
     }
   }
 
+  const manualGrowSwitch = pendingGrowDraft?.prompt === undefined;
+  const growDraftChoice = pendingGrowDraft ? (
+    <View style={styles.contextCard}>
+      <Text accessibilityLiveRegion="polite" style={styles.contextText}>
+        {manualGrowSwitch
+          ? `Switch to ${context?.grows.find((grow) => String(grow.id || grow._id) === pendingGrowDraft.growId)?.name || "the selected grow"}? This keeps your unsent question, starts a new conversation and removes the evidence selected for this question.`
+          : "A linked grow question is ready. Starting it clears this view’s question, conversation and selected evidence."}
+      </Text>
+      <Pressable accessibilityRole="button" style={styles.actionButton}
+        onPress={() => setPendingGrowDraft(null)}>
+        <Text style={styles.actionButtonText}>Keep editing here</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" style={styles.actionButton} disabled={sending}
+        accessibilityState={{ disabled: sending }} onPress={() => openGrowDraft(pendingGrowDraft)}>
+        <Text style={styles.actionButtonText}>
+          {manualGrowSwitch ? "Switch grow" : "Start linked grow draft"}
+        </Text>
+      </Pressable>
+    </View>
+  ) : null;
+
   return (
     <View style={styles.container}>
       <ScrollView
@@ -1574,6 +1595,14 @@ function AiWorkspace({
                       aria-checked={active}
                       onPress={() => {
                         if (id === selectedGrowId) return;
+                        if (workspaceType === "personal") {
+                          if (sending || messages.length > 1 || conversationId || evidenceAssets.length > 0) {
+                            setPendingGrowDraft({ growId: id });
+                          } else {
+                            openGrowDraft({ growId: id });
+                          }
+                          return;
+                        }
                         reviewView.active = false;
                         setContext(null);
                         setSelectedGrowId(id);
@@ -1606,6 +1635,7 @@ function AiWorkspace({
                 <Text style={styles.actionButtonText}>Build your first grow</Text>
               </Pressable>
             )}
+            {manualGrowSwitch ? growDraftChoice : null}
           </View>
         )}
         {workspaceType !== "facility" ? (
@@ -1813,24 +1843,10 @@ function AiWorkspace({
 
         <PersonalFeedPlacement placement="bottom" routeKey="personal_ai" longContent />
         <View style={styles.composer} testID="ai-assistant-composer">
-          {pendingLink ? (
-            <View style={styles.contextCard}>
-              <Text accessibilityLiveRegion="polite" style={styles.contextText}>
-                A linked grow question is ready. Starting it clears this view’s question,
-                conversation and selected evidence.
-              </Text>
-              <Pressable accessibilityRole="button" style={styles.actionButton}
-                onPress={() => setPendingLink(null)}>
-                <Text style={styles.actionButtonText}>Keep editing here</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" style={styles.actionButton} disabled={sending}
-                accessibilityState={{ disabled: sending }} onPress={() => openLinkedDraft(pendingLink)}>
-                <Text style={styles.actionButtonText}>Start linked grow draft</Text>
-              </Pressable>
-            </View>
-          ) : preparingLinkedGrow ? (
+          {!manualGrowSwitch ? growDraftChoice : null}
+          {preparingGrow ? (
             <Text accessibilityLiveRegion="polite" style={styles.contextText}>
-              Loading records for the linked grow…
+              Loading records for the selected grow…
             </Text>
           ) : null}
           <Text style={styles.creditNotice}>
@@ -1839,6 +1855,7 @@ function AiWorkspace({
             use a credit.
           </Text>
           <MediaEvidencePicker
+            key={workspaceType === "personal" ? selectedGrowId : workspaceType}
             aiUsable
             titleHeadingLevel={2}
             maxPhotos={10}
@@ -1857,7 +1874,9 @@ function AiWorkspace({
               workspaceType === "facility" ? activeFacilityId || undefined : undefined
             }
             value={evidenceAssets}
-            onChange={setEvidenceAssets}
+            onChange={(assets) => {
+              if (reviewView.active) setEvidenceAssets(assets);
+            }}
           />
           <View style={styles.quickQuestionSection}>
             <Text
