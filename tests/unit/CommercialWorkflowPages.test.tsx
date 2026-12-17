@@ -1313,7 +1313,10 @@ describe("commercial workflow pages", () => {
     expect(screen.queryByText("Open Communities")).toBeNull();
     expect(screen.getByText("Turn answers into support content")).toBeTruthy();
     expect(screen.getByText("Forum / Q&A discovery")).toBeTruthy();
-    expect(screen.getByText("Create linked campaign")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Feed" }).props.testID).toBe(
+      mockWorkflowLinkMarker("/home/commercial/feed")
+    );
+    expect(screen.queryByText("Create linked campaign")).toBeNull();
     expect(screen.getByText("Public Store Directory")).toBeTruthy();
     await waitFor(() => expect(screen.getByText("How to use Bloom Mix")).toBeTruthy());
     expect(screen.getByText(/evidence run trial-1/)).toBeTruthy();

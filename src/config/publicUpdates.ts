@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 15, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 16, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,38 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "website-personal-assistant-multiline",
+        title: "Keep report rows when pasting into Personal Assistant",
+        date: "December 16, 2026",
+        dateLabel: "Released",
+        summary:
+          "In the Personal Assistant on the website, paste a report with its rows intact. Press Enter for a new line, then choose Send when you’re ready."
+      },
+      {
+        id: "website-checkout-return-billing",
+        title: "Check your plan after checkout",
+        date: "December 16, 2026",
+        dateLabel: "Released",
+        summary:
+          "When you return from Stripe to Offers on the website while signed in, choose “Check my plan in Billing” to see your current plan before trying checkout again."
+      },
+      {
+        id: "website-order-status-recovery",
+        title: "Check an order after a connection problem",
+        date: "December 16, 2026",
+        dateLabel: "Released",
+        summary:
+          "If the website loses the reply to a fulfillment change, the order shows “Status unconfirmed.” Select “Check order status” to see what saved before making another change."
+      },
+      {
+        id: "website-timeline-phone-downloads",
+        title: "Read downloaded timelines on a phone",
+        date: "December 16, 2026",
+        dateLabel: "Released",
+        summary:
+          "In Timeline HTML downloads from the website, long labels wrap and photos fit inside their cards on narrow screens."
+      },
       {
         id: "course-media-replacement-detachment",
         title: "Replace and detach course videos reliably",
@@ -71,6 +103,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
         dateLabel: "Released",
         summary:
           "On the website, Commercial sellers can now choose any listed product line by name, including lines beyond the first four. Saving a plan does not publish a Feed campaign. Product Lines explains how to add products to a draft collection."
+      },
+      {
+        id: "website-discovery-community-links",
+        title: "Open Nature from Home and Feed from Brand Forum",
+        date: "December 15, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, select a marker on the Personal Home globe to open Nature and browse published observations. In Commercial Brand Forum / Q&A, Open Feed takes you to Feed / Campaigns without creating a campaign."
       },
       {
         id: "product-label-clearing",
@@ -810,10 +850,10 @@ export const PUBLIC_UPDATE_SECTIONS = [
       {
         id: "offline-journal-drafts",
         title: "Keep journal drafts when you are offline",
-        date: "December 5, 2026",
+        date: "December 16, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "Work in testing includes keeping Personal Journal text and photo drafts on the device and sending queued text after reconnection. These offline features are not released."
+          "We’re testing how Personal Journal text and photo drafts stay on your device and reopen after you reconnect. These offline features are not released."
       },
       {
         id: "account-deletion-follow-up",
@@ -840,12 +880,20 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "The recovery improvements have passed automated checks and staging verification. Production integration, a fresh backup and isolated restore check, and release verification remain unfinished. Staging success is not a live release; completed tests are not being listed as unfinished features."
       },
       {
-        id: "final-web-acceptance",
-        title: "Final web and operational checks",
-        date: "December 5, 2026",
+        id: "timeline-improvements",
+        title: "Journal dates and sharing from a phone",
+        date: "December 16, 2026",
         dateLabel: "Progress reviewed",
         summary:
-          "Remaining product work comes first, followed by final checks for navigation, accessibility, permissions, sharing and exports across the app. The broader review and final operational checks remain in progress. App-store releases follow that work."
+          "We’re checking other reported date mismatches, how PDFs show a saved Journal date and how sharing works on phones. These checks are separate from the released calendar-date and layout fixes in HTML downloads."
+      },
+      {
+        id: "final-web-acceptance",
+        title: "Website review and mobile checks",
+        date: "December 16, 2026",
+        dateLabel: "Progress reviewed",
+        summary:
+          "The website review covered navigation, accessibility and role-specific screens. Those checks are complete. We still need to verify permissions, sharing and offline drafts on Android and iPhone before store submission."
       }
     ]
   },
@@ -856,20 +904,12 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No planned updates are currently listed.",
     entries: [
       {
-        id: "timeline-improvements",
-        title: "Timeline and journal follow-up checks",
-        date: "September 22, 2026",
-        dateLabel: "Plan reviewed",
-        summary:
-          "Investigate reported calendar-date mismatches and finish checks for longer timelines and additional sharing destinations. These follow-up checks are separate from the released visual-story, photo, and creation-screen updates."
-      },
-      {
         id: "store-discovery-review",
         title: "Further storefront experience improvements",
-        date: "September 22, 2026",
+        date: "December 16, 2026",
         dateLabel: "Plan reviewed",
         summary:
-          "After the focused browsing and catalog fixes, review the broader shopping and seller journeys, collection organization, and campaign clarity. Any larger layout changes require separate approval and will be ordered against course gifting by estimated effort."
+          "A broader storefront layout review is planned for later. The existing product-line picker and campaign guidance are already available on the website."
       }
     ]
   },
@@ -883,10 +923,10 @@ export const PUBLIC_UPDATE_SECTIONS = [
       {
         id: "live-native-backstage",
         title: "Join a Live and wait backstage inside GrowPath",
-        date: "November 22, 2026",
+        date: "December 16, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "In private rehearsals with generated media, we verified that hosts could stop talkback and play a guest's audio and video after admission. We confirmed that every media session created for the playback rehearsal closed or expired. Backstage is still in development and unavailable to customers. Staging, physical-device and six-person checks are still pending."
+          "Backstage is in testing and unavailable to customers. Joining the guest queue worked in a rehearsal. Guest audio, video, session cleanup, physical-device and six-person checks are still pending."
       },
       {
         id: "live-host-safety",

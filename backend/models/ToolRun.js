@@ -51,7 +51,7 @@ const ToolRunSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-ToolRunSchema.pre("validate", function normalizeAliases(next) {
+ToolRunSchema.pre("validate", function normalizeAliases() {
   this.toolType = this.toolType || this.toolName;
   this.toolName = this.toolName || this.toolType;
   this.inputs =
@@ -95,7 +95,6 @@ ToolRunSchema.pre("validate", function normalizeAliases(next) {
       recommendations: this.recommendations || []
     };
   }
-  next();
 });
 
 module.exports = mongoose.model("ToolRun", ToolRunSchema);

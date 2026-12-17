@@ -457,7 +457,7 @@ export default function CommercialCommunityRoute() {
           Optionally turn strong answers into feed campaigns or course lessons
         </Text>
         <View style={styles.actions}>
-          <ActionLink href="/home/commercial/feed" label="Create linked campaign" />
+          <ActionLink href="/home/commercial/feed" label="Open Feed" />
           <ActionLink href="/home/commercial/courses" label="Create course lesson" />
         </View>
       </AppCard>

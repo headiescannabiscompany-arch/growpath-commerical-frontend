@@ -62,7 +62,7 @@ GrowpathModuleRecordSchema.index({ userId: 1, growId: 1, createdAt: -1 });
 GrowpathModuleRecordSchema.index({ userId: 1, plantId: 1, createdAt: -1 });
 GrowpathModuleRecordSchema.index({ userId: 1, linkedToolRunId: 1 });
 
-GrowpathModuleRecordSchema.pre("validate", function normalize(next) {
+GrowpathModuleRecordSchema.pre("validate", function normalize() {
   this.title = String(this.title || this.recordType || "GrowPath module record").trim();
   this.status = String(this.status || "active");
   this.schemaVersion = Number.isFinite(Number(this.schemaVersion))
@@ -86,7 +86,6 @@ GrowpathModuleRecordSchema.pre("validate", function normalize(next) {
       sourceIds: this.sourceIds || []
     };
   }
-  next();
 });
 
 module.exports = mongoose.model("GrowpathModuleRecord", GrowpathModuleRecordSchema);

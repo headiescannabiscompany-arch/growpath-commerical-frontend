@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { useFocusEffect } from "expo-router/react-navigation";
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { getDiagnosisHistory } from "@/api/diagnose";
@@ -47,6 +47,7 @@ function alertSeverityStyle(
 }
 
 export default function PersonalHomeTab() {
+  const router = useRouter();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createPersonalHomeStyles(palette), [palette]);
   const auth = useAuth();
@@ -512,8 +513,8 @@ export default function PersonalHomeTab() {
             {globeVisible ? (
               <FieldObservationGlobe
                 observations={globeObservations}
-                onSelectObservations={() => {}}
-                onViewportChange={() => {}}
+                opensNature
+                onSelectObservations={() => router.push("/field-observations")}
               />
             ) : null}
           </View>

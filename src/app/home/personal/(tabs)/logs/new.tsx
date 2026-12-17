@@ -293,8 +293,16 @@ function JournalForm({
   }, [deviceDraftScope]);
 
   const canDiscard = Boolean(
-    deviceDraftScope && deviceDraft && verifiedJournalSession && deviceDraftReady &&
-    receiptReady && !unconfirmed && !checkingSave && !saving && !queueing && !deviceDraftBusy
+    deviceDraftScope &&
+    deviceDraft &&
+    verifiedJournalSession &&
+    deviceDraftReady &&
+    receiptReady &&
+    !unconfirmed &&
+    !checkingSave &&
+    !saving &&
+    !queueing &&
+    !deviceDraftBusy
   );
 
   useEffect(() => {
@@ -303,10 +311,17 @@ function JournalForm({
 
   async function confirmDiscard() {
     if (
-      !canDiscard || !deviceDraftScope || !discardTarget || deviceDraft !== discardTarget ||
-      !mounted.current || !journalSession.current || requestKey.current ||
-      saveInFlight.current || writingDeviceDraft.current
-    ) return;
+      !canDiscard ||
+      !deviceDraftScope ||
+      !discardTarget ||
+      deviceDraft !== discardTarget ||
+      !mounted.current ||
+      !journalSession.current ||
+      requestKey.current ||
+      saveInFlight.current ||
+      writingDeviceDraft.current
+    )
+      return;
 
     writingDeviceDraft.current = true;
     setDeviceDraftBusy(true);
@@ -1335,11 +1350,16 @@ function JournalForm({
             {deviceDraft && verifiedJournalSession && !unconfirmed ? (
               discardTarget === deviceDraft ? (
                 <View style={styles.discardPanel}>
-                  <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.label}>
+                  <Text
+                    accessibilityRole="header"
+                    accessibilityLiveRegion="polite"
+                    style={styles.label}
+                  >
                     Discard this text draft?
                   </Text>
                   <Text style={styles.subtitle}>
-                    {discardTarget.title.trim() || "Untitled draft"} · {discardTarget.date}
+                    {discardTarget.title.trim() || "Untitled draft"} ·{" "}
+                    {discardTarget.date}
                   </Text>
                   <Text style={styles.helper}>
                     This removes only the saved text on this device. Your current form,
@@ -1356,7 +1376,11 @@ function JournalForm({
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
-                      style={[styles.secondaryButton, styles.draftAction, styles.discardBorder]}
+                      style={[
+                        styles.secondaryButton,
+                        styles.draftAction,
+                        styles.discardBorder
+                      ]}
                       disabled={!canDiscard}
                       onPress={() => void confirmDiscard()}
                     >
@@ -1369,7 +1393,11 @@ function JournalForm({
               ) : (
                 <Pressable
                   accessibilityRole="button"
-                  style={[styles.secondaryButton, styles.draftAction, styles.discardBorder]}
+                  style={[
+                    styles.secondaryButton,
+                    styles.draftAction,
+                    styles.discardBorder
+                  ]}
                   disabled={!canDiscard}
                   onPress={() => {
                     setDeviceDraftNotice("");

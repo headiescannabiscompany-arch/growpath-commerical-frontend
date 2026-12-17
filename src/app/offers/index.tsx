@@ -367,14 +367,14 @@ export default function Offers() {
     handledCheckoutResultRef.current = subscriptionResult;
 
     if (subscriptionResult === "success") {
-      setFeedbackTone("success");
+      setFeedbackTone("info");
       setFeedback(
-        "Stripe checkout completed. GrowPath is refreshing your plan. If access does not update yet, reload in a moment."
+        "You’re back from Stripe. Your plan may take a moment to update. Check Billing before starting another checkout."
       );
       void auth.retryMe().catch(() => {
         setFeedbackTone("error");
         setFeedback(
-          "Stripe checkout completed, but GrowPath could not refresh the plan yet. Reload in a moment or open Account Profile."
+          "GrowPath couldn’t refresh your plan. Check Billing before starting another checkout."
         );
       });
       return;
@@ -922,6 +922,16 @@ export default function Offers() {
           >
             {feedback}
           </Text>
+          {subscriptionResult === "success" && authenticated && !giftMode ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Check my plan in Billing"
+              onPress={() => router.push("/account/billing" as any)}
+              style={[styles.helpButton, styles.retryButton]}
+            >
+              <Text style={styles.helpButtonTitle}>Check my plan in Billing</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 

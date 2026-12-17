@@ -41,11 +41,10 @@ TaskSchema.index({ facilityId: 1, status: 1 });
 TaskSchema.index({ createdByUserId: 1, growId: 1, deletedAt: 1, dueAt: 1 });
 
 // Legacy test compatibility: default createdByUserId if missing
-TaskSchema.pre("validate", function (next) {
+TaskSchema.pre("validate", function () {
   if (!this.createdByUserId) {
     this.createdByUserId = this.assignedToUserId || this.userId || null;
   }
-  next();
 });
 
 module.exports = mongoose.model("Task", TaskSchema);

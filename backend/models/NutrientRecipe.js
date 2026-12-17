@@ -38,9 +38,8 @@ const NutrientRecipeSchema = new mongoose.Schema(
 NutrientRecipeSchema.index({ user: 1, rootRecipeId: 1, version: -1 });
 NutrientRecipeSchema.index({ user: 1, growId: 1, active: 1, updatedAt: -1 });
 
-NutrientRecipeSchema.pre("save", function setRoot(next) {
+NutrientRecipeSchema.pre("save", function setRoot() {
   if (!this.rootRecipeId && this._id) this.rootRecipeId = String(this._id);
-  next();
 });
 
 module.exports = mongoose.model("NutrientRecipe", NutrientRecipeSchema);

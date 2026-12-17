@@ -1,21 +1,20 @@
 # Reviewed Public Copies
 
-## Platform operator contact — November 6, 2026 local draft
+## Platform operator and legal notices — December 16, 2026 review
 
-The owner selected the business address already saved in Stripe for a draft
-buyer-facing operator disclosure. The prepared Terms copy names John Collins as
-the current Maryland sole proprietor, gives the selected postal contact and the
-existing monitored legal mailbox, and keeps Interactive Framework Builders LLC
-explicitly planned, not formed. Independent creators supply their own course
-seller details; the platform operator's contact does not establish their identity
-or allocate their tax obligations.
+Triple Bag Genetics, LLC operates GrowPathAI. The owner confirmed that the
+company has operated the service since the first signups and selected the
+mailing address already in the Terms. Preserve that address and the monitored
+legal mailbox. This correction describes the existing operator. It does not
+transfer accounts or establish a new contract date. The Terms revision date
+identifies the copy edit. Confirm the public date before release.
 
-This is an owner-review draft, not publication approval or a released change.
-Never import private Stripe or creator verification fields into public copy
-automatically. A later provider-address change must not silently change the
-reviewed public text. Preserve mandatory-remedy wording and the existing course
-withdrawal link. This copy alone does not complete jurisdiction-specific seller,
-tax, telephone/contact or statutory-invoice requirements and does not enable gifting.
+Keep seller information separate. Independent creators supply their own
+course seller details. Preserve customer remedies and the course withdrawal
+link. Never import private provider or creator verification fields into
+public copy automatically. A later provider address change requires a
+separate review. This wording does not determine tax obligations or enable
+course gifting.
 
 ## Founder and product attribution — December 15, 2026
 

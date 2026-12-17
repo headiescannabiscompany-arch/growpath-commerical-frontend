@@ -131,9 +131,14 @@ type Props = {
   observations: FieldObservation[];
   selectedObservationId?: string;
   onSelectObservations: (observationIds: string[]) => void;
-  onViewportChange: (viewport: FieldObservationViewport | null) => void;
   compact?: boolean;
-};
+} & (
+  | { opensNature: true; onViewportChange?: never }
+  | {
+      opensNature?: false;
+      onViewportChange: (viewport: FieldObservationViewport | null) => void;
+    }
+);
 
 const SOURCE_ID = "growpath-field-observations";
 const CLUSTER_LAYER_ID = "growpath-observation-clusters";
@@ -291,6 +296,7 @@ function viewportFromMap(map: MapLibreMap): FieldObservationViewport | null {
 export default function FieldObservationGlobe({
   observations,
   selectedObservationId,
+  opensNature = false,
   compact = false,
   onSelectObservations,
   onViewportChange
@@ -424,6 +430,7 @@ export default function FieldObservationGlobe({
             button.title = `${count} published ${
               count === 1 ? "observation" : "observations"
             } at this ${group.precision} map place`;
+            if (opensNature) button.title = `Open Nature to explore ${button.title}`;
             button.setAttribute("aria-label", button.title);
             button.addEventListener("click", (event) => {
               event.preventDefault();
@@ -438,7 +445,7 @@ export default function FieldObservationGlobe({
         refreshObservationMarkersRef.current = refreshObservationMarkers;
 
         const emitViewport = () => {
-          onViewportRef.current(viewportFromMap(activeMap));
+          onViewportRef.current?.(viewportFromMap(activeMap));
         };
         const selectPin = (event: any) => {
           const id = String(event.features?.[0]?.properties?.id || "");
@@ -633,7 +640,7 @@ export default function FieldObservationGlobe({
       safelyRemoveMapLibreMap(map, container);
       map = null;
     };
-  }, [centerOnUser, compact]);
+  }, [centerOnUser, compact, opensNature]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -19,7 +19,7 @@ describe("owner-confirmed policy contacts", () => {
     [
       "Terms of Service",
       TermsPage,
-      "November 6, 2026",
+      "December 16, 2026",
       /^For terms, legal, or account notices, contact admin@growpathai\.com\./
     ]
   ] as const)("shows the monitored mailbox on %s", async (title, Page, updated, contactCopy) => {
@@ -30,6 +30,18 @@ describe("owner-confirmed policy contacts", () => {
     expect(screen.queryByText(/legal@growpathai\.com/)).toBeNull();
     expect(screen.getByText(`Last updated: ${updated}`)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+  });
+
+  it("keeps the LLC, notice contacts and independent course sellers distinct", async () => {
+    const screen = await render(<TermsPage />);
+    expect(screen.getByRole("header", { name: "Platform Operator" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Triple Bag Genetics, LLC operates GrowPathAI. The mailing address for business correspondence and legal notices is 14328 Twig Rd, Silver Spring, MD 20905, United States. You can reach us at admin@growpathai.com. Independent creators supply their own seller details for their courses."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/sole proprietor|Interactive Framework Builders/i)).toBeNull();
+    expect(screen.getByText("Withdraw from a course contract / Vertrag widerrufen")).toBeTruthy();
   });
 
   it("customer rights clarification separates payment processing from refund rights", async () => {

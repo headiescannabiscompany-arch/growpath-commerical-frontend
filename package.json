@@ -184,7 +184,7 @@
     "jimp-compact": "^0.16.1",
     "maplibre-gl": "6.4.1",
     "mongodb-memory-server": "^11.2.0",
-    "mongoose": "^7.8.8",
+    "mongoose": "^9.13.6",
     "node-forge": "file:vendor/node-forge-patched",
     "pngjs": "^7.0.0",
     "react": "19.3.0",

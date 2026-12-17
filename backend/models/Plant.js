@@ -73,15 +73,10 @@ const PlantSchema = new mongoose.Schema(
  * - If user exists -> set userId
  * - If userId is an ObjectId -> set user
  */
-PlantSchema.pre("validate", function (next) {
-  try {
-    if (this.user && !this.userId) this.userId = String(this.user);
-    if (!this.user && this.userId && mongoose.isValidObjectId(String(this.userId))) {
-      this.user = new mongoose.Types.ObjectId(String(this.userId));
-    }
-    next();
-  } catch (e) {
-    next(e);
+PlantSchema.pre("validate", function () {
+  if (this.user && !this.userId) this.userId = String(this.user);
+  if (!this.user && this.userId && mongoose.isValidObjectId(String(this.userId))) {
+    this.user = new mongoose.Types.ObjectId(String(this.userId));
   }
 });
 

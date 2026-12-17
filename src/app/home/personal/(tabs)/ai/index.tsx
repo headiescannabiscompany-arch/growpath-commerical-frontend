@@ -1,5 +1,13 @@
 import React, { useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
-import { View, Text, StyleSheet, TextInput, Pressable, ScrollView } from "react-native";
+import {
+  Platform,
+  View,
+  Text,
+  StyleSheet,
+  TextInput,
+  Pressable,
+  ScrollView
+} from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { runTool } from "@/ai/toolRegistry";
 import { listPersonalGrows } from "@/api/grows";
@@ -714,6 +722,7 @@ function AiWorkspace({
     null
   );
 
+  const multilineComposer = Platform.OS === "web" && workspaceType === "personal";
   const canSend = useMemo(() => draft.trim().length > 0 && !sending, [draft, sending]);
 
   useEffect(() => {
@@ -1850,7 +1859,8 @@ function AiWorkspace({
             autoComplete="off"
             textContentType="none"
             importantForAutofill="no"
-            onSubmitEditing={send}
+            multiline={multilineComposer}
+            onSubmitEditing={multilineComposer ? undefined : send}
           />
           <Pressable
             style={[styles.send, { opacity: canSend ? 1 : 0.5 }]}

@@ -133,10 +133,9 @@ const GrowSchema = new mongoose.Schema(
 );
 
 // Normalize writes so either user/userId works consistently
-GrowSchema.pre("validate", function (next) {
+GrowSchema.pre("validate", function () {
   if (!this.userId && this.user) this.userId = String(this.user);
   if (!this.user && this.userId) this.user = String(this.userId);
-  next();
 });
 
 module.exports = mongoose.model("Grow", GrowSchema);

@@ -896,52 +896,104 @@ describe("personal AI screen", () => {
       providerLabel: "GPT-assisted grow review"
     });
 
-    const screen = await render(<AiScreen />);
+    const auth = jest
+      .spyOn(jest.requireMock("@/auth/AuthContext"), "useOptionalAuth")
+      .mockReturnValue({ user: { id: "account" }, token: "synthetic-session" });
+    const storage = jest.requireMock("@react-native-async-storage/async-storage");
+    const receipts = new Map<string, string>();
+    storage.getItem.mockImplementation(async (slot: string) => receipts.get(slot) ?? null);
+    storage.setItem.mockImplementation(async (slot: string, value: string) => {
+      receipts.set(slot, value);
+    });
+    storage.removeItem.mockImplementation(async (slot: string) => {
+      receipts.delete(slot);
+    });
+    const receiptVersion = "personal-task-create-v1";
+    const statusPrefix = "/api/personal/tasks/assistant-save-status/";
+    const createPath = "/api/personal/tasks/assistant-keyed";
+    const taskRequests = () =>
+      mockApiRequest.mock.calls.filter(
+        ([path, options]) => path !== "/api/commercial/feed" || (options?.method ?? "GET") !== "GET"
+      );
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/commercial/feed") return [];
+      if (path.startsWith(statusPrefix)) return { receiptVersion, status: "unconfirmed" };
+      if (path === createPath) {
+        return {
+          success: true,
+          receiptVersion,
+          task: {
+            id: "000000000000000000000022",
+            growId: "grow-1",
+            sourceType: "ai_assistant"
+          }
+        };
+      }
+      throw new Error("Unexpected request in the task confirmation test.");
+    });
 
-    await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
+    try {
+      const screen = await render(<AiScreen />);
 
-    await fireEvent.changeText(
-      screen.getByPlaceholderText("Type here..."),
-      "turn this into a task"
-    );
-    await fireEvent.press(screen.getByText("Send"));
+      await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
 
-    await waitFor(() =>
-      expect(screen.getByText("Drafted actions require confirmation")).toBeTruthy()
-    );
-    await waitFor(() =>
-      expect(screen.getByText("GPT-assisted grow review")).toBeTruthy()
-    );
-    expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
-      expect.objectContaining({
-        growId: "grow-1",
-        conversationId: undefined,
-        evidenceAssetIds: []
-      })
-    );
-    expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+      await fireEvent.changeText(
+        screen.getByPlaceholderText("Type here..."),
+        "turn this into a task"
+      );
+      await fireEvent.press(screen.getByText("Send"));
 
-    await fireEvent.press(screen.getByLabelText("Confirm create_task"));
+      await waitFor(() =>
+        expect(screen.getByText("Drafted actions require confirmation")).toBeTruthy()
+      );
+      await waitFor(() =>
+        expect(screen.getByText("GPT-assisted grow review")).toBeTruthy()
+      );
+      expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
+        expect.objectContaining({
+          growId: "grow-1",
+          conversationId: undefined,
+          evidenceAssetIds: []
+        })
+      );
+      expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+      expect(taskRequests()).toHaveLength(0);
 
-    await waitFor(() =>
-      expect(mockCreatePersonalTask).toHaveBeenCalledWith({
+      await fireEvent.press(screen.getByLabelText("Confirm create_task"));
+
+      expect(await screen.findByText("AI suggested task created.")).toBeTruthy();
+      expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+      expect(taskRequests()).toHaveLength(2);
+      const [[statusPath, statusOptions], [savePath, saveOptions]] =
+        taskRequests();
+      const key = saveOptions.headers["Idempotency-Key"];
+      expect(key).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+      );
+      expect(statusPath).toBe(statusPrefix + key);
+      expect(statusOptions.method ?? "GET").toBe("GET");
+      expect(statusOptions.params).toEqual({ growId: "grow-1", plantId: undefined });
+      expect(savePath).toBe(createPath);
+      expect(saveOptions.method).toBe("POST");
+      expect(saveOptions.body).toStrictEqual({
         growId: "grow-1",
         linkedGrowId: "grow-1",
-        plantId: undefined,
-        linkedPlantId: undefined,
         title: "Check humidity pockets after lights out",
         description: "Inspect dense canopy and corners before the next dark cycle.",
         priority: "high",
-        dueDate: undefined,
         allDay: true,
         calendarType: "ai_assistant_followup",
         sourceStage: "ai_suggested_action",
         sourceType: "ai_assistant",
-        sourceObjectId: "assistant-thread-1",
-        reminderPlan: undefined
-      })
-    );
-    expect(screen.getByText("AI suggested task created.")).toBeTruthy();
+        sourceObjectId: "assistant-thread-1"
+      });
+      expect(receipts.size).toBe(0);
+    } finally {
+      auth.mockRestore();
+      storage.getItem.mockReset();
+      storage.setItem.mockReset();
+      storage.removeItem.mockReset();
+    }
   });
 
   it("loads Commercial grow context without leaking a Personal grow or task", async () => {
