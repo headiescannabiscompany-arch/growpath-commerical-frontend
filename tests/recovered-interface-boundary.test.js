@@ -138,7 +138,7 @@ describe("approved SDK 58 splash migration", () => {
 
   function runGuard({
     baseSha = design,
-    expo = "~58.1.3",
+    expo = "~58.1.4",
     splash = "~58.0.15",
     index = `100644 ${postimage} 0\tapp.json`,
     unstagedDiff = "app.json",

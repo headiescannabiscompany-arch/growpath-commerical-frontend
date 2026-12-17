@@ -4,7 +4,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const SDK58_EXPO_PIN = "~58.1.3";
+const SDK58_EXPO_PIN = "~58.1.4";
 const SDK58_SPLASH_PIN = "~58.0.15";
 const SDK58_DESIGN_SHA = "e7dafb86b721ffc62d81a4a478676e7dba967e80";
 const APPROVED_SPLASH_PREIMAGE = "33903c1921c18d432d5d7956ac692a2892966c2e";

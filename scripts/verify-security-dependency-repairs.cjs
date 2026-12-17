@@ -13,7 +13,7 @@ const readJson = (relative) =>
 const lock = readJson("package-lock.json");
 const pkg = readJson("package.json");
 assert.equal(lock.lockfileVersion, 3);
-assert.equal(pkg.dependencies.expo, "~58.1.3", "Expo SDK must stay at 58");
+assert.equal(pkg.dependencies.expo, "~58.1.4", "Expo SDK must stay at 58");
 assert.equal(pkg.dependencies["react-native"], "0.88.2");
 assert.equal(pkg.devDependencies.jest, "~30.5.2");
 
