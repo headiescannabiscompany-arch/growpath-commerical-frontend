@@ -55,6 +55,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     live: "Public pages explain plan limits, signup, sample journals and Facility features. The founder portrait and story are included. Home and About identify the founder and Triple Bag Genetics, LLC. Guided examples remain labeled synthetic.",
     next: "Collect permissioned grow stories and a real timeline, verify usage counts, and gather genuine outside endorsements. Samples are not customer outcome evidence. Advertising concepts remain unpublished drafts; no paid campaign or expanded tracking has launched.",
     entryIds: [
+      "website-terms-company-information",
       "public-founder-company-information",
       "website-grower-start-and-facility-hardware",
       "website-plan-signup",
@@ -255,6 +256,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     entryIds: [
       "website-maryland-csv-pilot",
       "website-schedule-refresh-workspace",
+      "website-workspace-choice",
       "website-discovery-community-links",
       "website-personal-grows-sign-in",
       "website-navigation-and-draft-controls",

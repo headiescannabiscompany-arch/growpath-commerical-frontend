@@ -57,6 +57,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "On the website, load the remaining readings before saving a result to your Journal or creating an inspection task. Changing rooms or dates clears the previous result. When a reading lacks a dew point, the tool calculates it from temperature and humidity."
       },
       {
+        id: "website-workspace-choice",
+        title: "Choose from your available workspaces",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, the workspace chooser explains your available choices: Personal, Commercial and Facility when available. If Personal is your only available workspace, it opens directly."
+      },
+      {
         id: "website-grow-records-assistant-draft",
         title: "Review a grow before asking the Assistant",
         date: "December 17, 2026",
@@ -95,6 +103,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
         dateLabel: "Released",
         summary:
           "In Timeline HTML downloads from the website, long labels wrap and photos fit inside their cards on narrow screens."
+      },
+      {
+        id: "website-terms-company-information",
+        title: "Updated company information in the Terms of Service",
+        date: "December 16, 2026",
+        dateLabel: "Released",
+        summary:
+          "The website Terms of Service identify Triple Bag Genetics, LLC as the GrowPathAI operator. The Terms list December 16, 2026 as the revision date."
       },
       {
         id: "course-media-replacement-detachment",

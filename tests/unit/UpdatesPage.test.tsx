@@ -56,6 +56,8 @@ describe("public Updates page", () => {
       "website-maryland-csv-pilot",
       "website-schedule-refresh-workspace",
       "website-schedule-calendar",
+      "website-workspace-choice",
+      "website-terms-company-information",
       "website-personal-grows-sign-in",
       "website-personal-plant-activities",
       "website-dew-point-history",
@@ -759,7 +761,7 @@ describe("public Updates page", () => {
       ["Not started", 3],
       ["On pause", 0],
       ["Working on it", 9],
-      ["Done", 109]
+      ["Done", 111]
     ]);
     const history = PUBLIC_UPDATE_GROUPS.flatMap(updateGroupSections);
     const ids = (id: string) =>
@@ -773,7 +775,7 @@ describe("public Updates page", () => {
       "final-web-acceptance", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
       "recovery-release", "timeline-improvements"
     ]);
-    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(121);
+    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(123);
     expect(PUBLIC_UPDATE_GROUPS.filter(item => item.status === "complete")).toHaveLength(4);
     expect(PUBLIC_UPDATE_GROUPS).toHaveLength(14);
   });
@@ -795,7 +797,7 @@ describe("public Updates page", () => {
     const beforeDone = checkoutNotes().length;
     const composerNotes = () => screen.queryAllByRole("button", { name: "Keep report rows when pasting into Personal Assistant" });
     const beforeComposer = composerNotes().length;
-    choose("Done, 109 updates");
+    choose("Done, 111 updates");
     expect(checkoutNotes()).toHaveLength(beforeDone + 1);
     expect(composerNotes()).toHaveLength(beforeComposer + 1);
     expect(screen.queryByText(/These offline features are not released/)).toBeNull();
@@ -1152,6 +1154,8 @@ describe("public Updates page", () => {
       ["website-schedule-calendar", "journals", "partial", "December 20, 2026"],
       ["website-maryland-csv-pilot", "app-review", "progress", "December 20, 2026"],
       ["website-schedule-refresh-workspace", "app-review", "progress", "December 20, 2026"],
+      ["website-workspace-choice", "app-review", "progress", "December 20, 2026"],
+      ["website-terms-company-information", "public-website", "partial", "December 16, 2026"],
       ["website-order-status-recovery", "shopping", "partial", "December 16, 2026"],
       ["website-timeline-phone-downloads", "journals", "partial", "December 16, 2026"],
       ["course-media-replacement-detachment", "courses", "partial", "December 15, 2026"],
@@ -1173,6 +1177,14 @@ describe("public Updates page", () => {
     }
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "app-review")?.next).toContain("Facility records and manual file exports");
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "courses")?.next).toContain("general public document availability and remaining mobile and sharing flows");
+    const workspace = recent.find(entry => entry.id === "website-workspace-choice")!;
+    expect(workspace.summary).toContain("Personal, Commercial and Facility when available");
+    expect(workspace.summary).toContain("If Personal is your only available workspace, it opens directly");
+    expect(workspace.summary).not.toMatch(/grants access|restores your session/i);
+    const terms = recent.find(entry => entry.id === "website-terms-company-information")!;
+    expect(terms.summary).toContain("Triple Bag Genetics, LLC as the GrowPathAI operator");
+    expect(terms.summary).toContain("December 16, 2026 as the revision date");
+    expect(terms.summary).not.toMatch(/transfer|effective date|account deletion/i);
     const order = recent.find(entry => entry.id === "website-order-status-recovery")!;
     expect(order.summary).toContain("Status unconfirmed");
     expect(order.summary).toContain("Check order status");
@@ -1230,11 +1242,13 @@ describe("public Updates page", () => {
       "website-personal-grows-sign-in",
       "website-personal-plant-activities",
       "website-dew-point-history",
+      "website-workspace-choice",
       "website-grow-records-assistant-draft",
       "website-personal-assistant-multiline",
       "website-checkout-return-billing",
       "website-order-status-recovery",
       "website-timeline-phone-downloads",
+      "website-terms-company-information",
       "course-media-replacement-detachment",
       "facility-external-plant-labels",
       "public-feedback-retry",
