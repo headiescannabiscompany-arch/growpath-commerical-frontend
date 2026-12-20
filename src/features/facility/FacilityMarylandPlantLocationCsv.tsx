@@ -15,6 +15,14 @@ import {
   type MarylandCsvValues
 } from "@/utils/metrcMarylandCsv";
 
+const taskNames: Record<MarylandAction, string> = {
+  move: "Move tagged plants",
+  tagged: "Change a tagged plant’s growth phase",
+  immature: "Change an immature batch’s growth phase",
+  manicure: "Record a manicure",
+  harvest: "Record a harvest"
+};
+
 type DraftRow = { id: number; values: MarylandCsvValues };
 
 function newRow(id: number): DraftRow {
@@ -22,9 +30,11 @@ function newRow(id: number): DraftRow {
 }
 
 export default function FacilityMarylandPlantLocationCsv({
-  facilityName
+  facilityName,
+  showTasks = false
 }: {
   facilityName: string;
+  showTasks?: boolean;
 }) {
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
@@ -146,6 +156,29 @@ export default function FacilityMarylandPlantLocationCsv({
           {expanded ? "−" : "+"}
         </Text>
       </Pressable>
+      {showTasks && !expanded && !pending ? (
+        <View style={styles.content}>
+          <Text style={styles.note}>
+            Choose a plant task to prepare a Maryland CSV. Review the file and upload it
+            yourself in Metrc. GrowPath does not submit these records.
+          </Text>
+          <View style={styles.actions}>
+            {marylandActions.map((key) => (
+              <Pressable
+                key={key}
+                accessibilityRole="button"
+                style={styles.button}
+                onPress={() => {
+                  selectAction(key);
+                  setExpanded(true);
+                }}
+              >
+                <Text style={styles.buttonText}>{taskNames[key]}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
       {expanded ? (
         <View style={styles.content}>
           <Text accessibilityRole="header" aria-level={2} style={styles.title}>

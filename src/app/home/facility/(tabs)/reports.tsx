@@ -484,6 +484,17 @@ function FacilityReportsContent() {
             ) : null}
           </View>
         ) : null}
+        {canPrepareMarylandCsv ? (
+          <FacilityMarylandPlantLocationCsv
+            showTasks={showExternalReporting}
+            facilityName={
+              selectedFacilityName && selectedFacilityName !== facilityId
+                ? selectedFacilityName
+                : "Selected Facility"
+            }
+          />
+        ) : null}
+
         {exportFeedback ? (
           <Text accessibilityLiveRegion="polite" style={styles.success}>
             {exportFeedback}
@@ -624,16 +635,6 @@ function FacilityReportsContent() {
               </View>
             ) : null}
           </View>
-        ) : null}
-
-        {canPrepareMarylandCsv ? (
-          <FacilityMarylandPlantLocationCsv
-            facilityName={
-              selectedFacilityName && selectedFacilityName !== facilityId
-                ? selectedFacilityName
-                : "Selected Facility"
-            }
-          />
         ) : null}
 
         {loading ? (

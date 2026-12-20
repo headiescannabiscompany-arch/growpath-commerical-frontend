@@ -432,6 +432,70 @@ describe("FacilityReportsTab viewer access", () => {
       fireEvent.changeText(screen.getByLabelText("Row 1 Actual move date"), "2026-12-05");
     }
 
+    it.each([
+      ["Move tagged plants", "Plants Location", "Location"],
+      ["Change a tagged plant’s growth phase", "Plants Growth Phase", "New tag"],
+      ["Change an immature batch’s growth phase", "Immature Plants Growth Phase", "Batch name"],
+      ["Record a manicure", "Manicure Plants", "Plant count"],
+      ["Record a harvest", "Harvest Plants", "Weight"]
+    ])("opens the matching manual form for %s without exporting", async (task, form, field) => {
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+      expect(screen.queryByRole("button", { name: task })).toBeNull();
+      press("External reporting options");
+      expect(screen.getByText(/GrowPath does not submit/)).toBeTruthy();
+      press(task);
+      expect(screen.getByText("Maryland Metrc " + form)).toBeTruthy();
+      expect(screen.getByLabelText("Row 1 " + field).props.value).toBe("");
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Preview CSV" })).toBeEnabled();
+      expect(getFacilityReport).toHaveBeenCalledTimes(1);
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("protects a collapsed review when a manager picks another reporting task", async () => {
+      mockRole = "MANAGER";
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+      press("External reporting options");
+      press("Move tagged plants");
+      enterFirstRow(screen);
+      press("Preview CSV");
+      fireEvent.press(screen.getByRole("checkbox", { name: /correct Maryland license/ }));
+      press("Prepare a manual CSV");
+      press("Record a harvest");
+      expect(screen.getByText("Discard the current rows and switch to Harvest Plants?")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      press("Keep editing");
+      expect(screen.getByText("Plant label: 00000123")).toBeTruthy();
+      press("Prepare a manual CSV");
+      press("Record a harvest");
+      press("Discard and switch");
+      expect(screen.getByText("Maryland Metrc Harvest Plants")).toBeTruthy();
+      expect(screen.getByLabelText("Row 1 Plant").props.value).toBe("");
+      expect(screen.queryByText("Plant label: 00000123")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("removes manual task shortcuts when refreshed report access is withdrawn", async () => {
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      fireEvent.press(screen.getByRole("button", { name: "External reporting options" }));
+      expect(screen.getByRole("button", { name: "Record a harvest" })).toBeTruthy();
+      jest.mocked(getFacilityReport).mockResolvedValueOnce({
+        ...reportFixture(),
+        viewerAccess: { canPrepareMarylandCsv: false }
+      });
+      fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      await waitFor(() => expect(screen.getByLabelText("Refresh facility reports")).toBeEnabled());
+      expect(screen.queryByRole("button", { name: "Record a harvest" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Prepare a manual CSV" })).toBeNull();
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
     it.each(["OWNER", "MANAGER"])(
       "opens manual preview for a capable %s",
       async (role) => {
@@ -461,6 +525,9 @@ describe("FacilityReportsTab viewer access", () => {
         const screen = render(<FacilityReportsTab />);
         await screen.findByText("Tasks");
         expect(screen.queryByRole("button", { name: "Prepare a manual CSV" })).toBeNull();
+        const options = screen.queryByRole("button", { name: "External reporting options" });
+        if (options) fireEvent.press(options);
+        expect(screen.queryByRole("button", { name: "Move tagged plants" })).toBeNull();
       }
     );
 
