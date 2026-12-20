@@ -53,6 +53,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "website-personal-grows-sign-in",
       "website-grow-records-assistant-draft",
       "website-personal-assistant-multiline",
       "website-checkout-return-billing",
@@ -89,7 +90,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 17, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 20, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -753,7 +754,7 @@ describe("public Updates page", () => {
       ["Not started", 3],
       ["On pause", 0],
       ["Working on it", 9],
-      ["Done", 103]
+      ["Done", 104]
     ]);
     const history = PUBLIC_UPDATE_GROUPS.flatMap(updateGroupSections);
     const ids = (id: string) =>
@@ -767,7 +768,7 @@ describe("public Updates page", () => {
       "final-web-acceptance", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
       "recovery-release", "timeline-improvements"
     ]);
-    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(115);
+    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(116);
     expect(PUBLIC_UPDATE_GROUPS.filter(item => item.status === "complete")).toHaveLength(4);
     expect(PUBLIC_UPDATE_GROUPS).toHaveLength(14);
   });
@@ -789,7 +790,7 @@ describe("public Updates page", () => {
     const beforeDone = checkoutNotes().length;
     const composerNotes = () => screen.queryAllByRole("button", { name: "Keep report rows when pasting into Personal Assistant" });
     const beforeComposer = composerNotes().length;
-    choose("Done, 103 updates");
+    choose("Done, 104 updates");
     expect(checkoutNotes()).toHaveLength(beforeDone + 1);
     expect(composerNotes()).toHaveLength(beforeComposer + 1);
     expect(screen.queryByText(/These offline features are not released/)).toBeNull();
@@ -1019,6 +1020,15 @@ describe("public Updates page", () => {
     );
   });
 
+  it("documents the Personal Grows sign-in link on its website release date", () => {
+    const recent = recentPublicReleases(new Date(2026, 11, 20, 12));
+    expect(recent[0].id).toBe("website-personal-grows-sign-in");
+    expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === recent[0].id)).toBe(false);
+    expect(recent[0].summary).toContain("Personal Grows on the website");
+    expect(recent[0].summary).toContain("Sign in again");
+    expect(recent[0].summary).toContain("Try again");
+  });
+
   it("shows the website grow draft in Done only after release and keeps Assistant partial", () => {
     const today = new Date(2026, 11, 17, 12);
     const prior = new Date(2026, 11, 16, 12);
@@ -1069,6 +1079,7 @@ describe("public Updates page", () => {
     const recent = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "live")!.entries;
     const testing = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!.entries;
     for (const [id, groupId, status, date] of [
+      ["website-personal-grows-sign-in", "app-review", "progress", "December 20, 2026"],
       ["website-order-status-recovery", "shopping", "partial", "December 16, 2026"],
       ["website-timeline-phone-downloads", "journals", "partial", "December 16, 2026"],
       ["course-media-replacement-detachment", "courses", "partial", "December 15, 2026"],
@@ -1137,6 +1148,7 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "website-personal-grows-sign-in",
       "website-grow-records-assistant-draft",
       "website-personal-assistant-multiline",
       "website-checkout-return-billing",

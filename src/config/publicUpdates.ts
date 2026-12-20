@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 17, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 20, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "website-personal-grows-sign-in",
+        title: "Sign in again from Personal Grows",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "If you open Personal Grows on the website while signed out, choose Sign in again to open the sign-in page. Try again is still available if a connection problem interrupted loading."
+      },
       {
         id: "website-grow-records-assistant-draft",
         title: "Review a grow before asking the Assistant",
