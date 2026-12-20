@@ -17,6 +17,22 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "If you open Personal Grows on the website while signed out, choose Sign in again to open the sign-in page. Try again is still available if a connection problem interrupted loading."
       },
       {
+        id: "website-personal-plant-activities",
+        title: "Start a grow activity in your Journal",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, choose Record a grow activity in a new Personal Journal entry. Pick planting, a move, a batch or plant stage change, trimming, harvest or waste. Review the title, add your notes and select Create Log to save. Your plant and inventory records stay unchanged."
+      },
+      {
+        id: "website-dew-point-history",
+        title: "Dew Point Guard checks the full history before saving",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, load the remaining readings before saving a result to your Journal or creating an inspection task. Changing rooms or dates clears the previous result. When a reading lacks a dew point, the tool calculates it from temperature and humidity."
+      },
+      {
         id: "website-grow-records-assistant-draft",
         title: "Review a grow before asking the Assistant",
         date: "December 17, 2026",
