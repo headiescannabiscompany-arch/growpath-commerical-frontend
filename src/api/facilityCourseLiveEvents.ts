@@ -1,3 +1,4 @@
+import { zonedLocalDateTimeToIsoStrict } from "@/features/businessDesk/zonedDateTime";
 import {
   getFacilityCourseLearnerState,
   listFacilityCourses,
@@ -32,33 +33,29 @@ export function isUpcomingFacilityCourseLiveEvent(
   )
     return false;
   const start = String(session.scheduledStart || "").trim();
-  if (!Number.isFinite(new Date(start).getTime())) return false;
-  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(start))
-    return new Date(start).getTime() > now.getTime();
+  const match =
+    /^(\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d)(?::([0-5]\d)(?:\.(\d+))?)?(Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$/i.exec(start);
+  if (!match || !Number.isFinite(now.getTime())) return false;
+  const [, minute, seconds = "00", fraction = "", offset] = match;
+  const subminute =
+    Number(seconds) * 1000 + Number(fraction.slice(0, 3).padEnd(3, "0"));
+
+  // An explicit offset identifies the occurrence even during a repeated hour.
+  if (offset) {
+    const wall = Date.parse(minute + ":00Z");
+    if (!Number.isFinite(wall) || new Date(wall).toISOString().slice(0, 16) !== minute)
+      return false;
+    const suffix = offset.toUpperCase().replace(/^([+-]\d\d)(\d\d)$/, "$1:$2");
+    return Date.parse(minute + ":00" + suffix) + subminute > now.getTime();
+  }
+
+  // Match the Personal reminder policy. A skipped or repeated wall time
+  // without a unique instant cannot establish that the session is upcoming.
   const timezone = String(session.timezone || "").trim();
   if (!timezone) return false;
-  const local = start.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2})(?:\.\d+)?)?$/);
-  if (!local) return false;
-  // Compare wall-clock values in the saved zone, not the viewing device's zone.
   try {
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat("en-CA", {
-        timeZone: timezone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23"
-      })
-        .formatToParts(now)
-        .map(({ type, value }) => [type, value])
-    );
-    return (
-      `${local[1]}T${local[2]}:${local[3] || "00"}` >
-      `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`
-    );
+    const instant = zonedLocalDateTimeToIsoStrict(minute, timezone);
+    return instant !== null && Date.parse(instant) + subminute > now.getTime();
   } catch {
     return false;
   }
