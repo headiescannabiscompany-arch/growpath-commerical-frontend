@@ -198,12 +198,14 @@ export default function PersonalGrowsRoute({
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [signInNeeded, setSignInNeeded] = useState(false);
 
   const maxGrows = Number(ent.limits?.maxGrows ?? 0);
 
   const load = useCallback(async () => {
     const readId = ++latestRead.current;
     setGrowLoadState("loading");
+    setSignInNeeded(false);
     setError("");
     try {
       const [activeRows, archivedRows] = await Promise.all([
@@ -238,7 +240,13 @@ export default function PersonalGrowsRoute({
       setGrowLoadState("ready");
     } catch (e) {
       if (latestRead.current !== readId) return;
-      setError(String((e as any)?.message || e || "Failed to load grows"));
+      const message = String((e as any)?.message || e || "Failed to load grows");
+      const status = e && typeof e === "object" && "status" in e ? e.status : undefined;
+      setSignInNeeded(
+        workspace === "personal" &&
+          (status === 401 || (status == null && message === "Not authenticated"))
+      );
+      setError(message);
       setItems([]);
       setPhotoCounts({});
       setGrowLoadState("error");
@@ -604,6 +612,9 @@ export default function PersonalGrowsRoute({
           >
             <Text style={styles.stateTitle}>Unable to load grows</Text>
             <Text style={styles.stateText}>{error}</Text>
+            {growLoadState === "error" && signInNeeded ? (
+              <ActionButton href="/login" label="Sign in again" />
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Try loading grows again"
