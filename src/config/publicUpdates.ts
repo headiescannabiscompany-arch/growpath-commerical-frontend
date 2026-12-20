@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "website-schedule-refresh-workspace",
+        title: "Schedule waits for a refresh to finish",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, Refresh waits until Schedule finishes loading. This keeps an earlier response from replacing newer tasks. Refresh becomes available again when loading finishes."
+      },
+      {
         id: "website-schedule-calendar",
         title: "Schedule keeps the date you selected",
         date: "December 20, 2026",

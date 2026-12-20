@@ -254,6 +254,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     next: "Finish product work first, including Facility records and manual file exports. Check sharing and sign-in on Android and iPhone. The website review is complete for the agreed features. Mobile app-store releases follow final acceptance.",
     entryIds: [
       "website-discovery-community-links",
+      "website-schedule-refresh-workspace",
       "website-personal-grows-sign-in",
       "website-navigation-and-draft-controls",
       "facility-external-plant-labels",
