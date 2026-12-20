@@ -290,7 +290,7 @@ export type TelemetryPointLike = {
   ts: string;
   airTempC: number;
   rh: number;
-  dewPointC?: number;
+  dewPointC?: number | null;
   vpdKpa?: number | null;
   co2Ppm?: number | null;
   lightLux?: number | null;
@@ -368,20 +368,30 @@ export function mapCsvToPoints(
   return pts;
 }
 
+// Preserve a measured zero while excluding missing and nonnumeric sensor fields.
+function sensorNumber(value: unknown): number {
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && value.trim()) return Number(value);
+  return Number.NaN;
+}
+
 export function computeTelemetryRisk(
   points: TelemetryPointLike[],
   assumedLeafAirDeltaC: number,
   marginCThreshold: number
 ) {
   const cleaned = (points || [])
-    .map((p) => ({
-      tsMs: Date.parse(String(p.ts)),
-      airTempC: Number(p.airTempC),
-      rh: Number(p.rh),
-      dewPointC: Number.isFinite(Number(p.dewPointC))
-        ? Number(p.dewPointC)
-        : dewPointC(Number(p.airTempC), Number(p.rh))
-    }))
+    .map((p) => {
+      const airTempC = sensorNumber(p.airTempC);
+      const rh = sensorNumber(p.rh);
+      const measured = sensorNumber(p.dewPointC);
+      return {
+        tsMs: Date.parse(String(p.ts)),
+        airTempC,
+        rh,
+        dewPointC: Number.isFinite(measured) ? measured : dewPointC(airTempC, rh)
+      };
+    })
     .filter(
       (p) =>
         Number.isFinite(p.tsMs) &&
