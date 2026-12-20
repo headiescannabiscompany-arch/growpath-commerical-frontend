@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "website-maryland-csv-pilot",
+        title: "Prepare five Maryland plant CSVs in Facility Reports",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, eligible owners and managers can open Reports in their primary Facility, expand External reporting options and choose a task. Prepare a CSV for plant location, plant growth phase, immature batch growth phase, manicuring or harvest. You review the file and upload it yourself. GrowPath does not send records to Metrc. Licensed Maryland facilities can test the files in the licensee sandbox. Please leave license numbers and plant records out of feedback."
+      },
+      {
         id: "website-schedule-refresh-workspace",
         title: "Schedule waits for a refresh to finish",
         date: "December 20, 2026",
@@ -893,7 +901,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 6, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "Work in testing covers manual CSV downloads and editable waste records. Broader dated movement records remain planned, and supported file formats remain under review. These changes are not released and do not provide direct external-system submission."
+          "Additional manual CSV downloads and editable waste records are still in testing. Dated movement records remain planned. The five Maryland pilot formats need licensee testing and do not provide direct external-system submission."
       },
       {
         id: "offline-journal-drafts",
