@@ -40,7 +40,9 @@ export function LoginWorkspaceChoiceContent() {
     );
   }
   const choiceDescription = availableModes.includes("commercial")
-    ? "Choose your individual Personal account, Commercial workspace, or shared Facility."
+    ? availableModes.includes("facility")
+      ? "Choose your individual Personal account, Commercial workspace, or shared Facility."
+      : "Choose your individual Personal account or Commercial workspace."
     : "Choose your individual Personal account or shared Facility workspace.";
 
   return (
