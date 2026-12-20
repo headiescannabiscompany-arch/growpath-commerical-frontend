@@ -438,6 +438,90 @@ describe("HomeScheduleRoute", () => {
     }
   });
 
+  it("prevents a delayed schedule read from replacing a newer task after rapid refresh", async () => {
+    let finish!: (result: unknown) => void;
+    const slow = new Promise((resolve) => { finish = resolve; });
+    const snapshot = (title: string) => ({
+      tasks: [{ id: "watering", title, status: "open", dueAt: "2027-02-28" }]
+    });
+    let reads = 0;
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path !== "/api/tasks") return {};
+      reads += 1;
+      if (reads === 1) return snapshot("Initial task");
+      return reads === 2 ? slow : snapshot("Updated task");
+    });
+    const screen = render(<HomeScheduleRoute />);
+    await waitFor(() => expect(screen.getByText("Initial task")).toBeTruthy());
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    await act(async () => {
+      fireEvent.press(refresh);
+      fireEvent.press(refresh);
+    });
+    const overlapping = screen.queryByText("Updated task") ? "Updated task" : null;
+    await act(async () => { finish(snapshot("Earlier task")); });
+    const visibleAfter = screen.queryByText("Updated task") ? "Updated task" : "Earlier task";
+    expect({ overlapping, reads, visibleAfter }).toEqual({
+      overlapping: null, reads: 2, visibleAfter: "Earlier task"
+    });
+    expect(reads).toBe(2);
+    expect(mockRefreshFacilityEvents).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Earlier task")).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByRole("button", { name: "Refresh" }));
+    });
+    expect(reads).toBe(3);
+    expect(screen.getByText("Updated task")).toBeTruthy();
+    expect(screen.queryByText("Earlier task")).toBeNull();
+    expect(mockRefreshFacilityEvents).toHaveBeenCalledTimes(2);
+  });
+
+  it("locks Schedule Refresh during the opening read and unlocks after a failure", async () => {
+    let fail!: (reason: Error) => void;
+    const initial = new Promise((_, reject) => { fail = reject; });
+    let reads = 0;
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/tasks") {
+        reads += 1;
+        if (reads === 1) return initial;
+        return { tasks: [{ id: "recovery", title: "Recovered task", dueAt: "2027-01-31" }] };
+      }
+      if (path === "/api/personal/tasks") throw new Error("fallback unavailable");
+      return {};
+    });
+    const screen = render(<HomeScheduleRoute />);
+    const button = () => screen.getByRole("button", { name: "Refresh" });
+    expect(button()).toBeDisabled();
+    expect(button().props.accessibilityState.busy).toBe(true);
+    fireEvent.press(button());
+    expect(reads).toBe(1);
+    expect(mockRefreshFacilityEvents).not.toHaveBeenCalled();
+    await act(async () => { fail(new Error("No connection")); });
+    expect(button()).toBeEnabled();
+    expect(button().props.accessibilityState.busy).toBe(false);
+    await act(async () => { fireEvent.press(button()); });
+    expect(screen.getByText("Recovered task")).toBeTruthy();
+    expect(reads).toBe(2);
+    expect(mockRefreshFacilityEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for Facility sessions before enabling another Schedule refresh", async () => {
+    mockFacilityEvents.loading = true;
+    const screen = render(<HomeScheduleRoute />);
+    await act(async () => {});
+    const button = () => screen.getByRole("button", { name: "Refresh" });
+    const before = mockApiRequest.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    expect(button()).toBeDisabled();
+    fireEvent.press(button());
+    expect(mockApiRequest).toHaveBeenCalledTimes(before);
+    expect(mockRefreshFacilityEvents).not.toHaveBeenCalled();
+    mockFacilityEvents = { ...mockFacilityEvents, loading: false };
+    screen.rerender(<HomeScheduleRoute />);
+    expect(screen.getByText("Connect Stripe price")).toBeTruthy();
+    expect(button()).toBeEnabled();
+  });
+
   it("aggregates tasks, lives, course releases, and feed campaigns", async () => {
     const screen = render(<HomeScheduleRoute />);
 

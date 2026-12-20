@@ -455,7 +455,12 @@ export default function HomeScheduleRoute() {
   const [calendarView, setCalendarView] = useState<CalendarView>("agenda");
   const [anchorDate, setAnchorDate] = useState(todayKey());
 
+  const readingSchedule = React.useRef(false);
+  const refreshing = loading || facilityEvents.loading;
+
   async function loadSchedule() {
+    if (readingSchedule.current) return;
+    readingSchedule.current = true;
     setLoading(true);
     setFeedback("");
     try {
@@ -494,6 +499,7 @@ export default function HomeScheduleRoute() {
       setItems([]);
       setFeedback("Unable to load schedule.");
     } finally {
+      readingSchedule.current = false;
       setLoading(false);
     }
   }
@@ -622,8 +628,11 @@ export default function HomeScheduleRoute() {
         </View>
         <Pressable
           accessibilityRole="button"
-          style={styles.refreshButton}
+          disabled={refreshing}
+          accessibilityState={{ disabled: refreshing, busy: refreshing }}
+          style={[styles.refreshButton, refreshing && styles.refreshPending]}
           onPress={() => {
+            if (readingSchedule.current || refreshing) return;
             void loadSchedule();
             void facilityEvents.refresh();
           }}
@@ -842,6 +851,7 @@ const createStyles = (palette: ThemePalette) =>
     slateMetric: { backgroundColor: palette.surface, borderColor: palette.border },
     metricValue: { color: palette.text, fontSize: 20, fontWeight: "900" },
     metricLabel: { color: palette.textMuted, fontSize: 11, fontWeight: "900" },
+    refreshPending: { opacity: 0.6 },
     refreshButton: {
       backgroundColor: palette.accent,
       borderRadius: radius.card,
