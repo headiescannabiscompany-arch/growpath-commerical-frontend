@@ -349,6 +349,95 @@ describe("HomeScheduleRoute", () => {
     expect(screen.getByTestId("schedule-back")).toHaveProp("preferFallback", false);
   });
 
+  it.each([
+    ["2027-01-31", "next", "2027-02-28"],
+    ["2028-03-31", "previous", "2028-02-29"],
+    ["2028-05-31", "previous", "2028-04-30"],
+    ["2027-12-31", "next", "2028-01-31"]
+  ])("moves the Schedule month from %s to the %s period at %s", async (from, direction, to) => {
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === "/api/tasks"
+        ? {
+            tasks: [
+              { id: "a", title: "First month", dueAt: from },
+              { id: "b", title: "Target month", dueAt: to }
+            ]
+          }
+        : { items: [] }
+    );
+    const screen = await render(<HomeScheduleRoute />);
+    await waitFor(() => expect(screen.getByText("Target month")).toBeTruthy());
+    const [year, month] = from.split("-").map(Number);
+    await fireEvent.press(screen.getByLabelText("Schedule view month"));
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date"));
+    await fireEvent(screen.getByLabelText("Schedule anchor date year"), "valueChange", year, 0);
+    await fireEvent(screen.getByLabelText("Schedule anchor date month"), "valueChange", month, month - 1);
+    await fireEvent.press(screen.getByLabelText(`Schedule anchor date day ${from}`));
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date use selected date"));
+    expect(screen.getByText("First month")).toBeTruthy();
+    expect(screen.queryByText("Target month")).toBeNull();
+    await fireEvent.press(screen.getByLabelText(`Schedule ${direction} period`));
+    expect(screen.getByText("Target month")).toBeTruthy();
+    expect(screen.queryByText("First month")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Schedule view day"));
+    expect(screen.getByText("Target month")).toBeTruthy();
+  });
+
+  it("filters the Schedule by the date printed on the card across UTC midnight", async () => {
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === "/api/tasks"
+        ? {
+            tasks: [
+              { id: "a", title: "Evening", dueAt: "2028-01-31T23:45:00-05:00" },
+              { id: "b", title: "Morning", dueAt: "2028-02-01T01:00:00+09:00" },
+              { id: "c", title: "Calendar date", dueAt: "2028-01-31", allDay: true }
+            ]
+          }
+        : { items: [] }
+    );
+    const screen = await render(<HomeScheduleRoute />);
+    await waitFor(() => expect(screen.getByText("Evening")).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText("Schedule view day"));
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date"));
+    await fireEvent(screen.getByLabelText("Schedule anchor date year"), "valueChange", 2028, 0);
+    await fireEvent(screen.getByLabelText("Schedule anchor date month"), "valueChange", 1, 0);
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date day 2028-01-31"));
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date use selected date"));
+    expect(screen.getByText("Evening")).toBeTruthy();
+    expect(screen.getByText("Calendar date")).toBeTruthy();
+    expect(screen.queryByText("Morning")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Schedule next period"));
+    expect(screen.queryByText("Evening")).toBeNull();
+    expect(screen.queryByText("Calendar date")).toBeNull();
+    expect(screen.getByText("Morning")).toBeTruthy();
+  });
+
+  it("jumps to the device calendar day on Schedule late in the evening", async () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date(2028, 0, 31, 23, 55));
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/tasks"
+          ? {
+              tasks: [
+                { id: "a", title: "Tonight", dueAt: "2028-01-31" },
+                { id: "b", title: "Tomorrow", dueAt: "2028-02-01" }
+              ]
+            }
+          : { items: [] }
+      );
+      const screen = await render(<HomeScheduleRoute />);
+      await waitFor(() => expect(screen.getByText("Tonight")).toBeTruthy());
+      await fireEvent.press(screen.getByLabelText("Schedule view day"));
+      await fireEvent.press(screen.getByLabelText("Schedule next period"));
+      await fireEvent.press(screen.getByLabelText("Schedule jump to today"));
+      expect(screen.getByText("Tonight")).toBeTruthy();
+      expect(screen.queryByText("Tomorrow")).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("aggregates tasks, lives, course releases, and feed campaigns", async () => {
     const screen = render(<HomeScheduleRoute />);
 
