@@ -566,6 +566,17 @@ function GrowPlantsContent({
                 </Text>
               ) : null}
               <View style={styles.actions}>
+                {workspace === "personal" && growId && currentPlantId ? (
+                  <Link href={`${withPlant(`${basePath}/logs/new`, plant)}&from=plant-card`} asChild>
+                    <Pressable
+                      style={styles.quickAction}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Record activity for ${plant.name || "plant"}`}
+                    >
+                      <Text style={styles.quickActionText}>Record activity</Text>
+                    </Pressable>
+                  </Link>
+                ) : null}
                 <Link
                   href={withPlant(
                     workspace === "commercial"

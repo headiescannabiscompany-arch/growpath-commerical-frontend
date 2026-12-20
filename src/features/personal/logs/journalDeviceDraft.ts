@@ -24,6 +24,8 @@ export type JournalDraftText = {
 };
 
 export type JournalDeviceDraft = JournalDraftText & {
+  // null is Whole grow. Older text drafts have no plant field.
+  plantId?: string | null;
   revision: string;
   saveKey: string;
   attempted: boolean;
@@ -44,6 +46,9 @@ function parseStoredDraft(raw: string | null): JournalDeviceDraft | null {
     const draft = JSON.parse(raw) as JournalDeviceDraft | null;
     if (
       !draft ||
+      (draft.plantId != null &&
+        (typeof draft.plantId !== "string" || !draft.plantId.trim() ||
+          draft.plantId !== draft.plantId.trim())) ||
       typeof draft.title !== "string" ||
       typeof draft.date !== "string" ||
       typeof draft.notes !== "string" ||

@@ -93,6 +93,16 @@ export type NewLogScreenProps = {
   workspace?: "personal" | "commercial";
 };
 
+const growActivities = [
+  { title: "Planting", hint: "What did you plant, where, and how many?", type: "other" },
+  { title: "Move", hint: "Which plants moved, and from where to where?", type: "other" },
+  { title: "Batch stage change", hint: "Which batch changed stage? Include the count and the old and new stages.", type: "other" },
+  { title: "Plant stage change", hint: "What was the previous stage and what is the new stage?", type: "other" },
+  { title: "Trim", hint: "Which plants did you trim? Include the amount and unit if measured.", type: "training" },
+  { title: "Harvest", hint: "What did you harvest? Include the amount, unit and batch name if known.", type: "harvest" },
+  { title: "Waste", hint: "What was discarded, how much, and why?", type: "other" }
+] as const;
+
 type JournalParams = {
   growId?: string | string[];
   plantId?: string | string[];
@@ -158,15 +168,28 @@ function JournalForm({
     (entitlements as any).mode === "personal" ||
     (entitlements as any).mode === "commercial" ||
     !(entitlements as any).mode;
-  const { plants, plantId, selectedPlant, setPlantId, toolRunContext } =
-    useToolPlantContext(growId, initialPlantId, true, workspace);
+  // The form is keyed by account and grow. Personal plant links can change
+  // without remounting, so reconcile them below before replacing a selection.
+  const personal = workspace === "personal";
+  const [firstPlant] = useState(initialPlantId);
+  const {
+    plants, plantId, selectedPlant, setPlantId, toolRunContext,
+    error: plantError, loading: loadingPlants, retry: retryPlants
+  } = useToolPlantContext(growId, personal ? firstPlant : initialPlantId, true, workspace);
 
   const [growNameRead, setGrowNameRead] = useState<{
     scope: string;
     name: string;
   } | null>(null);
   const growName = growNameRead?.scope === growNameScope ? growNameRead.name : "";
+  const [showActivities, setShowActivities] = useState(() => workspace === "personal" && param(params.from) === "plant-card");
   const [title, setTitle] = useState("");
+  const activity = growActivities.find(item => item.title === title);
+  const fromPlantCard = workspace === "personal" && param(params.from) === "plant-card";
+  const [plantRequired, setPlantRequired] = useState(fromPlantCard);
+  const [keptSelection, setKeptSelection] = useState(false);
+  const needsPlant = personal && (plantRequired || Boolean(plantId)) &&
+    (!selectedPlant || selectedPlant.growId !== growId);
   const [date, setDate] = useState(() => localCalendarDate());
   const [notes, setNotes] = useState("");
   const [logType, setLogType] = useState<JournalDraftText["logType"]>("other");
@@ -259,6 +282,27 @@ function JournalForm({
   const [savedLogId, setSavedLogId] = useState("");
   const [checkingSave, setCheckingSave] = useState(false);
   const [receiptNotice, setReceiptNotice] = useState("");
+
+  const lastLink = useRef({ initialPlantId, fromPlantCard });
+  const hasEntry = Boolean(
+    title || notes || logType !== "other" || date !== localCalendarDate() ||
+    photos.length || photoUrl || photoDraftBusy || selectedToolRunId ||
+    analyzing || suggestions || saving || checkingSave || unconfirmed || deviceDraftBusy || queueing
+  );
+  useLayoutEffect(() => {
+    if (!personal || (lastLink.current.initialPlantId === initialPlantId &&
+        lastLink.current.fromPlantCard === fromPlantCard)) return;
+    lastLink.current = { initialPlantId, fromPlantCard };
+    if (hasEntry || saveInFlight.current || writingDeviceDraft.current || linkedDeviceDraft.current) {
+      setKeptSelection(plantId !== initialPlantId);
+      return;
+    }
+    setKeptSelection(false);
+    setPlantRequired(fromPlantCard);
+    setPlantId(initialPlantId);
+    setShowActivities(fromPlantCard);
+  }, [personal, initialPlantId, fromPlantCard, hasEntry, plantId, setPlantId]);
+
   useEffect(() => {
     if (!receiptScope) return;
     let current = true;
@@ -356,6 +400,7 @@ function JournalForm({
       revision: journalSaveKey(),
       saveKey,
       attempted: Boolean(requestKey.current || previous?.attempted),
+      plantId: plantId || null,
       title,
       date,
       notes,
@@ -392,6 +437,14 @@ function JournalForm({
       setDeviceDraftNotice("Resolve the earlier save before reopening this draft.");
       return;
     }
+    const draftPlant = deviceDraft.plantId ?? "";
+    if (draftPlant !== plantId && (selectedToolRunId || photos.length || photoUrl || photoDraftBusy)) {
+      setDeviceDraftNotice("This draft has a different plant selection. Open it in a new entry without photos or a tool run.");
+      return;
+    }
+    setPlantId(draftPlant);
+    setPlantRequired(Boolean(draftPlant) || (deviceDraft.plantId === undefined && fromPlantCard));
+    setKeptSelection(false);
     linkedDeviceDraft.current = deviceDraft;
     if (deviceDraft.attempted && !unconfirmed) {
       requestKey.current = deviceDraft.saveKey;
@@ -404,7 +457,11 @@ function JournalForm({
     setNotes(deviceDraft.notes);
     setLogType(deviceDraft.logType);
     invalidateSuggestions();
-    setDeviceDraftNotice("Text draft reopened.");
+    setDeviceDraftNotice(
+      deviceDraft.plantId === undefined
+        ? "This older text draft has no saved plant. Check the selection before saving."
+        : "Text draft reopened."
+    );
   }
 
   const removeSavedDeviceDraft = useCallback(
@@ -425,6 +482,7 @@ function JournalForm({
   );
 
   const textOnly =
+    !plantRequired &&
     !plantId &&
     !selectedToolRunId &&
     !photos.length &&
@@ -586,7 +644,7 @@ function JournalForm({
   }, [plantId, selectedToolRun?.plantId, setPlantId]);
 
   const canSave = Boolean(
-    receiptReady && !checkingSave && growId && title.trim() && date.trim()
+    !needsPlant && receiptReady && !checkingSave && growId && title.trim() && date.trim()
   );
 
   const pickPhotos = useCallback(async () => {
@@ -1092,12 +1150,82 @@ function JournalForm({
           plants={plants}
           plantId={plantId}
           selectedPlant={selectedPlant}
+          loading={personal && loadingPlants}
+          error={personal && plantError ? "Couldn’t load plants. Retry to verify the selection." : ""}
+          onRetry={retryPlants}
+          showWhenEmpty={needsPlant}
           onSelect={(value) => {
-            if (!saveInFlight.current) setPlantId(value);
+            if (saveInFlight.current) return;
+            setKeptSelection(false);
+            setPlantId(value);
           }}
           description="Journal entries and attached photos save the selected plant, crop, cultivar, size, pheno, and timing context when available."
         />
 
+        {personal && keptSelection ? (
+          <Text accessibilityRole="alert" style={styles.notice}>
+            Your entry kept its original selection. Choose another plant above to change it.
+          </Text>
+        ) : null}
+        {personal && selectedPlant && !needsPlant ? (
+          <Text accessibilityLiveRegion="polite" style={styles.helper}>
+            Journal plant · {selectedPlant.name || plantId}
+          </Text>
+        ) : null}
+        {needsPlant ? (
+          <Text accessibilityRole="alert" style={styles.notice}>
+            Select a plant from this grow before saving. If it is missing, reopen Plants to check it.
+          </Text>
+        ) : null}
+        {workspace === "personal" && growId && !queryToolRunId ? (
+          <View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showActivities }}
+              style={{ minHeight: 44, justifyContent: "center" }}
+              onPress={() => setShowActivities(open => !open)}
+            >
+              <Text style={styles.label}>
+                {showActivities ? "Hide grow activities" : "Record a grow activity"}
+              </Text>
+            </Pressable>
+            {showActivities ? (
+              <>
+                <Text style={styles.subtitle}>
+                  {title
+                    ? "Clear the title to choose a different activity. Your notes will stay."
+                    : "Choose a starting title and type. Only Create Log saves the entry to your Journal. Plant details stay unchanged."}
+                </Text>
+                <View style={styles.row}>
+                  {growActivities.map(item => (
+                    <Pressable
+                      key={item.title}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Record ${item.title}`}
+                      accessibilityState={{ selected: activity === item }}
+                      disabled={Boolean(title) || saving || checkingSave || deviceDraftBusy || queueing}
+                      style={[styles.chip, { minHeight: 44, justifyContent: "center" }, activity === item && styles.chipOn]}
+                      onPress={() => {
+                        if (saveInFlight.current || title) return;
+                        setTitle(item.title);
+                        setLogType(item.type);
+                        invalidateSuggestions();
+                        setShowActivities(false);
+                      }}
+                    >
+                      <Text style={[styles.chipText, activity === item && styles.chipTextOn]}>
+                        {item.title}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : null}
+            {activity ? (
+              <Text accessibilityLiveRegion="polite" style={styles.subtitle}>{activity.hint}</Text>
+            ) : null}
+          </View>
+        ) : null}
         <Text style={styles.label}>Title</Text>
         <TextInput
           style={styles.input}
@@ -1298,7 +1426,7 @@ function JournalForm({
         {deviceDraftScope ? (
           <View style={{ gap: 8 }}>
             <Text style={styles.helper}>
-              This draft keeps the title, date, type, and notes.
+              This draft keeps the title, date, type, notes and plant selection.
             </Text>
             <Pressable
               style={styles.secondaryButton}
