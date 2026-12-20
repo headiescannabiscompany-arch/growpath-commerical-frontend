@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Linking,
   Pressable,
   ScrollView,
@@ -27,7 +28,7 @@ import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
 import { sourceObjectHref } from "@/utils/sourceLinks";
 import { useFacilityCourseLiveEvents } from "@/hooks/useFacilityCourseLiveEvents";
-import { isUpcomingFacilityCourseLiveEvent } from "@/api/facilityCourseLiveEvents";
+import { courseReminderStart } from "@/api/facilityCourseLiveEvents";
 
 type NotificationRow = {
   [key: string]: any;
@@ -305,10 +306,10 @@ export default function NotificationCenterRoute() {
   const [readFacilityReminders, setReadFacilityReminders] = useState<
     Record<string, string>
   >({});
-  const facilityReminders = useMemo<NotificationRow[]>(
+  const facilityRows = useMemo<NotificationRow[]>(
     () =>
       facilityEvents.liveEvents
-        .filter((session) => session.rsvped && isUpcomingFacilityCourseLiveEvent(session))
+        .filter((session) => session.rsvped)
         .map((session) => {
           const id = `facility-course-live-${session.facilityId}-${session.courseId}-${session.sessionId}`;
           const readKey = `${auth.user?.id || auth.user?._id || ""}:${id}`;
@@ -329,15 +330,43 @@ export default function NotificationCenterRoute() {
             readAt,
             _courseLive: true,
             _facilityCourseLive: true,
+            _courseStart: courseReminderStart(session),
             _readKey: readKey
           };
         }),
     [facilityEvents.liveEvents, readFacilityReminders, auth.user?.id, auth.user?._id]
   );
-  const allNotifications = useMemo(
-    () => [...facilityReminders, ...notifications],
-    [facilityReminders, notifications]
+  // Only locally derived RSVP cards expire. Keep the original inbox history.
+  const [now, setNow] = useState(() => Date.now());
+  const facilityReminders = useMemo(
+    () => facilityRows.filter((row) => row._courseStart > now),
+    [facilityRows, now]
   );
+  const allNotifications = useMemo(
+    () => [
+      ...facilityReminders,
+      ...notifications.filter((row) => !row._courseLive || row._courseStart > now)
+    ],
+    [facilityReminders, notifications, now]
+  );
+  const nextStart = allNotifications.reduce(
+    (next, row) => (row._courseLive ? Math.min(next, row._courseStart) : next),
+    Infinity
+  );
+  useEffect(() => {
+    if (!Number.isFinite(nextStart)) return;
+    const refreshTime = () => setNow(Date.now());
+    // Long delays overflow platform timers. Recheck locally after the cap.
+    const delay = Math.min(2_147_483_647, Math.max(0, nextStart - Date.now()));
+    const timer = setTimeout(refreshTime, delay);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshTime();
+    });
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [nextStart, now]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState<FilterKey>("unread");
@@ -402,9 +431,17 @@ export default function NotificationCenterRoute() {
           workspaceType: "personal",
           status: "scheduled",
           read: false,
-          _courseLive: true
+          _courseLive: true,
+          _courseStart: courseReminderStart({
+            scheduledStart: session.scheduledStart,
+            timezone: session.timezone,
+            status: session.status
+          })
         }));
-      setNotifications([...liveReminders, ...rows(response)]);
+      setNotifications([
+        ...liveReminders,
+        ...rows(response).map((row) => ({ ...row, _courseLive: false }))
+      ]);
     } catch (err: any) {
       setError(err?.message || "Unable to load notifications.");
     } finally {

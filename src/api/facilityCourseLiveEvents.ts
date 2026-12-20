@@ -20,10 +20,9 @@ export type FacilityCourseLiveEvent = {
   rsvped: boolean;
 };
 
-export function isUpcomingFacilityCourseLiveEvent(
-  session: Pick<FacilityCourseLiveEvent, "scheduledStart" | "timezone" | "status">,
-  now = new Date()
-) {
+export function courseReminderStart(
+  session: { scheduledStart?: string; timezone?: string; status?: string }
+): number | null {
   if (
     ["ended", "completed", "canceled", "cancelled", "deleted"].includes(
       String(session.status || "")
@@ -31,11 +30,11 @@ export function isUpcomingFacilityCourseLiveEvent(
         .toLowerCase()
     )
   )
-    return false;
+    return null;
   const start = String(session.scheduledStart || "").trim();
   const match =
     /^(\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d)(?::([0-5]\d)(?:\.(\d+))?)?(Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$/i.exec(start);
-  if (!match || !Number.isFinite(now.getTime())) return false;
+  if (!match) return null;
   const [, minute, seconds = "00", fraction = "", offset] = match;
   const subminute =
     Number(seconds) * 1000 + Number(fraction.slice(0, 3).padEnd(3, "0"));
@@ -44,21 +43,30 @@ export function isUpcomingFacilityCourseLiveEvent(
   if (offset) {
     const wall = Date.parse(minute + ":00Z");
     if (!Number.isFinite(wall) || new Date(wall).toISOString().slice(0, 16) !== minute)
-      return false;
+      return null;
     const suffix = offset.toUpperCase().replace(/^([+-]\d\d)(\d\d)$/, "$1:$2");
-    return Date.parse(minute + ":00" + suffix) + subminute > now.getTime();
+    const timestamp = Date.parse(minute + ":00" + suffix) + subminute;
+    return Number.isFinite(timestamp) ? timestamp : null;
   }
 
   // Match the Personal reminder policy. A skipped or repeated wall time
   // without a unique instant cannot establish that the session is upcoming.
   const timezone = String(session.timezone || "").trim();
-  if (!timezone) return false;
+  if (!timezone) return null;
   try {
     const instant = zonedLocalDateTimeToIsoStrict(minute, timezone);
-    return instant !== null && Date.parse(instant) + subminute > now.getTime();
+    return instant === null ? null : Date.parse(instant) + subminute;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function isUpcomingFacilityCourseLiveEvent(
+  session: Pick<FacilityCourseLiveEvent, "scheduledStart" | "timezone" | "status">,
+  now = new Date()
+) {
+  const start = courseReminderStart(session);
+  return start !== null && start > now.getTime();
 }
 
 function publishedCourse(course: FacilityCourse) {

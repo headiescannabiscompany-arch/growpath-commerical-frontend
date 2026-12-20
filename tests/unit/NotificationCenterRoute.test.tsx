@@ -1,5 +1,7 @@
 import React from "react";
+import { AppState, type AppStateStatus } from "react-native";
 import {
+  act,
   fireEvent,
   fireEventAsync,
   render,
@@ -87,6 +89,8 @@ describe("NotificationCenterRoute", () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    // resetAllMocks also removes the subscription returned by React Native.
+    jest.mocked(AppState.addEventListener).mockReturnValue({ remove: jest.fn() });
     mockFacilityEvents = {
       liveEvents: [],
       loading: false,
@@ -761,6 +765,61 @@ describe("NotificationCenterRoute", () => {
       )
     );
     expect(screen.getByText("Notification marked read.")).toBeTruthy();
+  });
+
+  it("expires only the due RSVP cards in an open inbox without fetching again", async () => {
+    jest.useFakeTimers({ now: Date.parse("2027-11-07T05:29:00Z") });
+    try {
+      const session = {
+        facilityId: "facility-1",
+        courseId: "course-1",
+        timezone: "America/New_York",
+        rsvped: true,
+        status: "scheduled"
+      };
+      mockFacilityEvents.liveEvents = [
+        { ...session, title: "First", sessionId: "a", scheduledStart: "2027-11-07T01:30-04:00" },
+        { ...session, title: "Second", sessionId: "b", scheduledStart: "2027-11-07T01:30-05:00" },
+        { ...session, title: "Later", sessionId: "c", scheduledStart: "2027-11-08T10:00" }
+      ];
+      mockApiRequest.mockImplementation(async (path: string) => {
+        if (path === "/api/notifications")
+          return [{ id: "original", title: "Task", status: "unread", sourceType: "task" }];
+        if (path === "/api/courses/mine/live-events")
+          return [{ ...session, sessionId: "d", title: "Personal", scheduledStart: "2027-11-07T06:30Z" }];
+        throw new Error("Unexpected request");
+      });
+      const listeners = new Set<(state: AppStateStatus) => void>();
+      jest.mocked(AppState.addEventListener).mockImplementation((_event, handler) => {
+        const listener = handler as (state: AppStateStatus) => void;
+        listeners.add(listener);
+        return { remove: () => { listeners.delete(listener); } };
+      });
+      const screen = render(<NotificationCenterRoute />);
+      await act(async () => {});
+      expect(screen.getByText("Upcoming live: Personal")).toBeTruthy();
+      expect(screen.getByText("Upcoming live: First")).toBeTruthy();
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(screen.queryByText("Upcoming live: First")).toBeNull();
+      expect(screen.getByText("Upcoming live: Second")).toBeTruthy();
+      expect(screen.getByText("Upcoming live: Personal")).toBeTruthy();
+      await act(async () => { jest.advanceTimersByTime(3_600_000); });
+      expect(screen.queryByText("Upcoming live: Second")).toBeNull();
+      expect(screen.queryByText("Upcoming live: Personal")).toBeNull();
+      expect(screen.getByText("Upcoming live: Later")).toBeTruthy();
+      expect(listeners.size).toBe(1);
+      // Resume after sleep without letting background timers run.
+      jest.setSystemTime(Date.parse("2027-11-08T15:00:00Z"));
+      await act(async () => { listeners.forEach((listener) => listener("active")); });
+      expect(screen.queryByText("Upcoming live: Later")).toBeNull();
+      expect(listeners.size).toBe(0);
+      expect(screen.getByText("Task")).toBeTruthy();
+      expect(mockApiRequest).toHaveBeenCalledTimes(2);
+      expect(mockRefreshFacilityEvents).not.toHaveBeenCalled();
+      screen.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("shows only confirmed Facility RSVPs and returns to the Facility course", async () => {
