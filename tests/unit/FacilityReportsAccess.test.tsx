@@ -728,6 +728,65 @@ describe("FacilityReportsTab viewer access", () => {
       expect(getFacilityReport).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ["Plants Location", ["Plant label", "Location", "Actual move date"]],
+      ["Plants Growth Phase", ["Plant label", "New tag", "Growth phase", "New location", "Growth date"]],
+      ["Immature Plants Growth Phase", ["Batch name", "Count", "Starting tag", "Growth phase", "New location", "Growth date"]],
+      ["Manicure Plants", ["Plant", "Weight", "Unit of weight", "Drying location", "Actual date", "Plant count"]],
+      ["Harvest Plants", ["Plant", "Weight", "Unit of weight", "Drying location", "Actual date"]]
+    ] as [string, string[]][])("isolates rejected rows in %s and requires a fresh review", async (name, fields) => {
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      openForm(screen);
+      const button = (label: string) => screen.getByRole("button", { name: label });
+      const press = (label: string) => fireEvent.press(button(label));
+      const choose = (id: number) => fireEvent.press(
+        screen.getByRole("checkbox", { name: "Row " + id + " was rejected" })
+      );
+      press(name);
+      for (let row = 1; row <= 3; row++) {
+        if (row > 1) press("Add row");
+        for (const field of fields) {
+          const value = field.endsWith("date") ? "2026-12-05" :
+            /count|^weight$/i.test(field) ? "1" : "QA-" + row;
+          fireEvent.changeText(screen.getByLabelText("Row " + row + " " + field), value);
+        }
+      }
+      press("Preview CSV");
+      fireEvent.press(screen.getByRole("checkbox", { name: /correct Maryland license/ }));
+      expect(button("Download CSV")).toBeEnabled();
+      press("Correct rejected rows");
+      expect(button("Edit only selected rows")).toBeDisabled();
+      expect(screen.getByText(/cannot undo a filing/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      choose(1);
+      press("Cancel and keep all rows");
+      expect(screen.getByText("Preview 3 rows")).toBeTruthy();
+      expect(button("Download CSV")).toBeDisabled();
+      press("Correct rejected rows");
+      expect(button("Edit only selected rows")).toBeDisabled();
+      choose(3);
+      choose(2);
+      choose(1);
+      choose(2);
+      press("Edit only selected rows");
+      const key = fields[0];
+      expect(screen.getByLabelText("Row 1 " + key).props.value).toBe("QA-1");
+      expect(screen.getByLabelText("Row 2 " + key).props.value).toBe("QA-3");
+      expect(screen.queryByLabelText("Row 3 " + key)).toBeNull();
+      fireEvent.changeText(screen.getByLabelText("Row 1 " + key), "");
+      press("Preview CSV");
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      fireEvent.changeText(screen.getByLabelText("Row 1 " + key), "QA-corrected");
+      press("Preview CSV");
+      expect(screen.getByText("Preview 2 rows")).toBeTruthy();
+      expect(screen.queryByText(/: QA-2$/)).toBeNull();
+      expect(screen.getByText(key + ": QA-corrected")).toBeTruthy();
+      expect(button("Download CSV")).toBeDisabled();
+      expect(getFacilityReport).toHaveBeenCalledTimes(1);
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
     it("downloads exact reviewed CSV separately from the existing JSON packet", async () => {
       const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
       const previousCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");

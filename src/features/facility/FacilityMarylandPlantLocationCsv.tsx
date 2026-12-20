@@ -25,6 +25,18 @@ const taskNames: Record<MarylandAction, string> = {
 
 type DraftRow = { id: number; values: MarylandCsvValues };
 
+// React Native Web handles Enter on Pressable, but only buttons get Space.
+function checkboxEvents(toggle: () => void) {
+  return {
+    onPress: toggle,
+    onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+      if (event.defaultPrevented || (event.key !== " " && event.key !== "Spacebar")) return;
+      event.preventDefault();
+      if (!event.repeat) toggle();
+    }
+  };
+}
+
 function newRow(id: number): DraftRow {
   return { id, values: {} };
 }
@@ -41,6 +53,8 @@ export default function FacilityMarylandPlantLocationCsv({
   const [expanded, setExpanded] = useState(false);
   const [action, setAction] = useState<MarylandAction>("move");
   const [pending, setPending] = useState<MarylandAction | null>(null);
+  // Selection is local to the current preview. GrowPath cannot read import results.
+  const [rejected, setRejected] = useState<number[] | null>(null);
   const format = marylandFormats[action];
   const columns = marylandColumns(action);
   const [rows, setRows] = useState(() => [newRow(0)]);
@@ -104,13 +118,24 @@ export default function FacilityMarylandPlantLocationCsv({
   }
 
   function editRows() {
+    setRejected(null);
     setPreview(false);
     setConfirmed(false);
     setFeedback(null);
   }
 
+  function correctSelectedRows() {
+    if (!expanded || !preview || pending || !rejected?.length) return;
+    const selected = rows.filter((row) => rejected.includes(row.id));
+    if (!selected.length || selected.length !== rejected.length) return;
+    releaseDownload();
+    setRows(selected);
+    setIssues([]);
+    editRows();
+  }
+
   function downloadCsv() {
-    if (!expanded || !preview || pending || !confirmed) return;
+    if (!expanded || !preview || pending || rejected || !confirmed) return;
     releaseDownload();
     try {
       const csv = buildMarylandCsv(action, rows.map((row) => row.values));
@@ -156,7 +181,7 @@ export default function FacilityMarylandPlantLocationCsv({
           {expanded ? "−" : "+"}
         </Text>
       </Pressable>
-      {showTasks && !expanded && !pending ? (
+      {showTasks && !expanded && !pending && !rejected ? (
         <View style={styles.content}>
           <Text style={styles.note}>
             Choose a plant task to prepare a Maryland CSV. Review the file and upload it
@@ -232,8 +257,15 @@ export default function FacilityMarylandPlantLocationCsv({
           ) : preview ? (
             <>
               <Text accessibilityRole="header" aria-level={3} style={styles.label}>
-                Preview {rows.length} {rows.length === 1 ? "row" : "rows"}
+                {rejected ? "Select rejected rows" : "Preview " + rows.length + (rows.length === 1 ? " row" : " rows")}
               </Text>
+              {rejected ? (
+                <Text style={styles.note}>
+                  Check the import results in Metrc first. Match each row by its details.
+                  Select only rows marked rejected. Leave accepted, pending and unknown
+                  rows out. Editing this CSV cannot undo a filing.
+                </Text>
+              ) : null}
               {rows.map((row, index) => (
                 <View key={row.id} style={styles.row}>
                   <Text style={styles.label}>Row {index + 1}</Text>
@@ -242,52 +274,115 @@ export default function FacilityMarylandPlantLocationCsv({
                       {label === "Actual move date" ? "Actual date" : label}: {row.values[heading] || "Blank"}
                     </Text>
                   ))}
+                  {rejected ? (
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={`Row ${index + 1} was rejected`}
+                      accessibilityState={{ checked: rejected.includes(row.id) }}
+                      aria-checked={rejected.includes(row.id)}
+                      style={styles.confirmation}
+                      {...checkboxEvents(() =>
+                        setRejected((current) =>
+                          !current ? null : current.includes(row.id)
+                            ? current.filter((id) => id !== row.id)
+                            : [...current, row.id]
+                        )
+                      )}
+                    >
+                      <View style={[styles.checkbox, rejected.includes(row.id) && styles.checkboxChecked]}>
+                        <Text style={styles.checkboxMark} aria-hidden>
+                          {rejected.includes(row.id) ? "✓" : ""}
+                        </Text>
+                      </View>
+                      <Text style={styles.confirmationText}>Row {index + 1} was rejected</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ))}
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityLabel="I checked these rows against the correct Maryland license in Metrc."
-                accessibilityState={{ checked: confirmed }}
-                aria-checked={confirmed}
-                style={styles.confirmation}
-                onPress={() => setConfirmed((current) => !current)}
-              >
-                <View style={[styles.checkbox, confirmed && styles.checkboxChecked]}>
-                  <Text style={styles.checkboxMark} aria-hidden>
-                    {confirmed ? "✓" : ""}
+              {rejected ? (
+                <>
+                  <Text accessibilityLiveRegion="polite" style={styles.note}>
+                    {rejected.length} of {rows.length} selected. Continuing removes all
+                    unselected rows from this form. Your original file stays unchanged.
                   </Text>
-                </View>
-                <Text style={styles.confirmationText}>
-                  I checked these rows against the correct Maryland license in Metrc.
-                </Text>
-              </Pressable>
-              <View style={styles.actions}>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.button}
-                  onPress={editRows}
-                >
-                  <Text style={styles.buttonText}>Edit rows</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: !confirmed }}
-                  disabled={!confirmed}
-                  style={[styles.primaryButton, !confirmed && styles.disabled]}
-                  onPress={downloadCsv}
-                >
-                  <Text style={styles.primaryText}>Download CSV</Text>
-                </Pressable>
-              </View>
-              {feedback ? (
-                <Text
-                  accessibilityRole={feedback.ok ? undefined : "alert"}
-                  accessibilityLiveRegion="polite"
-                  style={feedback.ok ? styles.note : styles.error}
-                >
-                  {feedback.message}
-                </Text>
-              ) : null}
+                  <View style={styles.actions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.button}
+                      onPress={() => setRejected(null)}
+                    >
+                      <Text style={styles.buttonText}>Cancel and keep all rows</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: !rejected.length }}
+                      disabled={!rejected.length}
+                      style={[styles.primaryButton, !rejected.length && styles.disabled]}
+                      onPress={correctSelectedRows}
+                    >
+                      <Text style={styles.primaryText}>Edit only selected rows</Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityLabel="I checked these rows against the correct Maryland license in Metrc."
+                    accessibilityState={{ checked: confirmed }}
+                    aria-checked={confirmed}
+                    style={styles.confirmation}
+                    {...checkboxEvents(() => setConfirmed((current) => !current))}
+                  >
+                    <View style={[styles.checkbox, confirmed && styles.checkboxChecked]}>
+                      <Text style={styles.checkboxMark} aria-hidden>
+                        {confirmed ? "✓" : ""}
+                      </Text>
+                    </View>
+                    <Text style={styles.confirmationText}>
+                      I checked these rows against the correct Maryland license in Metrc.
+                    </Text>
+                  </Pressable>
+                  <View style={styles.actions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.button}
+                      onPress={editRows}
+                    >
+                      <Text style={styles.buttonText}>Edit rows</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: !confirmed }}
+                      disabled={!confirmed}
+                      style={[styles.primaryButton, !confirmed && styles.disabled]}
+                      onPress={downloadCsv}
+                    >
+                      <Text style={styles.primaryText}>Download CSV</Text>
+                    </Pressable>
+                  </View>
+                  {feedback ? (
+                    <Text
+                      accessibilityRole={feedback.ok ? undefined : "alert"}
+                      accessibilityLiveRegion="polite"
+                      style={feedback.ok ? styles.note : styles.error}
+                    >
+                      {feedback.message}
+                    </Text>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.button}
+                    onPress={() => {
+                      setConfirmed(false);
+                      setFeedback(null);
+                      setRejected([]);
+                    }}
+                  >
+                    <Text style={styles.buttonText}>Correct rejected rows</Text>
+                  </Pressable>
+                </>
+              )}
             </>
           ) : (
             <>
