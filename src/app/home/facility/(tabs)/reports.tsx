@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,6 +16,7 @@ import { getFacilityReport } from "@/api/reports";
 import { InlineError } from "@/components/InlineError";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
+import FacilityMarylandPlantLocationCsv from "@/features/facility/FacilityMarylandPlantLocationCsv";
 import {
   useFacilityRecordRead,
   useFacilityRecordScope
@@ -188,6 +190,7 @@ export default function FacilityReportsTab() {
   const ent = useEntitlements();
   const scope = useFacilityRecordScope([
     "reports",
+    ent.facilityId,
     Boolean(ent.can?.(CAPABILITY_KEYS.EXPORT_COMPLIANCE))
   ]);
   return <FacilityReportsContent key={scope} />;
@@ -202,12 +205,40 @@ function FacilityReportsContent() {
     entitlements.can?.(CAPABILITY_KEYS.EXPORT_COMPLIANCE)
   );
   const { selectedId: facilityId, selected: selectedFacility } = useFacility();
+  const entitlementFacilityId = entitlements.facilityId;
+  const matchesEntitlementFacility = Boolean(
+    entitlementFacilityId &&
+      (entitlementFacilityId === facilityId ||
+        entitlementFacilityId === selectedFacility?.canonicalFacilityId)
+  );
+  const hasBoundCsvEntitlement =
+    matchesEntitlementFacility &&
+    canExportCompliance &&
+    ["OWNER", "MANAGER"].includes(entitlements.facilityRole ?? "");
+  const selectedFacilityName = selectedFacility?.name?.trim();
   const { mounted, error, handleApiError, clearError, readFailed, setReadFailed } =
     useFacilityRecordRead();
 
   const [report, setReport] = useState<FacilityReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const reportedCsvAccess = report?.viewerAccess;
+  const hasCurrentCsvAuthority =
+    reportedCsvAccess === undefined
+      ? hasBoundCsvEntitlement
+      : reportedCsvAccess?.canPrepareMarylandCsv === true &&
+        (!matchesEntitlementFacility || hasBoundCsvEntitlement);
+  const canPrepareMarylandCsv =
+    Platform.OS === "web" &&
+    Boolean(
+      facilityId &&
+        selectedFacility?.id === facilityId &&
+        report?.facilityId === facilityId &&
+        !loading &&
+        !refreshing &&
+        !readFailed &&
+        hasCurrentCsvAuthority
+    );
   const [showExternalReporting, setShowExternalReporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportFeedback, setExportFeedback] = useState("");
@@ -593,6 +624,16 @@ function FacilityReportsContent() {
               </View>
             ) : null}
           </View>
+        ) : null}
+
+        {canPrepareMarylandCsv ? (
+          <FacilityMarylandPlantLocationCsv
+            facilityName={
+              selectedFacilityName && selectedFacilityName !== facilityId
+                ? selectedFacilityName
+                : "Selected Facility"
+            }
+          />
         ) : null}
 
         {loading ? (

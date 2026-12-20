@@ -73,6 +73,32 @@ const horticulture = [
 
 export const sourceRegistry: SourceRegistryEntry[] = [
   {
+    id: "metrc-maryland-plants-location-csv",
+    name: "Metrc Maryland Support Bulletin MD_IB_0105",
+    domain: "metrc.com",
+    sourceType: "provider_documentation",
+    reliabilityTier: "B",
+    trustedFor: ["platform_data_access"],
+    notTrustedFor: ["legal_regulatory"],
+    notes:
+      "Maryland Plants Location CSV column order, example ISO date and blank unused Sublocation. Confirm the active template in Maryland Metrc's Data Import Queue. The bulletin cannot verify a facility license, authentic labels or locations, upload success, or legal compliance.",
+    requiresCrossCheck: true,
+    lastReviewedAt: "2026-12-05"
+  },
+  {
+    id: "metrc-maryland-plant-csv-examples",
+    name: "Metrc Maryland plant action CSV examples",
+    domain: "metrc.com",
+    sourceType: "provider_documentation",
+    reliabilityTier: "B",
+    trustedFor: ["platform_data_access"],
+    notTrustedFor: ["legal_regulatory"],
+    notes:
+      "Five provider examples establish example column order and values. Check each current Maryland upload type, required fields, license, tags, units and dates before use. Examples cannot establish state requirements, patient eligibility, valid records or an accepted import.",
+    requiresCrossCheck: true,
+    lastReviewedAt: "2026-12-17"
+  },
+  {
     id: "opal-zi-rozova-magiya-selection",
     name: "Opal Zi director's account of the Rozova Magiya selection",
     domain: "agrovestnik.com",

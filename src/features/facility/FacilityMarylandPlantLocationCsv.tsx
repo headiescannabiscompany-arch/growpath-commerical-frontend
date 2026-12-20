@@ -1,0 +1,438 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+
+import CalendarDateField from "@/components/forms/CalendarDateField";
+import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
+import { radius } from "@/theme/theme";
+import {
+  buildMarylandCsv,
+  marylandActions,
+  marylandColumns,
+  marylandFormats,
+  validateMarylandCsv,
+  type MarylandAction,
+  type MarylandCsvIssue,
+  type MarylandCsvValues
+} from "@/utils/metrcMarylandCsv";
+
+type DraftRow = { id: number; values: MarylandCsvValues };
+
+function newRow(id: number): DraftRow {
+  return { id, values: {} };
+}
+
+export default function FacilityMarylandPlantLocationCsv({
+  facilityName
+}: {
+  facilityName: string;
+}) {
+  const { palette } = useAppTheme();
+  const styles = useMemo(() => createStyles(palette), [palette]);
+  const [expanded, setExpanded] = useState(false);
+  const [action, setAction] = useState<MarylandAction>("move");
+  const [pending, setPending] = useState<MarylandAction | null>(null);
+  const format = marylandFormats[action];
+  const columns = marylandColumns(action);
+  const [rows, setRows] = useState(() => [newRow(0)]);
+  const [issues, setIssues] = useState<MarylandCsvIssue[]>([]);
+  const [preview, setPreview] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const nextId = useRef(1);
+  const downloadUrl = useRef<string | null>(null);
+
+  const releaseDownload = useCallback(() => {
+    if (downloadUrl.current) {
+      URL.revokeObjectURL(downloadUrl.current);
+      downloadUrl.current = null;
+    }
+  }, []);
+  useEffect(() => releaseDownload, [releaseDownload]);
+
+  function startAction(next: MarylandAction) {
+    releaseDownload();
+    setAction(next);
+    setPending(null);
+    setRows([newRow(nextId.current++)]);
+    setIssues([]);
+    editRows();
+  }
+
+  function selectAction(next: MarylandAction) {
+    if (next === action) return;
+    if (rows.some((row) => Object.values(row.values).some(Boolean))) {
+      setPending(next);
+    } else {
+      startAction(next);
+    }
+  }
+
+  function changeRow(id: number, field: string, value: string) {
+    setIssues([]);
+    setRows((current) =>
+      current.map((row) => (row.id === id ? { ...row, values: { ...row.values, [field]: value } } : row))
+    );
+  }
+
+  function addRow() {
+    const row = newRow(nextId.current++);
+    setIssues([]);
+    setRows((current) => [...current, row]);
+  }
+
+  function removeRow(id: number) {
+    setIssues([]);
+    setRows((current) =>
+      current.length > 1 ? current.filter((row) => row.id !== id) : current
+    );
+  }
+
+  function reviewRows() {
+    const nextIssues = validateMarylandCsv(action, rows.map((row) => row.values));
+    setIssues(nextIssues);
+    if (nextIssues.length === 0) setPreview(true);
+  }
+
+  function editRows() {
+    setPreview(false);
+    setConfirmed(false);
+    setFeedback(null);
+  }
+
+  function downloadCsv() {
+    if (!expanded || !preview || pending || !confirmed) return;
+    releaseDownload();
+    try {
+      const csv = buildMarylandCsv(action, rows.map((row) => row.values));
+      if (typeof document === "undefined") throw new Error("Browser unavailable");
+      const url = URL.createObjectURL(
+        new Blob([csv], { type: "text/csv;charset=utf-8" })
+      );
+      downloadUrl.current = url;
+      const link = document.createElement("a");
+      try {
+        link.href = url;
+        link.download = format.filename;
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link.remove();
+      }
+      setFeedback({
+        ok: true,
+        message: "Download requested. Check your browser’s downloads."
+      });
+    } catch {
+      releaseDownload();
+      setFeedback({
+        ok: false,
+        message: "Couldn’t request the CSV download. Try again."
+      });
+    }
+  }
+
+  return (
+    <View style={styles.card}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Prepare a manual CSV"
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        style={styles.toggle}
+        onPress={() => setExpanded((current) => !current)}
+      >
+        <Text style={styles.title}>Prepare a manual CSV</Text>
+        <Text style={styles.toggleMarker} aria-hidden>
+          {expanded ? "−" : "+"}
+        </Text>
+      </Pressable>
+      {expanded ? (
+        <View style={styles.content}>
+          <Text accessibilityRole="header" aria-level={2} style={styles.title}>
+            {`Maryland Metrc ${format.name}`}
+          </Text>
+          <Text style={styles.note}>Workspace: {facilityName}</Text>
+          {!preview && !pending ? (
+            <View style={styles.actions}>
+              {marylandActions.map((key) => (
+                <Pressable
+                  key={key}
+                  accessibilityRole="button"
+                  accessibilityLabel={marylandFormats[key].name}
+                  accessibilityState={{ selected: action === key }}
+                  aria-pressed={action === key}
+                  style={action === key ? styles.primaryButton : styles.button}
+                  onPress={() => selectAction(key)}
+                >
+                  <Text style={action === key ? styles.primaryText : styles.buttonText}>
+                    {marylandFormats[key].name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          <Text style={styles.note}>
+            {format.guidance} Check the current Maryland template for your license.
+            You upload the file separately in Metrc’s Data Import Queue.
+          </Text>
+          {columns.some(({ heading }) => heading === "PatientLicenseNumber") ? (
+            <Text style={styles.note}>
+              Only enter a patient license number if your license requires it.
+              The CSV includes anything you enter. Keep the file private.
+            </Text>
+          ) : null}
+
+          {pending ? (
+            <View style={styles.row}>
+              <Text accessibilityRole="alert" style={styles.label}>
+                Discard the current rows and switch to {marylandFormats[pending].name}?
+              </Text>
+              <View style={styles.actions}>
+                <Pressable accessibilityRole="button" style={styles.button} onPress={() => setPending(null)}>
+                  <Text style={styles.buttonText}>Keep editing</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => startAction(pending)}>
+                  <Text style={styles.primaryText}>Discard and switch</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : preview ? (
+            <>
+              <Text accessibilityRole="header" aria-level={3} style={styles.label}>
+                Preview {rows.length} {rows.length === 1 ? "row" : "rows"}
+              </Text>
+              {rows.map((row, index) => (
+                <View key={row.id} style={styles.row}>
+                  <Text style={styles.label}>Row {index + 1}</Text>
+                  {columns.map(({ heading, label }) => (
+                    <Text key={heading} style={styles.note}>
+                      {label === "Actual move date" ? "Actual date" : label}: {row.values[heading] || "Blank"}
+                    </Text>
+                  ))}
+                </View>
+              ))}
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityLabel="I checked these rows against the correct Maryland license in Metrc."
+                accessibilityState={{ checked: confirmed }}
+                aria-checked={confirmed}
+                style={styles.confirmation}
+                onPress={() => setConfirmed((current) => !current)}
+              >
+                <View style={[styles.checkbox, confirmed && styles.checkboxChecked]}>
+                  <Text style={styles.checkboxMark} aria-hidden>
+                    {confirmed ? "✓" : ""}
+                  </Text>
+                </View>
+                <Text style={styles.confirmationText}>
+                  I checked these rows against the correct Maryland license in Metrc.
+                </Text>
+              </Pressable>
+              <View style={styles.actions}>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.button}
+                  onPress={editRows}
+                >
+                  <Text style={styles.buttonText}>Edit rows</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !confirmed }}
+                  disabled={!confirmed}
+                  style={[styles.primaryButton, !confirmed && styles.disabled]}
+                  onPress={downloadCsv}
+                >
+                  <Text style={styles.primaryText}>Download CSV</Text>
+                </Pressable>
+              </View>
+              {feedback ? (
+                <Text
+                  accessibilityRole={feedback.ok ? undefined : "alert"}
+                  accessibilityLiveRegion="polite"
+                  style={feedback.ok ? styles.note : styles.error}
+                >
+                  {feedback.message}
+                </Text>
+              ) : null}
+            </>
+          ) : (
+            <>
+              {rows.map((row, index) => {
+                const rowLabel = `Row ${index + 1}`;
+                return (
+                  <View key={row.id} style={styles.row}>
+                    <View style={styles.rowHeading}>
+                      <Text
+                        accessibilityRole="header"
+                        aria-level={3}
+                        style={styles.label}
+                      >
+                        {rowLabel}
+                      </Text>
+                      {rows.length > 1 ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove row ${index + 1}`}
+                          style={styles.button}
+                          onPress={() => removeRow(row.id)}
+                        >
+                          <Text style={styles.buttonText}>Remove</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    {columns.map(({ heading, label, kind, optional }) => {
+                      const value = row.values[heading] ?? "";
+                      const update = (next: string) => changeRow(row.id, heading, next);
+                      const title = optional
+                        ? `${label} (${action === "move" ? "optional" : "if applicable"})`
+                        : label;
+                      if (kind === "date") {
+                        return (
+                          <CalendarDateField
+                            key={heading}
+                            accessibilityLabel={`${rowLabel} ${label}`}
+                            label={label}
+                            optional={false}
+                            value={value}
+                            onChange={update}
+                          />
+                        );
+                      }
+                      return (
+                        <View key={heading} style={styles.field}>
+                          <Text style={styles.label}>{title}</Text>
+                          <TextInput
+                            accessibilityLabel={`${rowLabel} ${title}`}
+                            autoCapitalize="none"
+                            autoComplete="off"
+                            autoCorrect={false}
+                            multiline
+                            numberOfLines={1}
+                            spellCheck={false}
+                            style={styles.input}
+                            value={value}
+                            onChangeText={update}
+                          />
+                        </View>
+                      );
+                    })}
+                  </View>
+                );
+              })}
+              {issues.length ? (
+                <View accessibilityLiveRegion="polite" style={styles.field}>
+                  {issues.map((issue) => (
+                    <Text
+                      key={`${issue.rowNumber}-${issue.field}`}
+                      accessibilityRole="alert"
+                      style={styles.error}
+                    >
+                      {issue.message}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
+              <View style={styles.actions}>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.button}
+                  onPress={addRow}
+                >
+                  <Text style={styles.buttonText}>Add row</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.primaryButton}
+                  onPress={reviewRows}
+                >
+                  <Text style={styles.primaryText}>Preview CSV</Text>
+                </Pressable>
+              </View>
+            </>
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: palette.surface,
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      marginTop: 12
+    },
+    toggle: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      minHeight: 44,
+      paddingHorizontal: 14
+    },
+    toggleMarker: { color: palette.textMuted, fontSize: 18 },
+    content: { gap: 10, padding: 14, paddingTop: 4 },
+    title: { color: palette.text, fontSize: 16, fontWeight: "800" },
+    label: { color: palette.text, fontWeight: "700" },
+    note: { color: palette.textMuted, lineHeight: 20 },
+    row: {
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      gap: 8,
+      padding: 12
+    },
+    rowHeading: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between"
+    },
+    field: { gap: 4 },
+    input: {
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      color: palette.text,
+      minHeight: 44,
+      paddingHorizontal: 10,
+      paddingVertical: 8
+    },
+    actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    button: {
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      justifyContent: "center",
+      maxWidth: "100%",
+      minHeight: 44,
+      paddingHorizontal: 12
+    },
+    buttonText: { color: palette.text, fontWeight: "800" },
+    primaryButton: {
+      backgroundColor: palette.accent,
+      borderRadius: radius.card,
+      justifyContent: "center",
+      maxWidth: "100%",
+      minHeight: 44,
+      paddingHorizontal: 12
+    },
+    primaryText: { color: palette.accentText, fontWeight: "800" },
+    disabled: { opacity: 0.55 },
+    confirmation: { alignItems: "center", flexDirection: "row", gap: 8, minHeight: 44 },
+    confirmationText: { color: palette.text, flex: 1, lineHeight: 20 },
+    checkbox: {
+      alignItems: "center",
+      borderColor: palette.border,
+      borderRadius: 4,
+      borderWidth: 1,
+      height: 22,
+      justifyContent: "center",
+      width: 22
+    },
+    checkboxChecked: { backgroundColor: palette.accent, borderColor: palette.accent },
+    checkboxMark: { color: palette.accentText, fontWeight: "800" },
+    error: { color: palette.danger }
+  });

@@ -63,6 +63,31 @@ Web compliance export dispatch is not proof of file delivery. Say Download reque
 
 Facility Reports preserves a labeled last-successful summary after refresh failure and offers single-flight Retry; initial or invalid summaries remain unavailable, never fabricated zero counts. Returned summary identity must match the selected Facility and required counts must be valid. Export remains a separate capability-gated read and may recover independently of summary availability. Clear earlier packet success when another export starts; validate packet identity, timestamp and count metadata before offering a download. Account/session/Facility/role/export-capability changes discard old summaries and packet feedback and ignore late reads or downloads. Preserve existing server authorization, export contents, filename rules and evidence-readiness calculations. A packet coverage indicator is not certification of legal compliance.
 
+The web Reports manual CSV tool is available to Owners and Managers with the existing
+compliance export capability and a matching selected Facility. The Maryland Plants
+Location format follows Metrc bulletin MD_IB_0105: `Label,Location,Sublocation,ActualDate`.
+Leave an unused sublocation blank while keeping its column. Enter official labels
+and destination names exactly and select each actual move date with the shared date
+picker. The preview must pass local validation before the operator confirms the rows
+against the Maryland license they will use in Metrc. The confirmation is page-local
+operator evidence. It does not verify a license, create a Facility move record, or
+change the existing JSON packet. The browser only requests a download. Operators
+upload separately in the Metrc Data Import Queue. Clear drafts and confirmation
+on account, session, Facility, role or export-capability changes.
+
+The same manual review supports Plants Growth Phase, Immature Plants Growth Phase,
+Manicure Plants and Harvest Plants using the five provider examples reviewed on
+December 17, 2026. Keep one action per file. Preserve the original tags, weight
+precision, dates and column order, including blank sublocations and unused fields.
+Use the shared calendar for each date. The format checks require positive whole
+counts and positive decimal weights and keep invalid rows out of a download.
+These are local input checks. Confirm required fields and units in the current
+Maryland template. Enter a patient license number only where required and
+authorized. Keep it in the local draft and the explicitly requested file only.
+Ask before discarding populated rows to change actions. Editing requires renewed
+confirmation. A CSV does not update the Facility ledger or report an event.
+Check existing Metrc results before submitting the same action by another method.
+
 The Compliance overview keeps counts unknown until its combined record read succeeds. Failed reads offer visible single-flight Retry; retained snapshots are labeled as previous, never current readiness. Same-context retry preserves unfinished deviation/rejection input. Writes wait for readable records, serialize with refresh, and distinguish confirmed actions from failed follow-up reads. Identity/session/Facility/role/capability changes discard previous records, drafts and late results. No audit permission means unavailable audit counts, not zero. Existing compliance calculations, role permissions and independent report/AI/SOP navigation remain unchanged; overview acceptance does not certify export contents or legal compliance.
 
 SOP Library and Start Run require a valid, current template collection before empty guidance or record-backed actions. Visible single-flight Refresh/Retry preserves same-context drafts, labels retained snapshots and never invents saved IDs. Start Run accepts only a current active saved selection or the existing reviewed one-off workflow. Serialize refresh, document picking/upload, save and retirement; a confirmed write followed by a failed refresh remains confirmed. Account, session, role, Facility and relevant route changes discard old drafts and ignore late completions, including uploads. Existing template review, retirement, checklist, permission and navigation semantics stay unchanged. Automated mutation tests do not establish hosted write acceptance.
