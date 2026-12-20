@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "website-schedule-calendar",
+        title: "Schedule keeps the date you selected",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, use Previous or Next in Month view to move one month at a time. From January 31, Next opens the last day of February. Today uses your device’s date. Day, Week and Month show entries under the start date printed on each card."
+      },
+      {
         id: "website-personal-grows-sign-in",
         title: "Sign in again from Personal Grows",
         date: "December 20, 2026",
