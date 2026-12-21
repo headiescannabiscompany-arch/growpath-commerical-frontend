@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -17,6 +17,7 @@ import {
 } from "@/api/integrations";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import { useEntitlements } from "@/entitlements";
+import { useFacilityRecordScope } from "@/features/facility/useFacilityRecordRead";
 import { useFacility } from "@/state/useFacility";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
@@ -39,6 +40,11 @@ function deviceName(device: any, index: number) {
 }
 
 export default function FacilityPulseConnectionRoute() {
+  const scope = useFacilityRecordScope("pulse-connection");
+  return <FacilityPulseConnectionContent key={scope} />;
+}
+
+function FacilityPulseConnectionContent() {
   const entitlements = useEntitlements();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createFacilityPulseStyles(palette), [palette]);
@@ -46,40 +52,90 @@ export default function FacilityPulseConnectionRoute() {
   const canConfigure = canConfigureFacilityIntegration(entitlements.facilityRole);
   const [apiKey, setApiKey] = useState("");
   const [label, setLabel] = useState("Pulse facility telemetry");
-  const [devices, setDevices] = useState<any[]>([]);
+  const [discovery, setDiscovery] = useState<{
+    connectionId: string;
+    devices: any[];
+  } | null>(null);
+  // The keyed Facility screen resets this receipt on operator or scope changes.
+  const [retryId, setRetryId] = useState("");
+  const [reviewFirst, setReviewFirst] = useState(false);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const connectInFlight = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const devices = discovery?.devices || [];
+
+  function editField(next: string, previous: string, change: (value: string) => void) {
+    if (connectInFlight.current) return;
+    change(next);
+    if (next.trim() === previous.trim()) return;
+    setDiscovery(null);
+    if (retryId) {
+      setRetryId("");
+      setReviewFirst(true);
+      setStatus(
+        "The original connection was saved. Check it before adding another connection."
+      );
+    } else if (!reviewFirst) {
+      setStatus("");
+    }
+  }
 
   async function connect() {
-    if (connectInFlight.current) return;
+    if (!mounted.current || !canConfigure || reviewFirst || connectInFlight.current)
+      return;
     if (!facilityId) {
       setStatus("Select a Facility before adding a Pulse connection.");
       return;
     }
-    if (!apiKey.trim()) {
+    if (!retryId && !apiKey.trim()) {
       setStatus("Enter the API key created in the Pulse grow account.");
       return;
     }
     connectInFlight.current = true;
+    setDiscovery(null);
     setBusy(true);
     setStatus("Verifying the Pulse key and discovering devices...");
+    let connectionId = retryId;
     try {
-      const connection = await createIntegrationConnection({
-        provider: "pulse",
-        label: label.trim() || "Pulse facility telemetry",
-        credentials: { apiKey: apiKey.trim() },
-        workspaceType: "facility",
-        facilityId: String(facilityId || ""),
-        config: { facilityId: String(facilityId || "") }
-      });
-      if (!connection?.id) {
-        throw new Error("Pulse did not return a connection record. Try again.");
+      if (!connectionId) {
+        const connection = await createIntegrationConnection({
+          provider: "pulse",
+          label: label.trim() || "Pulse facility telemetry",
+          credentials: { apiKey: apiKey.trim() },
+          workspaceType: "facility",
+          facilityId: String(facilityId || ""),
+          config: { facilityId: String(facilityId || "") }
+        });
+        if (!mounted.current) return;
+        if (typeof connection?.id !== "string" || !connection.id.trim()) {
+          setReviewFirst(true);
+          setStatus(
+            "Save not confirmed. Check Facility integrations for the connection first."
+          );
+          return;
+        }
+        connectionId = connection.id;
+        setRetryId(connectionId);
       }
-      await testIntegrationConnection(connection.id);
-      const discovered = await listIntegrationDevices(connection.id);
+      const tested = await testIntegrationConnection(connectionId);
+      if (!mounted.current) return;
+      if (tested?.id !== connectionId || tested.status !== "connected") {
+        throw new Error(
+          "Pulse verification did not confirm a connected state. Review the key and try again."
+        );
+      }
+      const discovered = await listIntegrationDevices(connectionId);
+      if (!mounted.current) return;
       const discoveredDevices = Array.isArray(discovered) ? discovered : [];
-      setDevices(discoveredDevices);
+      setDiscovery({ connectionId, devices: discoveredDevices });
+      if (discoveredDevices.length) setRetryId("");
       setApiKey("");
       setStatus(
         discoveredDevices.length
@@ -87,10 +143,18 @@ export default function FacilityPulseConnectionRoute() {
           : "Pulse connected, but this grow-scoped key returned no devices. Check the key's Pulse grow and device access."
       );
     } catch (error: any) {
-      setStatus(String(error?.message || "Pulse connection failed."));
+      if (!mounted.current) return;
+      if (!connectionId) {
+        setReviewFirst(true);
+        setStatus(
+          "Save not confirmed. Check Facility integrations for the connection first."
+        );
+      } else {
+        setStatus(String(error?.message || "Pulse connection failed."));
+      }
     } finally {
       connectInFlight.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -144,7 +208,7 @@ export default function FacilityPulseConnectionRoute() {
           <TextInput
             accessibilityLabel="Pulse connection label"
             value={label}
-            onChangeText={setLabel}
+            onChangeText={(value) => editField(value, label, setLabel)}
             placeholder="Connection name"
             placeholderTextColor={palette.textMuted}
             editable={!busy}
@@ -153,7 +217,7 @@ export default function FacilityPulseConnectionRoute() {
           <TextInput
             accessibilityLabel="Pulse API key"
             value={apiKey}
-            onChangeText={setApiKey}
+            onChangeText={(value) => editField(value, apiKey, setApiKey)}
             placeholder="Pulse API key"
             placeholderTextColor={palette.textMuted}
             autoCapitalize="none"
@@ -163,10 +227,25 @@ export default function FacilityPulseConnectionRoute() {
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Verify Pulse connection and discover devices"
+            accessibilityLabel={
+              reviewFirst
+                ? "Start a separate Pulse connection"
+                : retryId
+                  ? "Retry Pulse verification and discovery"
+                  : "Verify Pulse connection and discover devices"
+            }
             accessibilityState={{ disabled: busy }}
             disabled={busy}
-            onPress={connect}
+            onPress={
+              reviewFirst
+                ? () => {
+                    setReviewFirst(false);
+                    setStatus(
+                      "Verify and discover devices will save a separate connection."
+                    );
+                  }
+                : connect
+            }
             style={[styles.primary, busy && styles.disabled]}
           >
             {busy ? (
@@ -175,9 +254,32 @@ export default function FacilityPulseConnectionRoute() {
                 color={palette.accentText}
               />
             ) : (
-              <Text style={styles.primaryText}>Verify and discover devices</Text>
+              <Text style={styles.primaryText}>
+                {reviewFirst
+                  ? "Start a separate connection"
+                  : retryId
+                    ? "Retry verification and discovery"
+                    : "Verify and discover devices"}
+              </Text>
             )}
           </Pressable>
+          {retryId && !busy ? (
+            <Text style={styles.body}>
+              Retry uses your saved connection. Changing the key or label starts a
+              separate setup.
+            </Text>
+          ) : null}
+          {reviewFirst || (retryId && !busy) ? (
+            <Link href="/home/facility/integrations" asChild>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="Check saved Pulse connections"
+                style={styles.primary}
+              >
+                <Text style={styles.primaryText}>Check saved connections</Text>
+              </Pressable>
+            </Link>
+          ) : null}
           {status ? (
             <Text accessibilityRole="alert" style={styles.status}>
               {status}
@@ -185,7 +287,7 @@ export default function FacilityPulseConnectionRoute() {
           ) : null}
         </View>
 
-        {devices.length ? (
+        {discovery && devices.length ? (
           <View style={styles.card}>
             <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
               Discovered devices
@@ -198,12 +300,16 @@ export default function FacilityPulseConnectionRoute() {
                 {deviceName(device, index)}
               </Text>
             ))}
+            <Text style={styles.body}>
+              Choose the destination grow, then review this saved Pulse connection in
+              Facility Integrations before creating any grow spaces.
+            </Text>
             <Link
               href={{
-                pathname: "/home/facility/rooms",
+                pathname: "/home/facility/integrations",
                 params: {
-                  importProvider: "Pulse",
-                  importDevices: devices.map(deviceName).join("\n")
+                  pulseConnectionId: discovery.connectionId,
+                  pulseFacilityId: String(facilityId)
                 }
               }}
               asChild

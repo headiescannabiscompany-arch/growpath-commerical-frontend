@@ -55,6 +55,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     live: "Public pages explain plan limits, signup, sample journals and Facility features. The founder portrait and story are included. Home and About identify the founder and Triple Bag Genetics, LLC. Guided examples remain labeled synthetic.",
     next: "Collect permissioned grow stories and a real timeline, verify usage counts, and gather genuine outside endorsements. Samples are not customer outcome evidence. Advertising concepts remain unpublished drafts; no paid campaign or expanded tracking has launched.",
     entryIds: [
+      "website-terms-company-information",
       "public-founder-company-information",
       "website-grower-start-and-facility-hardware",
       "website-plan-signup",
@@ -99,6 +100,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     live: "Photo requests keep recoverable drafts, and mobile scrolling reaches Send. Lab-report replies preserve report sections; text feeding-schedule replies can open in the planner for review before saving a note or task.",
     next: "Improve photo-answer reliability and memory recovery, and compare report answers with independently measured samples. Identification and report interpretation remain subject to uncertainty.",
     entryIds: [
+      "website-grow-records-assistant-draft",
       "website-personal-assistant-multiline",
       "assistant-feeding-schedule-review",
       "assistant-soil-water-lab-reports",
@@ -171,9 +173,12 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     status: "partial",
     scope:
       "Released Personal Home, grow navigation, journal photo and timeline improvements, plus offline drafts and remaining export work.",
-    live: "Larger journal-photo handling, adding photos to older entries, clearer grow limits, duplicate-looking timeline cleanup, visual multi-point/photo sharing, Personal web PDFs with saved photos, portable HTML downloads, phone headings and safe return paths are live. Personal Home on the website brings grow setup and active-grow shortcuts above the feed and gives you a way to retry or sign in again when needed. Website timeline HTML exports preserve saved calendar dates. Opening an earlier saved Personal Journal entry on the website keeps a newer draft on the device. You can discard that text draft without deleting a saved entry. Downloaded HTML timelines fit long labels and photos on narrow screens.",
+    live: "Larger journal-photo handling, adding photos to older entries, clearer grow limits, duplicate-looking timeline cleanup, visual multi-point/photo sharing, Personal web PDFs with saved photos, portable HTML downloads, phone headings and safe return paths are live. Personal Home on the website brings grow setup and active-grow shortcuts above the feed and gives you a way to retry or sign in again when needed. Website timeline HTML exports preserve saved calendar dates. Opening an earlier saved Personal Journal entry on the website keeps a newer draft on the device. You can discard that text draft without deleting a saved entry. Downloaded HTML timelines fit long labels and photos on narrow screens. Personal growers can choose a grow activity in a new website Journal entry. Dew Point Guard checks for remaining readings before you save a result. Website Schedule shows entries under the dates on their cards and keeps shorter months in view.",
     next: "We’re testing offline drafts and how they reopen after you reconnect. Other reported date mismatches, Journal dates in PDFs and sharing from a phone still need checking.",
     entryIds: [
+      "website-schedule-calendar",
+      "website-personal-plant-activities",
+      "website-dew-point-history",
       "website-timeline-phone-downloads",
       "journal-newer-device-draft-preservation",
       "timeline-calendar-date-exports",
@@ -252,10 +257,14 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Facility tools and mobile app review",
     status: "progress",
     scope: "Facility records, exports and checks across roles on Android and iPhone.",
-    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection. Facility Plants on the website supports saving and clearing an external label while keeping the GrowPath tag. Website Soil Mix calculations show ingredient amounts and can be reopened from Saved Runs.",
-    next: "Finish product work first, including Facility records and manual file exports. Check sharing and sign-in on Android and iPhone. The website review is complete for the agreed features. Mobile app-store releases follow final acceptance.",
+    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection. Facility Plants on the website supports saving and clearing an external label while keeping the GrowPath tag. Website Soil Mix calculations show ingredient amounts and can be reopened from Saved Runs. The Maryland pilot lets eligible primary Facilities prepare five plant CSV formats for manual review.",
+    next: "Finish product work first, including more Facility records and manual file exports. Licensed Maryland testers can help verify the five pilot formats. Check sharing and sign-in on Android and iPhone. The website review is complete for the agreed features. Mobile app-store releases follow final acceptance.",
     entryIds: [
+      "website-maryland-csv-pilot",
+      "website-schedule-refresh-workspace",
+      "website-workspace-choice",
       "website-discovery-community-links",
+      "website-personal-grows-sign-in",
       "website-navigation-and-draft-controls",
       "facility-external-plant-labels",
       "nutrient-mix-kitchen-measures",

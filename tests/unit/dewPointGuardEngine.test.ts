@@ -1,4 +1,5 @@
 import {
+  computeTelemetryRisk,
   mapCsvToPoints,
   normalizeTelemetryTimestamp,
   parseCsvText,
@@ -230,5 +231,35 @@ describe("telemetry CSV parsing", () => {
         rh: 41.2
       })
     );
+  });
+});
+
+describe("Dew Point Guard sensor readings", () => {
+  const sample = { ts: "2026-12-17T12:00:00.000Z", airTempC: 25, rh: 100 };
+
+  it("calculates a missing dew point from room temperature and humidity", () => {
+    const risk = computeTelemetryRisk([{ ...sample, dewPointC: null }], 1, 0.5);
+    expect(risk).toEqual(computeTelemetryRisk([sample], 1, 0.5));
+    expect(risk?.extremes.maxDewPointC).toBeCloseTo(25);
+    expect(risk?.riskBand).toBe("high");
+  });
+
+  it("retains an explicit zero dew point", () => {
+    const risk = computeTelemetryRisk([{ ...sample, dewPointC: 0 }], 1, 0.5);
+    expect(risk?.extremes.maxDewPointC).toBe(0);
+    expect(risk?.riskBand).toBe("low");
+  });
+
+  it("keeps the most humid reading when only that point lacks a dew point", () => {
+    const earlier = { ...sample, ts: "2026-12-17T11:59:00.000Z", rh: 45, dewPointC: 12 };
+    const risk = computeTelemetryRisk([earlier, { ...sample, dewPointC: null }], 1, 0.5);
+    expect(risk?.pointsAnalyzed).toBe(2);
+    expect(risk?.minMarginAtIso).toBe(sample.ts);
+    expect(risk?.riskBand).toBe("high");
+  });
+
+  it("leaves incomplete measurements unrated", () => {
+    expect(computeTelemetryRisk([{ ...sample, rh: Number.NaN, dewPointC: null }], 1, 0.5)).toBeNull();
+    expect(computeTelemetryRisk([{ ...sample, airTempC: Number.NaN }], 1, 0.5)).toBeNull();
   });
 });

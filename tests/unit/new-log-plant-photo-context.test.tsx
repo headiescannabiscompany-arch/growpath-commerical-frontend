@@ -336,6 +336,179 @@ describe("NewLogScreen plant/photo context", () => {
     });
   });
 
+  it.each([
+    ["Planting", "other"], ["Move", "other"], ["Batch stage change", "other"],
+    ["Plant stage change", "other"], ["Trim", "training"], ["Harvest", "harvest"], ["Waste", "other"]
+  ])("records a personal activity %s only after explicit save", async (name, type) => {
+    mockSearchParams = { growId: "grow-1", plantId: "plant-olive-1", from: "plant-card" };
+    const form = await render(<NewLogScreen />);
+    await fireEvent.changeText(form.getByLabelText("Log notes"), "My earlier notes");
+    await fireEvent.press(form.getByLabelText(`Record ${name}`));
+    expect(form.getByLabelText("Log title").props.value).toBe(name);
+    expect(form.getByLabelText("Log notes").props.value).toBe("My earlier notes");
+    expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    expect(mockSuggestLogInsights).not.toHaveBeenCalled();
+    await pressCreateLog(form);
+    await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1));
+    expect(mockCreatePersonalLog.mock.calls[0][0]).toMatchObject({
+      growId: "grow-1", plantId: "plant-olive-1", title: name, type, notes: "My earlier notes"
+    });
+    expect(mockCreateCommercialLog).not.toHaveBeenCalled();
+  });
+
+  it("keeps a custom title and supports activities on a grow without a plant", async () => {
+    mockSearchParams = { growId: "grow-1" };
+    const form = await render(<NewLogScreen />);
+    await fireEvent.changeText(form.getByLabelText("Log title"), "Keep this");
+    await fireEvent.press(form.getByText("Record a grow activity"));
+    expect(form.getByLabelText("Record Move")).toBeDisabled();
+    expect(form.getByLabelText("Log title").props.value).toBe("Keep this");
+    await fireEvent.changeText(form.getByLabelText("Log title"), "");
+    await fireEvent.press(form.getByLabelText("Record Move"));
+    await pressCreateLog(form);
+    await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1));
+    expect(mockCreatePersonalLog.mock.calls[0][0]).toMatchObject({ growId: "grow-1", title: "Move" });
+    expect(mockCreatePersonalLog.mock.calls[0][0].plantId).toBeFalsy();
+  });
+
+  it("blocks an activity linked to a missing plant", async () => {
+    mockSearchParams = { growId: "grow-1", plantId: "missing", from: "plant-card" };
+    const form = await render(<NewLogScreen />);
+    await fireEvent.press(form.getByLabelText("Record Harvest"));
+    await waitFor(() => expect(mockListPersonalPlants).toHaveBeenCalled());
+    expect(form.getByText(/Select a plant from this grow before saving/)).toBeTruthy();
+    expect(form.getByLabelText("Create log")).toBeDisabled();
+    expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+  });
+
+  describe("Personal plant continuity", () => {
+    const olive = { growId: "grow-1", plantId: "plant-olive-1", from: "plant-card" };
+    const mint = { ...olive, plantId: "plant-mint-2" };
+    beforeEach(() => {
+      mockListPersonalPlants.mockResolvedValue([
+        { id: olive.plantId, growId: olive.growId, name: "Olive" },
+        { id: mint.plantId, growId: mint.growId, name: "Mint" }
+      ]);
+      mockListToolRuns.mockResolvedValue([]);
+      mockSearchParams = olive;
+    });
+
+    async function oliveEntry() {
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      await fireEvent.press(form.getByLabelText("Record Trim"));
+      await fireEvent.changeText(form.getByLabelText("Log notes"), "Only the olive");
+      return form;
+    }
+
+    async function storeOlive() {
+      const form = await oliveEntry();
+      await waitFor(() => expect(form.getByText("Save text draft on this device")).toBeEnabled());
+      await fireEvent.press(form.getByText("Save text draft on this device"));
+      await form.findByText("Text draft saved on this device.");
+      await form.unmount();
+    }
+
+    async function expectOlive(form: TestScreen) {
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+      await pressCreateLog(form);
+      await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1));
+      expect(mockCreatePersonalLog.mock.calls[0][0]).toMatchObject({
+        growId: olive.growId, plantId: olive.plantId, notes: "Only the olive",
+        title: "Trim", type: "training"
+      });
+    }
+
+    it("keeps a reopened activity on its original plant", async () => {
+      await storeOlive();
+      mockSearchParams = mint;
+      const reopened = await render(<NewLogScreen />);
+      await reopened.findByLabelText("Run tool for Mint");
+      await fireEvent.press(await reopened.findByText("Reopen text draft"));
+      await expectOlive(reopened);
+    });
+
+    it("keeps an edited activity on its plant when the route changes", async () => {
+      const form = await oliveEntry();
+      mockSearchParams = mint;
+      await form.rerender(<NewLogScreen />);
+      await act(async () => {});
+      await expectOlive(form);
+    });
+    it("blocks a missing draft plant and allows an explicit replacement", async () => {
+      await storeOlive();
+      mockSearchParams = { growId: olive.growId };
+      mockListPersonalPlants.mockResolvedValue([{ id: mint.plantId, growId: mint.growId, name: "Mint" }]);
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Mint");
+      await fireEvent.press(await form.findByText("Reopen text draft"));
+      expect(form.getByLabelText("Create log")).toBeDisabled();
+      expect(form.getByText(/Select a plant from this grow/)).toBeTruthy();
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+      await fireEvent.press(form.getByLabelText("Run tool for Mint"));
+      await pressCreateLog(form);
+      await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1));
+      expect(mockCreatePersonalLog.mock.calls[0][0].plantId).toBe(mint.plantId);
+    });
+
+    it("lets a blank form follow the next plant link", async () => {
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      mockSearchParams = mint;
+      await form.rerender(<NewLogScreen />);
+      await fireEvent.press(form.getByLabelText("Record Move"));
+      await pressCreateLog(form);
+      await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1));
+      expect(mockCreatePersonalLog.mock.calls[0][0].plantId).toBe(mint.plantId);
+    });
+
+    it("reopens a whole grow draft without attaching the current plant", async () => {
+      mockSearchParams = { growId: olive.growId };
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      await fireEvent.changeText(form.getByLabelText("Log title"), "Both plants");
+      await fireEvent.press(form.getByText("Save text draft on this device"));
+      await form.findByText("Text draft saved on this device.");
+      await form.unmount();
+      mockSearchParams = mint;
+      const next = await render(<NewLogScreen />);
+      await next.findByLabelText("Run tool for Mint");
+      await fireEvent.press(await next.findByText("Reopen text draft"));
+      await pressCreateLog(next);
+      await waitFor(() => expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1));
+      expect(mockCreatePersonalLog.mock.calls[0][0].plantId).toBeUndefined();
+    });
+
+    it("keeps photos and text separate when the draft has a different plant", async () => {
+      await storeOlive();
+      mockSearchParams = mint;
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Mint");
+      await attachPhoto(form);
+      await fireEvent.press(await form.findByText("Reopen text draft"));
+      expect(form.getByText(/This draft has a different plant selection/)).toBeTruthy();
+      expect(form.getByLabelText("Log title").props.value).toBe("");
+      expect(form.getByLabelText("Remove attached photo 1")).toBeTruthy();
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    });
+
+    it("lets older text reopen without inheriting a plant link", async () => {
+      await storeOlive();
+      const key = [...mockDeviceStorage.keys()].find(id => id.startsWith("personal-journal-device-v2:"))!;
+      const old = JSON.parse(mockDeviceStorage.get(key)!);
+      delete old.plantId;
+      mockDeviceStorage.set(key, JSON.stringify(old));
+      mockSearchParams = mint;
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Mint");
+      await fireEvent.press(await form.findByText("Reopen text draft"));
+      expect(form.getByLabelText("Log notes").props.value).toBe("Only the olive");
+      expect(form.getByText(/older text draft has no saved plant/)).toBeTruthy();
+      expect(form.getByLabelText("Create log")).toBeDisabled();
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    });
+  });
+
   describe("Discard text draft", () => {
     async function withDraft() {
       const form = await render(<NewLogScreen />);

@@ -7,6 +7,7 @@ import GrowPlantsScreen from "@/app/home/personal/(tabs)/grows/[growId]/plants";
 const mockListWorkspacePlants = jest.fn();
 const mockCreateWorkspacePlant = jest.fn();
 let mockFocused = true;
+const mockPlantLink = jest.fn();
 
 jest.mock("@/auth/AuthContext", () => ({
   ...jest.requireActual("@/auth/AuthContext"),
@@ -30,7 +31,10 @@ jest.mock("@/features/grows/workspaceData", () => ({
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ growId: "grow-1" }),
   useRouter: () => ({ back: jest.fn(), canGoBack: () => false, replace: jest.fn() }),
-  Link: ({ children }: { children: React.ReactNode }) => children
+  Link: ({ children, href }: { children: React.ReactNode; href: string }) => {
+    mockPlantLink(href);
+    return children;
+  }
 }));
 
 jest.mock("@react-navigation/native", () => {
@@ -52,6 +56,37 @@ describe("Grow Plants read recovery", () => {
   beforeEach(() => {
     jest.resetAllMocks();
     mockFocused = true;
+  });
+
+  it("opens plant activity in the selected personal grow only", async () => {
+    mockListWorkspacePlants.mockResolvedValue([savedPlant]);
+    const screen = await render(<GrowPlantsScreen />);
+    expect(await screen.findByLabelText("Record activity for Saved blueberry")).toBeTruthy();
+    expect(mockPlantLink).toHaveBeenCalledWith("/home/personal/logs/new?growId=grow-1&plantId=plant-1&from=plant-card");
+    await screen.unmount();
+    const other = await render(<GrowPlantsScreen workspace="commercial" />);
+    expect(await other.findByText("Saved blueberry")).toBeTruthy();
+    expect(other.queryByText("Record activity")).toBeNull();
+    expect(mockCreateWorkspacePlant).not.toHaveBeenCalled();
+  });
+
+  it("offers lifecycle actions only to a verified plant in the current Personal grow", async () => {
+    mockListWorkspacePlants.mockResolvedValue([
+      { ...savedPlant, growId: "grow-1", lifecycleStatus: "active", isActive: true },
+      { id: "other-plant", name: "Other grow", growId: "grow-2", lifecycleStatus: "active", isActive: true }
+    ]);
+    const personal = await render(<GrowPlantsScreen />);
+    const manage = await personal.findByRole("button", { name: "Manage lifecycle for Saved blueberry" });
+    expect(personal.queryByRole("button", { name: "Manage lifecycle for Other grow" })).toBeNull();
+    expect(personal.getByLabelText("Record activity for Saved blueberry")).toBeTruthy();
+    await fireEvent.press(manage);
+    expect(personal.getByRole("button", { name: "Manicure / partial harvest" })).toBeTruthy();
+    expect(personal.getByRole("button", { name: "Whole-plant harvest" })).toBeTruthy();
+    expect(personal.getByRole("button", { name: "Plant destruction" })).toBeTruthy();
+    await personal.unmount();
+    const commercial = await render(<GrowPlantsScreen workspace="commercial" />);
+    await commercial.findByText("Saved blueberry");
+    expect(commercial.queryByRole("button", { name: "Manage lifecycle for Saved blueberry" })).toBeNull();
   });
 
   it("keeps plant actions and empty copy out of a failed read and retries the same grow", async () => {

@@ -105,6 +105,33 @@ function normalize(value: string) {
     .toLowerCase();
 }
 
+function resolvePublicProduct(products: any[], segment: string) {
+  const requested = normalize(segment);
+  if (!requested) return undefined;
+  const byId = products.filter(
+    (item) => normalize(item?.id || item?._id || item?.productId) === requested
+  );
+  if (byId.length) return byId.length === 1 ? byId[0] : undefined;
+
+  // A removed record's link must never fall through to a different product's
+  // SKU or display name. Keep explicit slugs for older, slug-based catalogs.
+  const recordLink = /^[a-f0-9]{24}$/.test(requested);
+  const matches = products.filter((item) => {
+    if (recordLink) {
+      const savedId = item?.id || item?._id || item?.productId;
+      return (
+        !/^[a-f0-9]{24}$/i.test(String(savedId || "")) &&
+        normalize(item?.slug) === requested
+      );
+    }
+    const name = typeof item?.name === "string" ? item.name : "";
+    return [item?.slug, item?.sku, name, name.replace(/\s+/g, "-")].some(
+      (value) => typeof value === "string" && normalize(value) === requested
+    );
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 function itemLinksProduct(item: any, id: string) {
   if (!id) return false;
   const linkedIds = [
@@ -355,19 +382,11 @@ export default function PublicProductRoute() {
       });
   }, [checkoutProductId, checkoutResult]);
 
-  const product = useMemo(() => {
-    const requested = normalize(decodeURIComponent(requestedProductId));
-    return products.find((item) => {
-      const candidates = [
-        productKey(item),
-        item?.slug,
-        item?.sku,
-        item?.name,
-        String(item?.name || "").replace(/\s+/g, "-")
-      ];
-      return candidates.some((candidate) => normalize(String(candidate)) === requested);
-    });
-  }, [products, requestedProductId]);
+  // Expo Router has already decoded the segment, including any literal %.
+  const product = useMemo(
+    () => resolvePublicProduct(products, requestedProductId),
+    [products, requestedProductId]
+  );
 
   const relatedProducts = products
     .filter((item) => productKey(item) !== productKey(product))
@@ -819,12 +838,12 @@ export default function PublicProductRoute() {
           <PublicShareActions
             heading="Share this product"
             title={product?.name || "GrowPath product"}
-            path={`/store/${encodeURIComponent(slug)}/products/${encodeURIComponent(requestedProductId)}`}
+            path={productReturnPath || publicProductUrl(slug, product)}
             description={product?.shortDescription || product?.description || ""}
             priceLabel={money(product, storefront)}
             socialPreviewUrl={
               product?.socialPreviewUrl ||
-              `${API_URL}/api/commercial/storefront/public/${encodeURIComponent(slug)}/products/${encodeURIComponent(requestedProductId)}/share`
+              `${API_URL}/api/commercial/storefront/public/${encodeURIComponent(productReturnPath ? savedSlug : slug)}/products/${encodeURIComponent(productId)}/share`
             }
           />
 

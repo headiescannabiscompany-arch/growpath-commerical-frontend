@@ -5,6 +5,8 @@ jest.mock("@/api/apiRequest", () => ({
 }));
 
 const {
+  autoBuildIntegrationSpaces,
+  confirmIntegrationMapping,
   createIntegrationConnection,
   listIntegrationConnections,
   listIntegrationProviders,
@@ -79,6 +81,32 @@ describe("workspace-scoped integration connection API", () => {
     expect(mockApiRequest.mock.calls[0][0]).not.toContain("workspaceId");
     expect(mockApiRequest.mock.calls[1][0]).not.toContain("workspaceId");
   });
+  it("uses guarded Facility mapping paths and never falls back to a legacy server", async () => {
+    const target = { targetType: "grow", targetRef: "grow-a", sourceRevision: "source-a" };
+    const mapping = [{ deviceId: "room-device", roomName: "Room A" }];
+    const build = { mode: "facility", targetType: "grow", targetRef: "grow-a", confirmationId: "review-a" };
+    const unavailable = new Error("Unsupported operation");
+    mockApiRequest.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(unavailable);
+    await expect(confirmIntegrationMapping("connection", mapping, target)).rejects.toBe(unavailable);
+    await expect(autoBuildIntegrationSpaces("connection", build)).rejects.toBe(unavailable);
+    expect(mockApiRequest.mock.calls).toEqual([
+      ["/api/integrations/connections/connection/mapping/confirm-reviewed", { method: "POST", body: { mappings: mapping, ...target } }],
+      ["/api/integrations/connections/connection/auto-build-reviewed", { method: "POST", body: build }]
+    ]);
+  });
+
+  it("preserves ordinary Personal and Commercial mapping requests", async () => {
+    for (const mode of ["personal", "commercial"]) {
+      mockApiRequest.mockClear();
+      await confirmIntegrationMapping("connection", []);
+      await autoBuildIntegrationSpaces("connection", { mode, targetRef: "grow-b" });
+      expect(mockApiRequest.mock.calls).toEqual([
+        ["/api/integrations/connections/connection/mapping/confirm", { method: "POST", body: { mappings: [] } }],
+        ["/api/integrations/connections/connection/auto-build", { method: "POST", body: { mode, targetRef: "grow-b" } }]
+      ]);
+    }
+  });
+
 });
 
 const provider = {

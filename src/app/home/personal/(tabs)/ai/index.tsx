@@ -1,4 +1,11 @@
-import React, { useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
+import React, {
+  useCallback,
+  useMemo,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef
+} from "react";
 import {
   Platform,
   View,
@@ -666,6 +673,19 @@ function AiWorkspace({
   }>();
   const initialPrompt = firstQueryValue(params.prompt);
   const initialGrowId = firstQueryValue(params.growId);
+  const linkedDraft = useMemo(
+    () =>
+      workspaceType === "personal" && initialGrowId && initialPrompt
+        ? { growId: initialGrowId, prompt: initialPrompt }
+        : null,
+    [initialGrowId, initialPrompt, workspaceType]
+  );
+  const [handledLink, setHandledLink] = useState(linkedDraft);
+  const [pendingGrowDraft, setPendingGrowDraft] = useState<{
+    growId: string;
+    prompt?: string;
+  } | null>(null);
+  const previouslyLinked = useRef(Boolean(linkedDraft));
   const activeFacilityId = facilityId || firstQueryValue(params.facilityId);
   const facilityPreset =
     workspaceType === "facility"
@@ -723,10 +743,16 @@ function AiWorkspace({
   );
 
   const multilineComposer = Platform.OS === "web" && workspaceType === "personal";
-  const canSend = useMemo(() => draft.trim().length > 0 && !sending, [draft, sending]);
+  const preparingGrow =
+    workspaceType === "personal" && Boolean(selectedGrowId) && !context;
+  const canSend =
+    draft.trim().length > 0 &&
+    !sending &&
+    !pendingGrowDraft &&
+    linkedDraft === handledLink &&
+    !preparingGrow;
 
-  useEffect(() => {
-    setDraft(initialPrompt || facilityPreset?.prompt || "");
+  const resetConversation = useCallback(() => {
     setMessages([
       {
         role: "assistant",
@@ -742,10 +768,81 @@ function AiWorkspace({
     setConversationId("");
     setProviderLabel("");
     setFeedingHandoff(null);
-  }, [facilityPreset?.intro, facilityPreset?.key, facilityPreset?.prompt, initialPrompt]);
+  }, [defaultAssistantMessage, facilityPreset?.intro]);
 
-  // Fetch context (grows, logs, tasks) on mount
+  const openGrowDraft = useCallback(
+    ({ growId, prompt }: NonNullable<typeof pendingGrowDraft>) => {
+      if (growId !== selectedGrowId) {
+        reviewView.active = false;
+        setContext(null);
+        setSelectedGrowId(growId);
+      }
+      setEvidenceAssets([]);
+      if (prompt !== undefined) setDraft(prompt);
+      resetConversation();
+      setPendingGrowDraft(null);
+    },
+    [resetConversation, reviewView, selectedGrowId]
+  );
+
+  useLayoutEffect(() => {
+    if (linkedDraft === handledLink) return;
+    setHandledLink(linkedDraft);
+    setPendingGrowDraft(null);
+    if (
+      !linkedDraft ||
+      (linkedDraft.growId === selectedGrowId &&
+        linkedDraft.prompt === handledLink?.prompt)
+    )
+      return;
+
+    const hasCurrentWork =
+      sending ||
+      messages.length > 1 ||
+      conversationId ||
+      evidenceAssets.length > 0 ||
+      (draft !== "" && draft !== handledLink?.prompt);
+    const hasManualSelection =
+      handledLink &&
+      selectedGrowId !== handledLink.growId &&
+      selectedGrowId !== linkedDraft.growId;
+    if (hasCurrentWork || hasManualSelection) {
+      setPendingGrowDraft(linkedDraft);
+    } else {
+      openGrowDraft(linkedDraft);
+    }
+  }, [
+    conversationId,
+    draft,
+    evidenceAssets.length,
+    handledLink,
+    linkedDraft,
+    messages.length,
+    openGrowDraft,
+    selectedGrowId,
+    sending
+  ]);
+
   useEffect(() => {
+    const hadLinkedDraft = previouslyLinked.current;
+    previouslyLinked.current = Boolean(linkedDraft);
+    if (linkedDraft || (hadLinkedDraft && !initialPrompt && workspaceType === "personal"))
+      return;
+    setDraft(initialPrompt || facilityPreset?.prompt || "");
+    resetConversation();
+  }, [
+    facilityPreset?.key,
+    facilityPreset?.prompt,
+    initialPrompt,
+    linkedDraft,
+    resetConversation,
+    workspaceType
+  ]);
+
+  // Load context for the current selection only.
+  useEffect(() => {
+    let current = true;
+    const canApply = () => current && reviewView.active;
     async function loadContext() {
       try {
         const facilityScoped = workspaceType === "facility" && activeFacilityId;
@@ -810,6 +907,7 @@ function AiWorkspace({
                 Promise.resolve([])
               ];
         const settledContext = await Promise.allSettled(contextRequests);
+        if (!canApply()) return;
         const failedSources = settledContext.flatMap((result, index) =>
           result.status === "rejected" ? [sourceLabels[index]] : []
         );
@@ -835,10 +933,12 @@ function AiWorkspace({
             console.warn("[AI] Facility compliance context unavailable:", error);
           }
         }
+        if (!canApply()) return;
         let environmentHistory: any[] = [];
         if (activeGrowId && workspaceType !== "commercial") {
           try {
             const sources = await listTelemetrySources(activeGrowId);
+            if (!canApply()) return;
             const endIso = new Date().toISOString();
             const startIso = new Date(
               Date.now() - 14 * 24 * 60 * 60 * 1000
@@ -859,6 +959,7 @@ function AiWorkspace({
           }
         }
 
+        if (!canApply()) return;
         setContext({
           growCount: grows.length,
           logCount: logs.length,
@@ -879,6 +980,7 @@ function AiWorkspace({
         });
         if (!selectedGrowId && activeGrowId) setSelectedGrowId(activeGrowId);
       } catch (err) {
+        if (!canApply()) return;
         console.error("[AI] Failed to load context:", err);
         setContext({
           growCount: 0,
@@ -911,7 +1013,10 @@ function AiWorkspace({
     }
 
     loadContext();
-  }, [activeFacilityId, facilityPreset?.key, selectedGrowId, workspaceType]);
+    return () => {
+      current = false;
+    };
+  }, [activeFacilityId, facilityPreset?.key, reviewView, selectedGrowId, workspaceType]);
 
   const selectedGrow = useMemo(
     () => context?.grows.find((grow) => String(grow.id || grow._id) === selectedGrowId),
@@ -1249,7 +1354,7 @@ function AiWorkspace({
 
   async function send() {
     const text = draft.trim();
-    if (!text || sending) return;
+    if (!canSend) return;
 
     setDraft("");
     setSending(true);
@@ -1321,6 +1426,35 @@ function AiWorkspace({
       setSending(false);
     }
   }
+
+  const manualGrowSwitch = pendingGrowDraft?.prompt === undefined;
+  const growDraftChoice = pendingGrowDraft ? (
+    <View style={styles.contextCard}>
+      <Text accessibilityLiveRegion="polite" style={styles.contextText}>
+        {manualGrowSwitch
+          ? `Switch to ${context?.grows.find((grow) => String(grow.id || grow._id) === pendingGrowDraft.growId)?.name || "the selected grow"}? This keeps your unsent question, starts a new conversation and removes the evidence selected for this question.`
+          : "A linked grow question is ready. Starting it clears this view’s question, conversation and selected evidence."}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        style={styles.actionButton}
+        onPress={() => setPendingGrowDraft(null)}
+      >
+        <Text style={styles.actionButtonText}>Keep editing here</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        style={styles.actionButton}
+        disabled={sending}
+        accessibilityState={{ disabled: sending }}
+        onPress={() => openGrowDraft(pendingGrowDraft)}
+      >
+        <Text style={styles.actionButtonText}>
+          {manualGrowSwitch ? "Switch grow" : "Start linked grow draft"}
+        </Text>
+      </Pressable>
+    </View>
+  ) : null;
 
   return (
     <View style={styles.container}>
@@ -1550,7 +1684,21 @@ function AiWorkspace({
                       aria-checked={active}
                       onPress={() => {
                         if (id === selectedGrowId) return;
+                        if (workspaceType === "personal") {
+                          if (
+                            sending ||
+                            messages.length > 1 ||
+                            conversationId ||
+                            evidenceAssets.length > 0
+                          ) {
+                            setPendingGrowDraft({ growId: id });
+                          } else {
+                            openGrowDraft({ growId: id });
+                          }
+                          return;
+                        }
                         reviewView.active = false;
+                        setContext(null);
                         setSelectedGrowId(id);
                       }}
                       style={[styles.growChip, active && styles.growChipOn]}
@@ -1581,6 +1729,7 @@ function AiWorkspace({
                 <Text style={styles.actionButtonText}>Build your first grow</Text>
               </Pressable>
             )}
+            {manualGrowSwitch ? growDraftChoice : null}
           </View>
         )}
         {workspaceType !== "facility" ? (
@@ -1790,12 +1939,19 @@ function AiWorkspace({
 
         <PersonalFeedPlacement placement="bottom" routeKey="personal_ai" longContent />
         <View style={styles.composer} testID="ai-assistant-composer">
+          {!manualGrowSwitch ? growDraftChoice : null}
+          {preparingGrow ? (
+            <Text accessibilityLiveRegion="polite" style={styles.contextText}>
+              Loading records for the selected grow…
+            </Text>
+          ) : null}
           <Text style={styles.creditNotice}>
             Sending a request uses {workspaceType === "facility" ? "Facility " : ""}AI
             credits when the server accepts it for billing. Adding evidence alone does not
             use a credit.
           </Text>
           <MediaEvidencePicker
+            key={workspaceType === "personal" ? selectedGrowId : workspaceType}
             aiUsable
             titleHeadingLevel={2}
             maxPhotos={10}
@@ -1814,7 +1970,9 @@ function AiWorkspace({
               workspaceType === "facility" ? activeFacilityId || undefined : undefined
             }
             value={evidenceAssets}
-            onChange={setEvidenceAssets}
+            onChange={(assets) => {
+              if (reviewView.active) setEvidenceAssets(assets);
+            }}
           />
           <View style={styles.quickQuestionSection}>
             <Text

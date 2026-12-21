@@ -1,5 +1,8 @@
 import React from "react";
+import { Linking } from "react-native";
+import { AppState, type AppStateStatus } from "react-native";
 import {
+  act,
   fireEvent,
   render,
   waitFor
@@ -73,6 +76,70 @@ jest.mock("expo-router", () => {
 jest.setTimeout(15000);
 
 describe("NotificationCenterRoute", () => {
+
+  it("labels a scheduled task from the worker as inbox only", async () => {
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/courses/mine/live-events") return [];
+      if (path !== "/api/notifications") throw new Error("Unexpected request");
+      return {
+        items: [{
+          id: "scheduled-task",
+          sourceType: "task",
+          title: "Scheduled reminder",
+          workspaceType: "personal",
+          channel: "in_app",
+          createdFromIntent: "000000000000000000000001",
+          read: false
+        }],
+        nextCursor: null
+      };
+    });
+    const screen = await render(<NotificationCenterRoute />);
+    await waitFor(() => expect(screen.getByText("Scheduled reminder")).toBeTruthy());
+    expect(screen.getByText(/Category Task reminders \| Delivery in-app only/)).toBeTruthy();
+    expect(screen.queryByText(/Delivery push eligible/)).toBeNull();
+  });
+
+  it("keeps direct Facility task alerts eligible despite an inbox copy", async () => {
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/courses/mine/live-events") return [];
+      if (path !== "/api/notifications") throw new Error("Unexpected request");
+      return {
+        items: [{
+          id: "direct-task",
+          sourceType: "task",
+          title: "Assigned to you",
+          workspaceType: "facility",
+          channel: "in_app",
+          createdFromIntent: null,
+          read: false
+        }],
+        nextCursor: null
+      };
+    });
+    const screen = await render(<NotificationCenterRoute />);
+    await waitFor(() => expect(screen.getByText("Assigned to you")).toBeTruthy());
+    expect(screen.getByText(/Category Task reminders \| Delivery push eligible/)).toBeTruthy();
+  });
+
+  it("labels an upcoming Personal course reminder as inbox only", async () => {
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") return { items: [], nextCursor: null };
+      if (path !== "/api/courses/mine/live-events") throw new Error("Unexpected request");
+      return [{
+        courseId: "course",
+        sessionId: "session",
+        title: "Office hours",
+        rsvped: true,
+        status: "scheduled",
+        scheduledStart: "2099-01-01T10:00:00Z"
+      }];
+    });
+    const screen = await render(<NotificationCenterRoute />);
+    await waitFor(() => expect(screen.getByText("Upcoming live: Office hours")).toBeTruthy());
+    expect(screen.getByText(/Category Courses and lives \| Delivery in-app only/)).toBeTruthy();
+    expect(screen.queryByText(/Delivery push eligible/)).toBeNull();
+  });
   it("uses the active app palette for night surfaces and text", () => {
     const palette = getThemePalette("night", "dark");
     const styles = createNotificationCenterStyles(palette);
@@ -86,6 +153,8 @@ describe("NotificationCenterRoute", () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    // resetAllMocks also removes the subscription returned by React Native.
+    jest.mocked(AppState.addEventListener).mockReturnValue({ remove: jest.fn() });
     mockFacilityEvents = {
       liveEvents: [],
       loading: false,
@@ -762,6 +831,60 @@ describe("NotificationCenterRoute", () => {
     expect(screen.getByText("Notification marked read.")).toBeTruthy();
   });
 
+  it("expires only the due RSVP cards in an open inbox without fetching again", async () => {
+    jest.useFakeTimers({ now: Date.parse("2027-11-07T05:29:00Z") });
+    try {
+      const session = {
+        facilityId: "facility-1",
+        courseId: "course-1",
+        timezone: "America/New_York",
+        rsvped: true,
+        status: "scheduled"
+      };
+      mockFacilityEvents.liveEvents = [
+        { ...session, title: "First", sessionId: "a", scheduledStart: "2027-11-07T01:30-04:00" },
+        { ...session, title: "Second", sessionId: "b", scheduledStart: "2027-11-07T01:30-05:00" },
+        { ...session, title: "Later", sessionId: "c", scheduledStart: "2027-11-08T10:00" }
+      ];
+      mockApiRequest.mockImplementation(async (path: string) => {
+        if (path === "/api/notifications")
+          return [{ id: "original", title: "Task", status: "unread", sourceType: "task" }];
+        if (path === "/api/courses/mine/live-events")
+          return [{ ...session, sessionId: "d", title: "Personal", scheduledStart: "2027-11-07T06:30Z" }];
+        throw new Error("Unexpected request");
+      });
+      const listeners = new Set<(state: AppStateStatus) => void>();
+      jest.mocked(AppState.addEventListener).mockImplementation((_event, handler) => {
+        const listener = handler as (state: AppStateStatus) => void;
+        listeners.add(listener);
+        return { remove: () => { listeners.delete(listener); } };
+      });
+      const screen = await render(<NotificationCenterRoute />);
+      expect(screen.getByText("Upcoming live: Personal")).toBeTruthy();
+      expect(screen.getByText("Upcoming live: First")).toBeTruthy();
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(screen.queryByText("Upcoming live: First")).toBeNull();
+      expect(screen.getByText("Upcoming live: Second")).toBeTruthy();
+      expect(screen.getByText("Upcoming live: Personal")).toBeTruthy();
+      await act(async () => { jest.advanceTimersByTime(3_600_000); });
+      expect(screen.queryByText("Upcoming live: Second")).toBeNull();
+      expect(screen.queryByText("Upcoming live: Personal")).toBeNull();
+      expect(screen.getByText("Upcoming live: Later")).toBeTruthy();
+      expect(listeners.size).toBe(1);
+      // Resume after sleep without letting background timers run.
+      jest.setSystemTime(Date.parse("2027-11-08T15:00:00Z"));
+      await act(async () => { listeners.forEach((listener) => listener("active")); });
+      expect(screen.queryByText("Upcoming live: Later")).toBeNull();
+      expect(listeners.size).toBe(0);
+      expect(screen.getByText("Task")).toBeTruthy();
+      expect(mockApiRequest).toHaveBeenCalledTimes(2);
+      expect(mockRefreshFacilityEvents).not.toHaveBeenCalled();
+      await screen.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("shows only confirmed Facility RSVPs and returns to the Facility course", async () => {
     mockApiRequest.mockResolvedValue({ notifications: [] });
     const event = {
@@ -855,5 +978,54 @@ describe("NotificationCenterRoute", () => {
       })
     );
     expect(screen.getByText("All notifications marked read.")).toBeTruthy();
+  });
+  it("opens Live and replay alerts in GrowPath without a duplicate streaming action", async () => {
+    const sessionId = "507f191e810c19729de86604";
+    const actionUrl = `/live-session?sessionId=${sessionId}`;
+    const responses = [{"items": [{"intentId": "6b28aa22028499830368e90c", "dueAt": "2026-12-21T04:25:06.508Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604", "sourceType": "live", "sourceId": "507f191e810c19729de86604", "_id": "6b28aa22028499830368e90e", "user": "507f191e810c19729de86602", "type": "replay_available", "__v": 0, "body": "The replay from a live session you RSVP'd to is ready.", "channel": "in_app", "createdAt": "2026-12-21T04:25:06.744Z", "createdFromIntent": "6b28aa22028499830368e90c", "data": {"intentId": "6b28aa22028499830368e90c", "dueAt": "2026-12-21T04:25:06.508Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604"}, "dedupeKey": "live:507f191e810c19729de86604:replay:recipient:507f191e810c19729de86602", "read": false, "readAt": null, "severity": "info", "source": {"sourceType": "live", "sourceId": "507f191e810c19729de86604", "linkedLiveId": "507f191e810c19729de86604"}, "status": "active", "title": "Replay available: Community Q and A", "updatedAt": "2026-12-21T04:25:06.744Z", "workspaceType": "personal", "id": "6b28aa22028499830368e90e", "sentAt": "2026-12-21T04:25:06.744Z"}, {"intentId": "6b28aa1f028499830368e908", "dueAt": "2026-12-21T04:25:02.635Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604", "sourceType": "live", "sourceId": "507f191e810c19729de86604", "_id": "6b28aa21028499830368e90a", "type": "live_reminder", "user": "507f191e810c19729de86602", "__v": 0, "body": "A live session you RSVP'd to starts soon.", "channel": "in_app", "createdAt": "2026-12-21T04:25:05.488Z", "createdFromIntent": "6b28aa1f028499830368e908", "data": {"intentId": "6b28aa1f028499830368e908", "dueAt": "2026-12-21T04:25:02.635Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604"}, "dedupeKey": "live:507f191e810c19729de86604:1h:recipient:507f191e810c19729de86602", "read": false, "readAt": null, "severity": "info", "source": {"sourceType": "live", "sourceId": "507f191e810c19729de86604", "linkedLiveId": "507f191e810c19729de86604"}, "status": "active", "title": "Live reminder: Community Q and A", "updatedAt": "2026-12-21T04:25:05.488Z", "workspaceType": "personal", "id": "6b28aa21028499830368e90a", "sentAt": "2026-12-21T04:25:05.488Z"}], "nextCursor": "2026-12-21T04:25:05.488Z"}, {"items": [{"intentId": "6b28aa22028499830368e90d", "dueAt": "2026-12-21T04:25:06.509Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604", "sourceType": "live", "sourceId": "507f191e810c19729de86604", "_id": "6b28aa23028499830368e90f", "type": "replay_available", "user": "507f191e810c19729de86603", "__v": 0, "body": "The replay from a live session you RSVP'd to is ready.", "channel": "in_app", "createdAt": "2026-12-21T04:25:07.078Z", "createdFromIntent": "6b28aa22028499830368e90d", "data": {"intentId": "6b28aa22028499830368e90d", "dueAt": "2026-12-21T04:25:06.509Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604"}, "dedupeKey": "live:507f191e810c19729de86604:replay:recipient:507f191e810c19729de86603", "read": false, "readAt": null, "severity": "info", "source": {"sourceType": "live", "sourceId": "507f191e810c19729de86604", "linkedLiveId": "507f191e810c19729de86604"}, "status": "active", "title": "Replay available: Community Q and A", "updatedAt": "2026-12-21T04:25:07.078Z", "workspaceType": "personal", "id": "6b28aa23028499830368e90f", "sentAt": "2026-12-21T04:25:07.078Z"}, {"intentId": "6b28aa20028499830368e909", "dueAt": "2026-12-21T04:25:04.494Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604", "sourceType": "live", "sourceId": "507f191e810c19729de86604", "_id": "6b28aa22028499830368e90b", "user": "507f191e810c19729de86603", "type": "live_reminder", "__v": 0, "body": "A live session you RSVP'd to starts soon.", "channel": "in_app", "createdAt": "2026-12-21T04:25:06.068Z", "createdFromIntent": "6b28aa20028499830368e909", "data": {"intentId": "6b28aa20028499830368e909", "dueAt": "2026-12-21T04:25:04.494Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604"}, "dedupeKey": "live:507f191e810c19729de86604:1h:recipient:507f191e810c19729de86603", "read": false, "readAt": null, "severity": "info", "source": {"sourceType": "live", "sourceId": "507f191e810c19729de86604", "linkedLiveId": "507f191e810c19729de86604"}, "status": "active", "title": "Live reminder: Community Q and A", "updatedAt": "2026-12-21T04:25:06.068Z", "workspaceType": "personal", "id": "6b28aa22028499830368e90b", "sentAt": "2026-12-21T04:25:06.068Z"}], "nextCursor": "2026-12-21T04:25:06.068Z"}, {"items": [{"intentId": "6b28aa22028499830368e90c", "dueAt": "2026-12-21T04:25:06.508Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604", "sourceType": "live", "sourceId": "507f191e810c19729de86604", "_id": "6b28aa22028499830368e90e", "user": "507f191e810c19729de86602", "type": "replay_available", "__v": 0, "body": "The replay from a live session you RSVP'd to is ready.", "channel": "in_app", "createdAt": "2026-12-21T04:25:06.744Z", "createdFromIntent": "6b28aa22028499830368e90c", "data": {"intentId": "6b28aa22028499830368e90c", "dueAt": "2026-12-21T04:25:06.508Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604"}, "dedupeKey": "live:507f191e810c19729de86604:replay:recipient:507f191e810c19729de86602", "read": false, "readAt": null, "severity": "info", "source": {"sourceType": "live", "sourceId": "507f191e810c19729de86604", "linkedLiveId": "507f191e810c19729de86604"}, "status": "active", "title": "Replay available: Community Q and A", "updatedAt": "2026-12-21T04:25:06.744Z", "workspaceType": "personal", "id": "6b28aa22028499830368e90e", "sentAt": "2026-12-21T04:25:06.744Z"}, {"intentId": "6b28aa1f028499830368e908", "dueAt": "2026-12-21T04:25:02.635Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604", "sourceType": "live", "sourceId": "507f191e810c19729de86604", "_id": "6b28aa21028499830368e90a", "type": "live_reminder", "user": "507f191e810c19729de86602", "__v": 0, "body": "A live session you RSVP'd to starts soon.", "channel": "in_app", "createdAt": "2026-12-21T04:25:05.488Z", "createdFromIntent": "6b28aa1f028499830368e908", "data": {"intentId": "6b28aa1f028499830368e908", "dueAt": "2026-12-21T04:25:02.635Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604"}, "dedupeKey": "live:507f191e810c19729de86604:1h:recipient:507f191e810c19729de86602", "read": true, "readAt": "2026-12-21T04:25:07.574Z", "severity": "info", "source": {"sourceType": "live", "sourceId": "507f191e810c19729de86604", "linkedLiveId": "507f191e810c19729de86604"}, "status": "active", "title": "Live reminder: Community Q and A", "updatedAt": "2026-12-21T04:25:07.574Z", "workspaceType": "personal", "id": "6b28aa21028499830368e90a", "sentAt": "2026-12-21T04:25:05.488Z"}], "nextCursor": "2026-12-21T04:25:05.488Z"}, {"items": [{"intentId": "6b28aa22028499830368e90d", "dueAt": "2026-12-21T04:25:06.509Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604", "sourceType": "live", "sourceId": "507f191e810c19729de86604", "_id": "6b28aa23028499830368e90f", "type": "replay_available", "user": "507f191e810c19729de86603", "__v": 0, "body": "The replay from a live session you RSVP'd to is ready.", "channel": "in_app", "createdAt": "2026-12-21T04:25:07.078Z", "createdFromIntent": "6b28aa22028499830368e90d", "data": {"intentId": "6b28aa22028499830368e90d", "dueAt": "2026-12-21T04:25:06.509Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604"}, "dedupeKey": "live:507f191e810c19729de86604:replay:recipient:507f191e810c19729de86603", "read": false, "readAt": null, "severity": "info", "source": {"sourceType": "live", "sourceId": "507f191e810c19729de86604", "linkedLiveId": "507f191e810c19729de86604"}, "status": "active", "title": "Replay available: Community Q and A", "updatedAt": "2026-12-21T04:25:07.078Z", "workspaceType": "personal", "id": "6b28aa23028499830368e90f", "sentAt": "2026-12-21T04:25:07.078Z"}, {"intentId": "6b28aa20028499830368e909", "dueAt": "2026-12-21T04:25:04.494Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604", "sourceType": "live", "sourceId": "507f191e810c19729de86604", "_id": "6b28aa22028499830368e90b", "user": "507f191e810c19729de86603", "type": "live_reminder", "__v": 0, "body": "A live session you RSVP'd to starts soon.", "channel": "in_app", "createdAt": "2026-12-21T04:25:06.068Z", "createdFromIntent": "6b28aa20028499830368e909", "data": {"intentId": "6b28aa20028499830368e909", "dueAt": "2026-12-21T04:25:04.494Z", "linkedLiveId": "507f191e810c19729de86604", "actionUrl": "/live-session?sessionId=507f191e810c19729de86604"}, "dedupeKey": "live:507f191e810c19729de86604:1h:recipient:507f191e810c19729de86603", "read": false, "readAt": null, "severity": "info", "source": {"sourceType": "live", "sourceId": "507f191e810c19729de86604", "linkedLiveId": "507f191e810c19729de86604"}, "status": "active", "title": "Live reminder: Community Q and A", "updatedAt": "2026-12-21T04:25:06.068Z", "workspaceType": "personal", "id": "6b28aa22028499830368e90b", "sentAt": "2026-12-21T04:25:06.068Z"}], "nextCursor": "2026-12-21T04:25:06.068Z"}];
+    for (const response of responses) {
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/notifications" ? response : []
+      );
+      const screen = await render(<NotificationCenterRoute />);
+      const unread = response.items.filter((row) => !row.read);
+      await waitFor(() => {
+        expect(screen.getAllByLabelText(`Notification link ${actionUrl}`)).toHaveLength(unread.length);
+      });
+      for (const row of response.items) {
+        expect(Boolean(screen.queryByText(row.title))).toBe(!row.read);
+      }
+      expect(screen.queryByText("Watch on Twitch")).toBeNull();
+      expect(screen.queryByText("Open session link")).toBeNull();
+      expect(screen.queryByLabelText("Open live stream from reminder")).toBeNull();
+      await screen.unmount();
+    }
+  });
+
+  it("keeps a separate link for valid course meetings and labels only Twitch as Twitch", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    try {
+      const watchUrl = "https://www.twitch.tv/example";
+      const meetingUrl = "https://meeting.example.invalid/room";
+      const sessions = [watchUrl, meetingUrl, "/live-session?sessionId=local"].map((url, i) => ({
+        sessionId: "meeting-" + i,
+        title: "Meeting " + i,
+        courseId: "course-" + i,
+        rsvped: true,
+        scheduledStart: new Date(Date.now() + 3600000).toISOString(),
+        ...(i ? { meetingUrl: url } : { watchUrl: url })
+      }));
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/notifications" ? { items: [] } : sessions
+      );
+      const screen = await render(<NotificationCenterRoute />);
+      await waitFor(() => expect(screen.getByText("Upcoming live: Meeting 2")).toBeTruthy());
+      await fireEvent.press(screen.getByText("Watch on Twitch"));
+      await fireEvent.press(screen.getByText("Open session link"));
+      expect(open.mock.calls).toEqual([[watchUrl], [meetingUrl]]);
+      expect(screen.getByLabelText("Notification link /courses?courseId=course-2")).toBeTruthy();
+    } finally {
+      open.mockRestore();
+    }
   });
 });

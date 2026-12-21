@@ -10,6 +10,58 @@ describe("isUpcomingFacilityCourseLiveEvent", () => {
     timezone: "America/New_York",
     status: "scheduled"
   };
+  it("does not announce a clock reading skipped by spring daylight saving", () => {
+    expect(
+      isUpcomingFacilityCourseLiveEvent(
+        { ...session, scheduledStart: "2027-03-14T02:30" },
+        new Date("2027-03-14T06:50:00Z")
+      )
+    ).toBe(false);
+  });
+
+  it("requires a specific occurrence of a repeated local hour", () => {
+    const during = new Date("2027-11-07T06:15Z");
+    const start = "2027-11-07T01:30";
+    const upcoming = (suffix: string) =>
+      isUpcomingFacilityCourseLiveEvent({ ...session, scheduledStart: start + suffix }, during);
+    expect(upcoming("-04:00")).toBe(false);
+    expect(upcoming("-0500")).toBe(true);
+    expect(upcoming("")).toBe(false);
+  });
+
+  it("rejects impossible dates even when the phone normalizes them", () => {
+    for (const suffix of ["", "Z", "-05:00"]) {
+      expect(
+        isUpcomingFacilityCourseLiveEvent(
+          { ...session, scheduledStart: "2027-02-29T09:00" + suffix },
+          now
+        )
+      ).toBe(false);
+    }
+  });
+
+  it("counts fractional seconds through the exact start boundary", () => {
+    const next = { ...session, scheduledStart: "2026-09-10T08:00:00.125" };
+    expect(isUpcomingFacilityCourseLiveEvent(next, new Date(now.getTime() + 124))).toBe(true);
+    expect(isUpcomingFacilityCourseLiveEvent(next, new Date(now.getTime() + 125))).toBe(false);
+  });
+
+  it("accepts real times beside the spring gap and keeps the saved zone", () => {
+    const during = new Date("2027-03-14T06:59:59Z");
+    expect(
+      isUpcomingFacilityCourseLiveEvent({ ...session, scheduledStart: "2027-03-14T03:00" }, during)
+    ).toBe(true);
+    expect(
+      isUpcomingFacilityCourseLiveEvent({ ...session, scheduledStart: "2027-03-14T01:59" }, during)
+    ).toBe(false);
+    expect(
+      isUpcomingFacilityCourseLiveEvent(
+        { ...session, timezone: "Asia/Kathmandu", scheduledStart: "2027-03-14T12:45" },
+        during
+      )
+    ).toBe(true);
+  });
+
   it("uses the saved timezone for local dates and excludes past sessions", () => {
     expect(isUpcomingFacilityCourseLiveEvent(session, now)).toBe(true);
     expect(

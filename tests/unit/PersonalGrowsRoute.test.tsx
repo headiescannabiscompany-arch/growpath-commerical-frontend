@@ -247,6 +247,31 @@ describe("PersonalGrowsRoute", () => {
   });
 
   it.each([
+    [401, "Session expired", true],
+    [undefined, "Not authenticated", true],
+    [403, "Access denied", false],
+    [503, "Not authenticated", false],
+    [undefined, "Network unavailable", false]
+  ] as const)("offers a sign-in link for a rejected session only (%s, %s)", async (status, message, signIn) => {
+    mockListPersonalGrows.mockRejectedValue(Object.assign(new Error(message), { status }));
+    const screen = await render(<PersonalGrowsRoute />);
+    await screen.findByText("Unable to load grows");
+    expectNoUnverifiedGrowClaims(screen);
+    expect(mockPush).not.toHaveBeenCalled();
+    if (signIn) {
+      await fireEvent.press(screen.getByText("Sign in again"));
+      expect(mockPush).toHaveBeenCalledTimes(1);
+      expect(mockPush).toHaveBeenCalledWith("/login");
+    } else {
+      expect(screen.queryByText("Sign in again")).toBeNull();
+    }
+    mockListPersonalGrows.mockResolvedValue([]);
+    await fireEvent.press(screen.getByLabelText("Try loading grows again"));
+    await screen.findByText("No grows yet");
+    expect(screen.queryByText("Sign in again")).toBeNull();
+  });
+
+  it.each([
     [401, "Not authenticated", false],
     [503, "Service unavailable", true]
   ])(

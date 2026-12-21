@@ -367,8 +367,16 @@ export default function DewPointGuardTool({
   );
   const [startIsoText, setStartIsoText] = useState(defaults.startIso);
   const [endIsoText, setEndIsoText] = useState(defaults.endIso);
-  const [fetchingPoints, setFetchingPoints] = useState(false);
-  const [telemetryPoints, setTelemetryPoints] = useState<TelemetryPoint[]>([]);
+  type ReadingRequest = {
+    scope: string;
+    range: { startIso: string; endIso: string };
+  };
+  const pendingRead = useRef<ReadingRequest | null>(null);
+  const [readings, setReadings] = useState<{
+    request: ReadingRequest;
+    points: TelemetryPoint[] | null;
+    more?: boolean;
+  } | null>(null);
 
   const [readingTs, setReadingTs] = useState(new Date().toISOString());
   const [readingTempF, setReadingTempF] = useState("");
@@ -548,6 +556,44 @@ export default function DewPointGuardTool({
   );
 
   const csvDestination = JSON.stringify([accountId, workspaceType, facilityId, growId]);
+  function readingScope(period: typeof windowMode, start: string, end: string) {
+    return JSON.stringify([
+      csvDestination,
+      mode,
+      selectedSource?.id,
+      period,
+      ...(period === "custom" ? [start.trim(), end.trim()] : [])
+    ]);
+  }
+  const scope = readingScope(windowMode, startIsoText, endIsoText);
+  const currentScope = useRef<string | null>(scope);
+  useLayoutEffect(() => {
+    currentScope.current = scope;
+    // A CSV preview can start in the same update that selects its custom dates.
+    if (pendingRead.current?.scope !== scope) pendingRead.current = null;
+    setReadings((prior) => (prior?.request.scope === scope ? prior : null));
+    return () => {
+      currentScope.current = null;
+      if (pendingRead.current?.scope === scope) pendingRead.current = null;
+    };
+  }, [scope]);
+
+  const activeRead = readings?.request.scope === scope ? readings : null;
+  const displayedRequest = useRef<ReadingRequest | null>(null);
+  useLayoutEffect(() => {
+    displayedRequest.current = activeRead?.request ?? null;
+  }, [activeRead]);
+  const fetchingPoints = activeRead?.points === null;
+  // An incomplete interval cannot support a risk estimate or a saved result.
+  const telemetryPoints = useMemo(
+    () => (activeRead?.more ? [] : (activeRead?.points ?? [])),
+    [activeRead]
+  );
+  const displayedRange =
+    activeRead?.request.range ??
+    (windowMode === "custom"
+      ? { startIso: startIsoText.trim(), endIso: endIsoText.trim() }
+      : defaults);
   const destinationRef = useRef(csvDestination);
   useLayoutEffect(() => {
     if (destinationRef.current === csvDestination) return;
@@ -559,7 +605,7 @@ export default function DewPointGuardTool({
     setConfirmedCsvReviewSignature("");
     setSelectedSourceId("");
     setSources([]);
-    setTelemetryPoints([]);
+    setReadings(null);
     setPendingReadings([]);
     setCsvRoomName(initialRoomName);
   }, [csvDestination, initialRoomName]);
@@ -825,7 +871,7 @@ export default function DewPointGuardTool({
       setSources(remaining);
       if (selectedSourceId === source.id) {
         setSelectedSourceId(remaining[0]?.id || "");
-        setTelemetryPoints([]);
+        setReadings(null);
       }
       setIngestStatus(
         `Removed source and ${receipt.deletedPointCount} imported point${receipt.deletedPointCount === 1 ? "" : "s"}.`
@@ -1162,71 +1208,143 @@ export default function DewPointGuardTool({
     setReadingRh("");
   }
 
-  async function fetchWindowPoints() {
-    if (!selectedSourceId)
-      return Alert.alert("Select a source", "Choose a telemetry source to fetch points.");
-    const window =
-      windowMode === "custom"
-        ? {
-            startIso: String(startIsoText || "").trim(),
-            endIso: String(endIsoText || "").trim()
-          }
-        : defaultWindow(windowMode);
-    setStartIsoText(window.startIso);
-    setEndIsoText(window.endIso);
-    setFetchingPoints(true);
+  async function readWindow(
+    request: ReadingRequest,
+    pull: boolean,
+    previewCurrent?: () => boolean,
+    previous?: NonNullable<typeof readings>
+  ) {
+    if (
+      previous &&
+      (pendingRead.current ||
+        currentScope.current !== request.scope ||
+        displayedRequest.current !== previous.request)
+    )
+      return;
+    const { range } = request;
+    const priorPoints = previous?.points ?? [];
+    const boundary = priorPoints[priorPoints.length - 1];
+    // GET is inclusive and the source/timestamp pair is unique. Re-read the
+    // boundary to verify continuity even when the last gap is one millisecond.
+    const startIso = boundary?.ts ?? range.startIso;
+    const start = Date.parse(startIso);
+    const end = Date.parse(range.endIso);
+    if (!(start < end)) {
+      return Alert.alert("Check the time window", "Enter a valid start before the end.");
+    }
+    function matches(reply: { sourceId: string; startIso: string; endIso: string }) {
+      return (
+        reply.sourceId === selectedSourceId &&
+        Date.parse(reply.startIso) === start &&
+        Date.parse(reply.endIso) === end
+      );
+    }
+
+    pendingRead.current = request;
+    setReadings({ request, points: null });
+    let pulling = pull;
     try {
+      if (pull) {
+        const receipt = await pullPulseWindow(
+          selectedSourceId,
+          range.startIso,
+          range.endIso
+        );
+        if (pendingRead.current !== request) return;
+        if (!matches(receipt)) {
+          return Alert.alert(
+            "Pulse pull did not match",
+            "Check the source and time window."
+          );
+        }
+        pulling = false;
+      }
       const res = await getTelemetryPoints({
         sourceId: selectedSourceId,
-        startIso: window.startIso,
-        endIso: window.endIso,
-        limit: 5000,
+        startIso,
+        endIso: range.endIso,
+        limit: HISTORY_PREVIEW_LIMIT,
         ...workspaceScope
       });
-      setTelemetryPoints(res.points || []);
-      if (!(res.points || []).length) {
+      if (pendingRead.current !== request || (previewCurrent && !previewCurrent()))
+        return;
+      let last = -Infinity;
+      const valid = res.points.every((point) => {
+        const at = Date.parse(point.ts);
+        if (
+          point.sourceId !== selectedSourceId ||
+          !(at >= start && at <= end && at > last)
+        )
+          return false;
+        last = at;
+        return true;
+      });
+      const first = res.points[0];
+      const joined =
+        !boundary ||
+        (first &&
+          Date.parse(first.ts) === start &&
+          Object.is(first.airTempC, boundary.airTempC) &&
+          Object.is(first.rh, boundary.rh) &&
+          Object.is(first.dewPointC, boundary.dewPointC));
+      if (
+        !matches(res) ||
+        !valid ||
+        !joined ||
+        res.points.length > HISTORY_PREVIEW_LIMIT
+      ) {
+        return Alert.alert(
+          "Readings do not match",
+          "Fetch readings again for the selected source and time window."
+        );
+      }
+      const more = res.points.length === HISTORY_PREVIEW_LIMIT && last < end;
+      const points = boundary ? priorPoints.concat(res.points.slice(1)) : res.points;
+      setReadings({ request, points, more });
+      if (!previewCurrent && !res.points.length) {
         Alert.alert(
           "No telemetry points found",
           "Try a larger window or ingest/pull data first."
         );
       }
     } catch (e: any) {
-      const auth = telemetryAuthMessage(e);
-      Alert.alert("Failed to fetch points", auth || formatApiError(e));
+      if (pendingRead.current !== request) return;
+      if (previous) setReadings(previous);
+      if (previewCurrent) {
+        if (previewCurrent())
+          Alert.alert(
+            "Readings saved",
+            "The chart could not be refreshed. Use Fetch points to load the saved readings."
+          );
+      } else if (pulling && String(e?.code || "") === "SOURCE_NOT_PULSE") {
+        Alert.alert("Pull blocked", "Selected source is not a pulse source.");
+      } else {
+        Alert.alert(
+          pulling ? "Pulse pull failed" : "Failed to fetch points",
+          telemetryAuthMessage(e) || formatApiError(e)
+        );
+      }
     } finally {
-      setFetchingPoints(false);
+      if (pendingRead.current === request) {
+        pendingRead.current = null;
+        setReadings((prior) =>
+          prior?.request === request && prior.points === null ? null : prior
+        );
+      }
     }
   }
 
-  async function pullAndFetchWindowPoints() {
-    if (!selectedSourceId)
-      return Alert.alert("Select a source", "Choose a telemetry source first.");
-    if (selectedSource?.type !== "pulse") {
+  function fetchWindowPoints(pull = false) {
+    if (currentScope.current !== scope || pendingRead.current) return;
+    if (!selectedSource)
+      return Alert.alert("Select a source", "Choose a telemetry source to fetch points.");
+    if (pull && selectedSource.type !== "pulse")
       return Alert.alert("Source type", "Pull is only available for Pulse sources.");
-    }
-    const window =
-      windowMode === "custom"
-        ? {
-            startIso: String(startIsoText || "").trim(),
-            endIso: String(endIsoText || "").trim()
-          }
-        : defaultWindow(windowMode);
-
-    setFetchingPoints(true);
-    try {
-      await pullPulseWindow(selectedSourceId, window.startIso, window.endIso);
-    } catch (e: any) {
-      if (String(e?.code || "") === "SOURCE_NOT_PULSE") {
-        Alert.alert("Pull blocked", "Selected source is not a pulse source.");
-      } else {
-        const auth = telemetryAuthMessage(e);
-        Alert.alert("Pulse pull failed", auth || formatApiError(e));
-      }
-      setFetchingPoints(false);
-      return;
-    }
-    setFetchingPoints(false);
-    await fetchWindowPoints();
+    // Resolve a relative interval once, before the first network operation.
+    const range = windowMode === "custom" ? displayedRange : defaultWindow(windowMode);
+    setStartIsoText(range.startIso);
+    setEndIsoText(range.endIso);
+    return readWindow({ scope, range }, pull);
   }
 
   async function ingestQueuedReadings() {
@@ -1325,22 +1443,14 @@ export default function DewPointGuardTool({
     setWindowMode("custom");
     setStartIsoText(first);
     setEndIsoText(end);
-    try {
-      const preview = await getTelemetryPoints({
-        sourceId: selectedSource.id,
-        ...workspaceScope,
-        startIso: first,
-        endIso: end,
-        limit: HISTORY_PREVIEW_LIMIT
-      });
-      if (stillCurrent()) setTelemetryPoints(preview.points || []);
-    } catch {
-      if (stillCurrent())
-        Alert.alert(
-          "Readings saved",
-          "The chart could not be refreshed. Use Fetch points to load the saved readings."
-        );
-    }
+    await readWindow(
+      {
+        scope: readingScope("custom", first, end),
+        range: { startIso: first, endIso: end }
+      },
+      false,
+      stillCurrent
+    );
   }
   const csvPreviewRows = useMemo(() => {
     if (!csvRows.length || !csvTsHeader || !csvTempHeader || !csvRhHeader) return [];
@@ -1411,20 +1521,12 @@ export default function DewPointGuardTool({
       };
     }
 
-    const window =
-      windowMode === "custom"
-        ? {
-            startIso: String(startIsoText || "").trim(),
-            endIso: String(endIsoText || "").trim()
-          }
-        : defaultWindow(windowMode);
-
     return {
       input: {
         mode: "source_window",
         sourceId: selectedSourceId,
         sourceType: selectedSource?.type ?? "unknown",
-        window: { mode: windowMode, ...window },
+        window: { mode: windowMode, ...displayedRange },
         assumedLeafAirDeltaF: toNum(assumedLeafAirDeltaF),
         flags
       },
@@ -1446,8 +1548,8 @@ export default function DewPointGuardTool({
           }
         : {
             summary: {
-              riskBand: "low",
-              note: "No telemetry points loaded for this window."
+              riskBand: "not calculated",
+              note: "Load readings for this source and time window."
             },
             recommendations: []
           }
@@ -1455,33 +1557,10 @@ export default function DewPointGuardTool({
   }
 
   async function onSaveAndOpen() {
-    if (savingAndOpening) return;
+    if (savingAndOpening || !sourceResultReady()) return;
     setSavingAndOpening(true);
     setResultFeedback("");
     try {
-      if (mode === "manual") {
-        const payload = dewPointToolRunPayload();
-        const res = await saveToolRunAndOpenJournal({
-          router,
-          workspaceType,
-          facilityId: workspaceType === "facility" ? facilityId : undefined,
-          growId,
-          ...plantContext.toolRunContext,
-          toolKey: "dew-point-guard",
-          input: payload.input,
-          output: payload.output
-        });
-        if (!res?.ok)
-          Alert.alert("Couldnt save tool run", String(res?.error || "Unknown error"));
-        return;
-      }
-
-      if (!selectedSourceId)
-        return Alert.alert(
-          "Select a telemetry source",
-          "Pick a source before saving a source-backed run."
-        );
-
       const payload = dewPointToolRunPayload();
       const res = await saveToolRunAndOpenJournal({
         router,
@@ -1501,14 +1580,7 @@ export default function DewPointGuardTool({
   }
 
   async function onCreateInspectionTask() {
-    if (creatingInspectionTask) return;
-    if (mode === "source" && !selectedSourceId) {
-      Alert.alert(
-        "Select a telemetry source",
-        "Pick a source before creating a source-backed inspection task."
-      );
-      return;
-    }
+    if (creatingInspectionTask || !sourceResultReady()) return;
     setCreatingInspectionTask(true);
     setResultFeedback("");
     try {
@@ -1619,7 +1691,18 @@ export default function DewPointGuardTool({
                 : "-"
           }
         ];
-  const resultNeedsSource = mode === "source" && !selectedSourceId;
+  const resultNeedsSource =
+    mode === "source" && (!selectedSource || !computedSource || fetchingPoints);
+
+  function sourceResultReady() {
+    return (
+      mode !== "source" ||
+      (!resultNeedsSource &&
+        !pendingRead.current &&
+        currentScope.current === scope &&
+        displayedRequest.current === activeRead?.request)
+    );
+  }
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -2360,8 +2443,8 @@ export default function DewPointGuardTool({
                     {csvUpload.progress.phase === "complete" &&
                     (importPlan?.points.length || 0) > HISTORY_PREVIEW_LIMIT ? (
                       <Text style={styles.mutedText}>
-                        The chart shows up to {HISTORY_PREVIEW_LIMIT} readings at a time.
-                        Choose a shorter window to see later readings.
+                        Readings load in groups of up to {HISTORY_PREVIEW_LIMIT}. Load the
+                        rest in Window before saving the result.
                       </Text>
                     ) : null}
                   </View>
@@ -2511,12 +2594,11 @@ export default function DewPointGuardTool({
             </>
           ) : (
             <Text style={[styles.mutedText, { marginBottom: 10 }]}>
-              Window preview: {defaultWindow(windowMode).startIso}{" "}
-              {defaultWindow(windowMode).endIso}
+              Window preview: {displayedRange.startIso} {displayedRange.endIso}
             </Text>
           )}
           <Pressable
-            onPress={fetchWindowPoints}
+            onPress={() => fetchWindowPoints()}
             disabled={fetchingPoints || !selectedSourceId}
             style={[
               styles.primaryButton,
@@ -2534,7 +2616,7 @@ export default function DewPointGuardTool({
           </Pressable>
           {selectedSource?.type === "pulse" ? (
             <Pressable
-              onPress={pullAndFetchWindowPoints}
+              onPress={() => fetchWindowPoints(true)}
               disabled={fetchingPoints || !selectedSourceId}
               style={[
                 styles.secondaryButton,
@@ -2552,8 +2634,25 @@ export default function DewPointGuardTool({
           ) : null}
           <Text style={[styles.mutedText, { marginTop: 10 }]}>
             Loaded points:{" "}
-            <Text style={{ fontWeight: "800" }}>{telemetryPoints.length}</Text>
+            <Text style={{ fontWeight: "800" }}>{activeRead?.points?.length ?? 0}</Text>
           </Text>
+          {activeRead?.more ? (
+            <>
+              <Text accessibilityLiveRegion="polite" style={styles.warningText}>
+                This window may contain more readings. Check the rest before saving.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Load next readings"
+                style={[styles.primaryButton, { marginTop: 8 }]}
+                onPress={() =>
+                  readWindow({ ...activeRead.request }, false, undefined, activeRead)
+                }
+              >
+                <Text style={styles.primaryButtonText}>Load next readings</Text>
+              </Pressable>
+            </>
+          ) : null}
         </View>
       ) : null}
 
@@ -2791,7 +2890,7 @@ export default function DewPointGuardTool({
           !growId
             ? "Select a grow to save this result or create inspection tasks."
             : resultNeedsSource
-              ? "Select a telemetry source before saving source-backed results."
+              ? "Load readings for this source and time window before saving or creating a task."
               : undefined
         }
       />

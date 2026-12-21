@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 16, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 20, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,70 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "website-maryland-csv-pilot",
+        title: "Prepare five Maryland plant CSVs in Facility Reports",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, eligible owners and managers can open Reports in their primary Facility, expand External reporting options and choose a task. Prepare a CSV for plant location, plant growth phase, immature batch growth phase, manicuring or harvest. You review the file and upload it yourself. GrowPath does not send records to Metrc. Licensed Maryland facilities can test the files in the licensee sandbox. Please leave license numbers and plant records out of feedback."
+      },
+      {
+        id: "website-schedule-refresh-workspace",
+        title: "Schedule waits for a refresh to finish",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, Refresh waits until Schedule finishes loading. This keeps an earlier response from replacing newer tasks. Refresh becomes available again when loading finishes."
+      },
+      {
+        id: "website-schedule-calendar",
+        title: "Schedule keeps the date you selected",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, use Previous or Next in Month view to move one month at a time. From January 31, Next opens the last day of February. Today uses your device’s date. Day, Week and Month show entries under the start date printed on each card."
+      },
+      {
+        id: "website-personal-grows-sign-in",
+        title: "Sign in again from Personal Grows",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "If you open Personal Grows on the website while signed out, choose Sign in again to open the sign-in page. Try again is still available if a connection problem interrupted loading."
+      },
+      {
+        id: "website-personal-plant-activities",
+        title: "Start a grow activity in your Journal",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, choose Record a grow activity in a new Personal Journal entry. Pick planting, a move, a batch or plant stage change, trimming, harvest or waste. Review the title, add your notes and select Create Log to save. Your plant and inventory records stay unchanged."
+      },
+      {
+        id: "website-dew-point-history",
+        title: "Dew Point Guard checks the full history before saving",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, load the remaining readings before saving a result to your Journal or creating an inspection task. Changing rooms or dates clears the previous result. When a reading lacks a dew point, the tool calculates it from temperature and humidity."
+      },
+      {
+        id: "website-workspace-choice",
+        title: "Choose from your available workspaces",
+        date: "December 20, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, the workspace chooser explains your available choices: Personal, Commercial and Facility when available. If Personal is your only available workspace, it opens directly."
+      },
+      {
+        id: "website-grow-records-assistant-draft",
+        title: "Review a grow before asking the Assistant",
+        date: "December 17, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, open Grow records to add a Journal entry, review tasks or the timeline, or export a report. Choose Draft an AI grow check to open a question with that grow selected. You can edit it before choosing Send."
+      },
       {
         id: "website-personal-assistant-multiline",
         title: "Keep report rows when pasting into Personal Assistant",
@@ -39,6 +103,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
         dateLabel: "Released",
         summary:
           "In Timeline HTML downloads from the website, long labels wrap and photos fit inside their cards on narrow screens."
+      },
+      {
+        id: "website-terms-company-information",
+        title: "Updated company information in the Terms of Service",
+        date: "December 16, 2026",
+        dateLabel: "Released",
+        summary:
+          "The website Terms of Service identify Triple Bag Genetics, LLC as the GrowPathAI operator. The Terms list December 16, 2026 as the revision date."
       },
       {
         id: "course-media-replacement-detachment",
@@ -845,7 +917,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 6, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "Work in testing covers manual CSV downloads and editable waste records. Broader dated movement records remain planned, and supported file formats remain under review. These changes are not released and do not provide direct external-system submission."
+          "Additional manual CSV downloads and editable waste records are still in testing. Dated movement records remain planned. The five Maryland pilot formats need licensee testing and do not provide direct external-system submission."
       },
       {
         id: "offline-journal-drafts",

@@ -1,4 +1,5 @@
 import React from "react";
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import HomeScheduleRoute from "@/app/home/schedule";
@@ -347,6 +348,181 @@ describe("HomeScheduleRoute", () => {
       "/account/workspace"
     );
     expect(screen.getByTestId("schedule-back")).toHaveProp("preferFallback", false);
+  });
+
+  it.each([
+    ["2027-01-31", "next", "2027-02-28"],
+    ["2028-03-31", "previous", "2028-02-29"],
+    ["2028-05-31", "previous", "2028-04-30"],
+    ["2027-12-31", "next", "2028-01-31"]
+  ])("moves the Schedule month from %s to the %s period at %s", async (from, direction, to) => {
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === "/api/tasks"
+        ? {
+            tasks: [
+              { id: "a", title: "First month", dueAt: from },
+              { id: "b", title: "Target month", dueAt: to }
+            ]
+          }
+        : { items: [] }
+    );
+    const screen = await render(<HomeScheduleRoute />);
+    await waitFor(() => expect(screen.getByText("Target month")).toBeTruthy());
+    const [year, month] = from.split("-").map(Number);
+    await fireEvent.press(screen.getByLabelText("Schedule view month"));
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date"));
+    await fireEvent(screen.getByLabelText("Schedule anchor date year"), "valueChange", year, 0);
+    await fireEvent(screen.getByLabelText("Schedule anchor date month"), "valueChange", month, month - 1);
+    await fireEvent.press(screen.getByLabelText(`Schedule anchor date day ${from}`));
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date use selected date"));
+    expect(screen.getByText("First month")).toBeTruthy();
+    expect(screen.queryByText("Target month")).toBeNull();
+    await fireEvent.press(screen.getByLabelText(`Schedule ${direction} period`));
+    expect(screen.getByText("Target month")).toBeTruthy();
+    expect(screen.queryByText("First month")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Schedule view day"));
+    expect(screen.getByText("Target month")).toBeTruthy();
+  });
+
+  it("filters the Schedule by the date printed on the card across UTC midnight", async () => {
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === "/api/tasks"
+        ? {
+            tasks: [
+              { id: "a", title: "Evening", dueAt: "2028-01-31T23:45:00-05:00" },
+              { id: "b", title: "Morning", dueAt: "2028-02-01T01:00:00+09:00" },
+              { id: "c", title: "Calendar date", dueAt: "2028-01-31", allDay: true }
+            ]
+          }
+        : { items: [] }
+    );
+    const screen = await render(<HomeScheduleRoute />);
+    await waitFor(() => expect(screen.getByText("Evening")).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText("Schedule view day"));
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date"));
+    await fireEvent(screen.getByLabelText("Schedule anchor date year"), "valueChange", 2028, 0);
+    await fireEvent(screen.getByLabelText("Schedule anchor date month"), "valueChange", 1, 0);
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date day 2028-01-31"));
+    await fireEvent.press(screen.getByLabelText("Schedule anchor date use selected date"));
+    expect(screen.getByText("Evening")).toBeTruthy();
+    expect(screen.getByText("Calendar date")).toBeTruthy();
+    expect(screen.queryByText("Morning")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Schedule next period"));
+    expect(screen.queryByText("Evening")).toBeNull();
+    expect(screen.queryByText("Calendar date")).toBeNull();
+    expect(screen.getByText("Morning")).toBeTruthy();
+  });
+
+  it("jumps to the device calendar day on Schedule late in the evening", async () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date(2028, 0, 31, 23, 55));
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/tasks"
+          ? {
+              tasks: [
+                { id: "a", title: "Tonight", dueAt: "2028-01-31" },
+                { id: "b", title: "Tomorrow", dueAt: "2028-02-01" }
+              ]
+            }
+          : { items: [] }
+      );
+      const screen = await render(<HomeScheduleRoute />);
+      await waitFor(() => expect(screen.getByText("Tonight")).toBeTruthy());
+      await fireEvent.press(screen.getByLabelText("Schedule view day"));
+      await fireEvent.press(screen.getByLabelText("Schedule next period"));
+      await fireEvent.press(screen.getByLabelText("Schedule jump to today"));
+      expect(screen.getByText("Tonight")).toBeTruthy();
+      expect(screen.queryByText("Tomorrow")).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("prevents a delayed schedule read from replacing a newer task after rapid refresh", async () => {
+    let finish!: (result: unknown) => void;
+    const slow = new Promise((resolve) => { finish = resolve; });
+    const snapshot = (title: string) => ({
+      tasks: [{ id: "watering", title, status: "open", dueAt: "2027-02-28" }]
+    });
+    let reads = 0;
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path !== "/api/tasks") return {};
+      reads += 1;
+      if (reads === 1) return snapshot("Initial task");
+      return reads === 2 ? slow : snapshot("Updated task");
+    });
+    const screen = await render(<HomeScheduleRoute />);
+    await waitFor(() => expect(screen.getByText("Initial task")).toBeTruthy());
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    // Capture the same enabled Pressable twice before React can paint its disabled state.
+    const { handler } = findEventHandler(refresh, "press", { bubbles: true });
+    if (!handler) throw new Error("Missing Schedule refresh action");
+    await act(async () => {
+      handler();
+      handler();
+    });
+    const overlapping = screen.queryByText("Updated task") ? "Updated task" : null;
+    await act(async () => { finish(snapshot("Earlier task")); });
+    const visibleAfter = screen.queryByText("Updated task") ? "Updated task" : "Earlier task";
+    expect({ overlapping, reads, visibleAfter }).toEqual({
+      overlapping: null, reads: 2, visibleAfter: "Earlier task"
+    });
+    expect(reads).toBe(2);
+    expect(mockRefreshFacilityEvents).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Earlier task")).toBeTruthy();
+    await act(async () => {
+      await fireEvent.press(screen.getByRole("button", { name: "Refresh" }));
+    });
+    expect(reads).toBe(3);
+    expect(screen.getByText("Updated task")).toBeTruthy();
+    expect(screen.queryByText("Earlier task")).toBeNull();
+    expect(mockRefreshFacilityEvents).toHaveBeenCalledTimes(2);
+  });
+
+  it("locks Schedule Refresh during the opening read and unlocks after a failure", async () => {
+    let fail!: (reason: Error) => void;
+    const initial = new Promise((_, reject) => { fail = reject; });
+    let reads = 0;
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/tasks") {
+        reads += 1;
+        if (reads === 1) return initial;
+        return { tasks: [{ id: "recovery", title: "Recovered task", dueAt: "2027-01-31" }] };
+      }
+      if (path === "/api/personal/tasks") throw new Error("fallback unavailable");
+      return {};
+    });
+    const screen = await render(<HomeScheduleRoute />);
+    const button = () => screen.getByRole("button", { name: "Refresh" });
+    expect(button()).toBeDisabled();
+    expect(button().props.accessibilityState.busy).toBe(true);
+    await fireEvent.press(button());
+    expect(reads).toBe(1);
+    expect(mockRefreshFacilityEvents).not.toHaveBeenCalled();
+    await act(async () => { fail(new Error("No connection")); });
+    expect(button()).toBeEnabled();
+    expect(button().props.accessibilityState.busy).toBe(false);
+    await act(async () => { await fireEvent.press(button()); });
+    expect(screen.getByText("Recovered task")).toBeTruthy();
+    expect(reads).toBe(2);
+    expect(mockRefreshFacilityEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for Facility sessions before enabling another Schedule refresh", async () => {
+    mockFacilityEvents.loading = true;
+    const screen = await render(<HomeScheduleRoute />);
+    const button = () => screen.getByRole("button", { name: "Refresh" });
+    const before = mockApiRequest.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    expect(button()).toBeDisabled();
+    await fireEvent.press(button());
+    expect(mockApiRequest).toHaveBeenCalledTimes(before);
+    expect(mockRefreshFacilityEvents).not.toHaveBeenCalled();
+    mockFacilityEvents = { ...mockFacilityEvents, loading: false };
+    await screen.rerender(<HomeScheduleRoute />);
+    expect(screen.getByText("Connect Stripe price")).toBeTruthy();
+    expect(button()).toBeEnabled();
   });
 
   it("aggregates tasks, lives, course releases, and feed campaigns", async () => {

@@ -1,3 +1,4 @@
+import { findEventHandler } from "@testing-library/react-native/dist/events/propagation";
 import fs from "fs";
 import path from "path";
 import React from "react";
@@ -834,6 +835,284 @@ describe("Dew Point Guard CSV flow", () => {
         apiKey: "FACILITY-PULSE-SECRET"
       })
     );
+  });
+
+  describe("Pulse reading scope", () => {
+    const first = "pulse-room-a";
+    const second = "pulse-room-b";
+
+    function sample(query: { sourceId: string; startIso: string; endIso: string }) {
+      const { sourceId, startIso, endIso } = query;
+      return {
+        sourceId, startIso, endIso,
+        points: [0, 1, 2].map((minutes) => ({
+          sourceId, ts: new Date(Date.parse(startIso) + minutes * 60000).toISOString(),
+          airTempC: 22, rh: 65
+        }))
+      };
+    }
+
+    // Dispatch real enabled handlers without resolving the held read inside fireEvent.
+    function holdPress(button: Parameters<typeof findEventHandler>[0]) {
+      const { handler } = findEventHandler(button, "press", { bubbles: true });
+      if (!handler) throw new Error("Missing enabled window action");
+      return () => { void handler(); };
+    }
+
+    async function openPulse() {
+      mockListTelemetrySources.mockResolvedValue([first, second].map((id) => ({
+        id, growId: "g1", type: "pulse", name: id, isActive: true, timezone: "UTC"
+      })));
+      mockGetTelemetryPoints.mockImplementation(async (query) => sample(query));
+      const screen = await render(<DewPointGuard />);
+      await fireEvent.press(screen.getByTestId("dpg-mode-source"));
+      await fireEvent.press(screen.getByTestId("dpg-load-sources"));
+      await waitFor(() => expect(screen.getByTestId("dpg-source-" + first)).toBeTruthy());
+      await fireEvent.press(screen.getByText("Last 24h"));
+      return screen;
+    }
+
+    it("uses one exact range for a delayed pull, read, Journal and inspection task", async () => {
+      const screen = await openPulse();
+      const at = Date.parse("2026-12-17T17:10:00.000Z");
+      jest.useFakeTimers({ now: at });
+      try {
+        mockPullPulseWindow.mockImplementationOnce(async (sourceId, startIso, endIso) => {
+          jest.setSystemTime(at + 90000);
+          return { sourceId, startIso, endIso, pulled: 3, updated: 0 };
+        });
+        await fireEvent.press(screen.getByText("Pull + Fetch Window"));
+        const range = {
+          startIso: "2026-12-16T17:10:00.000Z", endIso: "2026-12-17T17:10:00.000Z"
+        };
+        expect(mockPullPulseWindow).toHaveBeenCalledWith(first, range.startIso, range.endIso);
+        expect(mockGetTelemetryPoints).toHaveBeenCalledWith(
+          expect.objectContaining({ sourceId: first, ...range })
+        );
+        jest.setSystemTime(at + 180000);
+        await fireEvent.press(screen.getByLabelText("Save and Open Journal"));
+        await fireEvent.press(screen.getByLabelText("Create Inspection Task"));
+        for (const save of [mockSaveToolRunAndOpenJournal, mockSaveToolRunAndCreateTask]) {
+          expect(save).toHaveBeenCalledTimes(1);
+          expect(save).toHaveBeenCalledWith(expect.objectContaining({
+            input: expect.objectContaining({ sourceId: first, window: { mode: "last24h", ...range } }),
+            output: expect.objectContaining({ summary: expect.objectContaining({ pointsAnalyzed: 3 }) })
+          }));
+        }
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("clears a loaded result on source and window changes before either save", async () => {
+      const screen = await openPulse();
+      await fireEvent.press(screen.getByText("Fetch Telemetry Window"));
+      expect(screen.getByLabelText("Save and Open Journal")).not.toBeDisabled();
+      await fireEvent.press(screen.getByTestId("dpg-source-" + second));
+      expect(screen.getByLabelText("Save and Open Journal")).toBeDisabled();
+      expect(screen.getByLabelText("Create Inspection Task")).toBeDisabled();
+      expect(screen.queryByText(/Points analyzed: 3/)).toBeNull();
+      await fireEvent.press(screen.getByText("Fetch Telemetry Window"));
+      expect(screen.getByLabelText("Create Inspection Task")).not.toBeDisabled();
+      await fireEvent.press(screen.getByText("Last night"));
+      expect(screen.getByLabelText("Save and Open Journal")).toBeDisabled();
+      expect(screen.getByLabelText("Create Inspection Task")).toBeDisabled();
+    });
+
+    it("drops a pending room read after changing away and back", async () => {
+      const screen = await openPulse();
+      let finish!: () => void;
+      mockGetTelemetryPoints.mockImplementationOnce((query) => new Promise((resolve) => {
+        finish = () => resolve(sample(query));
+      }));
+      await act(holdPress(screen.getByText("Fetch Telemetry Window")));
+      await fireEvent.press(screen.getByTestId("dpg-source-" + second));
+      await fireEvent.press(screen.getByTestId("dpg-source-" + first));
+      await act(async () => { finish(); });
+      expect(screen.queryByText(/Points analyzed: 3/)).toBeNull();
+      expect(screen.getByLabelText("Save and Open Journal")).toBeDisabled();
+    });
+
+    it("does not fetch the previous room after a delayed Pulse pull", async () => {
+      const screen = await openPulse();
+      let finish!: () => void;
+      mockPullPulseWindow.mockImplementationOnce((sourceId, startIso, endIso) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ sourceId, startIso, endIso, pulled: 0, updated: 0 });
+        })
+      );
+      await act(holdPress(screen.getByText("Pull + Fetch Window")));
+      await fireEvent.press(screen.getByTestId("dpg-source-" + second));
+      await act(async () => { finish(); });
+      expect(mockGetTelemetryPoints).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Create Inspection Task")).toBeDisabled();
+    });
+
+    it("does not save missing readings as a low-risk result", async () => {
+      const screen = await openPulse();
+      const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+      try {
+        mockGetTelemetryPoints.mockImplementationOnce(async (query) => ({ ...sample(query), points: [] }));
+        await fireEvent.press(screen.getByText("Fetch Telemetry Window"));
+        expect(alert).toHaveBeenCalledWith("No telemetry points found", expect.any(String));
+        expect(screen.getByLabelText("Save and Open Journal")).toBeDisabled();
+        expect(screen.getByLabelText("Create Inspection Task")).toBeDisabled();
+        expect(screen.queryByText("LOW")).toBeNull();
+        expect(mockSaveToolRunAndOpenJournal).not.toHaveBeenCalled();
+        expect(mockSaveToolRunAndCreateTask).not.toHaveBeenCalled();
+      } finally {
+        alert.mockRestore();
+      }
+    });
+
+    it("rejects readings mixed in from another source", async () => {
+      const screen = await openPulse();
+      const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+      try {
+        mockGetTelemetryPoints.mockImplementationOnce(async (query) => {
+          const reply = sample(query);
+          reply.points[1].sourceId = second;
+          return reply;
+        });
+        await fireEvent.press(screen.getByText("Fetch Telemetry Window"));
+        expect(screen.getByLabelText("Save and Open Journal")).toBeDisabled();
+        expect(screen.getByLabelText("Create Inspection Task")).toBeDisabled();
+        expect(alert).toHaveBeenCalledWith("Readings do not match", expect.any(String));
+      } finally {
+        alert.mockRestore();
+      }
+    });
+
+    describe("Full history", () => {
+      type Query = { sourceId: string; startIso: string; endIso: string };
+      function batch(q: Query, throughEnd = false) {
+        const firstTime = Date.parse(q.startIso);
+        const lastTime = Date.parse(q.endIso);
+        return {
+          ...q,
+          points: Array.from({ length: 5000 }, (_, i) => ({
+            sourceId: q.sourceId,
+            ts: new Date(throughEnd && i === 4999 ? lastTime : firstTime + i * 1000).toISOString(),
+            airTempC: 22,
+            rh: 55
+          }))
+        };
+      }
+
+      function tail(q: Query) {
+        return {
+          ...q,
+          points: [
+            { sourceId: q.sourceId, ts: q.startIso, airTempC: 22, rh: 55 },
+            { sourceId: q.sourceId, ts: q.endIso, airTempC: 22, rh: 100 }
+          ]
+        };
+      }
+
+      async function firstPage() {
+        const screen = await openPulse();
+        mockGetTelemetryPoints.mockImplementationOnce(async (q) => batch(q));
+        await fireEvent.press(screen.getByText("Fetch Telemetry Window"));
+        return screen;
+      }
+
+      it("includes the last high reading and counts the shared timestamp once", async () => {
+        const screen = await firstPage();
+        const original = mockGetTelemetryPoints.mock.calls[0][0];
+        await fireEvent.press(screen.getByLabelText("Save and Open Journal"));
+        await fireEvent.press(screen.getByLabelText("Create Inspection Task"));
+        expect(mockSaveToolRunAndOpenJournal).not.toHaveBeenCalled();
+        expect(mockSaveToolRunAndCreateTask).not.toHaveBeenCalled();
+        expect(screen.queryByText("LOW")).toBeNull();
+        mockGetTelemetryPoints.mockImplementationOnce(async (q) => tail(q));
+        await fireEvent.press(screen.getByLabelText("Load next readings"));
+        expect(mockGetTelemetryPoints).toHaveBeenCalledTimes(2);
+        expect(mockGetTelemetryPoints).toHaveBeenLastCalledWith({
+          ...original,
+          startIso: new Date(Date.parse(original.startIso) + 4999000).toISOString()
+        });
+        expect(mockPullPulseWindow).not.toHaveBeenCalled();
+        expect(screen.queryByLabelText("Load next readings")).toBeNull();
+        await fireEvent.press(screen.getByLabelText("Save and Open Journal"));
+        await fireEvent.press(screen.getByLabelText("Create Inspection Task"));
+        for (const save of [mockSaveToolRunAndOpenJournal, mockSaveToolRunAndCreateTask]) {
+          expect(save).toHaveBeenCalledTimes(1);
+          expect(save).toHaveBeenCalledWith(expect.objectContaining({
+            input: expect.objectContaining({ sourceId: first, window: {
+              mode: "last24h", startIso: original.startIso, endIso: original.endIso
+            } }),
+            output: expect.objectContaining({ summary: expect.objectContaining({
+              pointsAnalyzed: 5001, maxRh: 100, riskBand: "high", minMarginAtIso: original.endIso
+            }) })
+          }));
+        }
+      });
+
+      it("finishes at the exact end without an unnecessary read", async () => {
+        const screen = await openPulse();
+        mockGetTelemetryPoints.mockImplementationOnce(async (q) => batch(q, true));
+        await fireEvent.press(screen.getByText("Fetch Telemetry Window"));
+        expect(screen.getByLabelText("Save and Open Journal")).not.toBeDisabled();
+        expect(screen.queryByLabelText("Load next readings")).toBeNull();
+        expect(mockGetTelemetryPoints).toHaveBeenCalledTimes(1);
+      });
+
+      it("keeps a failed page retryable and accepts a final boundary with no new readings", async () => {
+        const screen = await firstPage();
+        const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+        try {
+          mockGetTelemetryPoints.mockRejectedValueOnce(new Error("Synthetic interruption"));
+          await fireEvent.press(screen.getByLabelText("Load next readings"));
+          expect(screen.getByLabelText("Save and Open Journal")).toBeDisabled();
+          mockGetTelemetryPoints.mockImplementationOnce(async (q) => ({
+            ...q, points: [tail(q).points[0]]
+          }));
+          await fireEvent.press(screen.getByLabelText("Load next readings"));
+          expect(mockGetTelemetryPoints.mock.calls[2]).toEqual(mockGetTelemetryPoints.mock.calls[1]);
+          expect(screen.queryByLabelText("Load next readings")).toBeNull();
+          expect(screen.getByLabelText("Save and Open Journal")).not.toBeDisabled();
+          expect(screen.getByText(/Points analyzed: 5000/)).toBeTruthy();
+        } finally {
+          alert.mockRestore();
+        }
+      });
+
+      it("does not join a boundary reading that changed", async () => {
+        const screen = await firstPage();
+        const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+        try {
+          mockGetTelemetryPoints.mockImplementationOnce(async (q) => {
+            const page = tail(q);
+            page.points[0].rh = 10;
+            return page;
+          });
+          await fireEvent.press(screen.getByLabelText("Load next readings"));
+          expect(alert).toHaveBeenCalledWith("Readings do not match", expect.any(String));
+          expect(screen.getByLabelText("Create Inspection Task")).toBeDisabled();
+          expect(screen.queryByLabelText("Load next readings")).toBeNull();
+          expect(screen.queryByText(/Points analyzed:/)).toBeNull();
+        } finally {
+          alert.mockRestore();
+        }
+      });
+
+      it("drops a delayed next page on room changes and blocks a duplicate click", async () => {
+        const screen = await firstPage();
+        let finish!: () => void;
+        mockGetTelemetryPoints.mockImplementationOnce((q) => new Promise((resolve) => {
+          finish = () => resolve(tail(q));
+        }));
+        const next = screen.getByLabelText("Load next readings");
+        const press = holdPress(next);
+        await act(() => { press(); press(); });
+        expect(mockGetTelemetryPoints).toHaveBeenCalledTimes(2);
+        await fireEvent.press(screen.getByTestId("dpg-source-" + second));
+        await act(async () => { finish(); });
+        expect(screen.queryByText(/Points analyzed:/)).toBeNull();
+        expect(screen.getByLabelText("Save and Open Journal")).toBeDisabled();
+        expect(screen.queryByLabelText("Load next readings")).toBeNull();
+      });
+    });
   });
 
   it("saves manual runs with selected plant and crop context", async () => {

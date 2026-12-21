@@ -1,3 +1,4 @@
+import { zonedLocalDateTimeToIsoStrict } from "@/features/businessDesk/zonedDateTime";
 import {
   getFacilityCourseLearnerState,
   listFacilityCourses,
@@ -19,10 +20,11 @@ export type FacilityCourseLiveEvent = {
   rsvped: boolean;
 };
 
-export function isUpcomingFacilityCourseLiveEvent(
-  session: Pick<FacilityCourseLiveEvent, "scheduledStart" | "timezone" | "status">,
-  now = new Date()
-) {
+export function courseReminderStart(session: {
+  scheduledStart?: string;
+  timezone?: string;
+  status?: string;
+}): number | null {
   if (
     ["ended", "completed", "canceled", "cancelled", "deleted"].includes(
       String(session.status || "")
@@ -30,38 +32,44 @@ export function isUpcomingFacilityCourseLiveEvent(
         .toLowerCase()
     )
   )
-    return false;
+    return null;
   const start = String(session.scheduledStart || "").trim();
-  if (!Number.isFinite(new Date(start).getTime())) return false;
-  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(start))
-    return new Date(start).getTime() > now.getTime();
-  const timezone = String(session.timezone || "").trim();
-  if (!timezone) return false;
-  const local = start.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2})(?:\.\d+)?)?$/);
-  if (!local) return false;
-  // Compare wall-clock values in the saved zone, not the viewing device's zone.
-  try {
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat("en-CA", {
-        timeZone: timezone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23"
-      })
-        .formatToParts(now)
-        .map(({ type, value }) => [type, value])
+  const match =
+    /^(\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d)(?::([0-5]\d)(?:\.(\d+))?)?(Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$/i.exec(
+      start
     );
-    return (
-      `${local[1]}T${local[2]}:${local[3] || "00"}` >
-      `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`
-    );
-  } catch {
-    return false;
+  if (!match) return null;
+  const [, minute, seconds = "00", fraction = "", offset] = match;
+  const subminute = Number(seconds) * 1000 + Number(fraction.slice(0, 3).padEnd(3, "0"));
+
+  // An explicit offset identifies the occurrence even during a repeated hour.
+  if (offset) {
+    const wall = Date.parse(minute + ":00Z");
+    if (!Number.isFinite(wall) || new Date(wall).toISOString().slice(0, 16) !== minute)
+      return null;
+    const suffix = offset.toUpperCase().replace(/^([+-]\d\d)(\d\d)$/, "$1:$2");
+    const timestamp = Date.parse(minute + ":00" + suffix) + subminute;
+    return Number.isFinite(timestamp) ? timestamp : null;
   }
+
+  // Match the Personal reminder policy. A skipped or repeated wall time
+  // without a unique instant cannot establish that the session is upcoming.
+  const timezone = String(session.timezone || "").trim();
+  if (!timezone) return null;
+  try {
+    const instant = zonedLocalDateTimeToIsoStrict(minute, timezone);
+    return instant === null ? null : Date.parse(instant) + subminute;
+  } catch {
+    return null;
+  }
+}
+
+export function isUpcomingFacilityCourseLiveEvent(
+  session: Pick<FacilityCourseLiveEvent, "scheduledStart" | "timezone" | "status">,
+  now = new Date()
+) {
+  const start = courseReminderStart(session);
+  return start !== null && start > now.getTime();
 }
 
 function publishedCourse(course: FacilityCourse) {

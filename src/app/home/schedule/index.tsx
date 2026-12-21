@@ -83,13 +83,15 @@ function isComplete(item: CalendarItem) {
 
 function dateKey(value?: string) {
   if (!value) return "";
+  // Filter by the calendar date printed on the card, even across UTC midnight.
+  if (/^\d{4}-\d{2}-\d{2}(?:T| |$)/.test(value)) return value.slice(0, 10);
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
   return parsed.toISOString().slice(0, 10);
 }
 
 function todayKey() {
-  return new Date().toISOString().slice(0, 10);
+  return localDateKey(new Date());
 }
 
 function sectionForItem(item: CalendarItem, today = todayKey()): SectionKey {
@@ -425,8 +427,14 @@ function moveAnchor(anchorKey: string, view: CalendarView, direction: number) {
   const anchor = match
     ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
     : new Date();
-  if (view === "month") anchor.setMonth(anchor.getMonth() + direction);
-  else anchor.setDate(anchor.getDate() + direction * (view === "week" ? 7 : 1));
+  if (view === "month") {
+    const day = anchor.getDate();
+    anchor.setMonth(anchor.getMonth() + direction, 1);
+    const lastDay = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
+    anchor.setDate(Math.min(day, lastDay));
+  } else {
+    anchor.setDate(anchor.getDate() + direction * (view === "week" ? 7 : 1));
+  }
   return localDateKey(anchor);
 }
 
@@ -447,7 +455,12 @@ export default function HomeScheduleRoute() {
   const [calendarView, setCalendarView] = useState<CalendarView>("agenda");
   const [anchorDate, setAnchorDate] = useState(todayKey());
 
+  const readingSchedule = React.useRef(false);
+  const refreshing = loading || facilityEvents.loading;
+
   async function loadSchedule() {
+    if (readingSchedule.current) return;
+    readingSchedule.current = true;
     setLoading(true);
     setFeedback("");
     try {
@@ -486,6 +499,7 @@ export default function HomeScheduleRoute() {
       setItems([]);
       setFeedback("Unable to load schedule.");
     } finally {
+      readingSchedule.current = false;
       setLoading(false);
     }
   }
@@ -614,8 +628,11 @@ export default function HomeScheduleRoute() {
         </View>
         <Pressable
           accessibilityRole="button"
-          style={styles.refreshButton}
+          disabled={refreshing}
+          accessibilityState={{ disabled: refreshing, busy: refreshing }}
+          style={[styles.refreshButton, refreshing && styles.refreshPending]}
           onPress={() => {
+            if (readingSchedule.current || refreshing) return;
             void loadSchedule();
             void facilityEvents.refresh();
           }}
@@ -834,6 +851,7 @@ const createStyles = (palette: ThemePalette) =>
     slateMetric: { backgroundColor: palette.surface, borderColor: palette.border },
     metricValue: { color: palette.text, fontSize: 20, fontWeight: "900" },
     metricLabel: { color: palette.textMuted, fontSize: 11, fontWeight: "900" },
+    refreshPending: { opacity: 0.6 },
     refreshButton: {
       backgroundColor: palette.accent,
       borderRadius: radius.card,

@@ -20,6 +20,7 @@ import { coerceParam, getRowId } from "@/features/grows/routeUtils";
 import PersonalFeedPlacement from "@/components/feed/PersonalFeedPlacement";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
+import PersonalPlantLifecycleActions from "@/features/personal/plants/PersonalPlantLifecycleActions";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import {
@@ -38,10 +39,12 @@ type SaveReview = "idle" | "unconfirmed" | "checking" | "checked";
 function GrowPlantsContent({
   workspace,
   growId,
+  accountId,
   routePlantId
 }: {
   workspace: GrowWorkspace;
   growId: string;
+  accountId: string;
   routePlantId: string;
 }) {
   const { palette } = useAppTheme();
@@ -586,6 +589,20 @@ function GrowPlantsContent({
                   </Text>
                 ) : null}
                 <View style={styles.actions}>
+                  {workspace === "personal" && growId && currentPlantId ? (
+                    <Link
+                      href={`${withPlant(`${basePath}/logs/new`, plant)}&from=plant-card`}
+                      asChild
+                    >
+                      <Pressable
+                        style={styles.quickAction}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Record activity for ${plant.name || "plant"}`}
+                      >
+                        <Text style={styles.quickActionText}>Record activity</Text>
+                      </Pressable>
+                    </Link>
+                  ) : null}
                   <Link
                     href={withPlant(
                       workspace === "commercial"
@@ -640,6 +657,30 @@ function GrowPlantsContent({
                     </Pressable>
                   </Link>
                 </View>
+                {workspace === "personal" &&
+                accountId &&
+                currentPlantId &&
+                plant.growId === growId ? (
+                  <PersonalPlantLifecycleActions
+                    accountId={accountId}
+                    growId={growId}
+                    plant={plant}
+                    onVerifiedPlant={(saved) => {
+                      if (saved.growId !== growId || getRowId(saved) !== currentPlantId)
+                        return;
+                      setRead((current) =>
+                        current.status === "ready"
+                          ? {
+                              status: "ready",
+                              plants: current.plants.map((row) =>
+                                getRowId(row) === currentPlantId ? saved : row
+                              )
+                            }
+                          : current
+                      );
+                    }}
+                  />
+                ) : null}
               </View>
             );
           })
@@ -678,6 +719,7 @@ export default function GrowPlantsScreen({
         key={JSON.stringify([user?.id, workspace, growId])}
         workspace={workspace}
         growId={growId}
+        accountId={user?.id || ""}
         routePlantId={coerceParam(rawPlantId)}
       />
     </ScreenBoundary>
