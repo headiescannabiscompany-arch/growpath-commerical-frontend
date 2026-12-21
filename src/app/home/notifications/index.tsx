@@ -243,7 +243,10 @@ function statusText(
   const preferenceTitle = preferenceKey
     ? NOTIFICATION_PREFERENCE_TITLES[preferenceKey] || preferenceKey
     : "Other";
-  const pushLabel = row._facilityCourseLive
+  // Scheduled inbox rows have no device sender. A direct alert can also have an inbox copy.
+  const inboxOnly =
+    row._courseLive || row._facilityCourseLive || (row.channel === "in_app" && !!row.createdFromIntent);
+  const pushLabel = inboxOnly
     ? "in-app only"
     : prefs.pushEnabled
       ? preferenceKey && prefs[preferenceKey]
