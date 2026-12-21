@@ -1219,6 +1219,22 @@ function JournalForm({
                     </Pressable>
                   ))}
                 </View>
+                <Text style={styles.subtitle}>
+                  To change a plant's lifecycle, manage its saved plant record. Manicure keeps it active; whole-plant harvest and destruction end its active lifecycle.
+                </Text>
+                {selectedPlant && !needsPlant && !hasEntry && receiptReady ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={{ minHeight: 44, justifyContent: "center" }}
+                    onPress={() => router.push(`${basePath}/grows/${encodeURIComponent(growId)}/plants?plantId=${encodeURIComponent(plantId)}` as any)}
+                  >
+                    <Text style={styles.label}>Manage selected plant lifecycle</Text>
+                  </Pressable>
+                ) : (
+                  <Text style={styles.subtitle}>
+                    {hasEntry ? "Save or close this journal draft before changing the plant lifecycle." : "Select a plant to open its lifecycle controls."}
+                  </Text>
+                )}
               </>
             ) : null}
             {activity ? (

@@ -3,6 +3,7 @@ import { RefreshControl } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import FacilityComplianceTab from "@/app/home/facility/(tabs)/compliance";
+import { ApiError } from "@/api/apiRequest";
 
 const mockRouter = { push: jest.fn(), replace: jest.fn() };
 const mockClearError = jest.fn();
@@ -16,6 +17,7 @@ const mockGetVerifications = jest.fn();
 const mockRejectVerification = jest.fn();
 const mockCreateAuditLog = jest.fn();
 const mockListAuditLogs = jest.fn();
+const mockWasteRequest = jest.fn();
 const mockEntitlementState = {
   can: jest.fn((_capability?: string) => true),
   facilityRole: "OWNER"
@@ -23,6 +25,10 @@ const mockEntitlementState = {
 let mockFacilityState: any;
 let mockAuth = { user: { id: "qa-owner" }, token: "test-token" };
 jest.mock("@/auth/AuthContext", () => ({ useAuth: () => mockAuth }));
+jest.mock("@/api/apiRequest", () => ({
+  ...jest.requireActual("@/api/apiRequest"),
+  apiRequest: (...args: any[]) => mockWasteRequest(...args)
+}));
 
 jest.mock("expo-router", () => ({
   useRouter: () => mockRouter
@@ -85,6 +91,7 @@ describe("Facility Compliance facility label", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockWasteRequest.mockReset().mockResolvedValue({ success: true, logs: [] });
     mockAuth = { user: { id: "qa-owner" }, token: "test-token" };
     mockEntitlementState.can.mockReturnValue(true);
     mockEntitlementState.facilityRole = "OWNER";
@@ -476,6 +483,228 @@ describe("Facility Compliance facility label", () => {
         templateId: "sop-1",
         templateTitle: "Sanitation evidence check"
       }
+    });
+  });
+
+  describe("Facility Waste records", () => {
+    const facilityId = "507f1f77bcf86cd799439011";
+    const recordId = "507f1f77bcf86cd799439012";
+    const list = `/api/facility/${facilityId}/green-waste`;
+    const summary = {
+      id: recordId,
+      facilityId,
+      wasteNumber: "WASTE-2026-0010",
+      weight: 22,
+      unit: "g"
+    };
+    const item = {
+      wasteType: "trim",
+      wetWeight: 22,
+      dryWeight: 2,
+      plantId: "507f1f77bcf86cd799439013",
+      plantIdentifier: "QA-10",
+      strain: "QA plant",
+      notes: "Keep the item note"
+    };
+    const existing = {
+      ...summary,
+      items: [item, { wasteType: "soil", wetWeight: 0 }],
+      totalWetWeight: 22,
+      totalDryWeight: 2,
+      disposalMethod: "composting",
+      disposalDetails: "Original disposal details",
+      notes: "Original record notes"
+    };
+    const pendingSave = () =>
+      mockWasteRequest.mock.calls.filter(([, options]) => options.method);
+
+    it("loads only the selected facility and does not expose a detail or edit action to Viewers", async () => {
+      mockEntitlementState.facilityRole = "VIEWER";
+      mockWasteRequest.mockResolvedValue({ success: true, logs: [summary] });
+      const screen = render(<FacilityComplianceTab />);
+      expect(await screen.findByText("Recorded weight 22 g")).toBeTruthy();
+      expect(
+        screen.getByRole("header", { name: "Waste records" }).props["aria-level"]
+      ).toBe(2);
+      expect(screen.queryByLabelText("New waste record")).toBeNull();
+      expect(screen.queryByLabelText("Edit WASTE-2026-0010")).toBeNull();
+      expect(mockWasteRequest).toHaveBeenCalledTimes(1);
+      expect(mockWasteRequest).toHaveBeenCalledWith(
+        list,
+        expect.objectContaining({ signal: expect.anything() })
+      );
+    });
+
+    it("hides the section and requests no waste data without Facility compliance read access", async () => {
+      mockEntitlementState.can.mockReturnValue(false);
+      const screen = render(<FacilityComplianceTab />);
+      await act(async () => {});
+      expect(screen.queryByRole("header", { name: "Waste records" })).toBeNull();
+      expect(mockWasteRequest).not.toHaveBeenCalled();
+    });
+
+    it("saves separate gram fields and does not duplicate disposal details into blank record notes", async () => {
+      mockWasteRequest
+        .mockResolvedValueOnce({ success: true, logs: [] })
+        .mockResolvedValueOnce({ success: true, log: summary })
+        .mockResolvedValueOnce({ success: true, logs: [summary] });
+      const screen = render(<FacilityComplianceTab />);
+      await screen.findByText("No waste records yet.");
+      fireEvent.press(screen.getByLabelText("New waste record"));
+      fireEvent.press(screen.getByLabelText("Add item"));
+      fireEvent.press(screen.getByLabelText("Item 1 type: Trim"));
+      fireEvent.changeText(screen.getByLabelText("Item 1 wet weight (g)"), "-1");
+      fireEvent.changeText(screen.getByLabelText("Item 1 dry weight (g)"), "0");
+      fireEvent.changeText(
+        screen.getByLabelText("Disposal details"),
+        "Separated for composting"
+      );
+      fireEvent.press(screen.getByLabelText("Disposal method: Composting"));
+      fireEvent.press(screen.getByLabelText("Save waste record"));
+      expect(
+        screen.getByText("Enter a nonnegative weight in grams for item 1.")
+      ).toBeTruthy();
+      expect(pendingSave()).toHaveLength(0);
+      fireEvent.changeText(screen.getByLabelText("Item 1 wet weight (g)"), "22,5");
+      const save = screen.getByLabelText("Save waste record");
+      fireEvent.press(save);
+      fireEvent.press(save);
+      expect(await screen.findByText("Waste record saved.")).toBeTruthy();
+      expect(await screen.findByText("Recorded weight 22 g")).toBeTruthy();
+      expect(pendingSave()).toHaveLength(1);
+      expect(pendingSave()[0]).toEqual([
+        list,
+        expect.objectContaining({
+          method: "POST",
+          retries: 0,
+          body: {
+            items: [{ wasteType: "trim", wetWeight: 22.5, dryWeight: 0 }],
+            disposalMethod: "composting",
+            disposalDetails: "Separated for composting",
+            notes: ""
+          }
+        })
+      ]);
+    });
+
+    it("opens a fresh scoped detail and replaces the complete edited item list in one PATCH", async () => {
+      mockWasteRequest
+        .mockResolvedValueOnce({ success: true, logs: [summary] })
+        .mockResolvedValueOnce({ success: true, log: existing })
+        .mockResolvedValueOnce({ success: true, log: summary });
+      const screen = render(<FacilityComplianceTab />);
+      fireEvent.press(await screen.findByLabelText("Edit WASTE-2026-0010"));
+      expect(await screen.findByText(/Wet 22 g · Dry 2 g/)).toBeTruthy();
+      expect(screen.getByDisplayValue("Original disposal details")).toBeTruthy();
+      expect(screen.getByDisplayValue("Original record notes")).toBeTruthy();
+      expect(mockWasteRequest.mock.calls[1][0]).toBe(`${list}/${recordId}`);
+      fireEvent.changeText(screen.getByLabelText("Item 1 wet weight (g)"), "0");
+      fireEvent.changeText(screen.getByLabelText("Item 1 dry weight (g)"), "");
+      fireEvent.press(screen.getByLabelText("Remove item 2"));
+      fireEvent.press(screen.getByLabelText("Save waste record"));
+      await screen.findByText("Waste record saved.");
+      expect(pendingSave()).toHaveLength(1);
+      expect(pendingSave()[0]).toEqual([
+        `${list}/${recordId}`,
+        expect.objectContaining({
+          method: "PATCH",
+          retries: 0,
+          body: {
+            items: [{ ...item, wetWeight: 0, dryWeight: null }],
+            disposalMethod: "composting",
+            description: "Original disposal details",
+            notes: "Original record notes"
+          }
+        })
+      ]);
+    });
+
+    it("sends an explicitly empty item replacement and requires readback after an uncertain write", async () => {
+      mockWasteRequest
+        .mockResolvedValueOnce({ success: true, logs: [summary] })
+        .mockResolvedValueOnce({ success: true, log: { ...existing, items: [item] } })
+        .mockRejectedValueOnce(new Error("Connection dropped"))
+        .mockResolvedValueOnce({ success: true, logs: [summary] });
+      const screen = render(<FacilityComplianceTab />);
+      fireEvent.press(await screen.findByLabelText("Edit WASTE-2026-0010"));
+      fireEvent.press(await screen.findByLabelText("Remove item 1"));
+      fireEvent.press(screen.getByLabelText("Save waste record"));
+      expect(
+        await screen.findByText(
+          "Could not confirm the save. Check the list before saving again."
+        )
+      ).toBeTruthy();
+      expect(screen.getByLabelText("Save waste record")).toBeDisabled();
+      expect(screen.getByDisplayValue("Original disposal details")).toBeTruthy();
+      expect(pendingSave()[0][1].body.items).toEqual([]);
+      fireEvent.press(screen.getByLabelText("Check waste records"));
+      expect(await screen.findByLabelText("Edit WASTE-2026-0010")).toBeTruthy();
+      expect(mockWasteRequest).toHaveBeenCalledTimes(4);
+      expect(pendingSave()).toHaveLength(1);
+    });
+
+    it("shows load denial without any false empty result or stale summary", async () => {
+      mockWasteRequest
+        .mockResolvedValueOnce({ success: true, logs: [summary] })
+        .mockRejectedValueOnce(new ApiError("FORBIDDEN", 403));
+      const screen = render(<FacilityComplianceTab />);
+      await screen.findByText("WASTE-2026-0010");
+      fireEvent.press(screen.getByLabelText("Refresh waste records"));
+      expect(await screen.findByText("Could not load waste records.")).toBeTruthy();
+      expect(screen.queryByText("WASTE-2026-0010")).toBeNull();
+      expect(screen.queryByText("No waste records yet.")).toBeNull();
+      expect(screen.getByLabelText("New waste record")).toBeDisabled();
+      expect(pendingSave()).toHaveLength(0);
+    });
+
+    it("rejects a wrong-record detail response before letting the editor change it", async () => {
+      mockWasteRequest
+        .mockResolvedValueOnce({ success: true, logs: [summary] })
+        .mockResolvedValueOnce({
+          success: true,
+          log: { ...existing, id: "unexpected-record" }
+        });
+      const screen = render(<FacilityComplianceTab />);
+      fireEvent.press(await screen.findByLabelText("Edit WASTE-2026-0010"));
+      expect(await screen.findByText("Could not open this waste record.")).toBeTruthy();
+      expect(screen.queryByLabelText("Save waste record")).toBeNull();
+      expect(pendingSave()).toHaveLength(0);
+    });
+
+    it("cancels a pending detail across Facility and account/role changes", async () => {
+      const oldDetail = deferred();
+      const nextDetail = deferred();
+      mockWasteRequest
+        .mockResolvedValueOnce({ success: true, logs: [summary] })
+        .mockReturnValueOnce(oldDetail.promise)
+        .mockResolvedValueOnce({
+          success: true,
+          logs: [{ ...summary, wasteNumber: "WASTE-NEXT" }]
+        })
+        .mockReturnValueOnce(nextDetail.promise)
+        .mockResolvedValueOnce({ success: true, logs: [] });
+      const screen = render(<FacilityComplianceTab />);
+      fireEvent.press(await screen.findByLabelText("Edit WASTE-2026-0010"));
+      const firstSignal = mockWasteRequest.mock.calls[1][1].signal;
+      mockFacilityState = {
+        selectedId: "facility-next",
+        selected: { name: "Next facility" }
+      };
+      screen.rerender(<FacilityComplianceTab />);
+      expect(firstSignal.aborted).toBe(true);
+      await act(async () => oldDetail.resolve({ success: true, log: existing }));
+      expect(screen.queryByLabelText("Save waste record")).toBeNull();
+      fireEvent.press(await screen.findByLabelText("Edit WASTE-NEXT"));
+      const secondSignal = mockWasteRequest.mock.calls[3][1].signal;
+      mockAuth = { user: { id: "other-user" }, token: "other-test-token" };
+      mockEntitlementState.facilityRole = "VIEWER";
+      screen.rerender(<FacilityComplianceTab />);
+      expect(secondSignal.aborted).toBe(true);
+      await act(async () => nextDetail.resolve({ success: true, log: existing }));
+      expect(await screen.findByText("No waste records yet.")).toBeTruthy();
+      expect(screen.queryByLabelText("Save waste record")).toBeNull();
+      expect(screen.queryByLabelText("New waste record")).toBeNull();
+      expect(pendingSave()).toHaveLength(0);
     });
   });
 });

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -23,6 +24,7 @@ import {
   useFacilityRecordRead,
   useFacilityRecordScope
 } from "@/features/facility/useFacilityRecordRead";
+import { plantReviews } from "@/features/facility/marylandPlantReviews";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 
@@ -63,6 +65,15 @@ export default function FacilityPlantDetail() {
     Boolean(facilityId && facility?.id === facilityId) &&
     Boolean(entitlements.can?.(CAPABILITY_KEYS.PLANTS_WRITE)) &&
     ["OWNER", "MANAGER"].includes(entitlements.facilityRole ?? "");
+  const canReviewPlantCsv =
+    Platform.OS === "web" &&
+    canWritePlant &&
+    Boolean(entitlements.can?.(CAPABILITY_KEYS.EXPORT_COMPLIANCE)) &&
+    Boolean(
+      entitlements.facilityId &&
+        (entitlements.facilityId === facilityId ||
+          entitlements.facilityId === facility?.canonicalFacilityId)
+    );
   const scope = useFacilityRecordScope(["plant-detail", plantId, canWritePlant]);
   return (
     <FacilityPlantDetailContent
@@ -70,6 +81,7 @@ export default function FacilityPlantDetail() {
       facilityId={facilityId}
       id={plantId}
       canWritePlant={canWritePlant}
+      canReviewPlantCsv={canReviewPlantCsv}
     />
   );
 }
@@ -77,11 +89,13 @@ export default function FacilityPlantDetail() {
 function FacilityPlantDetailContent({
   facilityId,
   id,
-  canWritePlant
+  canWritePlant,
+  canReviewPlantCsv
 }: {
   facilityId: string | null;
   id: string;
   canWritePlant: boolean;
+  canReviewPlantCsv: boolean;
 }) {
   const router = useRouter();
   const { palette } = useAppTheme();
@@ -391,6 +405,45 @@ function FacilityPlantDetailContent({
                       {saving ? "Saving…" : "Save label"}
                     </Text>
                   </Pressable>
+                </View>
+              ) : null}
+              {canReviewPlantCsv && inputEnabled ? (
+                <View style={styles.labelEditor}>
+                  <Text accessibilityRole="header" aria-level={2} style={styles.h1}>
+                    Maryland plant reports
+                  </Text>
+                  <Text style={styles.hint}>
+                    Choose a manual CSV to review in Reports. Enter the official plant details
+                    there and check any existing rows. Opening a form leaves this plant unchanged.
+                  </Text>
+                  <Text style={styles.hint}>
+                    Use manicure for a partial harvest. Choose whole-plant harvest when the
+                    plant is finished. Direct Metrc submission is unavailable. You review
+                    and upload the file yourself.
+                  </Text>
+                  {canSave ? (
+                    <Text style={styles.hint}>
+                      Save your label edit or restore the saved value before opening the review.
+                    </Text>
+                  ) : null}
+                  {plantReviews.map(({ action, label }) => (
+                    <Pressable
+                      key={action}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: canSave }}
+                      disabled={canSave}
+                      style={[styles.secondaryButton, canSave && styles.disabled]}
+                      onPress={() => {
+                        if (canSave) return;
+                        router.push({
+                          pathname: "/home/facility/reports",
+                          params: { manualCsv: action }
+                        });
+                      }}
+                    >
+                      <Text style={styles.hint}>{label}</Text>
+                    </Pressable>
+                  ))}
                 </View>
               ) : null}
             </View>

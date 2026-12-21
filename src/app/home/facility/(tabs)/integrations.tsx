@@ -9,7 +9,7 @@ import {
   Text,
   View
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { apiRequest } from "@/api/apiRequest";
 import { endpoints } from "@/api/endpoints";
@@ -58,15 +58,37 @@ function growName(row: any) {
 
 export default function FacilityIntegrationsRoute() {
   const ent = useEntitlements();
+  const params = useLocalSearchParams<{
+    pulseConnectionId?: string | string[];
+    pulseFacilityId?: string | string[];
+  }>();
+  const pulseConnectionId =
+    typeof params.pulseConnectionId === "string" ? params.pulseConnectionId : undefined;
+  const pulseFacilityId =
+    typeof params.pulseFacilityId === "string" ? params.pulseFacilityId : undefined;
   const scope = useFacilityRecordScope([
     "integrations",
     ent.selectedFacilityId,
-    ent.facilityId
+    ent.facilityId,
+    pulseFacilityId,
+    pulseConnectionId
   ]);
-  return <FacilityIntegrationsContent key={scope} />;
+  return (
+    <FacilityIntegrationsContent
+      key={scope}
+      pulseFacilityId={pulseFacilityId}
+      pulseConnectionId={pulseConnectionId}
+    />
+  );
 }
 
-function FacilityIntegrationsContent() {
+function FacilityIntegrationsContent({
+  pulseFacilityId,
+  pulseConnectionId
+}: {
+  pulseFacilityId?: string;
+  pulseConnectionId?: string;
+}) {
   const router = useRouter();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createFacilityIntegrationsStyles(palette), [palette]);
@@ -77,6 +99,10 @@ function FacilityIntegrationsContent() {
     selectedFacilityId || entitlements.selectedFacilityId || entitlements.facilityId || ""
   );
   const canConfigure = role === "OWNER" || role === "MANAGER";
+  const preferredPulseConnectionId =
+    facilityId && facilityId === pulseFacilityId && pulseConnectionId
+      ? pulseConnectionId
+      : undefined;
   const [selected, setSelected] = useState<"pulse" | "trolmaster">("pulse");
   const [grows, setGrows] = useState<any[]>([]);
   const [selectedGrowId, setSelectedGrowId] = useState("");
@@ -253,6 +279,11 @@ function FacilityIntegrationsContent() {
             the exact grow before discovering mappings, creating spaces, or importing
             readings.
           </Text>
+          {preferredPulseConnectionId ? (
+            <Text style={styles.body}>
+              Choose the destination for the Pulse connection from setup.
+            </Text>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Refresh Facility grow choices for integrations"
@@ -351,6 +382,7 @@ function FacilityIntegrationsContent() {
               targetRef={selectedGrowId}
               facilityId={facilityId}
               canConfigure={canConfigure && !!choicesReady}
+              preferredPulseConnectionId={preferredPulseConnectionId}
               onBusyChange={setPanelBusy}
               unavailableReason={
                 canConfigure && !choicesReady

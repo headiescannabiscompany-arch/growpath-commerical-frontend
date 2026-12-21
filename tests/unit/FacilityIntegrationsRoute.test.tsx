@@ -13,10 +13,14 @@ const mockPush = jest.fn();
 const mockBuildPanel = jest.fn();
 let mockFacilityRole = "OWNER";
 let mockSelectedFacilityId = "facility-1";
+let mockPulseParams: Record<string, string | string[]> = {};
 let mockAuth = { user: { id: "owner" }, token: "session" };
 jest.mock("@/auth/AuthContext", () => ({ useAuth: () => mockAuth }));
 
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush }),
+  useLocalSearchParams: () => mockPulseParams
+}));
 jest.mock("@/api/apiRequest", () => ({
   apiRequest: (...args: any[]) => mockApiRequest(...args)
 }));
@@ -57,6 +61,7 @@ describe("FacilityIntegrationsRoute", () => {
     jest.clearAllMocks();
     mockFacilityRole = "OWNER";
     mockSelectedFacilityId = "facility-1";
+    mockPulseParams = {};
     mockAuth = { user: { id: "owner" }, token: "session" };
     mockApiRequest.mockReset();
     mockApiRequest.mockResolvedValue({
@@ -65,6 +70,25 @@ describe("FacilityIntegrationsRoute", () => {
         { id: "grow-2", name: "Mother Room" }
       ]
     });
+  });
+
+  it("carries the Pulse connection only after an explicit destination grow choice", async () => {
+    mockPulseParams = { pulseFacilityId: "facility-1", pulseConnectionId: "connection-2" };
+    const screen = render(<FacilityIntegrationsRoute />);
+    await screen.findByText("Flower Cycle 12");
+    expect(screen.queryByTestId("facility-grow-integration-panel")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Use Flower Cycle 12 for Facility integrations"));
+    expect(mockBuildPanel).toHaveBeenLastCalledWith(
+      expect.objectContaining({ preferredPulseConnectionId: "connection-2", facilityId: "facility-1", targetRef: "grow-1" })
+    );
+  });
+
+  it("discards a Pulse handoff belonging to a different Facility", async () => {
+    mockPulseParams = { pulseFacilityId: "facility-2", pulseConnectionId: "connection-2" };
+    const screen = render(<FacilityIntegrationsRoute />);
+    await screen.findByText("Flower Cycle 12");
+    fireEvent.press(screen.getByLabelText("Use Flower Cycle 12 for Facility integrations"));
+    expect(mockBuildPanel.mock.calls.at(-1)[0].preferredPulseConnectionId).toBeUndefined();
   });
 
   it.each([

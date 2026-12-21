@@ -9,7 +9,7 @@ import {
   Text,
   View
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { getFacilityComplianceExport } from "@/api/complianceExport";
 import { getFacilityReport } from "@/api/reports";
@@ -23,6 +23,7 @@ import {
 } from "@/features/facility/useFacilityRecordRead";
 import { useFacility } from "@/state/useFacility";
 import type { FacilityReport } from "@/types/report";
+import { plantReviewFromQuery } from "@/features/facility/marylandPlantReviews";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 
@@ -198,6 +199,7 @@ export default function FacilityReportsTab() {
 
 function FacilityReportsContent() {
   const router = useRouter();
+  const { manualCsv } = useLocalSearchParams<{ manualCsv?: string | string[] }>();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
   const entitlements = useEntitlements();
@@ -239,7 +241,18 @@ function FacilityReportsContent() {
         !readFailed &&
         hasCurrentCsvAuthority
     );
+  const requestedReview = plantReviewFromQuery(manualCsv);
+  const allowedReview =
+    canPrepareMarylandCsv &&
+    hasBoundCsvEntitlement &&
+    entitlements.can?.(CAPABILITY_KEYS.PLANTS_WRITE)
+      ? requestedReview
+      : undefined;
   const [showExternalReporting, setShowExternalReporting] = useState(false);
+  const consumePlantReview = useCallback(() => {
+    setShowExternalReporting(true);
+    router.setParams({ manualCsv: "" });
+  }, [router]);
   const [exporting, setExporting] = useState(false);
   const [exportFeedback, setExportFeedback] = useState("");
   const [exportSummary, setExportSummary] = useState<ExportSummary | null>(null);
@@ -484,9 +497,16 @@ function FacilityReportsContent() {
             ) : null}
           </View>
         ) : null}
+        {requestedReview && !loading && !refreshing && !allowedReview ? (
+          <Text accessibilityLiveRegion="polite" style={styles.muted}>
+            The plant CSV review is unavailable with the current Facility access.
+          </Text>
+        ) : null}
         {canPrepareMarylandCsv ? (
           <FacilityMarylandPlantLocationCsv
             showTasks={showExternalReporting}
+            plantReview={allowedReview}
+            onPlantReviewOpened={consumePlantReview}
             facilityName={
               selectedFacilityName && selectedFacilityName !== facilityId
                 ? selectedFacilityName

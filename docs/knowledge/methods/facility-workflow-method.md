@@ -75,6 +75,14 @@ change the existing JSON packet. The browser only requests a download. Operators
 upload separately in the Metrc Data Import Queue. Clear drafts and confirmation
 on account, session, Facility, role or export-capability changes.
 
+On the website, the current exact Facility plant detail also offers a tagged
+plant move review to its primary Facility Owner or Manager with both Plants write
+and compliance export capabilities. Open the existing Plants Location manual form
+in Reports using only a format selector in the route. Reports rechecks current
+selected Facility access before opening it, protects any populated CSV draft,
+and leaves all row values for the operator to enter. This review does not move
+a plant or submit to Metrc. Existing operational and label actions remain separate.
+
 The same manual review supports Plants Growth Phase, Immature Plants Growth Phase,
 Manicure Plants and Harvest Plants using the five provider examples reviewed on
 December 17, 2026. Keep one action per file. Preserve the original tags, weight

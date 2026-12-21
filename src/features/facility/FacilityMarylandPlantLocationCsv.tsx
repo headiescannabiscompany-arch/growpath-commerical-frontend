@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import CalendarDateField from "@/components/forms/CalendarDateField";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
+import { type PlantReview } from "@/features/facility/marylandPlantReviews";
 import { radius } from "@/theme/theme";
 import {
   buildMarylandCsv,
@@ -43,10 +44,14 @@ function newRow(id: number): DraftRow {
 
 export default function FacilityMarylandPlantLocationCsv({
   facilityName,
-  showTasks = false
+  showTasks = false,
+  plantReview,
+  onPlantReviewOpened
 }: {
   facilityName: string;
   showTasks?: boolean;
+  plantReview?: PlantReview;
+  onPlantReviewOpened?: () => void;
 }) {
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
@@ -64,6 +69,9 @@ export default function FacilityMarylandPlantLocationCsv({
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const nextId = useRef(1);
   const downloadUrl = useRef<string | null>(null);
+  const handledReview = useRef<PlantReview | undefined>(undefined);
+  const toggleRef = useRef<React.ElementRef<typeof Pressable>>(null);
+  const revealReview = useRef(false);
 
   const releaseDownload = useCallback(() => {
     if (downloadUrl.current) {
@@ -73,23 +81,53 @@ export default function FacilityMarylandPlantLocationCsv({
   }, []);
   useEffect(() => releaseDownload, [releaseDownload]);
 
-  function startAction(next: MarylandAction) {
+  const editRows = useCallback(() => {
+    setRejected(null);
+    setPreview(false);
+    setConfirmed(false);
+    setFeedback(null);
+  }, []);
+
+  const startAction = useCallback((next: MarylandAction) => {
     releaseDownload();
     setAction(next);
     setPending(null);
     setRows([newRow(nextId.current++)]);
     setIssues([]);
     editRows();
-  }
+  }, [editRows, releaseDownload]);
 
-  function selectAction(next: MarylandAction) {
+  const selectAction = useCallback((next: MarylandAction) => {
     if (next === action) return;
     if (rows.some((row) => Object.values(row.values).some(Boolean))) {
       setPending(next);
     } else {
       startAction(next);
     }
-  }
+  }, [action, rows, startAction]);
+
+  useEffect(() => {
+    if (!plantReview) {
+      handledReview.current = undefined;
+      return;
+    }
+    if (handledReview.current === plantReview) return;
+    handledReview.current = plantReview;
+    revealReview.current = true;
+    if (plantReview === action) setPending(null);
+    else selectAction(plantReview);
+    setExpanded(true);
+    onPlantReviewOpened?.();
+  }, [action, plantReview, onPlantReviewOpened, selectAction]);
+
+  // Only a plant shortcut requests focus. Wait for the expanded form to mount.
+  useEffect(() => {
+    if (!expanded || !revealReview.current) return;
+    revealReview.current = false;
+    const toggle = toggleRef.current as unknown as HTMLElement | null;
+    toggle?.focus?.({ preventScroll: true });
+    toggle?.scrollIntoView?.({ block: "start", inline: "nearest" });
+  }, [expanded, plantReview, action, pending]);
 
   function changeRow(id: number, field: string, value: string) {
     setIssues([]);
@@ -115,13 +153,6 @@ export default function FacilityMarylandPlantLocationCsv({
     const nextIssues = validateMarylandCsv(action, rows.map((row) => row.values));
     setIssues(nextIssues);
     if (nextIssues.length === 0) setPreview(true);
-  }
-
-  function editRows() {
-    setRejected(null);
-    setPreview(false);
-    setConfirmed(false);
-    setFeedback(null);
   }
 
   function correctSelectedRows() {
@@ -170,6 +201,7 @@ export default function FacilityMarylandPlantLocationCsv({
     <View style={styles.card}>
       <Pressable
         accessibilityRole="button"
+        ref={toggleRef}
         accessibilityLabel="Prepare a manual CSV"
         accessibilityState={{ expanded }}
         aria-expanded={expanded}

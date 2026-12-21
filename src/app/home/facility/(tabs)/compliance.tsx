@@ -28,6 +28,7 @@ import { getSOPTemplates, type SOPTemplate } from "@/api/sop";
 import { InlineError } from "@/components/InlineError";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
+import { FacilityWasteRecords } from "@/features/facility/FacilityWasteRecords";
 import {
   useFacilityRecordRead,
   useFacilityRecordScope
@@ -467,6 +468,14 @@ function ComplianceContent() {
                 <Text style={styles.tileLabel}>Audit events</Text>
               </View>
             </View>
+
+            {facilityId ? (
+              <FacilityWasteRecords
+                key={facilityId}
+                facilityId={facilityId}
+                canWrite={canWriteCompliance}
+              />
+            ) : null}
 
             <View style={styles.card}>
               <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
