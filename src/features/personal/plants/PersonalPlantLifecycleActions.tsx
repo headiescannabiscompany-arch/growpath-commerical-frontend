@@ -9,6 +9,7 @@ import {
   personalPlantRecordId,
   savePersonalPlantLifecycle,
   type PersonalPlant,
+  type PersonalPlantLifecycleEvent,
   type PersonalPlantLifecycleInput,
   type PersonalPlantLifecycleKind,
   type PersonalPlantLifecycleWeight
@@ -93,6 +94,78 @@ function persistPending(key: string, next: Pending | null, previous: Pending | n
   } catch {
     return false;
   }
+}
+
+function PlantHistory({
+  events,
+  name,
+  styles
+}: {
+  events: PersonalPlantLifecycleEvent[];
+  name: string;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  const [page, setPage] = useState<number | null>(null);
+  const size = 5;
+  const current = Math.min(page ?? 0, Math.floor((events.length - 1) / size));
+  const end = events.length - current * size;
+  const start = Math.max(0, end - size);
+  const expanded = page !== null;
+  const toggle = expanded ? "Hide history" : "View history";
+  return (
+    <View style={styles.form}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={toggle + " for " + name}
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        style={styles.button}
+        onPress={() => setPage(expanded ? null : 0)}
+      >
+        <Text style={styles.buttonText}>{toggle} ({events.length})</Text>
+      </Pressable>
+      {expanded ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={styles.helper}>
+            {events.length - end + 1}–{events.length - start} of {events.length} · Most recently saved first
+          </Text>
+          {events.slice(start, end).reverse().map((event, index) => {
+            const position = end - index;
+            if (!event || !Object.hasOwn(actions, event.kind) ||
+                typeof event.occurredAt !== "string" || !Number.isFinite(Date.parse(event.occurredAt))) {
+              return <Text key={position} style={styles.helper}>Activity details unavailable</Text>;
+            }
+            const { weight, reason, notes } = event;
+            return (
+              <View key={position} style={styles.historyRow}>
+                <Text style={styles.label}>{actions[event.kind].label}</Text>
+                <Text style={styles.helper}>{new Date(event.occurredAt).toLocaleString()}</Text>
+                {weight && Number.isFinite(weight.value) && weight.value > 0 && units.includes(weight.unit) ? (
+                  <Text style={styles.detail}>Weight: {weight.value} {weight.unit}</Text>
+                ) : null}
+                {typeof reason === "string" && reason.trim() ? <Text style={styles.detail}>Reason: {reason}</Text> : null}
+                {typeof notes === "string" && notes.trim() ? <Text style={styles.detail}>Notes: {notes}</Text> : null}
+              </View>
+            );
+          })}
+          {events.length > size ? (
+            <View style={styles.row}>
+              {current > 0 ? (
+                <Pressable accessibilityRole="button" style={styles.button} onPress={() => setPage(current - 1)}>
+                  <Text style={styles.buttonText}>Newer activities</Text>
+                </Pressable>
+              ) : null}
+              {start > 0 ? (
+                <Pressable accessibilityRole="button" style={styles.button} onPress={() => setPage(current + 1)}>
+                  <Text style={styles.buttonText}>Older activities</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+        </>
+      ) : null}
+    </View>
+  );
 }
 
 type Props = {
@@ -250,13 +323,22 @@ export default function PersonalPlantLifecycleActions({ accountId, growId, plant
   }
 
   if (!scoped) return null;
-  const last = Array.isArray(plant.lifecycleEvents) ? plant.lifecycleEvents[plant.lifecycleEvents.length - 1] : undefined;
+  const events = status && Array.isArray(plant.lifecycleEvents) ? plant.lifecycleEvents : [];
+  const last = events[events.length - 1];
   return (
     <View style={styles.card}>
       <Text style={styles.title}>Plant lifecycle · {plant.name || plantId}</Text>
       <Text style={styles.label}>Status: {status ? statuses[status] : "Unavailable"}</Text>
       {last && Object.hasOwn(actions, last.kind) && Number.isFinite(Date.parse(last.occurredAt)) ? (
         <Text style={styles.helper}>Last saved activity: {actions[last.kind].label} · {new Date(last.occurredAt).toLocaleString()}</Text>
+      ) : null}
+      {events.length ? (
+        <PlantHistory
+          key={JSON.stringify([accountId, growId, plantId, events.length])}
+          events={events}
+          name={plant.name || plantId}
+          styles={styles}
+        />
       ) : null}
       {!status ? <Text style={styles.helper}>Refresh this grow to verify the plant's lifecycle status.</Text> : null}
       {notice ? <Text accessibilityRole={isError ? "alert" : undefined} accessibilityLiveRegion="polite" style={isError ? styles.error : styles.helper}>{notice}</Text> : null}
@@ -332,6 +414,8 @@ const createStyles = (palette: ThemePalette) => StyleSheet.create({
   helper: { color: palette.textMuted, lineHeight: 19 },
   error: { color: palette.danger, lineHeight: 19 },
   form: { gap: 8 },
+  historyRow: { gap: 4, paddingTop: 8, borderTopWidth: 1, borderTopColor: palette.border },
+  detail: { color: palette.text, lineHeight: 20 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   input: { borderWidth: 1, borderColor: palette.border, borderRadius: radius.card, backgroundColor: palette.surface, color: palette.text, minHeight: 44, padding: 10 },
   button: { borderWidth: 1, borderColor: palette.accent, borderRadius: radius.card, minHeight: 44, paddingHorizontal: 10, paddingVertical: 7, justifyContent: "center", alignSelf: "flex-start" },
