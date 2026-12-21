@@ -470,6 +470,75 @@ describe("FacilityReportsTab viewer access", () => {
       await fireEvent.press(screen.getByRole("button", { name: "Prepare a manual CSV" }));
     }
 
+    it("blocks duplicate whole-plant harvest rows and keeps both weights editable", async () => {
+      const screen = await render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      await openForm(screen);
+      const press = (name: string) =>
+        fireEvent.press(screen.getByRole("button", { name }));
+      const enter = (field: string, value: string) =>
+        fireEvent.changeText(screen.getByLabelText(field), value);
+      await press("Harvest Plants");
+      for (const index of [1, 2]) {
+        if (index === 2) await press("Add row");
+        const row = "Row " + index + " ";
+        await enter(row + "Plant", "0001");
+        await enter(row + "Weight", index === 1 ? "1.20" : "0.80");
+        await enter(row + "Unit of weight", "Grams");
+        await enter(row + "Drying location", "A");
+        await enter(row + "Actual date", "2026-12-20");
+      }
+      await press("Preview CSV");
+      expect(
+        screen.getByText(
+          "Row 2: This plant is already listed for whole-plant harvest in row 1. Use one row per plant."
+        )
+      ).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      expect(screen.getByLabelText("Row 1 Weight").props.value).toBe("1.20");
+      expect(screen.getByLabelText("Row 2 Weight").props.value).toBe("0.80");
+      await enter("Row 2 Plant", "001");
+      await press("Preview CSV");
+      expect(screen.getByText("Preview 2 rows")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Download CSV" })).toBeDisabled();
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("rejects a later whole-plant repeat without changing distinct plant labels", () => {
+      const first = {
+        Plant: "0001",
+        Weight: "1.20",
+        UnitOfWeight: "Grams",
+        DryingLocation: "A",
+        ActualDate: "2026-12-20"
+      };
+      const second = { ...first, Plant: "001" };
+      expect(() =>
+        buildMarylandCsv("harvest", [first, second, { ...first, Weight: "0.80" }])
+      ).toThrow(/Row 3: .*whole-plant harvest in row 1/);
+      expect(buildMarylandCsv("harvest", [first, second]).split("\r\n").slice(1)).toEqual(
+        ["0001,1.20,Grams,A,,,,2026-12-20", "001,1.20,Grams,A,,,,2026-12-20"]
+      );
+    });
+
+    it("preserves separate manicure rows for the same plant", () => {
+      const first = {
+        Plant: "0001",
+        Weight: "1.20",
+        UnitOfWeight: "Grams",
+        DryingLocation: "A",
+        ActualDate: "2026-12-20",
+        PlantCount: "1"
+      };
+      expect(
+        buildMarylandCsv("manicure", [first, { ...first, Weight: "0.80" }]).split("\r\n")
+      ).toEqual([
+        "Plant,Weight,UnitOfWeight,DryingLocation,DryingSublocation,HarvestName,PatientLicenseNumber,ActualDate,PlantCount",
+        "0001,1.20,Grams,A,,,,2026-12-20,1",
+        "0001,0.80,Grams,A,,,,2026-12-20,1"
+      ]);
+    });
+
     it("keeps conflicting growth tags editable until corrected and requires fresh review", async () => {
       const screen = await render(<FacilityReportsTab />);
       await screen.findByText("Tasks");

@@ -127,6 +127,25 @@ function problem(column: Column, value: string | undefined): string | undefined 
 
 // Compare the exact tag text across the complete draft. A replacement may
 // conflict with a plant listed later. Never expand a batch into guessed tags.
+function harvestPlantIssues(rows: readonly MarylandCsvValues[]): MarylandCsvIssue[] {
+  const firstRows = new Map<string, number>();
+  const issues: MarylandCsvIssue[] = [];
+  rows.forEach(({ Plant }, index) => {
+    const rowNumber = index + 1;
+    const first = firstRows.get(Plant);
+    if (first === undefined) {
+      firstRows.set(Plant, rowNumber);
+    } else {
+      issues.push({
+        rowNumber,
+        field: "Plant",
+        message: `Row ${rowNumber}: This plant is already listed for whole-plant harvest in row ${first}. Use one row per plant.`
+      });
+    }
+  });
+  return issues;
+}
+
 function growthTagIssues(
   action: MarylandAction,
   rows: readonly MarylandCsvValues[]
@@ -194,7 +213,9 @@ export function validateMarylandCsv(
         });
     }
   });
-  return issues.length ? issues : growthTagIssues(action, rows);
+  if (issues.length) return issues;
+  if (action === "harvest") return harvestPlantIssues(rows);
+  return growthTagIssues(action, rows);
 }
 
 export function buildMarylandCsv(
