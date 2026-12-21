@@ -122,7 +122,8 @@ export function FacilityWasteRecords({
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
   const [rows, setRows] = useState<FacilityWasteSummary[] | null>(null);
-  const [listFailed, setListFailed] = useState(false);
+  const [listFailure, setListFailure] = useState<"records" | "plan" | null>(null);
+  const listFailed = listFailure !== null;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [error, setError] = useState("");
@@ -146,22 +147,35 @@ export function FacilityWasteRecords({
     setAction(null);
   }, []);
 
+  const clearDeniedAccess = useCallback((issue: unknown) => {
+    if (
+      !(issue instanceof ApiError) ||
+      (issue.status !== 401 && issue.status !== 402 && issue.status !== 403)
+    ) {
+      return false;
+    }
+    setRows(null);
+    setDraft(null);
+    setNotice("");
+    setError("");
+    setSaveUnconfirmed(false);
+    setListFailure(issue.status === 402 ? "plan" : "records");
+    return true;
+  }, []);
+
   const readList = useCallback(
     async (signal: AbortSignal) => {
       try {
         const records = await getFacilityWasteRecords(facilityId, signal);
         if (signal.aborted) return;
         setRows(records);
-        setListFailed(false);
+        setListFailure(null);
       } catch (issue) {
-        if (signal.aborted) return;
-        if (issue instanceof ApiError && (issue.status === 401 || issue.status === 403)) {
-          setRows(null);
-        }
-        setListFailed(true);
+        if (signal.aborted || clearDeniedAccess(issue)) return;
+        setListFailure("records");
       }
     },
-    [facilityId]
+    [clearDeniedAccess, facilityId]
   );
 
   const load = useCallback(async () => {
@@ -193,8 +207,9 @@ export function FacilityWasteRecords({
       if (request.signal.aborted) return;
       nextKey.current = record.items.length;
       setDraft(editDraft(record));
-    } catch {
-      if (!request.signal.aborted) setError("Could not open this waste record.");
+    } catch (issue) {
+      if (request.signal.aborted || clearDeniedAccess(issue)) return;
+      setError("Could not open this waste record.");
     } finally {
       finish(request);
     }
@@ -250,11 +265,11 @@ export function FacilityWasteRecords({
       setNotice("Waste record saved.");
       await readList(request.signal);
     } catch (issue) {
-      if (request.signal.aborted) return;
+      if (request.signal.aborted || clearDeniedAccess(issue)) return;
       const declined =
         issue instanceof ApiError &&
         issue.status !== null &&
-        [400, 401, 403, 404, 409, 422].includes(issue.status);
+        [400, 404, 409, 422].includes(issue.status);
       setSaveUnconfirmed(!declined);
       setError(
         declined
@@ -429,9 +444,11 @@ export function FacilityWasteRecords({
         <>
           {listFailed ? (
             <Text accessibilityRole="alert" style={styles.alert}>
-              {rows
-                ? "Could not refresh waste records. Showing previously loaded records."
-                : "Could not load waste records."}
+              {listFailure === "plan"
+                ? "An active or trialing Facility plan is required to view waste records."
+                : rows
+                  ? "Could not refresh waste records. Showing previously loaded records."
+                  : "Could not load waste records."}
             </Text>
           ) : null}
           {action === "list" || (rows === null && !listFailed) ? (

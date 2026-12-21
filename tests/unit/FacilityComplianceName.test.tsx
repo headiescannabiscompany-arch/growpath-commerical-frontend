@@ -643,6 +643,63 @@ describe("Facility Compliance facility label", () => {
       expect(pendingSave()).toHaveLength(1);
     });
 
+    it.each<[number, string]>([
+      [402, "refresh"],
+      [402, "open"],
+      [402, "save"],
+      [401, "open"],
+      [403, "save"]
+    ])("hides waste records on HTTP %i during %s and retries by reading only", async (status, step) => {
+      mockWasteRequest.mockResolvedValueOnce({ success: true, logs: [summary] });
+      if (step === "save") mockWasteRequest.mockResolvedValueOnce({ success: true, log: existing });
+      mockWasteRequest
+        .mockRejectedValueOnce(new ApiError(status === 402 ? "FACILITY_PLAN_REQUIRED" : "ACCESS_DENIED", status))
+        .mockResolvedValueOnce({ success: true, logs: [] });
+
+      const screen = render(<FacilityComplianceTab />);
+      await screen.findByText("WASTE-2026-0010");
+      if (step === "refresh") {
+        fireEvent.press(screen.getByLabelText("Refresh waste records"));
+      } else {
+        fireEvent.press(screen.getByLabelText("Edit WASTE-2026-0010"));
+        if (step === "save") {
+          await screen.findByDisplayValue("Original record notes");
+          fireEvent.press(screen.getByLabelText("Save waste record"));
+        }
+      }
+      await screen.findByLabelText("Retry waste records");
+      expect(screen.queryByText("WASTE-2026-0010")).toBeNull();
+      expect(screen.queryByDisplayValue("Original record notes")).toBeNull();
+      expect(screen.queryByLabelText("Save waste record")).toBeNull();
+      expect(screen.queryByText("Recorded weight 22 g")).toBeNull();
+      expect(screen.queryByLabelText("Edit WASTE-2026-0010")).toBeNull();
+      expect(screen.queryByText("No waste records yet.")).toBeNull();
+      expect(screen.queryByText(/Could not confirm the save/)).toBeNull();
+      expect(screen.getByLabelText("New waste record")).toBeDisabled();
+      if (status === 402) {
+        expect(screen.getByText("An active or trialing Facility plan is required to view waste records.")).toBeTruthy();
+      }
+      fireEvent.press(screen.getByLabelText("Retry waste records"));
+      await screen.findByText("No waste records yet.");
+      expect(screen.queryByText(/trialing Facility plan/)).toBeNull();
+      expect(mockWasteRequest.mock.calls[mockWasteRequest.mock.calls.length - 1][0]).toBe(list);
+      expect(pendingSave()).toHaveLength(step === "save" ? 1 : 0);
+    });
+
+    it("preserves a correctable waste draft after a validation rejection", async () => {
+      mockWasteRequest
+        .mockResolvedValueOnce({ success: true, logs: [summary] })
+        .mockResolvedValueOnce({ success: true, log: existing })
+        .mockRejectedValueOnce(new ApiError("INVALID_INPUT", 400));
+      const screen = render(<FacilityComplianceTab />);
+      fireEvent.press(await screen.findByLabelText("Edit WASTE-2026-0010"));
+      fireEvent.press(await screen.findByLabelText("Save waste record"));
+      await screen.findByText("Could not save this waste record.");
+      expect(screen.getByDisplayValue("Original record notes")).toBeTruthy();
+      expect(screen.getByLabelText("Save waste record")).toBeEnabled();
+      expect(pendingSave()).toHaveLength(1);
+    });
+
     it("shows load denial without any false empty result or stale summary", async () => {
       mockWasteRequest
         .mockResolvedValueOnce({ success: true, logs: [summary] })
