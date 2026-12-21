@@ -204,6 +204,9 @@
     "victory-native": "^41.20.2"
   },
   "overrides": {
+    "simple-plist": {
+      "plist": "5.0.1"
+    },
     "@xmldom/xmldom": "0.8.15",
     "brace-expansion": "$brace-expansion",
     "braces": "$braces",
