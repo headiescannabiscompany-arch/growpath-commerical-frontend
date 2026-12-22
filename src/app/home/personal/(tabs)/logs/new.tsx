@@ -241,6 +241,7 @@ function JournalForm({
   const [queueing, setQueueing] = useState(false);
   const [queueNotice, setQueueNotice] = useState("");
   const [deviceDraft, setDeviceDraft] = useState<JournalDeviceDraft | null>(null);
+  const [draftReadFailed, setDraftReadFailed] = useState(false);
   const [deviceDraftReady, setDeviceDraftReady] = useState(!deviceDraftScope);
   const [deviceDraftBusy, setDeviceDraftBusy] = useState(false);
   const [deviceDraftNotice, setDeviceDraftNotice] = useState("");
@@ -326,6 +327,7 @@ function JournalForm({
         if (current) setDeviceDraft(draft);
       })
       .catch(() => {
+        if (current) setDraftReadFailed(true);
         if (current) setDeviceDraftNotice("Couldn’t read the text draft on this device.");
       })
       .finally(() => {
@@ -335,6 +337,21 @@ function JournalForm({
       current = false;
     };
   }, [deviceDraftScope]);
+
+  function plantActionNotice() {
+    if (!verifiedJournalSession || !accountId)
+      return "Wait for your account to be verified before opening plant actions.";
+    if (!receiptReady || !deviceDraftReady || loadingPlants)
+      return "Checking your plant and Journal draft...";
+    if (draftReadFailed)
+      return "Reopen the Journal to check your saved draft before changing the plant lifecycle.";
+    if (hasEntry) return "Save or close this journal draft before changing the plant lifecycle.";
+    if (deviceDraft) return "Reopen your saved text draft below or manage the plant from Grows.";
+    if (!plantId || !selectedPlant || needsPlant || plantError)
+      return "Select a verified plant to open its lifecycle controls.";
+    return null;
+  }
+  const actionNotice = plantActionNotice();
 
   const canDiscard = Boolean(
     deviceDraftScope && deviceDraft && verifiedJournalSession && deviceDraftReady &&
@@ -412,6 +429,7 @@ function JournalForm({
       await writeJournalDeviceDraft(deviceDraftScope, draft);
       if (!mounted.current) return;
       linkedDeviceDraft.current = draft;
+      setDraftReadFailed(false);
       setDeviceDraft(draft);
       setDeviceDraftNotice("Text draft saved on this device.");
     } catch {
@@ -1219,6 +1237,31 @@ function JournalForm({
                     </Pressable>
                   ))}
                 </View>
+                <Text style={styles.subtitle}>
+                  To change a plant's lifecycle, manage its saved plant record. Manicure keeps it active; whole-plant harvest and destruction end its active lifecycle.
+                </Text>
+                {actionNotice ? (
+                  <Text style={styles.subtitle}>{actionNotice}</Text>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={{ minHeight: 44, justifyContent: "center" }}
+                    onPress={() => {
+                      if (
+                        !journalSession.current ||
+                        saveInFlight.current ||
+                        writingDeviceDraft.current ||
+                        linkedDeviceDraft.current
+                      )
+                        return;
+                      router.push(
+                        `${basePath}/grows/${encodeURIComponent(growId)}/plants?plantId=${encodeURIComponent(plantId)}` as any
+                      );
+                    }}
+                  >
+                    <Text style={styles.label}>Manage selected plant lifecycle</Text>
+                  </Pressable>
+                )}
               </>
             ) : null}
             {activity ? (

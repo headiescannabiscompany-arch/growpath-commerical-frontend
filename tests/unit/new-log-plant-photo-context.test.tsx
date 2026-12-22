@@ -374,6 +374,66 @@ describe("NewLogScreen plant/photo context", () => {
       form.unmount();
     }
 
+    const actionLink = "Manage selected plant lifecycle";
+
+    it("requires a verified account before showing the plant action link", async () => {
+      mockVerifiedJournalSession = false;
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      expect(form.queryByText(actionLink)).toBeNull();
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("keeps the plant action link closed while reading a saved draft", async () => {
+      let release!: () => void;
+      const pending = new Promise<null>((resolve) => {
+        release = () => resolve(null);
+      });
+      mockDeviceRead.mockImplementation(async (key: string) =>
+        key.startsWith("personal-journal-device-v2:") ? pending : null
+      );
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      expect(mockDeviceRead).toHaveBeenCalledWith(expect.stringMatching(/^personal-journal-device-v2:/));
+      const early = Boolean(form.queryByText(actionLink));
+      await act(async () => release());
+      await form.findByText(actionLink);
+      expect(early).toBe(false);
+    });
+
+    it("keeps a stored draft available before plant actions", async () => {
+      await storeOlive();
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      await form.findByText("Reopen text draft");
+      expect(form.queryByText(actionLink)).toBeNull();
+      await fireEvent.press(form.getByText("Reopen text draft"));
+      expect(form.getByLabelText("Log notes").props.value).toBe("Only the olive");
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    });
+
+    it("keeps plant actions closed when draft storage fails", async () => {
+      mockDeviceRead.mockImplementation(async (key: string) => {
+        if (key.startsWith("personal-journal-device-v2:")) throw new Error("unavailable");
+        return null;
+      });
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      await form.findByText(/read the text draft on this device/);
+      expect(form.queryByText(actionLink)).toBeNull();
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("opens only the verified selected plant from an empty Journal", async () => {
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      await fireEvent.press(await form.findByText(actionLink));
+      expect(mockPush).toHaveBeenCalledTimes(1);
+      expect(mockPush).toHaveBeenCalledWith("/home/personal/grows/grow-1/plants?plantId=plant-olive-1");
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    });
+
     async function expectOlive(form: TestScreen) {
       expect(mockCreatePersonalLog).not.toHaveBeenCalled();
       await pressCreateLog(form);
