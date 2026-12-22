@@ -9,6 +9,7 @@ export type ApiRequestOptions = {
   data?: any;
   params?: Record<string, any>;
   responseType?: "auto" | "json" | "text" | "blob" | "arrayBuffer";
+  expectedStatus?: number | readonly number[];
   redirect?: RequestRedirect;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -418,6 +419,16 @@ export async function apiRequest<T = any>(
       }
 
       const result = (await parseResponse(res, opts.responseType ?? "auto")) as T;
+      if (opts.expectedStatus !== undefined &&
+          (typeof opts.expectedStatus === "number"
+            ? res.status !== opts.expectedStatus
+            : !opts.expectedStatus.includes(res.status))) {
+        // The caller never receives an unexpected native photo response.
+        if (opts.responseType === "blob") {
+          (result as { close?: () => void } | null)?.close?.();
+        }
+        throw new ApiError("UNEXPECTED_RESPONSE_STATUS", res.status);
+      }
       // Keep caller cancellation and the request deadline attached until the
       // response body is fully consumed. Fetch resolves as soon as headers
       // arrive, while a stalled or interrupted body can still hang afterward.
