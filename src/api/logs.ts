@@ -136,17 +136,35 @@ export async function createPersonalLog(
       {
         method: "POST",
         body,
-        ...(clientSaveKey ? { headers: { "Idempotency-Key": clientSaveKey } } : {})
+        ...(clientSaveKey
+          ? {
+              expectedStatus: [200, 201],
+              redirect: "error" as const,
+              headers: { "Idempotency-Key": clientSaveKey }
+            }
+          : {})
       },
       session
     );
-    const row = response?.created ?? response?.log ?? response?.data?.log ?? response;
-    if (
-      clientSaveKey &&
-      !(typeof (row?.id ?? row?._id) === "string" && (row.id ?? row._id).length)
-    )
-      throw new Error("We couldn’t confirm this journal save. You can safely retry.");
-    return row as PersonalLog;
+    if (clientSaveKey) {
+      // A queued save releases its local text only after the API confirms this grow.
+      const log = response?.log;
+      const matches = (record: any) =>
+        record?.growId === body.growId &&
+        record.id === log.id &&
+        (record._id === undefined || record._id === log.id);
+      if (
+        response?.success !== true ||
+        typeof log?.id !== "string" ||
+        !/^[0-9a-f]{24}$/i.test(log.id) ||
+        !matches(log) ||
+        (response.data !== undefined && !matches(response.data?.log)) ||
+        (response.created !== undefined && !matches(response.created))
+      )
+        throw new Error("We could not confirm this journal save. You can safely retry.");
+      return log as PersonalLog;
+    }
+    return (response?.created ?? response?.log ?? response?.data?.log ?? response) as PersonalLog;
   } catch (error) {
     if (clientSaveKey) throw error;
     return null;
@@ -160,16 +178,20 @@ export async function checkJournalSave(
 ): Promise<{ status: "saved"; logId: string } | { status: "unconfirmed" | "removed" }> {
   const result: any = await scopedJournalRequest(
     `/api/personal/logs/save-status/${encodeURIComponent(key)}`,
-    { cache: "no-store", params: { growId } },
+    { cache: "no-store", redirect: "error", expectedStatus: 200, params: { growId } },
     session
   );
   if (
     result?.status === "saved" &&
+    Object.keys(result).length === 2 &&
     typeof result.logId === "string" &&
     /^[0-9a-f]{24}$/i.test(result.logId)
   )
     return { status: "saved", logId: result.logId };
-  if (result?.status === "unconfirmed" || result?.status === "removed")
+  if (
+    (result?.status === "unconfirmed" || result?.status === "removed") &&
+    Object.keys(result).length === 1
+  )
     return { status: result.status };
   throw new Error("The previous save could not be checked. Try again.");
 }

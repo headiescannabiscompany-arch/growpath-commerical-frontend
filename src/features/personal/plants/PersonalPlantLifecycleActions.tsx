@@ -375,8 +375,17 @@ export default function PersonalPlantLifecycleActions({ accountId, growId, plant
               ))}</View>
               {!validWeight ? <Text accessibilityRole="alert" style={styles.error}>Enter a positive weight and select a unit, or clear the weight.</Text> : null}
               {terminal ? (
-                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: confirmed }} style={[styles.button, confirmed && styles.selected]} onPress={() => setConfirmed(value => !value)}>
-                  <Text style={styles.buttonText}>I confirm this plant will leave the active lifecycle.</Text>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityLabel="I confirm this plant will leave the active lifecycle."
+                  accessibilityState={{ checked: confirmed }}
+                  aria-checked={confirmed}
+                  style={[styles.button, confirmed && styles.selected]}
+                  onPress={() => setConfirmed(value => !value)}
+                >
+                  <Text style={styles.buttonText}>
+                    {confirmed ? "\u2611 " : "\u2610 "}I confirm this plant will leave the active lifecycle.
+                  </Text>
                 </Pressable>
               ) : null}
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canSave || locked }} disabled={!canSave || locked} style={[styles.button, (!canSave || locked) && styles.disabled]} onPress={() => void submit()}>

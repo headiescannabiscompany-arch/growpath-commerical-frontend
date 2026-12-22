@@ -179,7 +179,13 @@ async function drain(scope: string, transport: QueueTransport) {
     } catch (error) {
       if (!transport.canContinue()) return;
       const status = (error as { status?: number } | null)?.status;
-      const retry = !status || status === 408 || status === 429 || status >= 500;
+      // An unexpected 2xx is inconclusive. Check the same key before another write.
+      const retry =
+        !status ||
+        (status >= 200 && status < 300) ||
+        status === 408 ||
+        status === 429 ||
+        status >= 500;
       await settleRow(scope, row.saveKey, {
         status: "failed",
         failure: retry ? "retry" : "refused"

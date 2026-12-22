@@ -173,7 +173,7 @@ it("keeps a removed receipt visible without recreating its journal entry", async
 it("uses the original journal routes with the same explicit account bearer and operation key", async () => {
   readToken.mockResolvedValue("synthetic-owner-bearer");
   request
-    .mockResolvedValueOnce({ id: logId })
+    .mockResolvedValueOnce({ success: true, log: { id: logId, growId: "grow-a" } })
     .mockResolvedValueOnce({ status: "saved", logId });
   const session = {
     bearer: "synthetic-owner-bearer",
@@ -191,6 +191,7 @@ it("uses the original journal routes with the same explicit account bearer and o
       headers: { "Idempotency-Key": key, Authorization: "Bearer synthetic-owner-bearer" },
       auth: false,
       signal: session.signal,
+      expectedStatus: [200, 201],
       body: { growId: "grow-a", title: draft.title }
     })
   );
@@ -198,6 +199,7 @@ it("uses the original journal routes with the same explicit account bearer and o
     2,
     "/api/personal/logs/save-status/" + key,
     expect.objectContaining({
+      expectedStatus: 200,
       params: { growId: "grow-a" },
       headers: { Authorization: "Bearer synthetic-owner-bearer" }
     })
@@ -256,7 +258,7 @@ it("scopes native text records to their API environment and skips unscoped local
 it("waits while the browser is offline and processes the same queue on its online event", async () => {
   await enqueueJournalText(scope, draft, key);
   readToken.mockResolvedValue("synthetic-owner-bearer");
-  request.mockResolvedValue({ id: logId });
+  request.mockResolvedValue({ success: true, log: { id: logId, growId: "grow-a" } });
   const target = new EventTarget();
   const platform = Object.getOwnPropertyDescriptor(Platform, "OS")!;
   const browser = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -318,5 +320,43 @@ it("waits while the browser is offline and processes the same queue on its onlin
     if (navigation) Object.defineProperty(globalThis, "navigator", navigation);
     else Reflect.deleteProperty(globalThis, "navigator");
     AppState.currentState = appState;
+  }
+});
+
+it("keeps local text and rechecks the same key after an incomplete save reply", async () => {
+  await enqueueJournalText(scope, draft, key);
+  const create = jest.fn().mockRejectedValueOnce({ status: 202 });
+  const check = jest
+    .fn()
+    .mockRejectedValueOnce({ status: 206 })
+    .mockResolvedValueOnce({ status: "saved", logId });
+  const transport = { canContinue: () => true, check, create };
+  for (let i = 0; i < 2; i++) {
+    await syncJournalTextQueue(scope, transport);
+    expect(await readJournalTextQueue(scope)).toMatchObject([
+      { status: "failed", failure: "retry", notes: draft.notes, saveKey: key, attempted: true }
+    ]);
+  }
+  await syncJournalTextQueue(scope, transport);
+  expect(check.mock.calls).toEqual([[key], [key]]);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(await readJournalTextQueue(scope)).toMatchObject([
+    { status: "synced", notes: "", saveKey: key, logId }
+  ]);
+});
+
+it("rejects conflicting keyed Journal replies before clearing local text", async () => {
+  const log = { id: logId, growId: "grow-a" };
+  for (const response of [
+    { id: logId },
+    { success: false, log },
+    { success: true, log: { ...log, growId: "grow-b" } },
+    { success: true, log: { ...log, _id: "b".repeat(24) } },
+    { success: true, log, data: { log: { ...log, id: "b".repeat(24) } } }
+  ]) {
+    request.mockResolvedValueOnce(response);
+    await expect(
+      createPersonalLog({ growId: "grow-a", title: draft.title, clientSaveKey: key })
+    ).rejects.toThrow(/confirm this journal save/);
   }
 });

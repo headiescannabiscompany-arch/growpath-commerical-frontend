@@ -87,6 +87,31 @@ describe("Personal plant lifecycle", () => {
     });
   });
 
+  it("exposes and resets confirmation when switching terminal plant actions", async () => {
+    const view = await render(<Harness />);
+    await choose(view, "Whole-plant harvest");
+    const check = () => view.getByRole("checkbox", { name: /I confirm/ });
+    const save = (label: string) => view.getByRole("button", { name: "Save " + label });
+    expect(check().props.accessibilityState.checked).toBe(false);
+    expect(check()).toHaveTextContent(/\u2610/);
+    await fireEvent.press(check());
+    expect(check().props.accessibilityState.checked).toBe(true);
+    expect(check()).toHaveTextContent(/\u2611/);
+    expect(save("Whole-plant harvest")).toBeEnabled();
+    await fireEvent.press(view.getByRole("button", { name: "Plant destruction" }));
+    expect(check().props.accessibilityState.checked).toBe(false);
+    expect(save("Plant destruction")).toBeDisabled();
+    await fireEvent.press(check());
+    expect(save("Plant destruction")).toBeEnabled();
+    await fireEvent.press(check());
+    expect(check().props.accessibilityState.checked).toBe(false);
+    expect(save("Plant destruction")).toBeDisabled();
+    await fireEvent.press(view.getByRole("button", { name: "Manicure / partial harvest" }));
+    expect(view.queryByRole("checkbox")).toBeNull();
+    expect(save("Manicure / partial harvest")).toBeEnabled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["Whole-plant harvest", "harvest", "Whole-plant harvested"],
     ["Plant destruction", "destruction", "Destroyed"]
