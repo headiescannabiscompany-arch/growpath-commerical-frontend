@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "personal-journal-history-linked-names",
+        title: "See the grow name on a saved Journal entry",
+        date: "December 22, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, open a saved entry in your Personal Journal. History Links shows the name of the linked grow. If the entry applies to the entire grow, the Plant field says “Whole grow.”"
+      },
+      {
         id: "website-maryland-csv-pilot",
         title: "Prepare five Maryland plant CSVs in Facility Reports",
         date: "December 20, 2026",
@@ -925,7 +933,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 21, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "We’re testing three actions in Personal Grows. A partial harvest keeps the plant active. A whole-plant harvest or destruction ends its active life after you confirm. In each case, you can still see the plant’s history. We’re also testing grow and plant names on saved Journal entries. These changes are not released."
+          "We’re testing three actions in Personal Grows. A partial harvest keeps the plant active. A whole-plant harvest or destruction ends its active life after you confirm. In each case, you can still see the plant’s history. These changes are not released."
       },
       {
         id: "facility-records-manual-exports",
