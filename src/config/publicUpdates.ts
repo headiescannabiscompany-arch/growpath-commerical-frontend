@@ -9,6 +9,22 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "website-facility-plant-move-review",
+        title: "Open four Maryland plant CSVs from Facility Plants",
+        date: "December 22, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, eligible owners and managers can open a plant in their primary Facility and choose a CSV for a move, tagged plant growth phase, manicure or whole-plant harvest. The corresponding form opens in Reports without filling in plant details. Enter the official details yourself and review any existing rows. Opening a form does not change the plant or file a report."
+      },
+      {
+        id: "shared-product-link-matching",
+        title: "Open the saved product from a shared link",
+        date: "December 22, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, a shared product link opens the product with the saved ID even if another item has that value as its SKU. If an older name matches multiple products, the page shows Product not found."
+      },
+      {
         id: "personal-journal-history-linked-names",
         title: "See the grow name on a saved Journal entry",
         date: "December 22, 2026",
@@ -941,7 +957,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 21, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "We’re testing additional manual CSV downloads and editable waste records. We’re also checking shortcuts from Facility Plants to the move, growth phase, manicure and whole-plant harvest forms. These changes are not released. Dated movement records remain planned. The five Maryland pilot formats need licensee testing and do not provide direct external-system submission."
+          "We’re testing additional manual CSV downloads and editable waste records. These changes are not released. Dated movement records remain planned. The five Maryland pilot formats need licensee testing and do not provide direct external-system submission."
       },
       {
         id: "offline-journal-drafts",

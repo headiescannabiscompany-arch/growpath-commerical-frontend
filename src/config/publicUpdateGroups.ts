@@ -129,6 +129,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     live: "Browsing, product editing and checkout recovery are live. Verified signup retains the product across browsers. Campaign owners can unpublish while retaining records and analytics, and scheduling follows the displayed timezone. The reviewed campaign copy now matches its saved trial prices. On the website, cleared product-label details stay blank after you save and reopen a product. Marketing Planner lets you choose a product line by name. Open Feed goes to Feed and Campaigns. If a fulfillment update loses its connection, check the saved order status before making another change.",
     next: "Check the remaining seller and shopper journeys on mobile, including order handoffs. A larger storefront redesign is a separate proposal.",
     entryIds: [
+      "shared-product-link-matching",
       "website-order-status-recovery",
       "commercial-marketing-product-lines",
       "product-label-clearing",
@@ -254,9 +255,10 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Facility tools and mobile app review",
     status: "progress",
     scope: "Facility records, exports and checks across roles on Android and iPhone.",
-    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection. Facility Plants on the website supports saving and clearing an external label while keeping the GrowPath tag. Website Soil Mix calculations show ingredient amounts and can be reopened from Saved Runs. The Maryland pilot lets eligible primary Facilities prepare five plant CSV formats for manual review.",
+    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection. Facility Plants on the website supports saving and clearing an external label while keeping the GrowPath tag. Website Soil Mix calculations show ingredient amounts and can be reopened from Saved Runs. The Maryland pilot lets eligible primary Facilities prepare five plant CSV formats for manual review. On the website, eligible owners and managers can open four of those forms directly from a plant.",
     next: "Finish product work first, including more Facility records and manual file exports. Licensed Maryland testers can help verify the five pilot formats. Check sharing and sign-in on Android and iPhone. The website review is complete for the agreed features. Mobile app-store releases follow final acceptance.",
     entryIds: [
+      "website-facility-plant-move-review",
       "website-maryland-csv-pilot",
       "website-schedule-refresh-workspace",
       "website-workspace-choice",
