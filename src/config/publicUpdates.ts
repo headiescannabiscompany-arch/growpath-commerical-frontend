@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 21, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 22, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -911,6 +911,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
       "Work already underway. Existing features may be live; the improvements and checks below are not yet complete.",
     emptyMessage: "No additional updates are currently listed as in testing.",
     entries: [
+      {
+        id: "assistant-plant-harvest-lab-progress",
+        title: "Plant harvest answers and lab comparisons",
+        date: "December 22, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "We’re testing two questions in Personal Assistant. How much did I harvest from one particular plant? How did a measurement change between two lab samples? The first uses harvests for a named plant. The second uses a pasted spreadsheet table and flags values reported as “less than” when the exact change is unknown."
+      },
       {
         id: "website-personal-plant-lifecycle",
         title: "Record a partial harvest, whole-plant harvest or plant destruction",
