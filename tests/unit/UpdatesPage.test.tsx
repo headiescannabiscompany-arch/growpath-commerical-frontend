@@ -106,7 +106,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 20, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 21, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -777,7 +777,7 @@ describe("public Updates page", () => {
     expect(UPDATE_COUNTS.map(({ title, count }) => [title, count])).toEqual([
       ["Not started", 3],
       ["On pause", 0],
-      ["Working on it", 9],
+      ["Working on it", 10],
       ["Done", 111]
     ]);
     const history = PUBLIC_UPDATE_GROUPS.flatMap(updateGroupSections);
@@ -790,11 +790,11 @@ describe("public Updates page", () => {
     expect(ids("working")).toEqual([
       "account-deletion-follow-up", "course-gifting", "facility-records-manual-exports",
       "final-web-acceptance", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
-      "recovery-release", "timeline-improvements"
+      "recovery-release", "timeline-improvements", "website-personal-plant-lifecycle"
     ]);
     expect(
       new Set(history.flatMap((part) => part.entries.map((entry) => entry.id))).size
-    ).toBe(123);
+    ).toBe(124);
     expect(PUBLIC_UPDATE_GROUPS.filter(item => item.status === "complete")).toHaveLength(4);
     expect(PUBLIC_UPDATE_GROUPS).toHaveLength(14);
   });
@@ -808,7 +808,10 @@ describe("public Updates page", () => {
     await choose("On pause, 0 updates");
     expect(screen.getByText("No updates are on pause.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Support a Live host" })).toBeNull();
-    await choose("Working on it, 9 updates");
+    await choose("Working on it, 10 updates");
+    await choose("Record a partial harvest, whole-plant harvest or plant destruction");
+    expect(screen.getByText(/A partial harvest keeps the plant active/)).toBeTruthy();
+    expect(screen.getByText(/These changes are not released/)).toBeTruthy();
     await choose("Keep journal drafts when you are offline");
     expect(screen.getByText(/These offline features are not released/)).toBeTruthy();
     const checkoutNotes = () =>
@@ -823,6 +826,7 @@ describe("public Updates page", () => {
     expect(composerNotes()).toHaveLength(beforeComposer + 1);
     expect(checkoutNotes()).toHaveLength(beforeDone + 1);
     expect(screen.queryByText(/These offline features are not released/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Record a partial harvest, whole-plant harvest or plant destruction" })).toBeNull();
     expect(screen.getByRole("button", { name: "Larger journal photos and safer retries" })).toBeTruthy();
     await choose("Show all");
     expect(checkoutNotes()).toHaveLength(beforeDone);
@@ -967,6 +971,7 @@ describe("public Updates page", () => {
     expect(group.status).toBe("partial");
     expect(group.live).toContain("Website timeline HTML exports preserve saved calendar dates");
     expect(group.next).not.toContain("Calendar-date export corrections");
+    expect(group.next).toContain("testing partial harvests");
     expect(group.next).toContain("testing offline drafts");
     expect(group.next).not.toContain("queued text sending");
     expect(group.live).toContain("discard that text draft");
@@ -980,24 +985,24 @@ describe("public Updates page", () => {
 
   it("maps current TODO work to unreleased status without reopening verified releases", () => {
     const expected = [
-  [
-    "facility-records-manual-exports",
-    "app-review"
-  ]
-];
+      ["website-personal-plant-lifecycle", "journals"],
+      ["facility-records-manual-exports", "app-review"]
+    ];
     const testing = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!;
     const released = PUBLIC_UPDATE_SECTIONS[0].entries;
     for (const [id, groupId] of expected) {
       const note = testing.entries.find(entry => entry.id === id)!;
-      expect(note.date).toBe("December 6, 2026");
+      expect(note.date).toBe("December 21, 2026");
       expect(note.dateLabel).toBe("Development reviewed");
-      expect(note.summary).toContain("Additional manual CSV downloads and editable waste records are still in testing.");
-      expect(note.summary).toContain("Dated movement records remain planned.");
-      expect(note.summary).toContain("The five Maryland pilot formats need licensee testing and do not provide direct external-system submission.");
+      expect(note.summary).toContain("not released");
       expect(note.summary).not.toMatch(/staging|QA|Pro access|Metrc|compliance|Stripe|operator|retention|commit|Cloudflare/i);
       expect(released.some(entry => entry.id === id)).toBe(false);
       expect(PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(id)).map(group => group.id)).toEqual([groupId]);
     }
+    const facility = testing.entries.find(entry => entry.id === "facility-records-manual-exports")!;
+    expect(facility.summary).toContain("We’re testing additional manual CSV downloads and editable waste records.");
+    expect(facility.summary).toContain("Dated movement records remain planned.");
+    expect(facility.summary).toContain("The five Maryland pilot formats need licensee testing and do not provide direct external-system submission.");
     const shopping = PUBLIC_UPDATE_GROUPS.find(group => group.id === "shopping")!;
     const productLabel = released.find(entry => entry.id === "product-label-clearing")!;
     expect(productLabel.dateLabel).toBe("Released");
@@ -1255,6 +1260,7 @@ describe("public Updates page", () => {
       "store-discovery-review"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[1].entries.map((entry) => entry.id)).toEqual([
+      "website-personal-plant-lifecycle",
       "facility-records-manual-exports",
       "offline-journal-drafts",
       "account-deletion-follow-up",

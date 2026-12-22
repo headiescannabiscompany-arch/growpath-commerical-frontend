@@ -174,11 +174,19 @@ export async function checkJournalSave(
   throw new Error("The previous save could not be checked. Try again.");
 }
 
-export async function getPersonalLog(id: string): Promise<PersonalLog | null> {
+export async function getPersonalLog(
+  id: string,
+  session?: JournalRequestSession
+): Promise<PersonalLog | null> {
   try {
-    const response: any = await apiRequest(
-      `/api/personal/logs/${encodeURIComponent(id)}`
-    );
+    const path = `/api/personal/logs/${encodeURIComponent(id)}`;
+    const response: any = session
+      ? await scopedJournalRequest(
+          path,
+          { cache: "no-store", params: withFreshnessParam() },
+          session
+        )
+      : await apiRequest(path);
     return normalizePersonalLog(response);
   } catch (_error) {
     return null;
