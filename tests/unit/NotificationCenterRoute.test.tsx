@@ -76,6 +76,70 @@ jest.mock("expo-router", () => {
 jest.setTimeout(15000);
 
 describe("NotificationCenterRoute", () => {
+
+  it("labels a scheduled task from the worker as inbox only", async () => {
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/courses/mine/live-events") return [];
+      if (path !== "/api/notifications") throw new Error("Unexpected request");
+      return {
+        items: [{
+          id: "scheduled-task",
+          sourceType: "task",
+          title: "Scheduled reminder",
+          workspaceType: "personal",
+          channel: "in_app",
+          createdFromIntent: "000000000000000000000001",
+          read: false
+        }],
+        nextCursor: null
+      };
+    });
+    const screen = render(<NotificationCenterRoute />);
+    await waitFor(() => expect(screen.getByText("Scheduled reminder")).toBeTruthy());
+    expect(screen.getByText(/Category Task reminders \| Delivery in-app only/)).toBeTruthy();
+    expect(screen.queryByText(/Delivery push eligible/)).toBeNull();
+  });
+
+  it("keeps direct Facility task alerts eligible despite an inbox copy", async () => {
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/courses/mine/live-events") return [];
+      if (path !== "/api/notifications") throw new Error("Unexpected request");
+      return {
+        items: [{
+          id: "direct-task",
+          sourceType: "task",
+          title: "Assigned to you",
+          workspaceType: "facility",
+          channel: "in_app",
+          createdFromIntent: null,
+          read: false
+        }],
+        nextCursor: null
+      };
+    });
+    const screen = render(<NotificationCenterRoute />);
+    await waitFor(() => expect(screen.getByText("Assigned to you")).toBeTruthy());
+    expect(screen.getByText(/Category Task reminders \| Delivery push eligible/)).toBeTruthy();
+  });
+
+  it("labels an upcoming Personal course reminder as inbox only", async () => {
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") return { items: [], nextCursor: null };
+      if (path !== "/api/courses/mine/live-events") throw new Error("Unexpected request");
+      return [{
+        courseId: "course",
+        sessionId: "session",
+        title: "Office hours",
+        rsvped: true,
+        status: "scheduled",
+        scheduledStart: "2099-01-01T10:00:00Z"
+      }];
+    });
+    const screen = render(<NotificationCenterRoute />);
+    await waitFor(() => expect(screen.getByText("Upcoming live: Office hours")).toBeTruthy());
+    expect(screen.getByText(/Category Courses and lives \| Delivery in-app only/)).toBeTruthy();
+    expect(screen.queryByText(/Delivery push eligible/)).toBeNull();
+  });
   it("uses the active app palette for night surfaces and text", () => {
     const palette = getThemePalette("night", "dark");
     const styles = createNotificationCenterStyles(palette);

@@ -461,6 +461,80 @@ describe("public commercial routes", () => {
     });
   });
 
+
+  describe("recipient product links", () => {
+    const target = "507f191e810c19729de86001";
+    const other = "507f191e810c19729de86002";
+    const item = {
+      ...publicPayload.products[0],
+      id: target,
+      socialPreviewUrl: undefined
+    };
+    const decoy = { ...item, id: other, name: "Different Mix", sku: target };
+
+    function open(id: string, products: unknown[]) {
+      mockRouteParams = { slug: "living-soil-labs", productId: id };
+      mockFetchPublicStorefront.mockResolvedValue({
+        ...publicPayload,
+        storefront: { ...publicPayload.storefront, slug: "living-soil-labs" },
+        products
+      });
+      return render(<PublicProductRoute />);
+    }
+
+    afterEach(() => {
+      expect(jest.requireMock("@/api/products").checkoutProduct).not.toHaveBeenCalled();
+      expect(mockSubmitProductPurchaseIntent).not.toHaveBeenCalled();
+      expect(mockRouterPush).not.toHaveBeenCalled();
+    });
+
+    it("uses the exact product ID even when an earlier SKU matches it", async () => {
+      const screen = open(target, [decoy, item]);
+      expect(await screen.findByRole("header", { name: "Veg Mix" })).toBeTruthy();
+      expect(mockGetProductPurchaseStatus).toHaveBeenCalledWith(target);
+      expect(mockGetProductPurchaseStatus).not.toHaveBeenCalledWith(other);
+    });
+
+    it("does not substitute another SKU for a removed product link", async () => {
+      const screen = open(target, [decoy]);
+      expect(await screen.findByText("Product not found")).toBeTruthy();
+      expect(mockGetProductPurchaseStatus).not.toHaveBeenCalled();
+      expect(screen.queryByText("Share this product")).toBeNull();
+    });
+
+    it("leaves ambiguous names unresolved without loading a purchase", async () => {
+      const screen = open("veg-mix", [item, { ...decoy, name: item.name }]);
+      expect(await screen.findByText("Product not found")).toBeTruthy();
+      expect(mockGetProductPurchaseStatus).not.toHaveBeenCalled();
+    });
+
+    it("does not resolve a missing field as the text undefined", async () => {
+      const screen = open("undefined", [item]);
+      expect(await screen.findByText("Product not found")).toBeTruthy();
+      expect(mockGetProductPurchaseStatus).not.toHaveBeenCalled();
+    });
+
+    it("opens a unique name containing a literal percent sign", async () => {
+      const screen = open("50% mix", [{ ...item, name: "50% Mix" }]);
+      expect(await screen.findByRole("header", { name: "50% Mix" })).toBeTruthy();
+      expect(mockGetProductPurchaseStatus).toHaveBeenCalledWith(target);
+    });
+
+    it("shares the resolved product ID from an old SKU link", async () => {
+      const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(true as any);
+      try {
+        const screen = open("old-sku", [{ ...item, sku: "old-sku" }]);
+        fireEvent.press(await screen.findByRole("link", { name: "Share Veg Mix to Facebook" }));
+        expect(openUrl).toHaveBeenCalledTimes(1);
+        const link = decodeURIComponent(String(openUrl.mock.calls[0][0]));
+        expect(link).toContain("/living-soil-labs/products/" + target + "/share");
+        expect(link).not.toContain("old-sku");
+      } finally {
+        openUrl.mockRestore();
+      }
+    });
+  });
+
   describe("public product read recovery", () => {
     it("retries one read and retains the store return without checkout or interest writes", async () => {
       mockFetchPublicStorefront.mockRejectedValueOnce(new Error("Product read failed"));
