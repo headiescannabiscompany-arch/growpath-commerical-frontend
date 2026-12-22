@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 20, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 21, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -912,12 +912,20 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No additional updates are currently listed as in testing.",
     entries: [
       {
-        id: "facility-records-manual-exports",
-        title: "Facility records and manual file exports",
-        date: "December 6, 2026",
+        id: "website-personal-plant-lifecycle",
+        title: "Record a partial harvest, whole-plant harvest or plant destruction",
+        date: "December 21, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "Additional manual CSV downloads and editable waste records are still in testing. Dated movement records remain planned. The five Maryland pilot formats need licensee testing and do not provide direct external-system submission."
+          "We’re testing three actions in Personal Grows. A partial harvest keeps the plant active. A whole-plant harvest or destruction ends its active life after you confirm. In each case, you can still see the plant’s history. We’re also testing grow and plant names on saved Journal entries. These changes are not released."
+      },
+      {
+        id: "facility-records-manual-exports",
+        title: "Facility records and manual file exports",
+        date: "December 21, 2026",
+        dateLabel: "Development reviewed",
+        summary:
+          "We’re testing additional manual CSV downloads and editable waste records. We’re also checking shortcuts from Facility Plants to the move, growth phase, manicure and whole-plant harvest forms. These changes are not released. Dated movement records remain planned. The five Maryland pilot formats need licensee testing and do not provide direct external-system submission."
       },
       {
         id: "offline-journal-drafts",
