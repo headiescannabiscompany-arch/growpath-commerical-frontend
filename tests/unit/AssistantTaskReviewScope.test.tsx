@@ -83,12 +83,23 @@ it("does not reuse a delayed SOP from another grow and binds a fresh review to t
   await act(() => dispatchPendingPress(screen.getByText("Send")));
   await waitFor(() => expect(mockAsk).toHaveBeenCalledWith(expect.objectContaining({ growId: "grow-a" })));
   await fireEvent.press(west);
+  expect(screen.getByRole("button", { name: "Switch grow" })).toBeDisabled();
+  expect(mockAsk).toHaveBeenCalledTimes(1);
   await act(async () => { returnEast?.(sopReply("east")); });
+  expect(screen.getByLabelText("Review Observe east as a task")).toBeTruthy();
+  expect(mockConfirm).not.toHaveBeenCalled();
+  const switchGrow = screen.getByRole("button", { name: "Switch grow" });
+  expect(switchGrow).toBeEnabled();
+  await fireEvent.press(switchGrow);
+  expect(screen.queryByRole("button", { name: "Switch grow" })).toBeNull();
   expect(screen.queryByLabelText("Review Observe east as a task")).toBeNull();
   expect(mockConfirm).not.toHaveBeenCalled();
 
   await fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Review the west procedure");
-  await fireEvent.press(await screen.findByText("Send"));
+  await waitFor(() => expect(screen.getByLabelText("Send")).toBeEnabled());
+  await fireEvent.press(screen.getByText("Send"));
+  expect(mockAsk).toHaveBeenCalledTimes(2);
+  expect(mockAsk).toHaveBeenLastCalledWith(expect.objectContaining({ growId: "grow-b" }));
   await fireEvent.press(await screen.findByLabelText("Review Observe west as a task"));
   await fireEvent.press(await screen.findByLabelText("Confirm Review: Observe west"));
   expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({ growId: "grow-b" }), expect.any(Number));

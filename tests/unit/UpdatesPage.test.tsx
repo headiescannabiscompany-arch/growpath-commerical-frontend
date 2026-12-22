@@ -991,7 +991,9 @@ describe("public Updates page", () => {
       const note = testing.entries.find(entry => entry.id === id)!;
       expect(note.date).toBe("December 6, 2026");
       expect(note.dateLabel).toBe("Development reviewed");
-      expect(note.summary).toContain("not released");
+      expect(note.summary).toContain("Additional manual CSV downloads and editable waste records are still in testing.");
+      expect(note.summary).toContain("Dated movement records remain planned.");
+      expect(note.summary).toContain("The five Maryland pilot formats need licensee testing and do not provide direct external-system submission.");
       expect(note.summary).not.toMatch(/staging|QA|Pro access|Metrc|compliance|Stripe|operator|retention|commit|Cloudflare/i);
       expect(released.some(entry => entry.id === id)).toBe(false);
       expect(PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(id)).map(group => group.id)).toEqual([groupId]);
