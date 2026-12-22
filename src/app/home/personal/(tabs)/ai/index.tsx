@@ -13,6 +13,7 @@ import { runTool } from "@/ai/toolRegistry";
 import { listPersonalGrows } from "@/api/grows";
 import { createPersonalLog, listPersonalLogs } from "@/api/logs";
 import { listPersonalPlants } from "@/api/plants";
+import { assistantPlantScope } from "@/features/personal/tools/assistantPlantScope";
 import { listPersonalTasks } from "@/api/tasks";
 import { getDiagnosisHistory } from "@/api/diagnose";
 import { listToolRuns } from "@/api/toolRuns";
@@ -969,7 +970,7 @@ function AiWorkspace({
     [context?.plants, selectedGrow, selectedGrowId, workspaceType]
   );
 
-  function assistantContext() {
+  function assistantContext(question: string, hasEvidence: boolean) {
     const growId = selectedGrowId;
     const scoped = (rows: any[]) =>
       growId ? rows.filter((row) => !row?.growId || String(row.growId) === growId) : rows;
@@ -977,7 +978,12 @@ function AiWorkspace({
       selectedGrowId: growId || null,
       selectedGrow: selectedGrow || null,
       grows: context?.grows || [],
-      plants: scoped(context?.plants || []).slice(0, 30),
+      plants: assistantPlantScope(
+        scoped(context?.plants || []),
+        growId,
+        question,
+        workspaceType === "personal" && !hasEvidence
+      ),
       logs: scoped(context?.logs || []).slice(0, 20),
       tasks: scoped(context?.tasks || []).slice(0, 20),
       toolRuns: scoped(context?.toolRuns || []).slice(0, 12),
@@ -1032,7 +1038,7 @@ function AiWorkspace({
       workspaceType,
       conversationId: conversationId || undefined,
       evidenceAssetIds: evidence.evidenceAssetIds,
-      context: context ? assistantContext() : { grows: [], logs: [], tasks: [] }
+      context: context ? assistantContext(text, evidence.evidenceAssetIds.length > 0) : { grows: [], logs: [], tasks: [] }
     });
 
     if (!reviewView.active) return "";

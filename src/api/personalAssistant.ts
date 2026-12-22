@@ -71,6 +71,81 @@ export type PersonalAssistantResponse = {
   creditNotice?: string;
 };
 
+function compactPersonalPlantContext(
+  context: Record<string, any>,
+  growId: string | undefined,
+  hasPhotos: boolean
+): Record<string, any> {
+  if (!context || typeof context !== "object") return context;
+  const selectedGrowId = String(growId || context.selectedGrowId || "");
+  const scopeMatches =
+    !hasPhotos &&
+    Boolean(selectedGrowId) &&
+    (!growId ||
+      !context.selectedGrowId ||
+      String(growId) === String(context.selectedGrowId));
+  const compact = (plants: any[]) =>
+    plants.map((plant) => {
+      if (!plant || typeof plant !== "object") return plant;
+      const {
+        lifecycleStatus,
+        isActive,
+        terminalAt,
+        lifecycleEvents,
+        lifecycleEventCount,
+        ...profile
+      } = plant;
+      if (!scopeMatches || String(plant.growId || "") !== selectedGrowId) return profile;
+      const activity: Record<string, any> = {};
+      if (["active", "harvested", "destroyed", "inactive"].includes(lifecycleStatus))
+        activity.lifecycleStatus = lifecycleStatus;
+      if (typeof isActive === "boolean") activity.isActive = isActive;
+      if (
+        terminalAt === null ||
+        (typeof terminalAt === "string" && Number.isFinite(Date.parse(terminalAt)))
+      )
+        activity.terminalAt = terminalAt;
+      if (Array.isArray(lifecycleEvents)) {
+        if (lifecycleEventCount == null) {
+          activity.lifecycleEventCount = lifecycleEvents.length;
+        } else if (
+          Number.isSafeInteger(lifecycleEventCount) &&
+          lifecycleEventCount >= lifecycleEvents.length
+        ) {
+          activity.lifecycleEventCount = lifecycleEventCount;
+        }
+        activity.lifecycleEvents = lifecycleEvents
+          .slice(-5)
+          .filter(
+            (event) =>
+              ["manicure", "harvest", "destruction"].includes(event?.kind) &&
+              typeof event.occurredAt === "string" &&
+              /^\d{4}-\d{2}-\d{2}T/.test(event.occurredAt) &&
+              Number.isFinite(Date.parse(event.occurredAt))
+          )
+          .map((event) => ({
+            kind: event?.kind,
+            occurredAt: event?.occurredAt,
+            weight:
+              typeof event?.weight?.value === "number" &&
+              Number.isFinite(event.weight.value) &&
+              event.weight.value > 0 &&
+              ["g", "kg", "oz", "lb"].includes(event.weight.unit)
+                ? { value: event.weight.value, unit: event.weight.unit }
+                : null
+          }));
+      }
+      return { ...profile, ...activity };
+    });
+  return {
+    ...context,
+    ...(Array.isArray(context.plants) ? { plants: compact(context.plants) } : {}),
+    ...(Array.isArray(context.recentPlants)
+      ? { recentPlants: compact(context.recentPlants) }
+      : {})
+  };
+}
+
 export async function askPersonalAssistant(payload: {
   message: string;
   context: Record<string, any>;
@@ -85,7 +160,9 @@ export async function askPersonalAssistant(payload: {
   const hasPhotos = Boolean(payload.evidenceAssetIds?.length);
   return apiRequest<PersonalAssistantResponse>("/api/ai/assistant/personal", {
     method: "POST",
-    body: payload,
+    body: !payload.workspaceType || payload.workspaceType === "personal"
+      ? { ...payload, context: compactPersonalPlantContext(payload.context, payload.growId, hasPhotos) }
+      : payload,
     ...(hasPhotos ? { timeoutMs: PLANT_ID_REQUEST_TIMEOUT_MS, retries: 0 } : {})
   });
 }
