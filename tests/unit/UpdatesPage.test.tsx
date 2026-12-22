@@ -106,7 +106,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 21, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 22, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -777,7 +777,7 @@ describe("public Updates page", () => {
     expect(UPDATE_COUNTS.map(({ title, count }) => [title, count])).toEqual([
       ["Not started", 3],
       ["On pause", 0],
-      ["Working on it", 10],
+      ["Working on it", 11],
       ["Done", 111]
     ]);
     const history = PUBLIC_UPDATE_GROUPS.flatMap(updateGroupSections);
@@ -788,13 +788,14 @@ describe("public Updates page", () => {
     expect(ids("planned")).toEqual(["live-creator-growth", "live-creator-tips", "store-discovery-review"]);
     expect(ids("paused")).toEqual([]);
     expect(ids("working")).toEqual([
-      "account-deletion-follow-up", "course-gifting", "facility-records-manual-exports",
+      "account-deletion-follow-up", "assistant-plant-harvest-lab-progress",
+      "course-gifting", "facility-records-manual-exports",
       "final-web-acceptance", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
       "recovery-release", "timeline-improvements", "website-personal-plant-lifecycle"
     ]);
     expect(
       new Set(history.flatMap((part) => part.entries.map((entry) => entry.id))).size
-    ).toBe(124);
+    ).toBe(125);
     expect(PUBLIC_UPDATE_GROUPS.filter(item => item.status === "complete")).toHaveLength(4);
     expect(PUBLIC_UPDATE_GROUPS).toHaveLength(14);
   });
@@ -808,7 +809,9 @@ describe("public Updates page", () => {
     await choose("On pause, 0 updates");
     expect(screen.getByText("No updates are on pause.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Support a Live host" })).toBeNull();
-    await choose("Working on it, 10 updates");
+    await choose("Working on it, 11 updates");
+    await choose("Plant harvest answers and lab comparisons");
+    expect(screen.getByText(/How much did I harvest from one particular plant/)).toBeTruthy();
     await choose("Record a partial harvest, whole-plant harvest or plant destruction");
     expect(screen.getByText(/A partial harvest keeps the plant active/)).toBeTruthy();
     expect(screen.getByText(/These changes are not released/)).toBeTruthy();
@@ -1707,4 +1710,14 @@ describe("public Updates page", () => {
       /@|qa\.invalid|cs_live_|cs_test_|acct_|cus_|whsec_|sk_live_|srv-|mongodb|vault|audit record|Erick|jcind|DPAPI|registryId|\b[a-f0-9]{24}\b/i
     );
   });
+  it("documents the plant harvest and lab comparison work in progress", () => {
+    const note = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!.entries.find(entry => entry.id === "assistant-plant-harvest-lab-progress")!;
+    expect(note.date).toBe("December 22, 2026");
+    expect(note.summary).toContain("harvests for a named plant");
+    expect(note.summary).toContain("pasted spreadsheet table");
+    const assistant = PUBLIC_UPDATE_GROUPS.find(group => group.id === "assistant")!;
+    expect(assistant.status).toBe("partial");
+    expect(assistant.entryIds.filter(id => id === note.id)).toHaveLength(1);
+  });
+
 });
