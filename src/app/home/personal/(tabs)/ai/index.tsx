@@ -458,7 +458,7 @@ function buildContextReply(text: string, context: ContextData | null) {
   if (lower.includes("task") || lower.includes("todo") || lower.includes("next")) {
     const task = nextOpenTask(context.tasks);
     if (!task) {
-      return `You have no open personal grow tasks. Across this account I see ${context.growCount} grows and ${context.logCount} journal entries.`;
+      return `You have no open personal grow tasks. The loaded records include ${context.growCount} grows and ${context.logCount} journal entries.`;
     }
     return `Next open task: ${task.title || "Untitled task"} due ${formatDate(task.dueDate || task.dueAt)}. ${task.description || "Open the grow task list to update or complete it."}`;
   }
@@ -834,7 +834,7 @@ function AiWorkspace({
                 listPersonalPlants(
                   selectedGrowId ? { growId: selectedGrowId } : undefined
                 ),
-                listPersonalLogs(),
+                listPersonalLogs(selectedGrowId ? { growId: selectedGrowId } : undefined),
                 listPersonalTasks(),
                 listToolRuns(),
                 getDiagnosisHistory(),
@@ -846,17 +846,28 @@ function AiWorkspace({
         const failedSources = settledContext.flatMap((result, index) =>
           result.status === "rejected" ? [sourceLabels[index]] : []
         );
-        const [grows, plants, logs, tasks, toolRuns, diagnoses, recipes, inventoryItems] =
-          settledContext.map((result) =>
-            result.status === "fulfilled" && Array.isArray(result.value)
-              ? result.value
-              : []
-          );
+        const [
+          grows,
+          plants,
+          loadedLogs,
+          tasks,
+          toolRuns,
+          diagnoses,
+          recipes,
+          inventoryItems
+        ] = settledContext.map((result) =>
+          result.status === "fulfilled" && Array.isArray(result.value) ? result.value : []
+        );
         const activeGrowId =
           selectedGrowId ||
           String(
             grows.find((grow) => grow.status !== "harvested")?.id || grows[0]?.id || ""
           );
+        // Filter before collecting photos, answering locally or limiting the request.
+        const logs =
+          workspaceType === "personal" && activeGrowId
+            ? loadedLogs.filter((row) => row?.growId === activeGrowId)
+            : loadedLogs;
         const photosMetadata = logs.flatMap((log: any) =>
           Array.isArray(log.photoMetadata) ? log.photoMetadata : []
         );
