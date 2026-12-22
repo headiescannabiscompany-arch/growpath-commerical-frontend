@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import type { FormAssistantResponse } from "@/api/formAssistant";
 
 import FacilityRoomsTab from "@/app/home/facility/(tabs)/rooms";
 
@@ -18,6 +19,7 @@ const mockListEquipment = jest.fn();
 const mockRecordEquipmentMaintenance = jest.fn();
 const mockRecordEquipmentCalibration = jest.fn();
 const mockArchiveEquipment = jest.fn();
+const mockAskFormAssistant = jest.fn();
 const mockRouter = { replace: mockReplace, push: mockPush };
 let mockRoomParams: Record<string, string> = {};
 let mockFacilityRole = "OWNER";
@@ -56,6 +58,10 @@ jest.mock("@/api/rooms", () => ({
   updateRoom: (...args: any[]) => mockUpdateRoom(...args)
 }));
 
+jest.mock("@/api/formAssistant", () => ({
+  askFormAssistant: (...args: any[]) => mockAskFormAssistant(...args)
+}));
+
 jest.mock("@/api/facilityWorkflows", () => ({
   createBatchCycle: (...args: any[]) => mockCreateBatchCycle(...args),
   createEquipment: (...args: any[]) => mockCreateEquipment(...args),
@@ -77,6 +83,36 @@ jest.mock("@/components/ScreenBoundary", () => {
     }
   };
 });
+
+function roomHelp(...suggestions: [string, unknown][]): FormAssistantResponse {
+  return {
+    success: true,
+    suggestions: suggestions.map(([field, value]) => ({ field, value, confidence: "high" as const, source: "stated" as const, rationale: "Synthetic review" })),
+    questions: [], assumptions: [], warnings: [], provider: "synthetic"
+  };
+}
+
+function deferredRoomOperation<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+function enabledPress(node: Parameters<typeof fireEvent.press>[0]) {
+  let current: typeof node | null = node;
+  while (current && !current.props.onPress) current = current.parent;
+  const handler = current && !current.props.disabled && !current.props.accessibilityState?.disabled
+    ? current.props.onPress : null;
+  if (!handler) throw new Error("Expected the enabled room action.");
+  return handler;
+}
+
+async function startPendingRoomAction(node: Parameters<typeof fireEvent.press>[0]) {
+  let completion: unknown;
+  await act(() => { completion = enabledPress(node)(); });
+  return { completion };
+}
 
 describe("FacilityRoomsTab", () => {
   beforeEach(() => {
@@ -106,6 +142,7 @@ describe("FacilityRoomsTab", () => {
       }
     ]);
     mockListBatchCycles.mockResolvedValue([]);
+    mockAskFormAssistant.mockResolvedValue(roomHelp());
     mockCreateRoom.mockImplementation((_facilityId, input) => ({
       id: `room-${String(input.name).toLowerCase().replaceAll(" ", "-")}`,
       ...input
@@ -680,6 +717,217 @@ describe("FacilityRoomsTab", () => {
         stage: "clone"
       })
     );
+  });
+
+  describe("reviewed room assistant draft", () => {
+    const description = "Describe new room for AI assistance";
+    const ask = "Ask AI to help fill out new room";
+    const apply = "Apply reviewed AI room suggestions";
+
+    async function loadedRoomForm() {
+      const screen = await render(<FacilityRoomsTab />);
+      await screen.findByText("1 rooms | 1 equipment | 0 cycles");
+      return screen;
+    }
+
+    it("fills an untouched greenhouse default and displays the exact reviewed draft before create", async () => {
+      mockAskFormAssistant.mockResolvedValueOnce(roomHelp(
+        ["roomType", "grow tent"], ["stage", "veg"], ["environmentType", "indoor"],
+        ["dimensions.length", 4], ["dimensions.width", 8], ["dimensions.unit", "ft"]
+      ));
+      const screen = await loadedRoomForm();
+      await fireEvent.changeText(screen.getByLabelText("New room name"), "Synthetic tent");
+      await fireEvent.changeText(screen.getByLabelText(description), "4 x 8 ft tent for veg");
+      await act(async () => { await fireEvent.press(screen.getByRole("button", { name: ask })); });
+      expect(mockAskFormAssistant).toHaveBeenCalledWith({
+        formType: "facility_room", facilityId: "facility-1", description: "4 x 8 ft tent for veg",
+        existingValues: { name: "Synthetic tent", stage: "", zoneName: "", location: "" }
+      });
+      expect(screen.getByRole("radio", { name: "Set new room type to Greenhouse" }).props.accessibilityState.checked).toBe(true);
+      expect(mockCreateRoom).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByRole("button", { name: apply }));
+      expect(screen.getByRole("radio", { name: "Set new room type to Grow Tent" }).props.accessibilityState.checked).toBe(true);
+      expect(screen.getByRole("checkbox", { name: "Set new room stage to veg" }).props.accessibilityState.checked).toBe(true);
+      expect(screen.getByLabelText(description).props.value).toContain("Environment: indoor");
+      expect(screen.getByText("Length: 4")).toBeTruthy();
+      expect(screen.getByText("Width: 8")).toBeTruthy();
+      expect(screen.getByText("Unit: ft")).toBeTruthy();
+      expect(screen.getByText(/Applied to the room draft: type Grow Tent, stage veg/)).toBeTruthy();
+      expect(mockCreateRoom).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByRole("button", { name: "Create Room" }));
+      expect(mockCreateRoom).toHaveBeenCalledWith("facility-1", expect.objectContaining({
+        name: "Synthetic tent", roomType: "grow tent", stage: "veg", dimensions: { length: 4, width: 8, unit: "ft" }
+      }));
+    });
+
+    it("protects explicit greenhouse, stage and earlier dimensions in subsequent requests and applies", async () => {
+      mockAskFormAssistant.mockResolvedValueOnce(roomHelp(
+        ["roomType", "grow tent"], ["stage", "flower"], ["dimensions.length", 4], ["dimensions.width", 8], ["dimensions.unit", "ft"]
+      )).mockResolvedValueOnce(roomHelp(
+        ["roomType", "dry"], ["stage", "dry"], ["dimensions.length", 90], ["dimensions.height", 2], ["dimensions.unit", "m"]
+      )).mockResolvedValueOnce(roomHelp(
+        ["dimensions.length", 90], ["dimensions.width", 90], ["dimensions.height", 7], ["dimensions.unit", "ft"]
+      ));
+      const screen = await loadedRoomForm();
+      await fireEvent.press(screen.getByRole("radio", { name: "Set new room type to Greenhouse" }));
+      await fireEvent.press(screen.getByRole("checkbox", { name: "Set new room stage to veg" }));
+      await fireEvent.changeText(screen.getByLabelText(description), "4 x 8 ft greenhouse");
+      await act(async () => { await fireEvent.press(screen.getByRole("button", { name: ask })); });
+      expect(mockAskFormAssistant).toHaveBeenLastCalledWith(expect.objectContaining({ existingValues: expect.objectContaining({ roomType: "greenhouse", stage: "veg" }) }));
+      await fireEvent.press(screen.getByRole("button", { name: apply }));
+      await fireEvent.changeText(screen.getByLabelText(description), "Another measurement");
+      await act(async () => { await fireEvent.press(screen.getByRole("button", { name: ask })); });
+      expect(mockAskFormAssistant).toHaveBeenLastCalledWith(expect.objectContaining({ existingValues: expect.objectContaining({
+        roomType: "greenhouse", stage: "veg", "dimensions.length": 4, "dimensions.width": 8, "dimensions.unit": "ft"
+      }) }));
+      await fireEvent.press(screen.getByRole("button", { name: apply }));
+      expect(screen.getByRole("radio", { name: "Set new room type to Greenhouse" }).props.accessibilityState.checked).toBe(true);
+      expect(screen.getByRole("checkbox", { name: "Set new room stage to veg" }).props.accessibilityState.checked).toBe(true);
+      expect(screen.getByText("Length: 4")).toBeTruthy();
+      expect(screen.getByText("Width: 8")).toBeTruthy();
+      expect(screen.getByText("Unit: ft")).toBeTruthy();
+      expect(screen.queryByText(/^Height:/)).toBeNull();
+      expect(screen.getByText(/Clear the reviewed dimensions before changing units/)).toBeTruthy();
+      await act(async () => { await fireEvent.press(screen.getByRole("button", { name: ask })); });
+      await fireEvent.press(screen.getByRole("button", { name: apply }));
+      expect(screen.getByText("Length: 4")).toBeTruthy();
+      expect(screen.getByText("Width: 8")).toBeTruthy();
+      expect(screen.getByText("Height: 7")).toBeTruthy();
+      expect(screen.getByText("Unit: ft")).toBeTruthy();
+      expect(mockCreateRoom).not.toHaveBeenCalled();
+    });
+
+    it("clears reviewed dimensions deliberately and requests replacements with no old values", async () => {
+      mockAskFormAssistant.mockResolvedValueOnce(roomHelp(["dimensions.length", 4], ["dimensions.unit", "ft"]))
+        .mockResolvedValueOnce(roomHelp(["dimensions.length", 2], ["dimensions.width", 3], ["dimensions.unit", "m"]));
+      const screen = await loadedRoomForm();
+      await fireEvent.changeText(screen.getByLabelText(description), "4 ft room");
+      await act(async () => { await fireEvent.press(screen.getByRole("button", { name: ask })); });
+      await fireEvent.press(screen.getByRole("button", { name: apply }));
+      expect(screen.getByText("Reviewed room dimensions")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Clear reviewed room dimensions" }));
+      expect(screen.queryByText("Reviewed room dimensions")).toBeNull();
+      expect(screen.getByText(/Reviewed room dimensions cleared/)).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText(description), "2 x 3 m room");
+      await act(async () => { await fireEvent.press(screen.getByRole("button", { name: ask })); });
+      expect(mockAskFormAssistant.mock.calls.at(-1)[0].existingValues).toEqual({ name: "", stage: "", zoneName: "", location: "" });
+      await fireEvent.press(screen.getByRole("button", { name: apply }));
+      expect(screen.getByText("Length: 2")).toBeTruthy();
+      expect(screen.getByText("Width: 3")).toBeTruthy();
+      expect(screen.getByText("Unit: m")).toBeTruthy();
+    });
+
+    it("ignores unsupported choices and leaves an untouched default eligible for another review", async () => {
+      mockAskFormAssistant.mockResolvedValueOnce(roomHelp(["roomType", "unsupported type"], ["stage", "complete"], ["dimensions.length", -1], ["dimensions.unit", {}]));
+      const screen = await loadedRoomForm();
+      await fireEvent.changeText(screen.getByLabelText(description), "Unknown room type");
+      await act(async () => { await fireEvent.press(screen.getByRole("button", { name: ask })); });
+      await fireEvent.press(screen.getByRole("button", { name: apply }));
+      expect(screen.getByRole("radio", { name: "Set new room type to Greenhouse" }).props.accessibilityState.checked).toBe(true);
+      expect(screen.queryByText("Reviewed room dimensions")).toBeNull();
+      expect(screen.getByText(/No new supported suggestions were applied/)).toBeTruthy();
+      await act(async () => { await fireEvent.press(screen.getByRole("button", { name: ask })); });
+      expect(mockAskFormAssistant.mock.calls.at(-1)[0].existingValues).not.toHaveProperty("roomType");
+      expect(mockCreateRoom).not.toHaveBeenCalled();
+    });
+
+    it.each(["response", "error"] as const)("discards a late assistant %s when the draft changes", async (kind) => {
+      const pending = deferredRoomOperation<FormAssistantResponse>();
+      mockAskFormAssistant.mockReturnValueOnce(pending.promise);
+      const screen = await loadedRoomForm();
+      await fireEvent.changeText(screen.getByLabelText(description), "Old description");
+      const { completion } = await startPendingRoomAction(screen.getByRole("button", { name: ask }));
+      expect(mockAskFormAssistant).toHaveBeenCalledTimes(1);
+      await fireEvent.changeText(screen.getByLabelText(description), "New description");
+      await fireEvent.press(screen.getByRole("radio", { name: "Set new room type to Greenhouse" }));
+      await fireEvent.press(screen.getByRole("checkbox", { name: "Set new room stage to clone" }));
+      await act(async () => {
+        if (kind === "response") pending.resolve(roomHelp(["roomType", "dry"], ["dimensions.length", 10], ["dimensions.unit", "ft"]));
+        else pending.reject(new Error("Obsolete synthetic failure"));
+        await completion;
+      });
+      expect(screen.queryByRole("button", { name: apply })).toBeNull();
+      expect(screen.queryByText(/Obsolete synthetic failure/)).toBeNull();
+      expect(screen.getByLabelText(description).props.value).toBe("New description");
+      expect(screen.getByRole("radio", { name: "Set new room type to Greenhouse" }).props.accessibilityState.checked).toBe(true);
+      expect(screen.getByRole("checkbox", { name: "Set new room stage to clone" }).props.accessibilityState.checked).toBe(true);
+      await fireEvent.press(screen.getByRole("button", { name: ask }));
+      expect(mockAskFormAssistant).toHaveBeenLastCalledWith(expect.objectContaining({ description: "New description", existingValues: expect.objectContaining({ roomType: "greenhouse", stage: "clone" }) }));
+    });
+
+    it("rejects saved Ask and Apply handlers after a newer manual type or name edit", async () => {
+      mockAskFormAssistant.mockResolvedValueOnce(roomHelp(["roomType", "dry"], ["stage", "dry"], ["dimensions.length", 12], ["dimensions.unit", "ft"]));
+      const screen = await loadedRoomForm();
+      await fireEvent.changeText(screen.getByLabelText(description), "Old review");
+      await act(async () => { await fireEvent.press(screen.getByRole("button", { name: ask })); });
+      const oldAsk = enabledPress(screen.getByRole("button", { name: ask }));
+      const oldApply = enabledPress(screen.getByRole("button", { name: apply }));
+      await fireEvent.changeText(screen.getByLabelText("New room name"), "New room name");
+      await fireEvent.press(screen.getByRole("radio", { name: "Set new room type to Clone" }));
+      expect(screen.queryByRole("button", { name: apply })).toBeNull();
+      await act(async () => { await oldAsk(); await oldApply(); });
+      expect(mockAskFormAssistant).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("radio", { name: "Set new room type to Clone" }).props.accessibilityState.checked).toBe(true);
+      expect(screen.getByLabelText("New room name").props.value).toBe("New room name");
+      expect(screen.queryByText("Reviewed room dimensions")).toBeNull();
+      expect(mockCreateRoom).not.toHaveBeenCalled();
+    });
+
+    it("invalidates a pending review after successful room creation", async () => {
+      const pending = deferredRoomOperation<FormAssistantResponse>();
+      mockAskFormAssistant.mockReturnValueOnce(pending.promise);
+      const screen = await loadedRoomForm();
+      await fireEvent.changeText(screen.getByLabelText("New room name"), "Create now");
+      await fireEvent.changeText(screen.getByLabelText(description), "Pending review");
+      const { completion } = await startPendingRoomAction(screen.getByRole("button", { name: ask }));
+      await fireEvent.press(screen.getByRole("button", { name: "Create Room" }));
+      await screen.findByText("Room created.");
+      await act(async () => {
+        pending.resolve(roomHelp(["roomType", "dry"], ["dimensions.length", 5], ["dimensions.unit", "ft"]));
+        await completion;
+      });
+      expect(screen.getByLabelText("New room name").props.value).toBe("");
+      expect(screen.queryByRole("button", { name: apply })).toBeNull();
+      expect(screen.queryByText("Reviewed room dimensions")).toBeNull();
+      expect(mockCreateRoom).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a newer draft when an earlier room creation completes", async () => {
+      const pending = deferredRoomOperation<{ id: string }>();
+      mockCreateRoom.mockReturnValueOnce(pending.promise);
+      const screen = await loadedRoomForm();
+      await fireEvent.changeText(screen.getByLabelText("New room name"), "First room");
+      const { completion } = await startPendingRoomAction(screen.getByRole("button", { name: "Create Room" }));
+      await fireEvent.changeText(screen.getByLabelText("New room name"), "Next room");
+      await fireEvent.changeText(screen.getByLabelText(description), "Next draft");
+      await act(async () => { pending.resolve({ id: "created" }); await completion; });
+      expect(screen.getByLabelText("New room name").props.value).toBe("Next room");
+      expect(screen.getByLabelText(description).props.value).toBe("Next draft");
+      expect(screen.getByText("Room created. Your newer draft was kept.")).toBeTruthy();
+      expect(mockCreateRoom).toHaveBeenCalledWith("facility-1", expect.objectContaining({ name: "First room" }));
+      expect(mockCreateRoom).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores an old Facility assistant reply after the workspace changes", async () => {
+      const pending = deferredRoomOperation<FormAssistantResponse>();
+      mockAskFormAssistant.mockReturnValueOnce(pending.promise);
+      const screen = await loadedRoomForm();
+      await fireEvent.changeText(screen.getByLabelText(description), "First Facility draft");
+      const { completion } = await startPendingRoomAction(screen.getByRole("button", { name: ask }));
+      mockFacilityId = "facility-2";
+      await screen.rerender(<FacilityRoomsTab />);
+      await screen.findByText("1 rooms | 1 equipment | 0 cycles");
+      await act(async () => {
+        pending.resolve(roomHelp(["roomType", "dry"], ["dimensions.length", 5], ["dimensions.unit", "ft"]));
+        await completion;
+      });
+      expect(screen.getByLabelText(description).props.value).toBe("");
+      expect(screen.queryByRole("button", { name: apply })).toBeNull();
+      expect(screen.queryByText("Reviewed room dimensions")).toBeNull();
+      await fireEvent.changeText(screen.getByLabelText(description), "Second Facility draft");
+      await fireEvent.press(screen.getByRole("button", { name: ask }));
+      expect(mockAskFormAssistant).toHaveBeenLastCalledWith(expect.objectContaining({ facilityId: "facility-2" }));
+    });
   });
 
   it("cleans provider/controller prefixes when suggesting imported facility rooms", async () => {
