@@ -397,8 +397,10 @@ function JournalForm({
       return "Checking your plant and Journal draft...";
     if (draftReadFailed)
       return "Reopen the Journal to check your saved draft before changing the plant lifecycle.";
-    if (hasEntry) return "Save or close this journal draft before changing the plant lifecycle.";
-    if (deviceDraft) return "Reopen your saved text draft below or manage the plant from Grows.";
+    if (hasEntry)
+      return "Save or close this journal draft before changing the plant lifecycle.";
+    if (deviceDraft)
+      return "Reopen your saved text draft below or manage the plant from Grows.";
     if (!plantId || !selectedPlant || needsPlant || plantError)
       return "Select a verified plant to open its lifecycle controls.";
     return null;

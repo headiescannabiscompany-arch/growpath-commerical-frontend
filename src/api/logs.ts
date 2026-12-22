@@ -164,7 +164,10 @@ export async function createPersonalLog(
         throw new Error("We could not confirm this journal save. You can safely retry.");
       return log as PersonalLog;
     }
-    return (response?.created ?? response?.log ?? response?.data?.log ?? response) as PersonalLog;
+    return (response?.created ??
+      response?.log ??
+      response?.data?.log ??
+      response) as PersonalLog;
   } catch (error) {
     if (clientSaveKey) throw error;
     return null;
