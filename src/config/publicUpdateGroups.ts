@@ -168,7 +168,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     scope:
       "Released Personal Home, grow navigation, journal photo and timeline improvements, plus offline drafts and remaining export work.",
     live: "Larger journal-photo handling, adding photos to older entries, clearer grow limits, duplicate-looking timeline cleanup, visual multi-point/photo sharing, Personal web PDFs with saved photos, portable HTML downloads, phone headings and safe return paths are live. Personal Home on the website brings grow setup and active-grow shortcuts above the feed and gives you a way to retry or sign in again when needed. Website timeline HTML exports preserve saved calendar dates. Opening an earlier saved Personal Journal entry on the website keeps a newer draft on the device. You can discard that text draft without deleting a saved entry. Downloaded HTML timelines fit long labels and photos on narrow screens. Personal growers can choose a grow activity in a new website Journal entry. Dew Point Guard checks for remaining readings before you save a result. Website Schedule shows entries under the dates on their cards and keeps shorter months in view.",
-    next: "We’re testing offline drafts and how they reopen after you reconnect. Other reported date mismatches, Journal dates in PDFs and sharing from a phone still need checking.",
+    next: "We’re testing partial harvests, whole-plant harvests, plant destruction and names on saved Journal entries. We’re also testing offline drafts and how they reopen after you reconnect. Other reported date mismatches, Journal dates in PDFs and sharing from a phone still need checking.",
     entryIds: [
       "website-schedule-calendar",
       "website-personal-plant-activities",
@@ -176,6 +176,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
       "website-timeline-phone-downloads",
       "journal-newer-device-draft-preservation",
       "timeline-calendar-date-exports",
+      "website-personal-plant-lifecycle",
       "offline-journal-drafts",
       "mobile-grow-tools-and-run-comparison",
       "mobile-grow-plans-and-automation",
