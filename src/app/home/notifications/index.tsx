@@ -267,6 +267,22 @@ function statusText(
   return parts.join(" | ");
 }
 
+// Inbox action URLs already open through View Source. Only a course
+// reminder can have a second destination separate from its course.
+function sessionLink(row: NotificationRow) {
+  if (!row._courseLive || typeof row.actionUrl !== "string") return null;
+  const url = row.actionUrl.trim();
+  if (!/^https:\/\//i.test(url)) return null;
+  try {
+    const target = new URL(url);
+    if (!target.hostname || target.username || target.password) return null;
+    const twitch = /(^|\.)twitch\.tv$/i.test(target.hostname);
+    return { url, label: twitch ? "Watch on Twitch" : "Open session link" };
+  } catch {
+    return null;
+  }
+}
+
 function isUnread(row: NotificationRow) {
   return !row.read && !row.readAt && row.status !== "read";
 }
@@ -727,6 +743,7 @@ export default function NotificationCenterRoute() {
         {filtered.map((row) => {
           const id = rowId(row);
           const unread = isUnread(row);
+          const session = sessionLink(row);
           const isFocused = Boolean(
             focusedNotificationId && focusedNotificationId === id
           );
@@ -772,14 +789,18 @@ export default function NotificationCenterRoute() {
                     <Text style={styles.linkButtonText}>View Source</Text>
                   </Pressable>
                 </Link>
-                {row.actionUrl ? (
+                {session ? (
                   <Pressable
                     accessibilityRole="link"
-                    accessibilityLabel="Open live stream from reminder"
-                    onPress={() => void Linking.openURL(String(row.actionUrl))}
+                    accessibilityLabel={session.label}
+                    onPress={() =>
+                      void Linking.openURL(session.url).catch(() =>
+                        setError("Could not open the session link. Try View Source.")
+                      )
+                    }
                     style={styles.linkButton}
                   >
-                    <Text style={styles.linkButtonText}>Watch on Twitch</Text>
+                    <Text style={styles.linkButtonText}>{session.label}</Text>
                   </Pressable>
                 ) : null}
                 {!row._facilityCourseLive &&

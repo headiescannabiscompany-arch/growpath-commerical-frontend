@@ -1,4 +1,5 @@
 import React from "react";
+import { Linking } from "react-native";
 import { AppState, type AppStateStatus } from "react-native";
 import {
   act,
@@ -979,5 +980,97 @@ describe("NotificationCenterRoute", () => {
       })
     );
     expect(screen.getByText("All notifications marked read.")).toBeTruthy();
+  });
+  it("opens Live and replay alerts in GrowPath without a duplicate streaming action", async () => {
+    const sessionId = "507f191e810c19729de86604";
+    const actionUrl = `/live-session?sessionId=${sessionId}`;
+    const items = [
+      { id: "one", title: "Live reminder: Community Q and A", type: "live_reminder" },
+      { id: "two", title: "Replay available: Community Q and A", type: "replay_available" }
+    ].map((row) => ({ ...row, actionUrl, sourceId: sessionId, sourceType: "live", read: false }));
+    const responses = [{ items }];
+    for (const response of responses) {
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/notifications" ? response : []
+      );
+      const screen = await render(<NotificationCenterRoute />);
+      const unread = response.items.filter((row) => !row.read);
+      await waitFor(() => {
+        expect(screen.getAllByLabelText(`Notification link ${actionUrl}`)).toHaveLength(unread.length);
+      });
+      for (const row of response.items) {
+        expect(Boolean(screen.queryByText(row.title))).toBe(!row.read);
+      }
+      expect(screen.queryByText("Watch on Twitch")).toBeNull();
+      expect(screen.queryByText("Open session link")).toBeNull();
+      expect(screen.queryByLabelText("Open live stream from reminder")).toBeNull();
+      await screen.unmount();
+    }
+  });
+
+  it("keeps a separate link for valid course meetings and labels only Twitch as Twitch", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    try {
+      const watchUrl = "https://www.twitch.tv/example";
+      const meetingUrl = "https://meeting.example.invalid/room";
+      const sessions = [watchUrl, meetingUrl, "/live-session?sessionId=local"].map((url, i) => ({
+        sessionId: "meeting-" + i,
+        title: "Meeting " + i,
+        courseId: "course-" + i,
+        rsvped: true,
+        scheduledStart: new Date(Date.now() + 3600000).toISOString(),
+        ...(i ? { meetingUrl: url } : { watchUrl: url })
+      }));
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/notifications" ? { items: [] } : sessions
+      );
+      const screen = await render(<NotificationCenterRoute />);
+      await waitFor(() => expect(screen.getByText("Upcoming live: Meeting 2")).toBeTruthy());
+      await fireEventAsync.press(screen.getByText("Watch on Twitch"));
+      await fireEventAsync.press(screen.getByText("Open session link"));
+      expect(open.mock.calls).toEqual([[watchUrl], [meetingUrl]]);
+      expect(screen.getByLabelText("Notification link /courses?courseId=course-2")).toBeTruthy();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it("rejects invalid meeting links and keeps the course available if opening a meeting fails", async () => {
+    const meeting = "https://twitch.tv.example.invalid/room";
+    const urls = [
+      "http://www.twitch.tv/example",
+      "https://test:example@twitch.tv/example",
+      "https://",
+      "javascript:void(0)",
+      meeting
+    ];
+    const sessions = urls.map((meetingUrl, i) => ({
+      sessionId: "course-session-" + i,
+      title: "Link test " + i,
+      courseId: "class-" + i,
+      rsvped: true,
+      scheduledStart: new Date(Date.now() + 3600000).toISOString(),
+      meetingUrl
+    }));
+    const open = jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("offline"));
+    try {
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/notifications" ? { items: [] } : sessions
+      );
+      const screen = await render(<NotificationCenterRoute />);
+      await waitFor(() => expect(screen.getByText("Upcoming live: Link test 4")).toBeTruthy());
+      expect(screen.queryByText("Watch on Twitch")).toBeNull();
+      expect(screen.getAllByText("Open session link")).toHaveLength(1);
+      await fireEventAsync.press(screen.getByText("Open session link"));
+      await waitFor(() =>
+        expect(screen.getByText("Could not open the session link. Try View Source.")).toBeTruthy()
+      );
+      expect(open.mock.calls).toEqual([[meeting]]);
+      for (let i = 0; i < sessions.length; i++) {
+        expect(screen.getByLabelText("Notification link /courses?courseId=class-" + i)).toBeTruthy();
+      }
+    } finally {
+      open.mockRestore();
+    }
   });
 });
