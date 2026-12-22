@@ -395,7 +395,9 @@ function FacilityRoomsContent() {
     "dedicated_room" | "rack_in_veg"
   >("dedicated_room");
   const [seedlingHostRoomId, setSeedlingHostRoomId] = useState("");
-  const [roomDimensions, setRoomDimensions] = useState<NonNullable<Room["dimensions"]>>({});
+  const [roomDimensions, setRoomDimensions] = useState<NonNullable<Room["dimensions"]>>(
+    {}
+  );
   const [assistantReview, setAssistantReview] = useState<{
     revision: number;
     result: FormAssistantResponse | null;
@@ -544,14 +546,28 @@ function FacilityRoomsContent() {
   }
 
   function clearRoomDimensions() {
-    if (!mounted.current || !roomHelpAvailable.current || readPending.current || roomCreatePending.current ||
-        assistantReview.revision !== assistantRevision.current) return;
+    if (
+      !mounted.current ||
+      !roomHelpAvailable.current ||
+      readPending.current ||
+      roomCreatePending.current ||
+      assistantReview.revision !== assistantRevision.current
+    )
+      return;
     editRoomDraft(() => setRoomDimensions({}));
-    setAssistantNote("Reviewed room dimensions cleared. You can request new measurements.");
+    setAssistantNote(
+      "Reviewed room dimensions cleared. You can request new measurements."
+    );
   }
 
   async function addRoom() {
-    if (saving || readPending.current || roomCreatePending.current || assistantReview.revision !== assistantRevision.current) return;
+    if (
+      saving ||
+      readPending.current ||
+      roomCreatePending.current ||
+      assistantReview.revision !== assistantRevision.current
+    )
+      return;
     if (!facilityId || !canEditRooms || !roomName.trim()) return;
     const draftRevision = assistantRevision.current;
     roomCreatePending.current = true;
@@ -599,7 +615,9 @@ function FacilityRoomsContent() {
         setRoomDimensions({});
         setAssistantNote("");
       }
-      setFeedback(newerDraft ? "Room created. Your newer draft was kept." : "Room created.");
+      setFeedback(
+        newerDraft ? "Room created. Your newer draft was kept." : "Room created."
+      );
       await load({ refresh: true });
     } catch (e) {
       if (mounted.current) handleApiError(e);
@@ -634,9 +652,15 @@ function FacilityRoomsContent() {
   }
 
   async function getRoomFormHelp() {
-    if (!mounted.current || !roomHelpAvailable.current || readPending.current ||
-        assistantPending.current || roomCreatePending.current ||
-        assistantReview.revision !== assistantRevision.current) return;
+    if (
+      !mounted.current ||
+      !roomHelpAvailable.current ||
+      readPending.current ||
+      assistantPending.current ||
+      roomCreatePending.current ||
+      assistantReview.revision !== assistantRevision.current
+    )
+      return;
     if (!facilityId || !roomDescription.trim()) return;
     invalidateRoomHelp();
     const revision = assistantRevision.current;
@@ -656,15 +680,27 @@ function FacilityRoomsContent() {
           location: roomLocation,
           ...(roomTypeChosen ? { roomType } : {}),
           ...Object.fromEntries(
-            Object.entries(roomDimensions).map(([field, value]) => [`dimensions.${field}`, value])
+            Object.entries(roomDimensions).map(([field, value]) => [
+              `dimensions.${field}`,
+              value
+            ])
           )
         }
       });
-      if (mounted.current && roomHelpAvailable.current && assistantRevision.current === revision) {
+      if (
+        mounted.current &&
+        roomHelpAvailable.current &&
+        assistantRevision.current === revision
+      ) {
         setAssistantReview({ revision, result });
       }
     } catch (e) {
-      if (mounted.current && roomHelpAvailable.current && assistantRevision.current === revision) handleApiError(e);
+      if (
+        mounted.current &&
+        roomHelpAvailable.current &&
+        assistantRevision.current === revision
+      )
+        handleApiError(e);
     } finally {
       assistantPending.current = false;
       if (mounted.current) setAssistantBusy(false);
@@ -672,35 +708,62 @@ function FacilityRoomsContent() {
   }
 
   function applyRoomSuggestions() {
-    if (!mounted.current || !roomHelpAvailable.current || readPending.current || assistantPending.current ||
-        roomCreatePending.current ||
-        !assistantResult || assistantReview.revision !== assistantRevision.current) return;
+    if (
+      !mounted.current ||
+      !roomHelpAvailable.current ||
+      readPending.current ||
+      assistantPending.current ||
+      roomCreatePending.current ||
+      !assistantResult ||
+      assistantReview.revision !== assistantRevision.current
+    )
+      return;
     const suggestions = assistantResult.suggestions;
     const applied: string[] = [];
-    const suggestedTypeValue = suggestions.find((suggestion) => suggestion.field === "roomType")?.value;
+    const suggestedTypeValue = suggestions.find(
+      (suggestion) => suggestion.field === "roomType"
+    )?.value;
     const suggestedType = ROOM_TYPES.find((type) => type.value === suggestedTypeValue);
     if (!roomTypeChosen && suggestedType) {
       setRoomType(suggestedType.value);
       setRoomTypeChosen(true);
       applied.push(`type ${suggestedType.label}`);
     }
-    const suggestedStageValue = suggestions.find((suggestion) => suggestion.field === "stage")?.value;
-    const suggestedStage = CYCLE_STAGES.find((stage) => stage !== "complete" && stage === suggestedStageValue);
+    const suggestedStageValue = suggestions.find(
+      (suggestion) => suggestion.field === "stage"
+    )?.value;
+    const suggestedStage = CYCLE_STAGES.find(
+      (stage) => stage !== "complete" && stage === suggestedStageValue
+    );
     if (!roomStage && suggestedStage) {
       setRoomStage(suggestedStage);
       applied.push(`stage ${suggestedStage}`);
     }
-    const environment = suggestions.find((suggestion) => suggestion.field === "environmentType")?.value;
-    if (!roomDescription.includes("Environment:") && typeof environment === "string" && environment.trim()) {
+    const environment = suggestions.find(
+      (suggestion) => suggestion.field === "environmentType"
+    )?.value;
+    if (
+      !roomDescription.includes("Environment:") &&
+      typeof environment === "string" &&
+      environment.trim()
+    ) {
       // Environment is retained in the setup description until its dedicated field ships.
       setRoomDescription(`${roomDescription}\nEnvironment: ${environment.trim()}`.trim());
       applied.push(`environment ${environment.trim()}`);
     }
 
-    const proposedUnit = suggestions.find((suggestion) => suggestion.field === "dimensions.unit" &&
-      typeof suggestion.value === "string" && suggestion.value.trim())?.value;
+    const proposedUnit = suggestions.find(
+      (suggestion) =>
+        suggestion.field === "dimensions.unit" &&
+        typeof suggestion.value === "string" &&
+        suggestion.value.trim()
+    )?.value;
     const unit = typeof proposedUnit === "string" ? proposedUnit.trim() : undefined;
-    const unitConflict = Boolean(roomDimensions.unit && unit && roomDimensions.unit.toLowerCase() !== unit.toLowerCase());
+    const unitConflict = Boolean(
+      roomDimensions.unit &&
+      unit &&
+      roomDimensions.unit.toLowerCase() !== unit.toLowerCase()
+    );
     const nextDimensions = { ...roomDimensions };
     if (!unitConflict) {
       if (!nextDimensions.unit && unit) {
@@ -710,8 +773,11 @@ function FacilityRoomsContent() {
       if (nextDimensions.unit) {
         for (const field of ROOM_DIMENSION_FIELDS) {
           if (nextDimensions[field] !== undefined) continue;
-          const value = suggestions.find((suggestion) => suggestion.field === `dimensions.${field}`)?.value;
-          if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
+          const value = suggestions.find(
+            (suggestion) => suggestion.field === `dimensions.${field}`
+          )?.value;
+          if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+            continue;
           nextDimensions[field] = value;
           applied.push(`${field} ${value} ${nextDimensions.unit}`);
         }
@@ -722,7 +788,11 @@ function FacilityRoomsContent() {
     const feedback = applied.length
       ? `Applied to the room draft: ${applied.join(", ")}. Review before creating.`
       : "No new supported suggestions were applied. Your current draft was kept.";
-    setAssistantNote(unitConflict ? `${feedback} Clear the reviewed dimensions before changing units.` : feedback);
+    setAssistantNote(
+      unitConflict
+        ? `${feedback} Clear the reviewed dimensions before changing units.`
+        : feedback
+    );
   }
 
   async function createImportedRooms() {
@@ -1353,7 +1423,10 @@ function FacilityRoomsContent() {
                         accessibilityRole="button"
                         accessibilityLabel="Apply reviewed AI room suggestions"
                         accessibilityState={{ disabled: saving || assistantBusy }}
-                        style={[styles.pill, (saving || assistantBusy) && styles.disabled]}
+                        style={[
+                          styles.pill,
+                          (saving || assistantBusy) && styles.disabled
+                        ]}
                       >
                         <Text style={styles.pillText}>Apply reviewed suggestions</Text>
                       </Pressable>
@@ -1362,19 +1435,29 @@ function FacilityRoomsContent() {
                 </View>
               ) : null}
               {assistantNote ? (
-                <Text accessibilityLiveRegion="polite" style={styles.rowMeta}>{assistantNote}</Text>
+                <Text accessibilityLiveRegion="polite" style={styles.rowMeta}>
+                  {assistantNote}
+                </Text>
               ) : null}
               {Object.keys(roomDimensions).length ? (
                 <View style={styles.aiPanel}>
-                  <Text accessibilityRole="header" aria-level={3} style={styles.sectionTitle}>
+                  <Text
+                    accessibilityRole="header"
+                    aria-level={3}
+                    style={styles.sectionTitle}
+                  >
                     Reviewed room dimensions
                   </Text>
-                  {ROOM_DIMENSION_FIELDS.map((field) => roomDimensions[field] !== undefined ? (
-                    <Text key={field} style={styles.rowMeta}>
-                      {field[0].toUpperCase() + field.slice(1)}: {roomDimensions[field]}
-                    </Text>
-                  ) : null)}
-                  {roomDimensions.unit ? <Text style={styles.rowMeta}>Unit: {roomDimensions.unit}</Text> : null}
+                  {ROOM_DIMENSION_FIELDS.map((field) =>
+                    roomDimensions[field] !== undefined ? (
+                      <Text key={field} style={styles.rowMeta}>
+                        {field[0].toUpperCase() + field.slice(1)}: {roomDimensions[field]}
+                      </Text>
+                    ) : null
+                  )}
+                  {roomDimensions.unit ? (
+                    <Text style={styles.rowMeta}>Unit: {roomDimensions.unit}</Text>
+                  ) : null}
                   <Pressable
                     onPress={clearRoomDimensions}
                     disabled={saving}
@@ -1417,10 +1500,12 @@ function FacilityRoomsContent() {
                 {ROOM_TYPES.map((type) => (
                   <Pressable
                     key={type.value}
-                    onPress={() => editRoomDraft(() => {
-                      setRoomType(type.value);
-                      setRoomTypeChosen(true);
-                    })}
+                    onPress={() =>
+                      editRoomDraft(() => {
+                        setRoomType(type.value);
+                        setRoomTypeChosen(true);
+                      })
+                    }
                     accessibilityRole="radio"
                     accessibilityLabel={`Set new room type to ${type.label}`}
                     accessibilityState={{ checked: roomType === type.value }}
@@ -1461,7 +1546,9 @@ function FacilityRoomsContent() {
                         accessibilityLabel={`Set seedling placement to ${label}`}
                         accessibilityState={{ checked: seedlingPlacement === value }}
                         onPress={() =>
-                          editRoomDraft(() => setSeedlingPlacement(value as typeof seedlingPlacement))
+                          editRoomDraft(() =>
+                            setSeedlingPlacement(value as typeof seedlingPlacement)
+                          )
                         }
                         style={[
                           styles.pill,
@@ -1493,7 +1580,9 @@ function FacilityRoomsContent() {
                             accessibilityState={{
                               checked: seedlingHostRoomId === rowId(room)
                             }}
-                            onPress={() => editRoomDraft(() => setSeedlingHostRoomId(rowId(room)))}
+                            onPress={() =>
+                              editRoomDraft(() => setSeedlingHostRoomId(rowId(room)))
+                            }
                             style={[
                               styles.pill,
                               seedlingHostRoomId === rowId(room) && styles.pillSelected
@@ -1518,7 +1607,11 @@ function FacilityRoomsContent() {
                 {CYCLE_STAGES.filter((stage) => stage !== "complete").map((stage) => (
                   <Pressable
                     key={stage}
-                    onPress={() => editRoomDraft(() => setRoomStage((current) => current === stage ? "" : stage))}
+                    onPress={() =>
+                      editRoomDraft(() =>
+                        setRoomStage((current) => (current === stage ? "" : stage))
+                      )
+                    }
                     accessibilityRole="checkbox"
                     accessibilityLabel={`Set new room stage to ${stage}`}
                     accessibilityState={{ checked: roomStage === stage }}
