@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
@@ -17,6 +17,8 @@ import {
   updatePersonalLog,
   type PersonalLog
 } from "@/api/logs";
+import { requireJournalSession } from "@/api/journalSession";
+import { useOptionalAuth } from "@/auth/AuthContext";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import { fmtDate } from "@/features/grows/routeUtils";
 import { resolveImageUri } from "@/utils/photoUploads";
@@ -25,6 +27,11 @@ import ContextualWorkflowLinks from "@/components/personal/ContextualWorkflowLin
 import { useAppTheme } from "@/theme/appTheme";
 import JournalEntryEditor from "@/features/grows/screens/JournalEntryEditor";
 import { createLogDetailStyles } from "@/features/grows/screens/logDetailStyles";
+import {
+  isOwnedJournalHistoryRecord,
+  readJournalHistoryNames,
+  type JournalHistoryNames
+} from "@/features/personal/logs/journalHistoryLinks";
 export { createLogDetailStyles };
 
 function param(value?: string | string[]) {
@@ -32,12 +39,45 @@ function param(value?: string | string[]) {
 }
 
 export default function LogDetailScreen() {
+  const auth = useOptionalAuth();
+  const { logId: rawLogId } = useLocalSearchParams<{ logId?: string | string[] }>();
+  const logId = param(rawLogId);
+  const accountId = auth?.user?.id || auth?.user?._id || "";
+  const bearer = auth?.token || "";
+  const ready = Boolean(auth?.isAuthed && auth.meStatus === "ready" && !auth.isHydrating && accountId && bearer);
+  const [session, setSession] = useState(() => ({
+    generation: 0,
+    matchesBearer: (candidate: string) => candidate === bearer
+  }));
+  if (!session.matchesBearer(bearer)) {
+    // Reset the old detail during the session change render, before a new child commits.
+    setSession({
+      generation: session.generation + 1,
+      matchesBearer: (candidate: string) => candidate === bearer
+    });
+    return null;
+  }
+  return (
+    <LogDetailContent
+      key={JSON.stringify([logId, accountId, session.generation, ready])}
+      logId={logId}
+      accountId={ready ? accountId : ""}
+      waitingForAuth={Boolean(auth && !ready)}
+    />
+  );
+}
+
+function LogDetailContent({ logId, accountId, waitingForAuth }: {
+  logId: string;
+  accountId: string;
+  waitingForAuth: boolean;
+}) {
+  const auth = useOptionalAuth();
+  const bearer = waitingForAuth ? "" : auth?.token || "";
   const router = useRouter();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createLogDetailStyles(palette), [palette]);
   const { width: windowWidth } = useWindowDimensions();
-  const { logId: rawLogId } = useLocalSearchParams<{ logId?: string | string[] }>();
-  const logId = useMemo(() => param(rawLogId), [rawLogId]);
   const photoTileWidth = useMemo(
     () => Math.max(132, Math.min(180, Math.floor((windowWidth - 56) / 2))),
     [windowWidth]
@@ -49,7 +89,13 @@ export default function LogDetailScreen() {
   const [deleting, setDeleting] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [brokenPhotos, setBrokenPhotos] = useState<Record<string, true>>({});
-  const load = useCallback(async () => {
+  const [historyRead, setHistoryRead] = useState<{
+    log: PersonalLog;
+    names: JournalHistoryNames;
+  } | null>(null);
+  const historyNames = historyRead && historyRead.log === log ? historyRead.names : null;
+  const load = useCallback(async (signal: AbortSignal) => {
+    if (waitingForAuth) return;
     if (!logId) {
       setFeedback("Missing journal entry id.");
       setLoading(false);
@@ -57,20 +103,41 @@ export default function LogDetailScreen() {
     }
     setLoading(true);
     setFeedback("");
-    const row = await getPersonalLog(logId);
-    setLog(row);
+    const row = await (bearer
+      ? getPersonalLog(logId, { bearer, signal, foreground: true })
+      : getPersonalLog(logId)).catch(() => null);
+    if (signal.aborted) return;
+    const ownedRow = bearer && row && !isOwnedJournalHistoryRecord(row, accountId, logId)
+      ? null
+      : row;
+    setLog(ownedRow);
     setBrokenPhotos({});
-    if (!row) {
+    if (!ownedRow) {
       setFeedback("Journal entry not found.");
     }
     setLoading(false);
-  }, [logId]);
+  }, [accountId, bearer, logId, waitingForAuth]);
 
   useFocusEffect(
     useCallback(() => {
-      load();
+      const controller = new AbortController();
+      void load(controller.signal);
+      return () => controller.abort();
     }, [load])
   );
+
+  useEffect(() => {
+    if (!log || !bearer || !isOwnedJournalHistoryRecord(log, accountId, logId)) return;
+    const controller = new AbortController();
+    const session = { bearer, signal: controller.signal };
+    void readJournalHistoryNames(log, accountId, session)
+      .then(async (names) => {
+        await requireJournalSession(session);
+        if (!controller.signal.aborted) setHistoryRead({ log, names });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [accountId, bearer, log, logId]);
 
   async function remove() {
     if (!logId || deleting) return;
@@ -258,8 +325,12 @@ export default function LogDetailScreen() {
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>History Links</Text>
-              <Text style={styles.linkMeta}>Grow: {log.growId || "Unlinked"}</Text>
-              <Text style={styles.linkMeta}>Plant: {log.plantId || "Whole grow"}</Text>
+              <Text style={styles.linkMeta}>
+                Grow: {log.growId ? historyNames?.growName || "Linked grow (name unavailable)" : "Unlinked"}
+              </Text>
+              <Text style={styles.linkMeta}>
+                Plant: {log.plantId ? historyNames?.plantName || "Linked plant (name unavailable)" : "Whole grow"}
+              </Text>
               <Text style={styles.linkMeta}>
                 Diagnosis:{" "}
                 {log.diagnosisId ||
