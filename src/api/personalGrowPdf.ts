@@ -54,6 +54,7 @@ function errorCode(error: unknown): string {
   }
   if (value.name === "AbortError" || value.code === "ABORTED") return "PDF_ABORTED";
   if (value.code === "TIMEOUT") return "PDF_TIMEOUT";
+  if (value.code === "UNEXPECTED_RESPONSE_STATUS") return "PDF_RESPONSE_INVALID";
   if (value.status === 401) return "PDF_SIGN_IN_REQUIRED";
   if (value.status === 403) return "PDF_ACCOUNT_UNAVAILABLE";
   if (value.status === 404) return "PDF_GROW_NOT_FOUND";
@@ -217,6 +218,7 @@ export async function requestPersonalGrowTimelinePdf(
         params: { timeZone },
         auth: true,
         responseType: "blob",
+        expectedStatus: 200,
         cache: "no-store",
         redirect: "error",
         signal: options.signal,
