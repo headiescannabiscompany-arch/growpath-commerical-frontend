@@ -57,7 +57,8 @@ export default function CategoryCoursesScreen({ route, navigation }) {
           keyExtractor={(item) => item._id}
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => {
-            const priceLabel = coursePriceLabel(item);
+            const closed = item.salesClosed === true;
+            const priceLabel = closed ? "New sales are closed" : coursePriceLabel(item);
             // An unavailable amount must not bypass the existing discovery gate.
             // Opening details still relies on the server's learner-access checks.
             const disabled = priceLabel !== "Free" && !canViewPaidCourses;
@@ -90,8 +91,9 @@ export default function CategoryCoursesScreen({ route, navigation }) {
                   <Text
                     style={{ color: "gray", fontSize: 12, marginTop: 4, marginLeft: 8 }}
                   >
-                    Paid courses are available on Free. Sign in or refresh access to
-                    continue.
+                    {closed
+                      ? "Sign in or refresh access to view this course."
+                      : "Paid courses are available on Free. Sign in or refresh access to continue."}
                   </Text>
                 )}
               </>

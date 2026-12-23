@@ -304,9 +304,10 @@ export default function PublicStorefrontCourseRoute() {
     ).values()
   ].slice(0, 4);
   const paid = isPaidCourse(course);
-  const priceLabel = coursePriceLabel(course, paid);
+  const salesClosed = course?.salesClosed === true;
+  const priceLabel = salesClosed ? "New sales are closed" : coursePriceLabel(course, paid);
   const awaitingBuyAuth =
-    paid && checkoutState !== "confirmed" && !checkoutPending && auth.isHydrating;
+    !salesClosed && paid && checkoutState !== "confirmed" && !checkoutPending && auth.isHydrating;
   const courseHeroImage = resolveImageUri(
     String(course?.bannerUrl || course?.thumbnailUrl || course?.imageUrl || "")
   );
@@ -338,7 +339,7 @@ export default function PublicStorefrontCourseRoute() {
         if (result.state === "confirmed") {
           await clearPendingBuyerCheckout("course", id).catch(() => false);
           setCheckoutPending(false);
-          setFeedback("Payment and enrollment are confirmed by the server.");
+          setFeedback("Course access confirmed.");
         } else if (result.state === "terminal") {
           await clearPendingBuyerCheckout("course", id).catch(() => false);
           setCheckoutPending(false);
@@ -388,7 +389,11 @@ export default function PublicStorefrontCourseRoute() {
 
   async function startCheckout() {
     if (!id || checkoutStartRef.current) return;
-    if (paid && checkoutState === "confirmed") {
+    if (salesClosed && checkoutPending) {
+      await reconcileCourseCheckout();
+      return;
+    }
+    if (salesClosed || (paid && checkoutState === "confirmed")) {
       await openUrl(`/courses?courseId=${encodeURIComponent(id)}`);
       return;
     }
@@ -598,18 +603,18 @@ export default function PublicStorefrontCourseRoute() {
                 <Text style={styles.statusPill}>{course.category}</Text>
               ) : null}
               <Text style={styles.statusPill}>
-                {paid ? "Paid course" : "Free course"}
+                {salesClosed ? "Existing access only" : paid ? "Paid course" : "Free course"}
               </Text>
             </View>
             <View style={styles.actionRow}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
-                  paid && checkoutState === "confirmed"
+                  (paid || salesClosed) && checkoutState === "confirmed"
                     ? "Open enrolled storefront course"
-                    : paid && checkoutPending
+                    : (paid || salesClosed) && checkoutPending
                       ? "Check storefront course payment status"
-                      : paid
+                      : !salesClosed && paid
                         ? "Buy storefront course"
                         : "Open storefront course"
                 }
@@ -626,7 +631,7 @@ export default function PublicStorefrontCourseRoute() {
                     ? "Checking..."
                     : checkoutPending
                       ? "Check Payment Status"
-                      : paid && checkoutState !== "confirmed"
+                      : !salesClosed && paid && checkoutState !== "confirmed"
                         ? "Buy Course"
                         : "Open Course"}
                 </Text>

@@ -9,6 +9,8 @@ const ID = "64f000000000000000000403";
 const NEXT_ID = "64f000000000000000000409";
 const base = "/api/commercial/storefront/public/direct-fixture";
 const mockApiRequest = jest.fn();
+let mockClearAccess: jest.Mock | null = null;
+let mockExistingPoll: jest.Mock | null = null;
 const mockPayment = jest.fn();
 const mockAnalytics = jest.fn();
 const mockPending = jest.fn();
@@ -29,7 +31,7 @@ jest.mock("@/api/apiRequest", () => ({
   apiRequest: (...args: any[]) => mockApiRequest(...args)
 }));
 jest.mock("@/api/coursePayments", () => ({
-  pollCourseAccessStatus: (...args: any[]) => mockPayment(...args),
+  pollCourseAccessStatus: (...args: any[]) => (mockExistingPoll || mockPayment)(...args),
   startCourseCheckout: (...args: any[]) => mockPayment(...args)
 }));
 jest.mock("@/api/commercialAnalytics", () => ({
@@ -42,7 +44,7 @@ jest.mock("@/auth/AuthContext", () => ({
 jest.mock("@/utils/buyerCheckoutRecovery", () => ({
   readPendingBuyerCheckout: (...args: any[]) => mockPending(...args),
   rememberPendingBuyerCheckout: (...args: any[]) => mockWrite(...args),
-  clearPendingBuyerCheckout: (...args: any[]) => mockWrite(...args)
+  clearPendingBuyerCheckout: (...args: any[]) => (mockClearAccess || mockWrite)(...args)
 }));
 jest.mock("expo-router", () => {
   const React = require("react");
@@ -263,6 +265,48 @@ describe("R09-04V direct course landing", () => {
       noActions(screen);
     }
   );
+
+  test.each(["paid", "zero", "legacy title", "signed in"])(
+    "closed storefront course keeps the reader without a new purchase for %s",
+    async (kind) => {
+      preview.salesClosed = true;
+      if (kind === "zero") Object.assign(preview, { access: "free", priceCents: 0, price: 0 });
+      if (kind === "legacy title") {
+        mockParams.courseId = "synthetic-unlisted-course";
+        store.courses = [{ ...preview, visibility: "public" }];
+      }
+      mockAuth.isAuthed = kind === "signed in";
+      try {
+        const screen = render(<Page />);
+        await loaded(screen);
+        expect(screen.getByText("New sales are closed")).toBeTruthy();
+        expect(screen.queryByLabelText("Buy storefront course")).toBeNull();
+        expect(screen.queryByText(/^(Free course|Buy Course|\$12\.00)$/)).toBeNull();
+        fireEvent.press(screen.getByLabelText("Open storefront course"));
+        await waitFor(() => expect(openUrl).toHaveBeenCalledWith(`/courses?courseId=${ID}`));
+        expect(mockPush).not.toHaveBeenCalled();
+      } finally {
+        mockAuth.isAuthed = false;
+      }
+    }
+  );
+
+  test("closed storefront course keeps checking an earlier pending payment after a price change", async () => {
+    Object.assign(preview, { salesClosed: true, access: "free", priceCents: 0, price: 0 });
+    mockPending.mockResolvedValue({ itemId: ID });
+    mockExistingPoll = jest.fn().mockResolvedValue({ state: "pending" });
+    try {
+      const screen = render(<Page />);
+      await screen.findByText(/Enrollment is still awaiting server confirmation/);
+      expect(screen.queryByLabelText("Buy storefront course")).toBeNull();
+      fireEvent.press(screen.getByLabelText("Check storefront course payment status"));
+      await waitFor(() => expect(mockExistingPoll).toHaveBeenCalledTimes(2));
+      expect(mockExistingPoll.mock.calls.map(([id]) => id)).toEqual([ID, ID]);
+      expect(openUrl).not.toHaveBeenCalled();
+    } finally {
+      mockExistingPoll = null;
+    }
+  });
   test("signed-out paid action retains login return and never starts checkout from a preview", async () => {
     const screen = render(<Page />);
     await loaded(screen);
@@ -301,5 +345,27 @@ describe("R09-04V direct course landing", () => {
     await loaded(screen);
     expect(screen.getByText("Store unavailable")).toBeTruthy();
     noActions(screen);
+  });
+
+  test("confirms only access when a storefront enrollment has no purchase", async () => {
+    Object.assign(preview, { salesClosed: true, access: "paid", priceCents: 100 });
+    mockPending.mockResolvedValue({ itemId: ID });
+    mockExistingPoll = jest.fn().mockResolvedValue({
+      state: "confirmed", snapshot: { enrolled: true, recordId: null, paymentStatus: "not_started" }
+    });
+    mockClearAccess = jest.fn().mockResolvedValue(true);
+    try {
+      const screen = render(<Page />);
+      await screen.findByLabelText("Open enrolled storefront course", {}, { timeout: 7000 });
+      expect(screen.queryByText(/Payment and enrollment are confirmed/)).toBeNull();
+      expect(screen.getByText("Course access confirmed.")).toBeTruthy();
+      expect(screen.queryByLabelText("Buy storefront course")).toBeNull();
+      expect(mockClearAccess).toHaveBeenCalledTimes(1);
+      expect(mockClearAccess).toHaveBeenCalledWith("course", ID);
+      expect(openUrl).not.toHaveBeenCalled();
+    } finally {
+      mockExistingPoll = null;
+      mockClearAccess = null;
+    }
   });
 });

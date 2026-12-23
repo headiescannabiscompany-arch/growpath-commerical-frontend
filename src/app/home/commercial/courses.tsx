@@ -814,7 +814,8 @@ export default function CommercialCoursesRoute() {
           <View style={styles.list}>
             {courses.map((course) =>
               (() => {
-                const warnings = courseSetupWarnings(course);
+                const closed = course.salesClosed === true;
+                const warnings = closed ? [] : courseSetupWarnings(course);
                 return (
                   <View key={courseId(course)} style={styles.courseRow}>
                     {courseThumbnailUrl(course) ? (
@@ -831,7 +832,7 @@ export default function CommercialCoursesRoute() {
                       {[
                         formatCourseLabel(course.category),
                         formatCourseLabel(course.skillLevel),
-                        formatCourseLabel(course.access || "free"),
+                        closed ? "New sales are closed" : formatCourseLabel(course.access || "free"),
                         formatCourseLabel(course.status || "draft"),
                         course.growInterests?.length
                           ? `Interests: ${course.growInterests.join(", ")}`
@@ -904,7 +905,7 @@ export default function CommercialCoursesRoute() {
                       ) : null}
                       <ActionLink
                         href={`/home/commercial/courses/${encodeURIComponent(courseId(course))}`}
-                        label="Edit Course"
+                        label={closed ? "View Course" : "Edit Course"}
                       />
                     </View>
                   </View>

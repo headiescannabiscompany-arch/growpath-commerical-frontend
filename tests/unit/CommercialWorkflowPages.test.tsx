@@ -1370,6 +1370,28 @@ describe("commercial workflow pages", () => {
     );
   });
 
+
+  it("labels closed Commercial courses without a free offer or setup task", async () => {
+    const normal = mockApiRequest.getMockImplementation();
+    mockApiRequest.mockImplementation((path: string, options?: any) => {
+      if (path === "/api/commercial/courses" && !options) {
+        return Promise.resolve({ courses: [{
+          id: "closed-course", title: "Previously paid", access: "free",
+          price: 0, status: "published", salesClosed: true
+        }] });
+      }
+      return normal?.(path, options);
+    });
+    const screen = render(<CommercialCoursesRoute />);
+    await screen.findByText("Previously paid");
+    expect(screen.getByText(/New sales are closed/)).toBeTruthy();
+    expect(screen.queryByText(/Free.*Published/i)).toBeNull();
+    expect(screen.queryByText("Edit Course")).toBeNull();
+    expect(screen.queryByLabelText("Create setup task for Previously paid")).toBeNull();
+    expect(screen.getByText("View Course")).toBeTruthy();
+    expect(screen.getByText("Learner Preview")).toBeTruthy();
+    expect(mockApiRequest.mock.calls.every(([, opts]) => !opts || opts.method === "GET")).toBe(true);
+  });
   it("manages commercial courses as product education and universal course creation", async () => {
     const screen = render(<CommercialCoursesRoute />);
 
@@ -1628,6 +1650,61 @@ describe("commercial workflow pages", () => {
     expect(screen.queryByText("Choose Product Line")).toBeNull();
     expect(screen.getByText("Create a course")).toBeTruthy();
   });
+
+
+  it.each(["direct", "lost reply", "reload", "wrong course", "unavailable"])(
+    "keeps Commercial sales closure distinct from editing after %s",
+    async (scenario) => {
+      const normal = mockApiRequest.getMockImplementation();
+      const course = {
+        id: "course-1",
+        title: "Commercial safety training",
+        access: "paid",
+        price: 49,
+        lessons: [{ id: "shared", title: "Existing lesson" }],
+        status: "published"
+      };
+      const closed = { ...course, salesClosed: true };
+      const url = "/api/commercial/courses/course-1";
+      let reads = 0;
+      let sends = 0;
+      mockApiRequest.mockImplementation((path: string, options?: any) => {
+        if (path === url && !options) {
+          reads += 1;
+          if (reads === 1) return Promise.resolve({ course: scenario === "reload" ? closed : course });
+          if (scenario === "wrong course") {
+            return Promise.resolve({ course: { ...course, id: "different", status: "draft" } });
+          }
+          if (scenario === "unavailable") return Promise.reject(new Error("Read unavailable"));
+          return Promise.resolve({ course: closed });
+        }
+        if (path === url + "/unpublish" && options?.method === "POST") {
+          sends += 1;
+          if (scenario !== "direct") return Promise.reject(new Error("Reply lost"));
+          return Promise.resolve({ course: closed, salesClosed: true });
+        }
+        return normal?.(path, options);
+      });
+      const screen = render(<CommercialCourseDetailRoute />);
+      if (scenario !== "reload") {
+        fireEvent.press(await screen.findByLabelText("Unpublish commercial course"));
+      }
+      if (scenario === "wrong course" || scenario === "unavailable") {
+        await screen.findByText(/Reload this course to verify its sales status/);
+        expect(screen.queryByText("New sales are closed")).toBeNull();
+      } else {
+        await screen.findByText("New sales are closed");
+        expect(screen.getByText(/Existing learners keep access/)).toBeTruthy();
+      }
+      expect(screen.queryByText(/Editing is available again/)).toBeNull();
+      expect(screen.queryByLabelText("Unpublish commercial course")).toBeNull();
+      expect(screen.queryByLabelText("Save commercial course detail")).toBeNull();
+      expect(screen.queryByLabelText("Add commercial course lesson")).toBeNull();
+      expect(screen.queryByLabelText("Archive commercial course")).toBeNull();
+      expect(sends).toBe(scenario === "reload" ? 0 : 1);
+      expect(reads).toBe(scenario === "direct" || scenario === "reload" ? 1 : 2);
+    }
+  );
 
   it("normalizes structured Full Course Builder grow interests on Commercial detail", async () => {
     const baseline = mockApiRequest.getMockImplementation();

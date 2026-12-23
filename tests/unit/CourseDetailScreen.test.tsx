@@ -1,3 +1,5 @@
+/** @jest-environment jsdom */
+
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Linking, Platform, StyleSheet } from "react-native";
@@ -63,14 +65,20 @@ const mockFacilityGet = jest.fn();
 const mockFacilityLearnerState = jest.fn();
 const mockFacilityUnpublish = jest.fn();
 
-jest.mock("expo-router", () => ({
+const mockNavGift = {isReady:()=>true,addListener:()=>()=>{}};
+ const mockGiftRouter={ push: mockPush, replace: mockReplace,setParams:jest.fn() };
+ jest.mock("expo-router", () => ({
+  usePathname: () => "/courses",
+  useGlobalSearchParams: () => ({}),
+  useNavigationContainerRef: () => mockNavGift,
+  useUnstableGlobalHref: () => "/courses",
   useLocalSearchParams: () => ({}),
-  useRouter: () => ({ push: mockPush, replace: mockReplace })
+  useRouter: () => mockGiftRouter
 }));
 jest.mock("@/auth/AuthContext", () => ({
   useAuth: () => ({
     ...mockAuthState,
-    user: mockViewerId ? { id: mockViewerId } : null
+    user: mockViewerId ? { id: mockViewerId, emailVerified: true } : null
   })
 }));
 jest.mock("@/entitlements", () => ({
@@ -108,7 +116,7 @@ jest.mock("@/components/feed/PersonalFeedPlacement", () => () => null);
 jest.mock("@/api/grows", () => ({ listPersonalGrows: jest.fn().mockResolvedValue([]) }));
 jest.mock("@/api/tasks", () => ({ createPersonalTask: jest.fn() }));
 jest.mock("@/api/apiRequest", () => ({
-  API_URL: "https://api.growpath.test",
+  API_URL: "https://growpath-api-staging.onrender.com",
   apiRequest: (...args: any[]) => mockApiRequest(...args)
 }));
 jest.mock("@/api/coursePayments", () => ({
@@ -1312,6 +1320,135 @@ describe("CourseDetailScreen learner player", () => {
     const mount = () =>
       render(<CourseDetailScreen route={{ params: { id: "course-owner" } }} />);
 
+
+    const {PreparedStagingCourseGiftWebBoundary:StagingBoundary} = require("@/components/courseGifts/PreparedStagingCourseGiftWebBoundary");
+    const captured = {"draft": {"_id": "71040e40881f945bbd5a9a0c", "authoringSource": "native", "commercialRecordId": null, "facilityId": null, "facilityAuthorUserId": null, "facilityPaidPublicationSlot": null, "creator": "71040e40881f945bbd5a99ef", "title": "Synthetic R09 one-dollar staging fixture", "description": "Synthetic practice only.", "tags": [], "contentLabels": [], "documents": [], "mediaAssets": [], "liveSessions": [], "linkedProductIds": [], "linkedGrowIds": [], "linkedLiveIds": [], "linkedForumThreadIds": [], "forumThreadId": "", "price": 1, "priceCents": 100, "isPublished": false, "isFeatured": false, "targetAudience": "both", "students": [], "enrollments": 0, "totalRevenue": 0, "rating": 0, "ratingCount": 0, "lessons": [{"_id": "71040e40881f945bbd5a9a0d", "commercialLessonId": "", "title": "Synthetic lesson", "content": "", "videoUrl": "", "externalVideoUrl": "", "videoAssetId": "", "pdfUrl": "", "documentUrls": [], "audioUrl": "", "imageUrls": [], "viewCount": 0, "watchCount": 0, "dropoffCount": 0, "dropoffSeconds": 0, "order": 1, "id": "71040e40881f945bbd5a9a0d"}], "stripePriceId": null, "creatorStripeAccountId": null, "isDeleted": false, "archivedAt": null, "archivedBy": null, "creatorDisposition": "active", "creatorDispositionAt": null, "isHidden": false, "visibility": "private", "vendorProducts": [], "questions": [], "createdAt": "2030-01-31T12:00:00.000Z", "updatedAt": "2030-01-31T12:00:00.000Z", "__v": 0, "id": "71040e40881f945bbd5a9a0c", "_viewerOwnsCourse": true, "_viewerHasAccess": true}, "ready": {"_id": "71040e40881f945bbd5a9a0c", "authoringSource": "native", "commercialRecordId": null, "facilityId": null, "facilityAuthorUserId": null, "facilityPaidPublicationSlot": null, "creator": "71040e40881f945bbd5a99ef", "title": "Synthetic R09 one-dollar staging fixture", "description": "Synthetic practice only.", "tags": [], "contentLabels": [], "documents": [], "mediaAssets": [], "liveSessions": [], "linkedProductIds": [], "linkedGrowIds": [], "linkedLiveIds": [], "linkedForumThreadIds": [], "forumThreadId": "", "price": 1, "priceCents": 100, "isPublished": false, "isFeatured": false, "targetAudience": "both", "students": [], "enrollments": 0, "totalRevenue": 0, "rating": 0, "ratingCount": 0, "lessons": [{"_id": "71040e40881f945bbd5a9a0d", "commercialLessonId": "", "title": "Synthetic lesson", "content": "Synthetic paid body accessible to the enrolled learner only", "videoUrl": "", "externalVideoUrl": "", "videoAssetId": "", "pdfUrl": "", "documentUrls": [], "audioUrl": "", "imageUrls": [], "viewCount": 0, "watchCount": 0, "dropoffCount": 0, "dropoffSeconds": 0, "order": 1, "id": "71040e40881f945bbd5a9a0d"}], "stripePriceId": null, "creatorStripeAccountId": null, "isDeleted": false, "archivedAt": null, "archivedBy": null, "creatorDisposition": "active", "creatorDispositionAt": null, "isHidden": false, "visibility": "private", "vendorProducts": [], "questions": [], "createdAt": "2030-01-31T12:00:00.000Z", "updatedAt": "2030-01-31T12:00:00.000Z", "__v": 0, "id": "71040e40881f945bbd5a9a0c", "_viewerOwnsCourse": true, "_viewerHasAccess": true}, "published": {"_id": "71040e40881f945bbd5a9a0c", "authoringSource": "native", "commercialRecordId": null, "facilityId": null, "facilityAuthorUserId": null, "facilityPaidPublicationSlot": null, "creator": "71040e40881f945bbd5a99ef", "title": "Synthetic R09 one-dollar staging fixture", "description": "Synthetic practice only.", "tags": [], "contentLabels": [], "documents": [], "mediaAssets": [], "liveSessions": [], "linkedProductIds": [], "linkedGrowIds": [], "linkedLiveIds": [], "linkedForumThreadIds": [], "forumThreadId": "", "price": 1, "priceCents": 100, "isPublished": true, "isFeatured": false, "targetAudience": "both", "students": [], "enrollments": 0, "totalRevenue": 0, "rating": 0, "ratingCount": 0, "lessons": [{"_id": "71040e40881f945bbd5a9a0d", "commercialLessonId": "", "title": "Synthetic lesson", "content": "Synthetic paid body accessible to the enrolled learner only", "videoUrl": "", "externalVideoUrl": "", "videoAssetId": "", "pdfUrl": "", "documentUrls": [], "audioUrl": "", "imageUrls": [], "viewCount": 0, "watchCount": 0, "dropoffCount": 0, "dropoffSeconds": 0, "order": 1, "id": "71040e40881f945bbd5a9a0d"}], "stripePriceId": null, "creatorStripeAccountId": null, "isDeleted": false, "archivedAt": null, "archivedBy": null, "creatorDisposition": "active", "creatorDispositionAt": null, "isHidden": false, "visibility": "unlisted", "vendorProducts": [], "questions": [], "createdAt": "2030-01-31T12:00:00.000Z", "updatedAt": "2030-01-31T12:00:00.000Z", "__v": 0, "id": "71040e40881f945bbd5a9a0c", "socialPreviewUrl": "https://api.growpathai.com/api/courses/71040e40881f945bbd5a9a0c/share?v=63f4952d24b42179", "_viewerOwnsCourse": true, "_viewerHasAccess": true}, "preview": {"_id": "71040e40881f945bbd5a9a0c", "id": "71040e40881f945bbd5a9a0c", "creator": "71040e40881f945bbd5a99ef", "creatorId": "71040e40881f945bbd5a99ef", "title": "Synthetic R09 one-dollar staging fixture", "description": "Synthetic practice only.", "category": null, "tags": [], "contentLabels": [], "difficulty": null, "coverImage": "", "price": 1, "priceCents": 100, "access": "paid", "isPublished": true, "isFeatured": false, "targetAudience": "both", "enrollments": 0, "rating": 0, "ratingCount": 0, "visibility": "unlisted", "lessonCount": 1, "lessons": [{"title": "Synthetic lesson", "order": 1}], "questions": [], "documents": [], "mediaAssets": [], "liveSessions": [], "linkedProductIds": [], "linkedGrowIds": [], "linkedLiveIds": [], "linkedForumThreadIds": [], "forumThreadId": "", "createdAt": "2030-01-31T12:00:00.000Z", "updatedAt": "2030-01-31T12:00:00.000Z", "socialPreviewUrl": "https://api.growpathai.com/api/courses/71040e40881f945bbd5a9a0c/share?v=63f4952d24b42179", "_viewerOwnsCourse": false, "_viewerHasAccess": false}, "returned": {"_id": "71040e40881f945bbd5a9a0c", "authoringSource": "native", "commercialRecordId": null, "facilityId": null, "facilityAuthorUserId": null, "facilityPaidPublicationSlot": null, "creator": "71040e40881f945bbd5a99ef", "title": "Synthetic R09 one-dollar staging fixture", "description": "Synthetic practice only.", "tags": [], "contentLabels": [], "documents": [], "mediaAssets": [], "liveSessions": [], "linkedProductIds": [], "linkedGrowIds": [], "linkedLiveIds": [], "linkedForumThreadIds": [], "forumThreadId": "", "price": 1, "priceCents": 100, "isPublished": false, "isFeatured": false, "targetAudience": "both", "students": [], "enrollments": 0, "totalRevenue": 0, "rating": 0, "ratingCount": 0, "lessons": [{"_id": "71040e40881f945bbd5a9a0d", "commercialLessonId": "", "title": "Synthetic lesson", "content": "Synthetic paid body accessible to the enrolled learner only", "videoUrl": "", "externalVideoUrl": "", "videoAssetId": "", "pdfUrl": "", "documentUrls": [], "audioUrl": "", "imageUrls": [], "viewCount": 0, "watchCount": 0, "dropoffCount": 0, "dropoffSeconds": 0, "order": 1, "id": "71040e40881f945bbd5a9a0d"}], "stripePriceId": null, "creatorStripeAccountId": null, "isDeleted": false, "archivedAt": null, "archivedBy": null, "creatorDisposition": "active", "creatorDispositionAt": null, "isHidden": false, "visibility": "private", "vendorProducts": [], "questions": [], "createdAt": "2030-01-31T12:00:00.000Z", "updatedAt": "2030-01-31T12:00:00.000Z", "__v": 0, "id": "71040e40881f945bbd5a9a0c", "_viewerOwnsCourse": true, "_viewerHasAccess": true}};
+    function openActual(snapshot: any, viewer: string) {
+      expect(window.location.origin).toBe("https://growpath-web-staging.onrender.com");
+      mockViewerId = viewer;
+      mockGetEnrollmentStatus.mockResolvedValue({enrolled:false});
+      mockGetCourse.mockResolvedValue(snapshot);
+      return render(<StagingBoundary><CourseDetailScreen route={{params:{id:snapshot.id}}}/></StagingBoundary>);
+    }
+    it.each([false, true])("sales closure owner reads back a published course with lost reply %s", async (lost) => {
+      const v = openActual(captured.published, String(captured.published.creator));
+      const button = await v.findByRole("button", { name: "Unpublish course" });
+      await v.findByText("Review course gift settings");
+      const closed = { ...captured.published, salesClosed: true };
+      mockUnpublishCourse.mockImplementationOnce(async () => {
+        mockGetCourse.mockResolvedValue(closed);
+        if (lost) throw new Error("Simulated lost reply");
+        return { published: true, salesClosed: true, course: closed };
+      });
+      fireEvent.press(button);
+      await v.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+      expect(v.getByText(/^Sales closed *[|]/)).toBeTruthy();
+      expect(v.queryByText(/^Free *[|]/)).toBeNull();
+      expect(mockUnpublishCourse).toHaveBeenCalledTimes(1);
+      expect(mockUnpublishCourse).toHaveBeenCalledWith(captured.published.id);
+      expect(mockGetCourse).toHaveBeenCalledTimes(2);
+      expect(v.queryByText("Review course gift settings")).toBeNull();
+      expect(v.queryByText("Unpublish Course")).toBeNull();
+      expect(v.queryByText("Creator pricing")).toBeNull();
+      expect(v.queryByText("Publish Course")).toBeNull();
+      expect(v.queryByText(/returned to a private draft/)).toBeNull();
+      expect(v.queryByText(/Unpublish this course before/)).toBeNull();
+      expect(v.queryByText("Archive draft course")).toBeNull();
+    });
+
+    it("closed Facility course preview cannot start a new paid checkout", async () => {
+      const v = openActual({
+        ...captured.preview, authoringSource: "facility_workspace",
+        facilityId: "facility-1", salesClosed: true, priceCents: 100
+      }, "b".repeat(24));
+      await v.findByText(/New sales are closed/, {}, { timeout: 7000 });
+      expect(v.getByText(/^Sales closed *[|]/)).toBeTruthy();
+      expect(v.queryByText(/^Free *[|]/)).toBeNull();
+      expect(v.queryByText("Start Checkout")).toBeNull();
+      expect(v.queryByText("Enroll")).toBeNull();
+      expect(v.queryByText("Enrolled")).toBeNull();
+      expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+    });
+    it("sales closure buyer cannot start checkout or a gift from a paid preview", async () => {
+      const v = openActual({ ...captured.preview, salesClosed: true }, "b".repeat(24));
+      await v.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+      expect(v.getByText(/^Sales closed *[|]/)).toBeTruthy();
+      expect(v.queryByText(/^Free *[|]/)).toBeNull();
+      expect(v.queryByText("Review gifting this course")).toBeNull();
+      expect(v.queryByText("Start Checkout")).toBeNull();
+      expect(v.queryByText("Enroll")).toBeNull();
+      expect(v.queryByText("Enrolled")).toBeNull();
+      expect(v.queryByText(/Synthetic paid body accessible/)).toBeNull();
+      expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+    });
+    it("sales closure at a zero price does not offer a new enrollment or gift", async () => {
+      const v = openActual({
+        ...captured.preview, salesClosed: true, price: 0, priceCents: 0, access: "paid"
+      }, "b".repeat(24));
+      await v.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+      expect(v.getByText(/^Sales closed *[|]/)).toBeTruthy();
+      expect(v.queryByText(/^Free *[|]/)).toBeNull();
+      expect(v.queryByText("Review gifting this course")).toBeNull();
+      expect(v.queryByText("Start Checkout")).toBeNull();
+      expect(v.queryByText("Enroll")).toBeNull();
+      expect(v.queryByText("Enrolled")).toBeNull();
+      expect(v.queryByText(/Synthetic paid body accessible/)).toBeNull();
+      expect(mockEnrollInCourse).not.toHaveBeenCalled();
+      expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+    });
+    it("sales closure learner can open a paid lesson without a new checkout", async () => {
+      mockViewerId = "d".repeat(24);
+      mockGetEnrollmentStatus.mockResolvedValue({ enrolled: true });
+      mockGetCourse.mockResolvedValue({
+        ...captured.preview,
+        _viewerHasAccess: true,
+        salesClosed: true,
+        lessons: captured.published.lessons
+      });
+      const v = render(<StagingBoundary><CourseDetailScreen route={{ params: { id: captured.preview.id } }} /></StagingBoundary>);
+      await v.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+      expect(v.getByText(/^Sales closed *[|]/)).toBeTruthy();
+      expect(v.queryByText(/^Free *[|]/)).toBeNull();
+      expect(v.getByText("Enrolled")).toBeTruthy();
+      expect(v.queryByText("Start Checkout")).toBeNull();
+      fireEvent.press(v.getByLabelText("Open lesson Synthetic lesson"));
+      await v.findByText(captured.published.lessons[0].content);
+      expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+    });
+    it("joined course owner can select unlisted and verify saved audience before returning to draft", async () => {
+      const v=openActual(captured.ready,String(captured.ready.creator));
+      await v.findByRole("radio",{name:"Unlisted Link"});
+      expect(v.getByRole("button",{name:"Publish Course"})).toBeDisabled();
+      fireEvent.press(v.getByRole("radio",{name:"Unlisted Link"}));
+      mockPublishCourse.mockImplementation(async () => {
+        mockGetCourse.mockResolvedValue(captured.published);
+        throw new Error("Simulated lost reply");
+      });
+      fireEvent.press(v.getByText("Publish unlisted"));
+      await v.findByText("Unlisted. Anyone with the link can open the preview.");
+      expect(mockPublishCourse).toHaveBeenCalledWith(captured.ready.id,"unlisted");
+      expect(mockPublishCourse).toHaveBeenCalledTimes(1);
+      await v.findByText("Review course gift settings");
+      expect(v.queryByText("Review gifting this course")).toBeNull();
+      mockUnpublishCourse.mockImplementation(async () => {
+        mockGetCourse.mockResolvedValue(captured.returned);
+        return {published:false,course:captured.returned};
+      });
+      fireEvent.press(v.getByText("Unpublish Course"));
+      await v.findByText("Publish Course");
+      expect(mockUnpublishCourse).toHaveBeenCalledTimes(1);
+      expect(mockUnpublishCourse).toHaveBeenCalledWith(captured.ready.id);
+      expect(v.getByRole("button",{name:"Publish Course"})).toBeDisabled();
+    });
+    it("joined course buyer sees the unlisted preview and buyer gift entry only",async()=>{
+      const v=openActual(captured.preview,"b".repeat(24));
+      await v.findByText("Review gifting this course");
+      expect(v.queryByText("Review course gift settings")).toBeNull();
+      expect(v.queryByText(/Synthetic paid body accessible/)).toBeNull();
+      expect(v.queryByText("Unpublish Course")).toBeNull();
+      expect(mockPublishCourse).not.toHaveBeenCalled();
+      expect(mockUnpublishCourse).not.toHaveBeenCalled();
+    });
     it("requires an audience before publishing and clears it after unpublish", async () => {
       const screen = mount();
       await act(async () => {});
@@ -1843,6 +1980,51 @@ describe("CourseDetailScreen learner player", () => {
     }
   );
 
+
+  it.each([false, true])("Facility sales closure reads current status once after lost reply %s", async (lost) => {
+    const course = setupFacilityRoute();
+    Object.assign(course, { visibility: "unlisted", priceCents: 100 });
+    mockFacilityUnpublish.mockImplementation(async () => {
+      const closed = { ...course, salesClosed: true, isPublished: true, permissions: {} };
+      mockFacilityGet.mockResolvedValue(closed);
+      if (lost) throw new Error("Synthetic lost reply");
+      return { published: true, salesClosed: true, course: closed };
+    });
+    const screen = render(<FacilityCoursesRoute />);
+    await openFacilityRouteLesson(screen, course.title);
+    const prior = mockFacilityGet.mock.calls.length;
+    fireEvent.press(screen.getByText("Unpublish Course"));
+    await screen.findByText(/New sales are closed/, {}, { timeout: 7000 });
+    expect(screen.getByText(/^Sales closed *[|]/)).toBeTruthy();
+    expect(screen.queryByText(/^Free *[|]/)).toBeNull();
+    expect(mockFacilityUnpublish).toHaveBeenCalledTimes(1);
+    expect(mockFacilityGet).toHaveBeenCalledTimes(prior + 1);
+    expect(screen.queryByText("Unpublish Course")).toBeNull();
+    expect(screen.queryByText("Publish Course")).toBeNull();
+    expect(screen.queryByText("Start Checkout")).toBeNull();
+    expect(screen.queryByText("Synthetic lost reply")).toBeNull();
+    expect(screen.queryByDisplayValue("Unsaved lesson note")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Open lesson Safety lesson" }));
+    expect(await screen.findByDisplayValue("Current requester note")).toBeTruthy();
+  });
+
+  it("Facility sales closure with stale permissions hides sales controls", async () => {
+    const course = setupFacilityRoute();
+    mockFacilityGet.mockResolvedValue({
+      ...course, visibility: "public", priceCents: 100, salesClosed: true,
+      permissions: { canUnpublish: true, canSetPrice: true, canEditLessons: true }
+    });
+    const screen = render(<FacilityCoursesRoute />);
+    fireEvent.press(await screen.findByText(course.title));
+    await screen.findByText(/New sales are closed/, {}, { timeout: 7000 });
+    expect(screen.getByText(/^Sales closed *[|]/)).toBeTruthy();
+    expect(screen.queryByText(/^Free *[|]/)).toBeNull();
+    expect(screen.queryByText("Unpublish Course")).toBeNull();
+    expect(screen.queryByText("Facility course pricing")).toBeNull();
+    expect(screen.queryByLabelText("Add course lesson")).toBeNull();
+    expect(mockFacilityUnpublish).not.toHaveBeenCalled();
+  });
+
   it("refreshes the Facility detail and closes its lesson after explicit unpublish", async () => {
     const course = setupFacilityRoute();
     mockFacilityUnpublish.mockImplementation(async () => {
@@ -2161,4 +2343,58 @@ describe("CourseDetailScreen learner player", () => {
     await waitFor(() => expect(mockArchiveCourse).toHaveBeenCalledWith("course-owner"));
     expect(mockReplace).toHaveBeenCalledWith("/home/personal/courses");
   });
+
+  it.each(["gift", "purchase", "waiting", "unavailable", "refunded"])(
+    "checks access and purchase evidence separately on a closed course for %s",
+    async (kind) => {
+      const purchase = kind === "purchase" || kind === "refunded";
+      const active = kind !== "refunded";
+      mockGetCourse.mockResolvedValue(
+        publishedCourse({
+          access: "paid", salesClosed: true, priceCents: 100, _viewerHasAccess: active,
+          lessons: active ? freeCourse.lessons : []
+        })
+      );
+      mockGetEnrollmentStatus.mockResolvedValue({ enrolled: active });
+      const state = kind === "purchase" ? "paid" : kind === "refunded" ? "refunded"
+        : kind === "waiting" ? "pending" : "not_started";
+      if (kind === "unavailable") {
+        mockGetCoursePaymentStatus.mockRejectedValue(new Error("Status unavailable"));
+      } else {
+        mockGetCoursePaymentStatus.mockResolvedValue({
+          enrolled: active, isEnrolled: active, paymentStatus: state,
+          checkoutStatus: purchase ? "recorded" : kind === "waiting" ? "open" : "not_started",
+          recordId: purchase ? "507f191e810c19729de86001" : null,
+          refundStatus: kind === "refunded" ? "refunded" : "none", disputeStatus: "none"
+        });
+      }
+      const screen = render(
+        <CourseDetailScreen route={{ params: { id: publicCourseId, checkout: "success" } }} />
+      );
+      await screen.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+      await waitFor(() => expect(mockGetCoursePaymentStatus).toHaveBeenCalledTimes(2));
+      if (active) {
+        expect(screen.getByText("Enrolled")).toBeTruthy();
+        expect(screen.getByLabelText("Open lesson Build the mix")).toBeTruthy();
+      }
+      if (purchase) {
+        expect(screen.getByText("Refunds and payment support")).toBeTruthy();
+      } else {
+        expect(screen.queryByText("Refunds and payment support")).toBeNull();
+      }
+      if (kind === "purchase") {
+        expect(screen.getByText(/Payment confirmed/)).toBeTruthy();
+      } else {
+        expect(screen.queryByText(/Payment confirmed|Payment submitted/)).toBeNull();
+        if (active) expect(screen.getByText(/Course access confirmed/)).toBeTruthy();
+      }
+      if (kind === "unavailable" || kind === "waiting") {
+        expect(screen.getByText("Refresh Status")).toBeTruthy();
+      }
+      expect(screen.queryByText("Start Checkout")).toBeNull();
+      expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+      expect(mockOpenCourseDispute).not.toHaveBeenCalled();
+      expect(mockRequestCourseRefund).not.toHaveBeenCalled();
+    }
+  );
 });

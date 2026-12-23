@@ -343,7 +343,8 @@ function CourseDetailSession({
     !facilityManagedCourse;
   const personalPublication =
     canManageNativeCourse && Platform.OS === "web" && entitlements.mode === "personal";
-  const chooseAudience = personalPublication && !course?.isPublished;
+  const salesClosed = course?.salesClosed === true || course?.courseSalesClosedAt != null;
+  const chooseAudience = !salesClosed && personalPublication && !course?.isPublished;
   const publishDisabled =
     saving ||
     (personalPublication && (!verifiedCourseId || verifiedCourseId !== courseId)) ||
@@ -355,26 +356,26 @@ function CourseDetailSession({
         : "Publish to public catalog"
       : "Publish Course";
   const canManageCoursePricing = facilityMode
-    ? facilityPermissions.canSetPrice === true
-    : canManageNativeCourse;
+    ? !salesClosed && facilityPermissions.canSetPrice === true
+    : canManageNativeCourse && !salesClosed;
   const canManageLessons = facilityMode
-    ? facilityPermissions.canEditLessons === true
+    ? !salesClosed && facilityPermissions.canEditLessons === true
     : canManageNativeCourse && access.canCreateCourses && !course?.isPublished;
   const canPublishManagedCourse = facilityMode
     ? course?.isPublished
-      ? facilityPermissions.canUnpublish === true
-      : facilityPermissions.canPublish === true
-    : canManageNativeCourse && access.canPublishCourses;
+      ? !salesClosed && facilityPermissions.canUnpublish === true
+      : !salesClosed && facilityPermissions.canPublish === true
+    : canManageNativeCourse && !salesClosed && access.canPublishCourses;
   const canArchiveManagedCourse = facilityMode
-    ? facilityPermissions.canArchive === true
+    ? !salesClosed && facilityPermissions.canArchive === true
     : canManageNativeCourse;
   const maxLessonsPerCourse = facilityMode
     ? (facilityWorkspace?.limits?.maxLessonsPerCourse ?? null)
     : access.maxLessonsPerCourse;
   const hasPaidPurchase =
     isPaidCourse &&
-    (enrolled ||
-      ["paid", "refunded", "disputed"].includes(normalizedPaymentStatus) ||
+    Boolean(enrollment?.recordId) &&
+    (["paid", "refunded", "disputed"].includes(normalizedPaymentStatus) ||
       refundStatus !== "none" ||
       refundRequestStatus !== "none" ||
       disputeStatus !== "none" ||
@@ -482,7 +483,7 @@ function CourseDetailSession({
             ])
           )
         );
-        return;
+        return nextCourse;
       }
       const [
         courseResponse,
@@ -596,12 +597,15 @@ function CourseDetailSession({
     void (async () => {
       const next = await refreshPaymentStatus();
       if (!mountedRef.current) return;
-      const confirmed = Boolean(next?.enrolled || next?.isEnrolled);
-      setFeedback(
-        confirmed
-          ? "Payment confirmed. This course is unlocked."
-          : "Payment submitted. Stripe confirmation is still processing; refresh status in a moment."
-      );
+      const active = next?.enrolled === true || next?.isEnrolled === true;
+      // Enrollment also covers gift recipients and previously free courses.
+      if (active && next?.recordId && next.paymentStatus === "paid") {
+        setFeedback("Payment confirmed. This course is unlocked.");
+      } else if (active) {
+        setFeedback("Course access confirmed. You can open your lessons.");
+      } else {
+        setFeedback("Course access is unconfirmed. Refresh the status before trying again.");
+      }
     })();
   }, [signedIn, checkoutResult, facilityMode, loading, refreshPaymentStatus]);
 
@@ -616,6 +620,7 @@ function CourseDetailSession({
   }
 
   async function enroll() {
+    if (salesClosed) return;
     if (!signedIn || !mountedRef.current || !loadedCourseId || facilityMode) return;
     setSaving(true);
     setFeedback("");
@@ -924,21 +929,40 @@ function CourseDetailSession({
   }
 
   async function unpublishCurrentCourse() {
-    if (!signedIn || !mountedRef.current) return;
+    if (!signedIn || !mountedRef.current || salesClosed) return;
     if (personalPublication && publishDisabled) return;
     if (!loadedCourseId || !canPublishManagedCourse) return;
     setSaving(true);
     try {
-      if (facilityMode) {
-        if (typeof facilityWorkspace?.api?.unpublish !== "function") {
-          throw new Error("Facility course unpublishing is unavailable.");
-        }
-        await facilityWorkspace.api.unpublish(loadedCourseId);
-      } else {
-        await unpublishCourse(loadedCourseId);
+      if (facilityMode && typeof facilityWorkspace?.api?.unpublish !== "function") {
+        throw new Error("Facility course unpublishing is unavailable.");
       }
-      setFeedback("Course unpublished and returned to a private draft.");
-      await load();
+      const generation = loadGeneration.current;
+      let failure;
+      try {
+        if (facilityMode) {
+          await facilityWorkspace.api.unpublish(loadedCourseId);
+        } else {
+          await unpublishCourse(loadedCourseId);
+        }
+      } catch (error) {
+        failure = error;
+      }
+      // A lost reply can follow a successful change. Read back once without resending.
+      if (!mountedRef.current || generation !== loadGeneration.current) return;
+      const fresh = await load();
+      if (!mountedRef.current || generation + 1 !== loadGeneration.current) return;
+      if (!fresh || rowId(fresh) !== loadedCourseId) {
+        setFeedback("Unable to confirm the course status. Reload before trying again.");
+      } else if (
+        fresh.salesClosed !== true &&
+        fresh.courseSalesClosedAt == null &&
+        fresh.isPublished !== false
+      ) {
+        setFeedback(
+          failure?.message || "Publication status is unchanged. Review the course before trying again."
+        );
+      }
     } catch (error) {
       setFeedback(error?.message || "Unable to unpublish course.");
     } finally {
@@ -1357,7 +1381,7 @@ function CourseDetailSession({
         />
       ) : null}
       <Text style={styles.meta}>
-        {coursePriceLabel(course, isPaidCourse)} |{" "}
+        {salesClosed ? "Sales closed" : coursePriceLabel(course, isPaidCourse)} |{" "}
         {course?.status || (course?.isPublished ? "published" : "draft")}
       </Text>
       {courseDetailImageSource(course, currentAuthorizedCoverUrl) ? (
@@ -1384,12 +1408,21 @@ function CourseDetailSession({
       ) : null}
       {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
 
+      {salesClosed ? (
+        <Text accessibilityRole="alert" style={styles.feedback}>
+          {facilityManagedCourse
+            ? "New sales are closed. Existing learners keep access."
+            : "New enrollment and gift purchases are closed. Existing learners keep access."}
+        </Text>
+      ) : null}
+
       <CourseGiftCourseEntry
         courseId={rowId(course)}
         requestedCourseId={courseId}
         mode={ownsCourse ? "creator" : "buyer"}
         eligible={Boolean(
           signedIn &&
+          !salesClosed &&
           !facilityMode &&
           !genericFacilityLearnerMode &&
           !facilityManagedCourse &&
@@ -1442,6 +1475,7 @@ function CourseDetailSession({
       ) : null}
 
       {facilityScopeMatches &&
+      !salesClosed &&
       !course?.isPublished &&
       facilityPermissions.canEditCourse === true ? (
         <View style={styles.card}>
@@ -1502,8 +1536,9 @@ function CourseDetailSession({
       {!signedIn ? (
         <View style={styles.card}>
           <Text style={styles.meta}>
-            Sign in to enroll, purchase access, and keep your course progress. Signing in
-            does not start checkout or enroll you automatically.
+            {salesClosed
+              ? "Sign in to use your existing access."
+              : "Sign in to enroll, purchase access, and keep your course progress. Signing in does not start checkout or enroll you automatically."}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -1552,7 +1587,8 @@ function CourseDetailSession({
             </Text>
           )}
         </View>
-      ) : facilityMode ? null : !workspaceOwnsCourse && !enrolled ? (
+      ) : facilityMode || (salesClosed && !enrolled) ? null : !workspaceOwnsCourse &&
+        !enrolled ? (
         <Pressable disabled={saving} onPress={enroll} style={styles.primaryBtn}>
           <Text style={styles.primaryText}>
             {saving ? "Saving..." : isPaidCourse ? "Start Checkout" : "Enroll"}
@@ -1574,7 +1610,9 @@ function CourseDetailSession({
           </Text>
           {!hasPaidPurchase ? (
             <Text style={styles.meta}>
-              No completed payment is recorded for this course.
+              {enrollment?.paymentStatus === "not_started"
+                ? "No completed payment is recorded for this course."
+                : "Refresh the status to check this payment."}
             </Text>
           ) : null}
           <Pressable
@@ -1620,7 +1658,7 @@ function CourseDetailSession({
             </Text>
           ) : null}
         </View>
-        {canManageNativeCourse && course?.isPublished ? (
+        {canManageNativeCourse && !salesClosed && course?.isPublished ? (
           <Text style={styles.meta}>
             Unpublish this course before adding or editing lessons.
           </Text>
@@ -2174,8 +2212,9 @@ function CourseDetailSession({
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Course publication</Text>
           <Text style={styles.meta}>
-            Publish when the learner experience is ready. Unpublish returns the course to
-            a private draft without deleting it.
+            {facilityMode
+              ? "Unpublish stops new sales. Courses with outstanding purchases or learner access stay published. Other courses return to private drafts."
+              : "Unpublish stops new sales. Courses with gift history, open checkouts or learners who still need access stay published. Other courses return to private drafts."}
           </Text>
           {chooseAudience ? (
             <View>

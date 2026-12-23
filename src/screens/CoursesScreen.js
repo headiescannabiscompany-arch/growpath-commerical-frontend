@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   ActivityIndicator,
@@ -278,6 +278,7 @@ function CoursesSession({
   const [err, setErr] = useState("");
   const [inviteName, setInviteName] = useState("");
   const [inviteMessage, setInviteMessage] = useState("");
+  const actionPending = useRef(false);
   const [courseActionId, setCourseActionId] = useState("");
   const [courseActionFeedback, setCourseActionFeedback] = useState("");
   const [courseActionError, setCourseActionError] = useState("");
@@ -458,7 +459,9 @@ function CoursesSession({
           : publicCleanScoped.filter(isPublishedCourse);
         let filtered = access.canSeePaidCourses
           ? publicationScoped
-          : publicationScoped.filter((course) => coursePriceLabel(course) === "Free");
+          : publicationScoped.filter(
+              (course) => course?.salesClosed !== true && coursePriceLabel(course) === "Free"
+            );
         if (
           requestedCourseId &&
           String(requestedCourseId) !== dismissedRequestedCourseId &&
@@ -555,37 +558,62 @@ function CoursesSession({
 
   const handleUnpublish = async (event, course) => {
     event?.stopPropagation?.();
-    const id = String(course?._id || course?.id || "");
-    if (!id || courseActionId) return;
+    const id = entityId(course);
+    if (!id || actionPending.current || course.salesClosed === true || course._verifyClosure) return;
+    if (facilityMode && (course.permissions?.canUnpublish !== true ||
+        typeof facilityWorkspace?.api?.unpublish !== "function")) {
+      setCourseActionError("You do not have permission to unpublish this Facility course.");
+      return;
+    }
 
+    function verifiedResult(response) {
+      const saved = response?.course ?? response;
+      if (entityId(saved) !== id || (saved?.id && String(saved.id) !== id)) return null;
+      if (facilityMode && entityId(saved.facilityId) !== facilityScopeId) return null;
+      const closed = saved.salesClosed === true || response.salesClosed === true;
+      if (closed && saved.isPublished === true && response.published !== false) return "closed";
+      if (!closed && saved.isPublished === false && response.published !== true) return "draft";
+      return null;
+    }
+
+    actionPending.current = true;
     setCourseActionId(id);
     setCourseActionFeedback("");
     setCourseActionError("");
     try {
-      if (facilityMode) {
-        if (
-          course?.permissions?.canUnpublish !== true ||
-          typeof facilityWorkspace?.api?.unpublish !== "function"
-        ) {
-          throw new Error(
-            "You do not have permission to unpublish this Facility course."
-          );
-        }
-        await facilityWorkspace.api.unpublish(id);
-      } else {
-        await unpublishCourse(id);
+      let result;
+      try {
+        const response = facilityMode
+          ? await facilityWorkspace.api.unpublish(id)
+          : await unpublishCourse(id);
+        result = verifiedResult(response);
+      } catch {
+        // The server may have committed before the response was lost.
       }
-      setCourses((current) =>
-        current.map((item) =>
-          String(item?._id || item?.id || "") === id
-            ? { ...item, isPublished: false, status: "draft" }
-            : item
-        )
-      );
-      setCourseActionFeedback("Course unpublished and removed from public discovery.");
-    } catch (error) {
-      setCourseActionError(error?.message || "Unable to unpublish course.");
+      if (!result) {
+        try {
+          const saved = facilityMode ? await facilityWorkspace.api.get(id) : await getCourse(id);
+          result = verifiedResult(saved);
+        } catch {
+          // Never repeat a write to find out whether it succeeded.
+        }
+      }
+      setCourses((current) => current.map((item) => {
+        if (entityId(item) !== id) return item;
+        if (!result) return { ...item, _verifyClosure: true };
+        return result === "closed"
+          ? { ...item, salesClosed: true, isPublished: true, status: "published" }
+          : { ...item, isPublished: false, status: "draft" };
+      }));
+      if (result === "closed") {
+        setCourseActionFeedback("Existing learners keep access. Paid gift recipients can still claim the course.");
+      } else if (result === "draft") {
+        setCourseActionFeedback("Course unpublished and removed from public discovery.");
+      } else {
+        setCourseActionError("Reload this course to verify its sales status before making another change.");
+      }
     } finally {
+      actionPending.current = false;
       setCourseActionId("");
     }
   };
@@ -821,7 +849,13 @@ function CoursesSession({
           <Text style={isPublishedCourse(item) ? styles.statusText : styles.draftText}>
             {isPublishedCourse(item) ? "Published" : "Draft"}
           </Text>
-          <Text style={styles.priceText}>{coursePriceLabel(item)}</Text>
+          <Text style={styles.priceText}>
+            {item?._verifyClosure
+              ? "Sales status unavailable"
+              : item?.salesClosed === true
+                ? "New sales are closed"
+                : coursePriceLabel(item)}
+          </Text>
           {facilityMode && isFacilityManagedCourse(item) ? (
             <Text style={styles.meta}>Facility workspace course</Text>
           ) : null}
@@ -861,6 +895,8 @@ function CoursesSession({
             ? item?.permissions?.canUnpublish === true
             : !genericFacilityLearnerMode && access.canPublishCourses) &&
           item?._viewerOwnsCourse &&
+          item?.salesClosed !== true &&
+          !item?._verifyClosure &&
           !isCommercialManagedCourse(item) &&
           (facilityMode || !isFacilityManagedCourse(item)) &&
           isPublishedCourse(item) ? (

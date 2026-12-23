@@ -6,6 +6,7 @@ import CategoryCoursesScreen from "@/screens/CategoryCoursesScreen";
 
 const mockApiRequest = jest.fn();
 const mockCategoryRead = jest.fn();
+let mockOwnerActions: { close: jest.Mock; get: jest.Mock } | null = null;
 const mockForbiddenCourseCall = jest.fn();
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
@@ -34,8 +35,8 @@ jest.mock("@/api/apiRequest", () => ({
 }));
 jest.mock("@/api/courses", () => ({
   getCategoryCourses: (...args: any[]) => mockCategoryRead(...args),
-  getCourse: (...args: any[]) => mockForbiddenCourseCall(...args),
-  unpublishCourse: (...args: any[]) => mockForbiddenCourseCall(...args)
+  getCourse: (...args: any[]) => (mockOwnerActions?.get || mockForbiddenCourseCall)(...args),
+  unpublishCourse: (...args: any[]) => (mockOwnerActions?.close || mockForbiddenCourseCall)(...args)
 }));
 jest.mock("@/entitlements", () => ({
   CAPABILITY_KEYS: {
@@ -53,6 +54,7 @@ jest.mock("@/entitlements", () => ({
     mode: mockMode,
     limits: {},
     can: (capability: string) =>
+      (mockOwnerActions !== null && capability === "PUBLISH_COURSES") ||
       capability === "COURSES_VIEW" ||
       (capability === "SEE_PAID_COURSES" && mockPaidDiscovery)
   })
@@ -128,6 +130,7 @@ const labelCases = [
 describe("R09-04T catalog price", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    mockOwnerActions = null;
     Object.assign(mockAuth, {
       isAuthed: true,
       isHydrating: false,
@@ -178,6 +181,117 @@ describe("R09-04T catalog price", () => {
     }
   });
 
+
+  it.each([0, 2400])("closed catalog course hides offer at %s cents", async (priceCents) => {
+    supply([course({ priceCents, salesClosed: true })]);
+    const screen = await settledShared();
+    expect(screen.getByText("New sales are closed")).toBeTruthy();
+    expect(screen.queryByText(/^(Free|\$24\.00)$/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Unpublish/ })).toBeNull();
+    expect(screen.getByText("Open details")).toBeTruthy();
+  });
+
+  it("closed zero-price course stays out of free-only discovery", async () => {
+    mockPaidDiscovery = false;
+    supply([course({ priceCents: 0, salesClosed: true }), course({ priceCents: 0 }, "open")]);
+    const screen = await settledShared();
+    expect(screen.queryByText("Course catalog-course")).toBeNull();
+    expect(screen.getByText("Course open")).toBeTruthy();
+    expect(screen.getAllByText("Free")).toHaveLength(1);
+  });
+
+  it.each([true, false])("closed category respects discovery permission %s", async (canSeePaid) => {
+    mockPaidDiscovery = canSeePaid;
+    supply([course({ priceCents: 0, salesClosed: true })]);
+    const screen = renderCategory();
+    fireEvent.press(await screen.findByText("Course catalog-course"));
+    expect(screen.getByText("New sales are closed")).toBeTruthy();
+    expect(screen.queryByText("Free")).toBeNull();
+    expect(mockNavigate.mock.calls).toEqual(canSeePaid ? [["Course", { id: "catalog-course" }]] : []);
+  });
+
+  it.each(["closed", "draft", "lost reply", "other course", "other Facility", "unconfirmed"])(
+    "closed Facility list action reflects the saved state after %s",
+    async (scenario) => {
+      mockMode = "facility";
+      const initial = course({
+        facilityId: "facility-synthetic", authoringSource: "facility_workspace", priceCents: 0,
+        permissions: { canUnpublish: true }
+      });
+      const closed = { ...initial, salesClosed: true, permissions: { canUnpublish: false } };
+      const saved = scenario === "draft" ? { ...initial, isPublished: false } : closed;
+      const api = {
+        list: jest.fn().mockResolvedValue({ courses: [initial], permissions: {} }),
+        get: jest.fn().mockResolvedValue(scenario === "unconfirmed" ? initial : saved),
+        unpublish: jest.fn().mockImplementation(async () => {
+          if (scenario === "lost reply" || scenario === "unconfirmed") throw new Error("Lost reply");
+          if (scenario === "other course") return { ...closed, _id: "other" };
+          if (scenario === "other Facility") return { ...closed, facilityId: "other" };
+          return saved;
+        })
+      };
+      const screen = render(<CoursesScreen facilityWorkspace={{
+        facilityId: "facility-synthetic", role: "MANAGER", api
+      }} />);
+      const button = await screen.findByLabelText("Unpublish Course catalog-course");
+      fireEvent.press(button);
+      if (scenario === "draft") {
+        await screen.findByText("Draft");
+        expect(screen.getByText(/Course unpublished/)).toBeTruthy();
+      } else if (scenario === "unconfirmed") {
+        await screen.findByText(/Reload this course to verify/);
+        expect(screen.queryByText("Draft")).toBeNull();
+        expect(screen.queryByText("New sales are closed")).toBeNull();
+      } else {
+        await screen.findByText("New sales are closed");
+        expect(screen.queryByText("Draft")).toBeNull();
+        expect(screen.queryByText("Free")).toBeNull();
+        expect(screen.queryByText(/Course unpublished/)).toBeNull();
+        expect(screen.getByText(/Existing learners keep access/)).toBeTruthy();
+      }
+      expect(screen.queryByLabelText("Unpublish Course catalog-course")).toBeNull();
+      expect(api.unpublish.mock.calls).toEqual([["catalog-course"]]);
+      expect(api.get.mock.calls).toEqual(["closed", "draft"].includes(scenario) ? [] : [["catalog-course"]]);
+      expect(mockApiRequest).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["closed", "lost reply", "draft", "wrong read"])(
+    "closed native catalog handles %s against the selected id",
+    async (scenario) => {
+      const initial = course({ creator: "catalog-reader", priceCents: 2500 });
+      const closed = { ...initial, salesClosed: true };
+      const isDraft = scenario === "draft";
+      mockOwnerActions = {
+        close: jest.fn().mockImplementation(async () => {
+          if (scenario === "lost reply" || scenario === "wrong read") throw new Error("Lost reply");
+          return { published: !isDraft, salesClosed: !isDraft,
+            course: isDraft ? { ...initial, isPublished: false } : closed };
+        }),
+        get: jest.fn().mockResolvedValue(scenario === "wrong read" ? { ...closed, _id: "another" } : closed)
+      };
+      supply([initial]);
+      const screen = render(<CoursesScreen />);
+      fireEvent.press(await screen.findByLabelText("Unpublish Course catalog-course"));
+      if (scenario === "wrong read") {
+        await screen.findByText(/Reload this course to verify/);
+        expect(screen.queryByText("New sales are closed")).toBeNull();
+      } else if (isDraft) {
+        await screen.findByText("Draft");
+        expect(screen.getByText(/Course unpublished/)).toBeTruthy();
+      } else {
+        await screen.findByText("New sales are closed");
+        expect(screen.queryByText("$25.00")).toBeNull();
+        expect(screen.getByText(/Existing learners keep access/)).toBeTruthy();
+      }
+      if (!isDraft) expect(screen.queryByText("Draft")).toBeNull();
+      expect(screen.queryByLabelText("Unpublish Course catalog-course")).toBeNull();
+      expect(mockOwnerActions.close.mock.calls).toEqual([["catalog-course"]]);
+      expect(mockOwnerActions.get.mock.calls).toEqual(
+        ["lost reply", "wrong read"].includes(scenario) ? [["catalog-course"]] : []
+      );
+    }
+  );
   it.each(labelCases)("shared card: %s", async (_name, fields, expected) => {
     supply([course(fields)]);
     const screen = await settledShared();

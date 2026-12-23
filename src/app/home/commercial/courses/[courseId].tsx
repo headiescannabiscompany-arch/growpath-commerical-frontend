@@ -1,6 +1,6 @@
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import {
@@ -212,6 +212,9 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [addingLesson, setAddingLesson] = useState(false);
+  const courseGeneration = useRef(0);
+  const unpublishPending = useRef(false);
+  const [uncertainClosure, setUncertainClosure] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [archiveConfirming, setArchiveConfirming] = useState(false);
@@ -235,6 +238,7 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
 
   const load = useCallback(async () => {
     if (!courseId) return;
+    const generation = ++courseGeneration.current;
     setLoading(true);
     setError(null);
     try {
@@ -242,17 +246,29 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
         fetchCommercialCourse(courseId),
         fetchProductLines()
       ]);
+      if (generation !== courseGeneration.current) return;
+      if (cleanId(nextCourse?.id || nextCourse?._id) !== courseId) {
+        throw new Error("Unable to verify the selected course.");
+      }
       hydrate(nextCourse);
       setProductLines(nextLines);
     } catch (err) {
-      setError(err);
+      if (generation === courseGeneration.current) setError(err);
     } finally {
-      setLoading(false);
+      if (generation === courseGeneration.current) setLoading(false);
     }
   }, [courseId, hydrate]);
 
   useEffect(() => {
+    setCourse(null);
+    setPublishing(false);
+    unpublishPending.current = false;
+    setUncertainClosure(false);
+    setMessage("");
     load();
+    return () => {
+      courseGeneration.current += 1;
+    };
   }, [load]);
 
   function paidCoursePrice() {
@@ -523,18 +539,58 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
   }
 
   async function unpublishCourse() {
-    if (!courseId) return;
+    if (
+      !courseId ||
+      cleanId(course?.id || course?._id) !== courseId ||
+      course?.status !== "published" ||
+      course.salesClosed ||
+      uncertainClosure ||
+      unpublishPending.current
+    ) return;
+    const generation = courseGeneration.current;
+    const current = () => generation === courseGeneration.current;
+    const matchesCourse = (row?: CommercialCourse | null) =>
+      cleanId(row?.id || row?._id) === courseId;
+    unpublishPending.current = true;
     setPublishing(true);
     setMessage("");
     setError(null);
     try {
-      hydrate(await unpublishCommercialCourse(courseId));
-      cancelLessonEdit();
-      setMessage("Course returned to draft. Editing is available again.");
-    } catch (err) {
-      setError(err);
+      let next: CommercialCourse | null = null;
+      try {
+        next = await unpublishCommercialCourse(courseId);
+      } catch {
+        // Recover a lost reply with a single read. Never repeat the change.
+      }
+      if (!current()) return;
+      if (
+        !matchesCourse(next) ||
+        (next?.status !== "draft" && next?.salesClosed !== true)
+      ) {
+        next = await fetchCommercialCourse(courseId);
+      }
+      if (!current()) return;
+      if (!next || !matchesCourse(next)) {
+        setUncertainClosure(true);
+        return;
+      }
+      if (next.status === "published" && next.salesClosed === true) {
+        hydrate(next);
+        cancelLessonEdit();
+      } else if (next.status === "draft" && !next.salesClosed) {
+        hydrate(next);
+        cancelLessonEdit();
+        setMessage("Course returned to draft. Editing is available again.");
+      } else {
+        setUncertainClosure(true);
+      }
+    } catch {
+      if (current()) setUncertainClosure(true);
     } finally {
-      setPublishing(false);
+      if (current()) {
+        unpublishPending.current = false;
+        setPublishing(false);
+      }
     }
   }
 
@@ -576,7 +632,8 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
     lessons
   });
   const publishBlocked = setupWarnings.some(blocksCoursePublish);
-  const coursePublished = course?.status === "published";
+  const salesClosed = course?.salesClosed === true;
+  const coursePublished = salesClosed || course?.status === "published";
   const courseBusy = saving || addingLesson || publishing || archiving;
 
   if (learnerPreview) {
@@ -691,7 +748,9 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
         courseId={course?.id || course?._id}
         requestedCourseId={courseId}
         mode="creator"
-        eligible={Boolean(course && !loading && !error && !courseBusy && !learnerPreview)}
+        eligible={Boolean(
+          course && !salesClosed && !uncertainClosure && !loading && !error && !courseBusy && !learnerPreview
+        )}
       />
 
       {learnerPreview && course ? (
@@ -754,13 +813,23 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
         <Text style={styles.cardTitle}>
           {coursePublished ? "Published Commercial Course" : "Update Commercial Course"}
         </Text>
-        {coursePublished ? (
+        {salesClosed || uncertainClosure ? (
+          <View style={styles.warningBox}>
+            <Text style={styles.warningTitle}>
+              {salesClosed ? "New sales are closed" : "Sales status unavailable"}
+            </Text>
+            <Text style={styles.warningText}>
+              {salesClosed
+                ? "Existing learners keep access. Paid gift recipients can still claim the course."
+                : "Reload this course to verify its sales status before making another change."}
+            </Text>
+          </View>
+        ) : coursePublished ? (
           <View style={styles.warningBox}>
             <Text style={styles.warningTitle}>Published content is locked</Text>
             <Text style={styles.warningText}>
-              Learners keep a stable course while it is published. Return it to draft
-              before changing course details or lessons; purchases and lesson history are
-              preserved.
+              Unpublish stops new sales. Courses with gift history, open checkouts or
+              existing learners stay published. Other courses return to draft.
             </Text>
             <Pressable
               accessibilityLabel="Unpublish commercial course"
@@ -773,7 +842,7 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
               ]}
             >
               <Text style={styles.secondaryActionText}>
-                {publishing ? "Returning to draft..." : "Unpublish Course"}
+                {publishing ? "Checking publication..." : "Unpublish Course"}
               </Text>
             </Pressable>
           </View>
@@ -1068,8 +1137,7 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
         <Text style={styles.cardTitle}>Lessons</Text>
         {coursePublished ? (
           <Text style={styles.muted}>
-            Lessons are read-only while this course is published. Unpublish the course to
-            add, edit, or remove lessons.
+            Lessons are read-only while this course is published.
           </Text>
         ) : null}
         {lessons.length ? (
