@@ -206,6 +206,9 @@ function CourseDetailSession({
   const [course, setCourse] = useState(null);
   const mountedRef = useRef(true);
   const loadGeneration = useRef(0);
+  const publishing = useRef(false);
+  const chosenAudience = useRef("");
+  const [audience, setAudience] = useState("");
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -338,6 +341,19 @@ function CourseDetailSession({
     ownsCourse &&
     !commercialManagedCourse &&
     !facilityManagedCourse;
+  const personalPublication =
+    canManageNativeCourse && Platform.OS === "web" && entitlements.mode === "personal";
+  const chooseAudience = personalPublication && !course?.isPublished;
+  const publishDisabled =
+    saving ||
+    (personalPublication && (!verifiedCourseId || verifiedCourseId !== courseId)) ||
+    (chooseAudience && (!audience || course.isPublished !== false));
+  const publishLabel =
+    chooseAudience && audience
+      ? audience === "unlisted"
+        ? "Publish unlisted"
+        : "Publish to public catalog"
+      : "Publish Course";
   const canManageCoursePricing = facilityMode
     ? facilityPermissions.canSetPrice === true
     : canManageNativeCourse;
@@ -423,6 +439,8 @@ function CourseDetailSession({
     }
     setLoading(true);
     setFeedback("");
+    chosenAudience.current = "";
+    setAudience("");
     const generation = ++loadGeneration.current;
     const isCurrent = () => mountedRef.current && generation === loadGeneration.current;
     if (facilityMode) {
@@ -486,7 +504,8 @@ function CourseDetailSession({
           : Promise.resolve(null)
       ]);
       if (!isCurrent()) return;
-      setCourse(normalizeCourse(courseResponse, null));
+      const loaded = normalizeCourse(courseResponse, null);
+      setCourse(loaded);
       setFacilityLearnerState(null);
       setEnrollment({
         ...(paymentResponse || {}),
@@ -497,6 +516,7 @@ function CourseDetailSession({
       setLearnerNotes(
         Object.fromEntries(noteRows.map((item) => [String(item.lessonId), item.note]))
       );
+      return loaded;
     } catch (error) {
       if (!isCurrent()) return;
       setCourse(null);
@@ -840,6 +860,42 @@ function CourseDetailSession({
   async function publishCurrentCourse() {
     if (!signedIn || !mountedRef.current) return;
     if (!loadedCourseId || !canPublishManagedCourse) return;
+    if (personalPublication) {
+      if (
+        !chooseAudience ||
+        publishDisabled ||
+        publishing.current ||
+        chosenAudience.current !== audience
+      )
+        return;
+      publishing.current = true;
+      setSaving(true);
+      try {
+        // A lost reply can still mean the course was published. Read it back once.
+        let failure = "";
+        try {
+          await publishCourse(verifiedCourseId, audience);
+        } catch (error) {
+          failure = error?.message || "Unable to confirm publication.";
+        }
+        if (!mountedRef.current) return;
+        const saved = await load();
+        if (!mountedRef.current || !saved) return;
+        if (rowId(saved) !== verifiedCourseId || saved.isPublished !== true) {
+          setFeedback(
+            failure || "Publication was not confirmed. Check the course before retrying."
+          );
+        } else if (saved.visibility !== audience) {
+          setFeedback(
+            "The saved audience differs from your choice. Check it before sharing."
+          );
+        }
+      } finally {
+        publishing.current = false;
+        if (mountedRef.current) setSaving(false);
+      }
+      return;
+    }
     if (facilityMode && isPaidCourse && facilityVisibility === "facilityOnly") {
       setFeedback(
         "A paid Facility course must use Public Catalog or Unlisted Link before publishing."
@@ -869,6 +925,7 @@ function CourseDetailSession({
 
   async function unpublishCurrentCourse() {
     if (!signedIn || !mountedRef.current) return;
+    if (personalPublication && publishDisabled) return;
     if (!loadedCourseId || !canPublishManagedCourse) return;
     setSaving(true);
     try {
@@ -2120,21 +2177,65 @@ function CourseDetailSession({
             Publish when the learner experience is ready. Unpublish returns the course to
             a private draft without deleting it.
           </Text>
+          {chooseAudience ? (
+            <View>
+              <Text style={styles.meta}>
+                Choose an audience. Public courses appear in the catalog. Anyone with an
+                unlisted link can open the preview. Paid lessons still require access.
+              </Text>
+              <View
+                style={styles.actions}
+                accessibilityRole="radiogroup"
+                accessibilityLabel="Course audience"
+              >
+                {["public", "unlisted"].map((value) => {
+                  const selected = audience === value;
+                  const label = value === "public" ? "Public Catalog" : "Unlisted Link";
+                  return (
+                    <Pressable
+                      key={value}
+                      disabled={saving}
+                      accessibilityRole="radio"
+                      accessibilityLabel={label}
+                      accessibilityState={{ checked: selected }}
+                      aria-checked={selected}
+                      style={selected ? styles.primaryBtn : styles.secondaryBtn}
+                      onPress={() => {
+                        if (publishing.current || !mountedRef.current) return;
+                        chosenAudience.current = value;
+                        setAudience(value);
+                      }}
+                    >
+                      <Text style={selected ? styles.primaryText : styles.secondaryText}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : personalPublication && course?.isPublished ? (
+            <Text style={styles.meta}>
+              {course.visibility === "unlisted"
+                ? "Unlisted. Anyone with the link can open the preview."
+                : course.visibility === "public"
+                  ? "Public. Listed in the catalog."
+                  : "Check the saved audience before sharing."}
+            </Text>
+          ) : null}
           <Pressable
-            disabled={saving}
+            disabled={publishDisabled}
             onPress={course?.isPublished ? unpublishCurrentCourse : publishCurrentCourse}
-            style={[styles.primaryBtn, saving && styles.disabled]}
+            style={[styles.primaryBtn, publishDisabled && styles.disabled]}
             accessibilityRole="button"
-            accessibilityLabel={
-              course?.isPublished ? "Unpublish course" : "Publish course"
-            }
+            accessibilityLabel={course?.isPublished ? "Unpublish course" : publishLabel}
           >
             <Text style={styles.primaryText}>
               {saving
                 ? "Saving..."
                 : course?.isPublished
                   ? "Unpublish Course"
-                  : "Publish Course"}
+                  : publishLabel}
             </Text>
           </Pressable>
         </View>

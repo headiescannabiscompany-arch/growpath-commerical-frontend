@@ -6,6 +6,7 @@ import {
   Alert,
   Image,
   Linking,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -762,7 +763,11 @@ export default function CreateCourseScreen({
         access: pricingMode,
         status: "draft",
         isPublished: false,
-        ...(facilityMode ? { visibility: facilityVisibility } : {}),
+        ...(facilityMode
+          ? { visibility: facilityVisibility }
+          : Platform.OS === "web" && entitlements.mode === "personal"
+            ? { visibility: "private" }
+            : {}),
         workspace: facilityMode ? "facility" : entitlements.mode || "personal",
         authoringPlan: {
           step: "draft",

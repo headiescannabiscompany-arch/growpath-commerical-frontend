@@ -1,5 +1,5 @@
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import CreateCourseScreen from "@/screens/commercial/CreateCourseScreen";
@@ -946,6 +946,32 @@ describe("CreateCourseScreen", () => {
         })
       })
     );
+  });
+
+  it("keeps a one dollar Personal website draft private", async () => {
+    const platform = Platform.OS;
+    Object.defineProperty(Platform, "OS", { value: "web", configurable: true });
+    try {
+      const screen = render(<CreateCourseScreen />);
+      fireEvent.changeText(screen.getByLabelText("Course title"), "Practice Course");
+      fireEvent.press(screen.getByLabelText("Set a paid course fee"));
+      fireEvent.changeText(screen.getByLabelText("Course price USD"), "1.00");
+      fireEvent.press(screen.getByText("Create Draft"));
+      await waitFor(() =>
+        expect(mockCreateCourse).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Practice Course",
+            isPublished: false,
+            visibility: "private",
+            priceCents: 100,
+            currency: "usd"
+          })
+        )
+      );
+      expect(mockCreateCourse).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(Platform, "OS", { value: platform, configurable: true });
+    }
   });
 
   it("creates a paid draft with a visible USD fee", async () => {

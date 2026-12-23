@@ -67,9 +67,17 @@ export function deleteLesson(lessonId) {
   });
 }
 
-export function publishCourse(id) {
+/**
+ * @param {string} id
+ * @param {string} [visibility] Omit for the original one-argument request.
+ */
+export function publishCourse(id, visibility = undefined) {
+  if (visibility !== undefined && visibility !== "public" && visibility !== "unlisted") {
+    throw new Error("Choose Public Catalog or Unlisted Link.");
+  }
   return apiRequest(apiRoutes.COURSES.PUBLISH(id), {
-    method: "PUT"
+    method: "PUT",
+    ...(visibility === undefined ? {} : { body: { visibility } })
   });
 }
 

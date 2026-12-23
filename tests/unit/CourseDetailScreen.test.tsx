@@ -1,6 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
-import { Linking, StyleSheet } from "react-native";
+import { Linking, Platform, StyleSheet } from "react-native";
 
 import CourseDetailScreen, {
   courseDetailImageSource,
@@ -1276,6 +1276,176 @@ describe("CourseDetailScreen learner player", () => {
       expect(mockOpenCourseDispute).not.toHaveBeenCalled();
     }
   );
+
+  describe("Personal web audience", () => {
+    const platform = Platform.OS;
+    let draft: any;
+    beforeEach(() => {
+      Object.defineProperty(Platform, "OS", { value: "web", configurable: true });
+      Object.assign(mockLearningAccess, {
+        canCreateCourses: true,
+        canSellPaidCourses: true,
+        canPublishCourses: true
+      });
+      draft = {
+        id: "course-owner",
+        title: "Practice Course",
+        _viewerOwnsCourse: true,
+        priceCents: 100,
+        visibility: "private",
+        isPublished: false,
+        lessons: [{ id: "lesson", title: "Practice", content: "Ready" }]
+      };
+      mockGetCourse.mockImplementation(async () => ({ course: { ...draft } }));
+      mockPublishCourse.mockImplementation(async (_id, visibility) => {
+        draft = { ...draft, isPublished: true, visibility };
+        return { published: true, course: draft };
+      });
+      mockUnpublishCourse.mockImplementation(async () => {
+        draft = { ...draft, isPublished: false, visibility: "private" };
+        return { published: false, course: draft };
+      });
+    });
+    afterEach(() => {
+      Object.defineProperty(Platform, "OS", { value: platform, configurable: true });
+    });
+    const mount = () =>
+      render(<CourseDetailScreen route={{ params: { id: "course-owner" } }} />);
+
+    it("requires an audience before publishing and clears it after unpublish", async () => {
+      const screen = mount();
+      await act(async () => {});
+      const publish = await screen.findByRole(
+        "button",
+        { name: "Publish Course" },
+        { timeout: 5000 }
+      );
+      expect(publish).toBeDisabled();
+      fireEvent.press(publish);
+      expect(mockPublishCourse).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByRole("radio", { name: "Unlisted Link" }));
+      expect(mockPublishCourse).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByText("Publish unlisted"));
+      expect(
+        await screen.findByText("Unlisted. Anyone with the link can open the preview.")
+      ).toBeTruthy();
+      expect(mockPublishCourse).toHaveBeenCalledWith("course-owner", "unlisted");
+      fireEvent.press(screen.getByText("Unpublish Course"));
+      fireEvent.press(await screen.findByText("Publish Course"));
+      expect(mockUnpublishCourse).toHaveBeenCalledWith("course-owner");
+      expect(mockPublishCourse).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the public catalog an explicit choice", async () => {
+      const screen = mount();
+      fireEvent.press(await screen.findByText("Unlisted Link"));
+      fireEvent.press(screen.getByText("Public Catalog"));
+      fireEvent.press(screen.getByText("Publish to public catalog"));
+      expect(await screen.findByText("Public. Listed in the catalog.")).toBeTruthy();
+      expect(mockPublishCourse).toHaveBeenCalledWith("course-owner", "public");
+      expect(mockPublishCourse).toHaveBeenCalledTimes(1);
+    });
+
+    it("resolves a lost reply from the saved audience without a repeat", async () => {
+      mockPublishCourse.mockImplementationOnce(async () => {
+        draft = { ...draft, isPublished: true, visibility: "unlisted" };
+        throw new Error("Lost reply");
+      });
+      const screen = mount();
+      fireEvent.press(await screen.findByText("Unlisted Link"));
+      fireEvent.press(screen.getByText("Publish unlisted"));
+      expect(
+        await screen.findByText("Unlisted. Anyone with the link can open the preview.")
+      ).toBeTruthy();
+      expect(mockPublishCourse).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("Lost reply")).toBeNull();
+    });
+
+    it("warns about a different saved audience and permits unpublish", async () => {
+      mockPublishCourse.mockImplementationOnce(async () => {
+        draft = { ...draft, isPublished: true, visibility: "public" };
+        return { published: true, course: { ...draft, visibility: "unlisted" } };
+      });
+      const screen = mount();
+      fireEvent.press(await screen.findByText("Unlisted Link"));
+      fireEvent.press(screen.getByText("Publish unlisted"));
+      expect(await screen.findByText(/saved audience differs/)).toBeTruthy();
+      expect(screen.getByText("Public. Listed in the catalog.")).toBeTruthy();
+      expect(screen.getByText("Unpublish Course")).toBeTruthy();
+      expect(mockPublishCourse).toHaveBeenCalledTimes(1);
+    });
+
+    it("withholds audience controls from a different viewer", async () => {
+      draft._viewerOwnsCourse = false;
+      draft.creator = { id: "different-author" };
+      const screen = mount();
+      expect(await screen.findByText("Practice Course")).toBeTruthy();
+      expect(screen.queryByText("Unlisted Link")).toBeNull();
+      expect(screen.queryByText("Publish Course")).toBeNull();
+      expect(mockPublishCourse).not.toHaveBeenCalled();
+    });
+
+    it("blocks a response for the wrong draft ID", async () => {
+      draft.id = "different-draft";
+      const screen = mount();
+      fireEvent.press(await screen.findByText("Unlisted Link"));
+      fireEvent.press(screen.getByText("Publish unlisted"));
+      expect(mockPublishCourse).not.toHaveBeenCalled();
+    });
+
+    it("blocks unpublish for a mismatched saved course", async () => {
+      draft = {
+        ...draft,
+        id: "different-draft",
+        isPublished: true,
+        visibility: "unlisted"
+      };
+      const screen = mount();
+      const unpublish = await screen.findByRole(
+        "button",
+        { name: "Unpublish course" },
+        { timeout: 5000 }
+      );
+      expect(unpublish).toBeDisabled();
+      fireEvent.press(unpublish);
+      expect(mockUnpublishCourse).not.toHaveBeenCalled();
+    });
+
+    it("holds a publication in flight and recovers an unchanged draft", async () => {
+      let finish!: () => void;
+      mockPublishCourse.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          })
+      );
+      const screen = mount();
+      fireEvent.press(await screen.findByText("Unlisted Link"));
+      const publish = screen.getByRole("button", { name: "Publish unlisted" });
+      fireEvent.press(publish);
+      expect(publish).toBeDisabled();
+      fireEvent.press(publish);
+      fireEvent.press(screen.getByText("Public Catalog"));
+      expect(mockPublishCourse).toHaveBeenCalledTimes(1);
+      expect(mockPublishCourse).toHaveBeenCalledWith("course-owner", "unlisted");
+      await act(async () => {
+        finish();
+      });
+      expect(await screen.findByText(/Publication was not confirmed/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Publish Course" })).toBeDisabled();
+      expect(mockPublishCourse).toHaveBeenCalledTimes(1);
+    });
+
+    it("resets a choice when changing courses", async () => {
+      const screen = mount();
+      fireEvent.press(await screen.findByText("Unlisted Link"));
+      draft = { ...draft, id: "second-draft", title: "Different Course" };
+      screen.rerender(<CourseDetailScreen route={{ params: { id: "second-draft" } }} />);
+      expect(await screen.findByText("Different Course")).toBeTruthy();
+      fireEvent.press(screen.getByText("Publish Course"));
+      expect(mockPublishCourse).not.toHaveBeenCalled();
+    });
+  });
 
   it("lets an owner update the fee, publish, and return the course to a private draft", async () => {
     Object.assign(mockLearningAccess, {
