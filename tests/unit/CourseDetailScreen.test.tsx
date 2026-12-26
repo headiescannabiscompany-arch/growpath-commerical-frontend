@@ -2597,7 +2597,7 @@ describe("CourseDetailScreen learner player", () => {
       );
       expect(screen.getByLabelText("Selected course " + publicCourseId)).toBeTruthy();
       if (source === "direct") expect(mockReadPendingCourse).not.toHaveBeenCalled();
-      else expect(mockReadPendingCourse).toHaveBeenCalledWith("course");
+      else expect(mockReadPendingCourse).toHaveBeenCalledWith("course", mockViewerId);
       expect(mockGetCoursePaymentStatus.mock.calls).toEqual(
         checkout === "success" ? [[publicCourseId], [publicCourseId]] : [[publicCourseId]]
       );

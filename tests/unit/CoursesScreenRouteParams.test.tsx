@@ -1,6 +1,6 @@
 import React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import CoursesRoute from "@/app/courses";
 import CoursesScreen from "@/screens/CoursesScreen";
@@ -217,6 +217,25 @@ describe("CoursesScreen route params", () => {
     expect(mockReplace).toHaveBeenCalledWith("/home/facility/courses");
   });
 
+  it("keeps an omitted course private to the returning buyer", async () => {
+    mockSearchParams = { checkout: "success" };
+    await rememberPendingBuyerCheckout("course", "course-1", "/courses", "course-user");
+    const page = render(<CoursesRoute />);
+    await waitFor(() => expect(page.getByText("Course detail course-1")).toBeTruthy());
+    try {
+      mockAuthState.user.id = "another-buyer";
+      await act(async () => { page.rerender(<CoursesRoute />); });
+      expect(AsyncStorage.getItem).toHaveBeenCalledTimes(1);
+      expect(Boolean(page.queryByText("Course detail course-1"))).toBe(false);
+      expect(page.getByText("Living Soil Basics")).toBeTruthy();
+      mockAuthState.user.id = "course-user";
+      page.rerender(<CoursesRoute />);
+      await waitFor(() => expect(page.getByText("Course detail course-1")).toBeTruthy());
+    } finally {
+      mockAuthState.user.id = "course-user";
+    }
+  });
+
   it("accepts the Checkout course key and recovers a stored selection when omitted", async () => {
     mockSearchParams = { checkout: "success", course: "course-1" };
     const returned = render(<CoursesRoute />);
@@ -226,7 +245,7 @@ describe("CoursesScreen route params", () => {
     returned.unmount();
 
     mockSearchParams = { checkout: "success" };
-    await rememberPendingBuyerCheckout("course", "course-1", "/courses");
+    await rememberPendingBuyerCheckout("course", "course-1", "/courses", "course-user");
     const recovered = render(<CoursesRoute />);
     await waitFor(() =>
       expect(recovered.getByLabelText("Selected course course-1")).toBeTruthy()

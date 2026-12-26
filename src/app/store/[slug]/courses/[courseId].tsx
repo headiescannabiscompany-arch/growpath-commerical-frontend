@@ -140,8 +140,6 @@ function trackCommercialClick(payload: CommercialAnalyticsEvent) {
 }
 
 export default function PublicStorefrontCourseRoute() {
-  const { palette } = useAppTheme();
-  const styles = useMemo(() => createStyles(palette), [palette]);
   const params = useLocalSearchParams<{
     slug?: string;
     courseId?: string;
@@ -149,16 +147,66 @@ export default function PublicStorefrontCourseRoute() {
     course?: string;
   }>();
   const auth = useAuth();
+  const user = auth.user as (typeof auth.user & { userId?: string }) | null;
+  const viewerId =
+    auth.isAuthed && !auth.isHydrating
+      ? [user?._id, user?.id, user?.userId].map((id) => String(id ?? "").trim()).find(Boolean) || ""
+      : "";
+  const slug = normalize(courseRoutePart(params.slug));
+  const requestedCourseId = courseRoutePart(params.courseId ?? params.course);
+  const result = normalizeCheckoutResult(params.checkout);
+  const route = JSON.stringify([slug, requestedCourseId, result]);
+  // A return link belongs to the first identified session on this route.
+  // Rotate the child on account/token changes without putting credentials in a key.
+  const [session, setSession] = useState({
+    token: auth.token, viewerId, route, generation: 0, returnOwner: viewerId ? 0 : null
+  });
+  if (session.token !== auth.token || session.viewerId !== viewerId || session.route !== route) {
+    const generation = session.generation + 1;
+    const previousOwner = session.route === route ? session.returnOwner : null;
+    setSession({
+      token: auth.token, viewerId, route, generation,
+      returnOwner: previousOwner ?? (viewerId ? generation : null)
+    });
+    return null;
+  }
+  return (
+    <StorefrontCourseSession
+      key={session.generation}
+      auth={auth}
+      viewerId={viewerId}
+      slug={slug}
+      requestedCourseId={requestedCourseId}
+      checkoutResult={
+        !auth.isHydrating &&
+        (session.returnOwner === session.generation ||
+          (session.returnOwner === null && auth.isAuthed === false))
+          ? result
+          : ""
+      }
+    />
+  );
+}
+
+function StorefrontCourseSession({
+  auth, viewerId, slug, requestedCourseId, checkoutResult
+}: {
+  auth: ReturnType<typeof useAuth>;
+  viewerId: string;
+  slug: string;
+  requestedCourseId: string;
+  checkoutResult: string;
+}) {
+  const { palette } = useAppTheme();
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const router = useRouter();
-  const slug = useMemo(() => normalize(courseRoutePart(params.slug)), [params.slug]);
-  const requestedCourseId = useMemo(
-    () => courseRoutePart(params.courseId ?? params.course),
-    [params.course, params.courseId]
-  );
-  const checkoutResult = useMemo(
-    () => normalizeCheckoutResult(params.checkout),
-    [params.checkout]
-  );
+  const live = useRef(false);
+  React.useLayoutEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -327,21 +375,24 @@ export default function PublicStorefrontCourseRoute() {
 
   const reconcileCourseCheckout = useCallback(
     async (shouldContinue?: () => boolean) => {
-      if (!id) return null;
+      const current = () => live.current && (!shouldContinue || shouldContinue());
+      if (!id || (!viewerId && !checkoutResult) || !current()) return null;
       setBusy(true);
       setCheckoutPending(true);
       setCheckoutState("pending");
       setFeedback("Checking server-confirmed payment and enrollment status...");
       try {
-        const result = await pollCourseAccessStatus(id, { shouldContinue });
-        if (shouldContinue && !shouldContinue()) return result;
+        const result = await pollCourseAccessStatus(id, { shouldContinue: current });
+        if (!current()) return result;
         setCheckoutState(result.state);
         if (result.state === "confirmed") {
-          await clearPendingBuyerCheckout("course", id).catch(() => false);
+          if (viewerId) await clearPendingBuyerCheckout("course", id, viewerId).catch(() => false);
+          if (!current()) return result;
           setCheckoutPending(false);
           setFeedback("Course access confirmed.");
         } else if (result.state === "terminal") {
-          await clearPendingBuyerCheckout("course", id).catch(() => false);
+          if (viewerId) await clearPendingBuyerCheckout("course", id, viewerId).catch(() => false);
+          if (!current()) return result;
           setCheckoutPending(false);
           setFeedback("The server reports that this checkout did not create access.");
         } else {
@@ -351,24 +402,26 @@ export default function PublicStorefrontCourseRoute() {
         }
         return result;
       } finally {
-        if (!shouldContinue || shouldContinue()) setBusy(false);
+        if (current()) setBusy(false);
       }
     },
-    [id]
+    [id, viewerId, checkoutResult]
   );
 
   useEffect(() => {
-    if (!id) return undefined;
+    if (!id || (!viewerId && !checkoutResult) || !live.current) return undefined;
     let active = true;
     void (async () => {
-      const stored = await readPendingBuyerCheckout("course").catch(() => null);
-      if (!active) return;
+      const stored = viewerId
+        ? await readPendingBuyerCheckout("course", viewerId).catch(() => null)
+        : null;
+      if (!active || !live.current) return;
       const recoveryKey = `${checkoutResult || "pending"}:${id}`;
       if (checkoutHandledRef.current === recoveryKey) return;
       if (checkoutResult === "canceled") {
         checkoutHandledRef.current = recoveryKey;
-        await clearPendingBuyerCheckout("course", id).catch(() => false);
-        if (!active) return;
+        if (viewerId) await clearPendingBuyerCheckout("course", id, viewerId).catch(() => false);
+        if (!active || !live.current) return;
         setCheckoutPending(false);
         setCheckoutState("terminal");
         setFeedback("Checkout was canceled. Course access was not changed.");
@@ -377,18 +430,18 @@ export default function PublicStorefrontCourseRoute() {
       if (checkoutResult !== "success" && stored?.itemId !== id) return;
       checkoutHandledRef.current = recoveryKey;
       setCheckoutPending(true);
-      if (checkoutResult === "success" && stored?.itemId !== id) {
-        await rememberPendingBuyerCheckout("course", id).catch(() => null);
+      if (viewerId && checkoutResult === "success" && stored?.itemId !== id) {
+        await rememberPendingBuyerCheckout("course", id, "", viewerId).catch(() => null);
       }
-      if (active) await reconcileCourseCheckout(() => active);
+      if (active && live.current) await reconcileCourseCheckout(() => active);
     })();
     return () => {
       active = false;
     };
-  }, [checkoutResult, id, reconcileCourseCheckout]);
+  }, [checkoutResult, id, reconcileCourseCheckout, viewerId]);
 
   async function startCheckout() {
-    if (!id || checkoutStartRef.current) return;
+    if (!live.current || !id || checkoutStartRef.current) return;
     if (salesClosed && checkoutPending) {
       await reconcileCourseCheckout();
       return;
@@ -402,7 +455,7 @@ export default function PublicStorefrontCourseRoute() {
       return;
     }
     if (paid && auth.isHydrating) return;
-    if (paid && !auth.isAuthed) {
+    if (paid && !viewerId) {
       const savedId = course?.id || course?._id || course?.courseId;
       const savedSlug = storefront?.slug;
       const next =
@@ -434,6 +487,7 @@ export default function PublicStorefrontCourseRoute() {
           requestedCourseId || id
         )}`
       });
+      if (!live.current) return;
       const url = checkout?.url || checkout?.checkoutUrl || checkout?.data?.url;
       if (!url) {
         setFeedback("Checkout unavailable. The backend did not return a checkout URL.");
@@ -447,18 +501,22 @@ export default function PublicStorefrontCourseRoute() {
         id,
         `/store/${encodeURIComponent(slug)}/courses/${encodeURIComponent(
           requestedCourseId || id
-        )}`
+        )}`,
+        viewerId
       ).catch(() => null);
+      if (!live.current) return;
       await openUrl(url);
+      if (!live.current) return;
       setFeedback(
         "Checkout opened. Course access remains locked until the server confirms enrollment."
       );
     } catch (err: any) {
+      if (!live.current) return;
       setFeedback(err?.message || "Unable to start course checkout.");
       Alert.alert("Checkout failed", err?.message || "Unable to start course checkout.");
     } finally {
       checkoutStartRef.current = false;
-      setBusy(false);
+      if (live.current) setBusy(false);
     }
   }
 

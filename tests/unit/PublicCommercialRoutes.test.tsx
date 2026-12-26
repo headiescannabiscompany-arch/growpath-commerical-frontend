@@ -2403,7 +2403,7 @@ describe("public commercial routes", () => {
       screen.rerender(<PublicStorefrontCourseRoute />);
       expectNoCheckout();
       expect(AsyncStorage.setItem).not.toHaveBeenCalled();
-      fireEvent.press(screen.getByRole("button", { name: "Buy storefront course" }));
+      fireEvent.press(await screen.findByRole("button", { name: "Buy storefront course" }));
 
       await waitFor(() =>
         expect(openUrlSpy).toHaveBeenCalledWith("https://checkout.example.com/course")
@@ -2413,7 +2413,7 @@ describe("public commercial routes", () => {
         returnPath: "/store/requested-store-alias/courses/using-veg-mix"
       });
       expect(AsyncStorage.setItem).toHaveBeenCalledWith(
-        "@growpath/buyer-checkout-recovery/v1/course",
+        "@growpath/buyer-checkout-recovery/v2/course/viewer-1",
         expect.any(String)
       );
       const stored = JSON.parse((AsyncStorage.setItem as jest.Mock).mock.calls[0][1]);

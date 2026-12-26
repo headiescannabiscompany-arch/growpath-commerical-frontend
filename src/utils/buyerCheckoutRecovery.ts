@@ -30,7 +30,12 @@ const STORAGE_PREFIX = "@growpath/buyer-checkout-recovery/v1";
 
 export const BUYER_CHECKOUT_RECONCILIATION_DELAYS_MS = [0, 300, 800, 1600, 2800] as const;
 
-function storageKey(kind: BuyerCheckoutKind) {
+function storageKey(kind: BuyerCheckoutKind, viewerId?: string) {
+  if (kind === "course") {
+    // The old shared course entry has no reliable owner. Never adopt it on login.
+    const owner = typeof viewerId === "string" ? viewerId.trim() : "";
+    return owner ? "@growpath/buyer-checkout-recovery/v2/course/" + encodeURIComponent(owner) : null;
+  }
   return `${STORAGE_PREFIX}/${kind}`;
 }
 
@@ -55,8 +60,11 @@ function normalizeRecord(
 export async function rememberPendingBuyerCheckout(
   kind: BuyerCheckoutKind,
   itemId: string,
-  returnPath = ""
+  returnPath = "",
+  viewerId?: string
 ): Promise<PendingBuyerCheckout> {
+  const key = storageKey(kind, viewerId);
+  if (!key) throw new Error("Course recovery requires a signed-in buyer.");
   const normalizedId = String(itemId || "").trim();
   if (!normalizedId) throw new Error("A checkout item id is required.");
   const record: PendingBuyerCheckout = {
@@ -65,14 +73,17 @@ export async function rememberPendingBuyerCheckout(
     returnPath: String(returnPath || ""),
     startedAt: new Date().toISOString()
   };
-  await AsyncStorage.setItem(storageKey(kind), JSON.stringify(record));
+  await AsyncStorage.setItem(key, JSON.stringify(record));
   return record;
 }
 
 export async function readPendingBuyerCheckout(
-  kind: BuyerCheckoutKind
+  kind: BuyerCheckoutKind,
+  viewerId?: string
 ): Promise<PendingBuyerCheckout | null> {
-  const raw = await AsyncStorage.getItem(storageKey(kind));
+  const key = storageKey(kind, viewerId);
+  if (!key) return null;
+  const raw = await AsyncStorage.getItem(key);
   if (!raw) return null;
   try {
     return normalizeRecord(JSON.parse(raw), kind);
@@ -83,13 +94,16 @@ export async function readPendingBuyerCheckout(
 
 export async function clearPendingBuyerCheckout(
   kind: BuyerCheckoutKind,
-  itemId?: string
+  itemId?: string,
+  viewerId?: string
 ): Promise<boolean> {
+  const key = storageKey(kind, viewerId);
+  if (!key) return false;
   if (itemId) {
-    const current = await readPendingBuyerCheckout(kind);
+    const current = await readPendingBuyerCheckout(kind, viewerId);
     if (!current || current.itemId !== String(itemId)) return false;
   }
-  await AsyncStorage.removeItem(storageKey(kind));
+  await AsyncStorage.removeItem(key);
   return true;
 }
 

@@ -193,11 +193,23 @@ export function isExplicitQaCourse(course) {
 export default function CoursesScreen(props = {}) {
   const auth = useAuth();
   const ent = useEntitlements();
+  const params = useLocalSearchParams();
+  const result = firstRouteParam(params?.checkout).toLowerCase();
+  const requested = firstRouteParam(params?.courseId) || firstRouteParam(params?.course);
+  const returnKey = result ? JSON.stringify([requested, result]) : "";
+  const buyer = auth.isHydrating || auth.isAuthed !== true ? "" : entityId(auth.user).trim();
+  const [origin, setOrigin] = useState({ key: returnKey, buyer });
   const [session, setSession] = useState({ token: auth.token, generation: 0 });
   if (session.token !== auth.token) {
     setSession({ token: auth.token, generation: session.generation + 1 });
     return null;
   }
+  // A mounted checkout URL must not deliver the first buyer's result to another buyer.
+  if (origin.key !== returnKey || (!origin.buyer && buyer && returnKey)) {
+    setOrigin({ key: returnKey, buyer });
+    return null;
+  }
+  const checkoutResult = buyer && origin.buyer === buyer ? result : "";
   // Do not retain an earlier viewer's catalog or selected detail across bootstrap.
   // Only a local generation, not the credential, is included in the React key.
   const scopeKey = JSON.stringify([
@@ -210,7 +222,17 @@ export default function CoursesScreen(props = {}) {
     props.facilityWorkspace?.facilityId,
     props.facilityWorkspace?.role
   ]);
-  return <CoursesSession key={scopeKey} {...props} auth={auth} ent={ent} />;
+  return (
+    <CoursesSession
+      key={scopeKey}
+      {...props}
+      auth={auth}
+      ent={ent}
+      params={params}
+      checkoutResult={checkoutResult}
+      buyer={buyer}
+    />
+  );
 }
 
 function CoursesSession({
@@ -218,17 +240,18 @@ function CoursesSession({
   onDetailVisibilityChange,
   catalogHref = "/courses",
   facilityWorkspace = null,
+  params,
+  checkoutResult,
+  buyer,
   auth,
   ent
 } = {}) {
   const router = useRouter();
-  const params = useLocalSearchParams();
   const directRequestedCourseId =
     firstRouteParam(params?.courseId) || firstRouteParam(params?.course);
   const moderationCaseId = Array.isArray(params?.moderationCaseId)
     ? params.moderationCaseId[0]
     : params?.moderationCaseId;
-  const checkoutResult = firstRouteParam(params?.checkout).toLowerCase();
   const accessReady = !auth.isHydrating && ent.ready === true;
   const { palette } = useAppTheme();
   const styles = useMemo(() => createCoursesScreenStyles(palette), [palette]);
@@ -293,14 +316,13 @@ function CoursesSession({
 
   useEffect(() => {
     let active = true;
-    if (directRequestedCourseId) {
+    if (directRequestedCourseId || !checkoutResult || !buyer) {
       setRecoveredCheckoutCourseId("");
       return () => {
         active = false;
       };
     }
-    if (!checkoutResult) return undefined;
-    void readPendingBuyerCheckout("course")
+    void readPendingBuyerCheckout("course", buyer)
       .then((record) => {
         if (active && record?.itemId) setRecoveredCheckoutCourseId(record.itemId);
       })
@@ -308,7 +330,7 @@ function CoursesSession({
     return () => {
       active = false;
     };
-  }, [checkoutResult, directRequestedCourseId]);
+  }, [checkoutResult, directRequestedCourseId, buyer]);
 
   useEffect(() => {
     onDetailVisibilityChange?.(selectedCourseMatchesScope);

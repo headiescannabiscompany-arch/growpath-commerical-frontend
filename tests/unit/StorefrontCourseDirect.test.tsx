@@ -11,6 +11,8 @@ const base = "/api/commercial/storefront/public/direct-fixture";
 const mockApiRequest = jest.fn();
 let mockClearAccess: jest.Mock | null = null;
 let mockExistingPoll: jest.Mock | null = null;
+let mockStartedCheckout: jest.Mock | null = null;
+let mockRememberCheckout: jest.Mock | null = null;
 const mockPayment = jest.fn();
 const mockAnalytics = jest.fn();
 const mockPending = jest.fn();
@@ -20,7 +22,8 @@ let mockParams: any;
 const mockAuth = {
   isAuthed: false,
   isHydrating: false,
-  user: Object.freeze({ id: "synthetic", plan: "free", aiTokens: 37 })
+  token: "" as string,
+  user: Object.freeze({ id: "64f000000000000000000411", plan: "free", aiTokens: 37 })
 };
 let store: any;
 let preview: any;
@@ -32,7 +35,7 @@ jest.mock("@/api/apiRequest", () => ({
 }));
 jest.mock("@/api/coursePayments", () => ({
   pollCourseAccessStatus: (...args: any[]) => (mockExistingPoll || mockPayment)(...args),
-  startCourseCheckout: (...args: any[]) => mockPayment(...args)
+  startCourseCheckout: (...args: any[]) => (mockStartedCheckout || mockPayment)(...args)
 }));
 jest.mock("@/api/commercialAnalytics", () => ({
   recordCommercialAnalyticsEvent: (...args: any[]) => mockAnalytics(...args)
@@ -43,7 +46,7 @@ jest.mock("@/auth/AuthContext", () => ({
 }));
 jest.mock("@/utils/buyerCheckoutRecovery", () => ({
   readPendingBuyerCheckout: (...args: any[]) => mockPending(...args),
-  rememberPendingBuyerCheckout: (...args: any[]) => mockWrite(...args),
+  rememberPendingBuyerCheckout: (...args: any[]) => (mockRememberCheckout || mockWrite)(...args),
   clearPendingBuyerCheckout: (...args: any[]) => (mockClearAccess || mockWrite)(...args)
 }));
 jest.mock("expo-router", () => {
@@ -276,6 +279,7 @@ describe("R09-04V direct course landing", () => {
         store.courses = [{ ...preview, visibility: "public" }];
       }
       mockAuth.isAuthed = kind === "signed in";
+      mockAuth.token = mockAuth.isAuthed ? "session-one" : "";
       try {
         const screen = render(<Page />);
         await loaded(screen);
@@ -287,12 +291,15 @@ describe("R09-04V direct course landing", () => {
         expect(mockPush).not.toHaveBeenCalled();
       } finally {
         mockAuth.isAuthed = false;
+        mockAuth.token = "";
       }
     }
   );
 
   test("closed storefront course keeps checking an earlier pending payment after a price change", async () => {
     Object.assign(preview, { salesClosed: true, access: "free", priceCents: 0, price: 0 });
+    mockAuth.isAuthed = true;
+    mockAuth.token = "session-one";
     mockPending.mockResolvedValue({ itemId: ID });
     mockExistingPoll = jest.fn().mockResolvedValue({ state: "pending" });
     try {
@@ -302,8 +309,11 @@ describe("R09-04V direct course landing", () => {
       fireEvent.press(screen.getByLabelText("Check storefront course payment status"));
       await waitFor(() => expect(mockExistingPoll).toHaveBeenCalledTimes(2));
       expect(mockExistingPoll.mock.calls.map(([id]) => id)).toEqual([ID, ID]);
+      expect(mockPending).toHaveBeenCalledWith("course", mockAuth.user.id);
       expect(openUrl).not.toHaveBeenCalled();
     } finally {
+      mockAuth.isAuthed = false;
+      mockAuth.token = "";
       mockExistingPoll = null;
     }
   });
@@ -349,6 +359,8 @@ describe("R09-04V direct course landing", () => {
 
   test("confirms only access when a storefront enrollment has no purchase", async () => {
     Object.assign(preview, { salesClosed: true, access: "paid", priceCents: 100 });
+    mockAuth.isAuthed = true;
+    mockAuth.token = "session-one";
     mockPending.mockResolvedValue({ itemId: ID });
     mockExistingPoll = jest.fn().mockResolvedValue({
       state: "confirmed", snapshot: { enrolled: true, recordId: null, paymentStatus: "not_started" }
@@ -361,11 +373,114 @@ describe("R09-04V direct course landing", () => {
       expect(screen.getByText("Course access confirmed.")).toBeTruthy();
       expect(screen.queryByLabelText("Buy storefront course")).toBeNull();
       expect(mockClearAccess).toHaveBeenCalledTimes(1);
-      expect(mockClearAccess).toHaveBeenCalledWith("course", ID);
+      expect(mockClearAccess).toHaveBeenCalledWith("course", ID, mockAuth.user.id);
       expect(openUrl).not.toHaveBeenCalled();
     } finally {
+      mockAuth.isAuthed = false;
+      mockAuth.token = "";
       mockExistingPoll = null;
       mockClearAccess = null;
     }
+  });
+
+  describe("storefront checkout session", () => {
+    const owner = mockAuth.user;
+    const other = "64f000000000000000000412";
+    const checkout = { url: "https://synthetic.invalid/checkout" };
+
+    beforeEach(() => {
+      Object.assign(mockAuth, { isAuthed: true, token: "session-one" });
+    });
+    afterEach(() => {
+      Object.assign(mockAuth, { isAuthed: false, isHydrating: false, token: "", user: owner });
+      mockStartedCheckout = null;
+      mockRememberCheckout = null;
+      mockExistingPoll = null;
+      mockClearAccess = null;
+    });
+
+    test.each(["request", "storage"])(
+      "drops a late checkout after the account changes during %s",
+      async (stage) => {
+        const late = deferred();
+        mockStartedCheckout = jest.fn().mockResolvedValue(checkout);
+        mockRememberCheckout = jest.fn().mockResolvedValue(null);
+        if (stage === "request") mockStartedCheckout.mockReturnValueOnce(late.promise);
+        else mockRememberCheckout.mockReturnValueOnce(late.promise);
+        const screen = render(<Page />);
+        fireEvent.press(await screen.findByLabelText("Buy storefront course", {}, { timeout: 7000 }));
+        await waitFor(() => expect(mockStartedCheckout).toHaveBeenCalledTimes(1));
+        if (stage === "storage") {
+          await waitFor(() => expect(mockRememberCheckout).toHaveBeenCalledWith(
+            "course", ID, "/store/direct-fixture/courses/" + ID, owner.id
+          ));
+        }
+        Object.assign(mockAuth, { user: { ...owner, _id: " " + other + " " } });
+        screen.rerender(<Page />);
+        await waitFor(() => expect(mockPending).toHaveBeenCalledWith("course", other));
+        await act(async () => {
+          late.resolve(stage === "request" ? checkout : null);
+          await late.promise;
+        });
+        expect(mockRememberCheckout).toHaveBeenCalledTimes(stage === "storage" ? 1 : 0);
+        expect(mockStartedCheckout).toHaveBeenCalledTimes(1);
+        expect(openUrl).not.toHaveBeenCalled();
+        expect(screen.queryByText(/Checkout opened|Checkout status pending/)).toBeNull();
+        expect(screen.getByLabelText("Buy storefront course")).toBeTruthy();
+      }
+    );
+
+    test("stops a manual status poll on token replacement", async () => {
+      const late = deferred();
+      mockPending.mockResolvedValueOnce({ itemId: ID });
+      mockExistingPoll = jest.fn()
+        .mockResolvedValueOnce({ state: "pending" })
+        .mockReturnValueOnce(late.promise);
+      mockClearAccess = jest.fn().mockResolvedValue(true);
+      const screen = render(<Page />);
+      await screen.findByText(/Enrollment is still awaiting server confirmation/, {}, { timeout: 7000 });
+      fireEvent.press(screen.getByLabelText("Check storefront course payment status"));
+      await waitFor(() => expect(mockExistingPoll).toHaveBeenCalledTimes(2));
+      const current = mockExistingPoll.mock.calls[1][1].shouldContinue;
+      expect(current()).toBe(true);
+      mockAuth.token = "session-two";
+      screen.rerender(<Page />);
+      await screen.findByLabelText("Buy storefront course");
+      expect(current()).toBe(false);
+      await act(async () => {
+        late.resolve({ state: "confirmed" });
+        await late.promise;
+      });
+      expect(mockClearAccess).not.toHaveBeenCalled();
+      expect(screen.queryByText("Course access confirmed.")).toBeNull();
+      expect(screen.getByLabelText("Buy storefront course")).toBeTruthy();
+      expect(mockExistingPoll).toHaveBeenCalledTimes(2);
+    });
+
+    test("does not replay a hydrated checkout return for another viewer", async () => {
+      mockParams.checkout = "success";
+      mockAuth.isHydrating = true;
+      mockRememberCheckout = jest.fn().mockResolvedValue(null);
+      mockClearAccess = jest.fn().mockResolvedValue(true);
+      mockExistingPoll = jest.fn().mockResolvedValue({ state: "confirmed" });
+      const screen = render(<Page />);
+      await loaded(screen);
+      expect(mockPending).not.toHaveBeenCalled();
+      expect(mockRememberCheckout).not.toHaveBeenCalled();
+      mockAuth.isHydrating = false;
+      screen.rerender(<Page />);
+      await screen.findByText("Course access confirmed.", {}, { timeout: 7000 });
+      expect(mockRememberCheckout).toHaveBeenCalledWith("course", ID, "", owner.id);
+      expect(mockClearAccess).toHaveBeenCalledWith("course", ID, owner.id);
+      Object.assign(mockAuth, { user: { userId: other }, token: "session-two" });
+      screen.rerender(<Page />);
+      await waitFor(() => expect(mockPending).toHaveBeenCalledWith("course", other));
+      expect(mockExistingPoll).toHaveBeenCalledTimes(1);
+      expect(mockClearAccess).toHaveBeenCalledTimes(1);
+      expect(mockRememberCheckout).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/Course access confirmed|Enrollment confirmed/)).toBeNull();
+      expect(screen.getByLabelText("Buy storefront course")).toBeTruthy();
+      expect(openUrl).not.toHaveBeenCalled();
+    });
   });
 });
