@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "website-personal-plant-lifecycle",
+        title: "Record plant lifecycle actions in Personal Grows",
+        date: "December 26, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, open an active plant in Personal Grows to record Manicure / partial harvest, Whole-plant harvest or Plant destruction. Manicure records material removed while the plant keeps growing. Whole-plant harvest and destruction end the plant’s active lifecycle after you confirm. Choose View history on the plant to see earlier activities, including any weights and notes you saved. Ordinary Journal entries remain separate."
+      },
+      {
         id: "website-personal-local-task-dates",
         title: "Keep new Personal tasks on the day you choose",
         date: "December 26, 2026",
@@ -950,14 +958,6 @@ export const PUBLIC_UPDATE_SECTIONS = [
         dateLabel: "Development reviewed",
         summary:
           "We’re testing two questions in Personal Assistant. How much did I harvest from one particular plant? How did a measurement change between two lab samples? The first uses harvests for a named plant. The second uses a pasted spreadsheet table and flags values reported as “less than” when the exact change is unknown."
-      },
-      {
-        id: "website-personal-plant-lifecycle",
-        title: "Record a partial harvest, whole-plant harvest or plant destruction",
-        date: "December 21, 2026",
-        dateLabel: "Development reviewed",
-        summary:
-          "We’re testing three actions in Personal Grows. A partial harvest keeps the plant active. A whole-plant harvest or destruction ends its active life after you confirm. In each case, you can still see the plant’s history. These changes are not released."
       },
       {
         id: "facility-records-manual-exports",
