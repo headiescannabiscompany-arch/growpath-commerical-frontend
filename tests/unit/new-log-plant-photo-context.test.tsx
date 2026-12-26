@@ -374,6 +374,161 @@ describe("NewLogScreen plant/photo context", () => {
       form.unmount();
     }
 
+    const actionLink = "Manage selected plant lifecycle";
+
+    function retainWholeGrowConflict() {
+      const key = "personal-journal-text-queue-v2:" +
+        JSON.stringify(["https://synthetic-journal.invalid", mockJournalAccount, olive.growId]);
+      const stored = JSON.stringify([{
+        title: "Earlier check", notes: "Unmatched whole grow text", date: "2026-03-06",
+        logType: "feed", saveKey: "00000000-0000-4000-8000-000000000012",
+        attempted: true, logId: "a".repeat(24), status: "failed", failure: "refused"
+      }]);
+      mockDeviceStorage.set(key, stored);
+      return () => {
+        expect(mockDeviceStorage.get(key)).toBe(stored);
+        expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+        expect(mockCheckSave).not.toHaveBeenCalled();
+      };
+    }
+
+    function captureAction(screen: TestScreen): () => void {
+      let node: any = screen.getByText(actionLink);
+      while (node && typeof node.props.onPress !== "function") node = node.parent;
+      if (!node) throw new Error("Missing plant action");
+      return node.props.onPress;
+    }
+
+    it("preserves a whole-grow queue conflict when opening a verified plant and returning", async () => {
+      const unchanged = retainWholeGrowConflict();
+      const form = render(<NewLogScreen />);
+      await form.findByText(/Unmatched whole grow text/);
+      expect(form.getByLabelText("Log notes").props.value).toBe("");
+      fireEvent.press(await form.findByText(actionLink));
+      expect(mockPush).toHaveBeenCalledTimes(1);
+      expect(mockPush).toHaveBeenCalledWith("/home/personal/grows/grow-1/plants?plantId=plant-olive-1");
+      form.unmount();
+      mockSearchParams = mint;
+      const other = render(<NewLogScreen />);
+      await other.findByLabelText("Run tool for Mint");
+      expect((await other.findByText(/Unmatched whole grow text/)).props.selectable).toBe(true);
+      unchanged();
+    });
+
+    it("keeps the queued conflict separate from a plant draft through reopen", async () => {
+      await storeOlive();
+      const unchanged = retainWholeGrowConflict();
+      const form = render(<NewLogScreen />);
+      await form.findByText(/Unmatched whole grow text/);
+      fireEvent.press(await form.findByText("Reopen text draft"));
+      expect(form.getByLabelText("Log notes").props.value).toBe("Only the olive");
+      expect(form.queryByText(actionLink)).toBeNull();
+      expect(form.getByText(/Unmatched whole grow text/).props.selectable).toBe(true);
+      expect(mockPush).not.toHaveBeenCalled();
+      unchanged();
+    });
+
+    it("ignores a retained plant action after typing beside a queued conflict", async () => {
+      const unchanged = retainWholeGrowConflict();
+      const form = render(<NewLogScreen />);
+      await form.findByText(/Unmatched whole grow text/);
+      await form.findByText(actionLink);
+      const press = captureAction(form);
+      fireEvent.changeText(form.getByLabelText("Log notes"), "Unsaved plant note");
+      expect(form.queryByText(actionLink)).toBeNull();
+      act(() => { press(); });
+      expect(form.getByLabelText("Log notes").props.value).toBe("Unsaved plant note");
+      unchanged();
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("ignores a retained plant action after switching the selected plant", async () => {
+      const form = render(<NewLogScreen />);
+      await form.findByText(actionLink);
+      const press = captureAction(form);
+      mockSearchParams = mint;
+      form.rerender(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Mint");
+      act(() => { press(); });
+      expect(mockPush).not.toHaveBeenCalled();
+      fireEvent.press(await form.findByText(actionLink));
+      expect(mockPush).toHaveBeenCalledTimes(1);
+      expect(mockPush).toHaveBeenCalledWith("/home/personal/grows/grow-1/plants?plantId=plant-mint-2");
+    });
+
+    it("expires the prior plant action when the verified Journal session changes", async () => {
+      const form = render(<NewLogScreen />);
+      await form.findByText(actionLink);
+      const previous = captureAction(form);
+      mockJournalBearer = "replacement-owner-token";
+      form.rerender(<NewLogScreen />);
+      await form.findByText(actionLink);
+      act(() => { previous(); });
+      expect(mockPush).not.toHaveBeenCalled();
+      const current = captureAction(form);
+      form.unmount();
+      act(() => { current(); });
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("requires a verified account before showing the plant action link", async () => {
+      mockVerifiedJournalSession = false;
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      expect(form.queryByText(actionLink)).toBeNull();
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("keeps the plant action link closed while reading a saved draft", async () => {
+      let release!: () => void;
+      const pending = new Promise<null>((resolve) => {
+        release = () => resolve(null);
+      });
+      mockDeviceRead.mockImplementation(async (key: string) =>
+        key.startsWith("personal-journal-device-v2:") ? pending : null
+      );
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      expect(mockDeviceRead).toHaveBeenCalledWith(expect.stringMatching(/^personal-journal-device-v2:/));
+      const early = Boolean(form.queryByText(actionLink));
+      await act(async () => release());
+      await form.findByText(actionLink);
+      expect(early).toBe(false);
+    });
+
+    it("keeps a stored draft available before plant actions", async () => {
+      await storeOlive();
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      await form.findByText("Reopen text draft");
+      expect(form.queryByText(actionLink)).toBeNull();
+      await fireEvent.press(form.getByText("Reopen text draft"));
+      expect(form.getByLabelText("Log notes").props.value).toBe("Only the olive");
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    });
+
+    it("keeps plant actions closed when draft storage fails", async () => {
+      mockDeviceRead.mockImplementation(async (key: string) => {
+        if (key.startsWith("personal-journal-device-v2:")) throw new Error("unavailable");
+        return null;
+      });
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      await form.findByText(/read the text draft on this device/);
+      expect(form.queryByText(actionLink)).toBeNull();
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("opens only the verified selected plant from an empty Journal", async () => {
+      const form = await render(<NewLogScreen />);
+      await form.findByLabelText("Run tool for Olive");
+      await fireEvent.press(await form.findByText(actionLink));
+      expect(mockPush).toHaveBeenCalledTimes(1);
+      expect(mockPush).toHaveBeenCalledWith("/home/personal/grows/grow-1/plants?plantId=plant-olive-1");
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+    });
+
     async function expectOlive(form: TestScreen) {
       expect(mockCreatePersonalLog).not.toHaveBeenCalled();
       await pressCreateLog(form);

@@ -167,8 +167,78 @@ export type PersonalPlant = Plant & {
   stage?: string;
   medium?: string;
   status?: string;
+  isActive?: boolean;
+  lifecycleStatus?: "active" | "harvested" | "destroyed" | "inactive";
+  lifecycleEvents?: PersonalPlantLifecycleEvent[];
+  terminalAt?: string | null;
   updatedAt?: string;
 };
+
+export type PersonalPlantLifecycleKind = "destruction" | "manicure" | "harvest";
+export type PersonalPlantLifecycleWeight = { value: number; unit: "g" | "kg" | "oz" | "lb" };
+export type PersonalPlantLifecycleEvent = {
+  operationId: string;
+  kind: PersonalPlantLifecycleKind;
+  occurredAt: string;
+  recordedAt: string;
+  reason: string;
+  notes: string;
+  weight: PersonalPlantLifecycleWeight | null;
+};
+export type PersonalPlantLifecycleInput = {
+  growId: string;
+  operationId: string;
+  kind: PersonalPlantLifecycleKind;
+  occurredAt: string;
+  confirmTerminal?: true;
+  reason?: string;
+  notes?: string;
+  weight?: PersonalPlantLifecycleWeight;
+};
+
+export function personalPlantRecordId(plant: PersonalPlant) {
+  const canonical = (plant as PersonalPlant & { _id?: string })._id;
+  if (canonical && plant.id && canonical !== plant.id) return "";
+  return String(canonical || plant.id || "");
+}
+
+export function hasVerifiedPersonalPlantLifecycleState(plant: PersonalPlant) {
+  const status = plant.lifecycleStatus;
+  return status === "active" ? plant.isActive === true :
+    (status === "harvested" || status === "destroyed" || status === "inactive") && plant.isActive === false;
+}
+
+function matchesLifecycleEvent(event: PersonalPlantLifecycleEvent, input: PersonalPlantLifecycleInput) {
+  return Boolean(event && event.operationId === input.operationId && event.kind === input.kind &&
+    Date.parse(event.occurredAt) === Date.parse(input.occurredAt) &&
+    Number.isFinite(Date.parse(event.recordedAt)) &&
+    event.reason === (input.reason || "") && event.notes === (input.notes || "") &&
+    (input.weight ? event.weight?.value === input.weight.value && event.weight?.unit === input.weight.unit : event.weight === null));
+}
+
+export function hasSavedPersonalPlantLifecycle(
+  plant: PersonalPlant, plantId: string, input: PersonalPlantLifecycleInput
+) {
+  const status = plant.lifecycleStatus;
+  const expectedTerminal = input.kind === "harvest" ? "harvested" : "destroyed";
+  return Boolean(personalPlantRecordId(plant) === plantId && plant.growId === input.growId && hasVerifiedPersonalPlantLifecycleState(plant) &&
+    (input.kind === "manicure" || (status === expectedTerminal && Date.parse(plant.terminalAt || "") === Date.parse(input.occurredAt))) &&
+    Array.isArray(plant.lifecycleEvents) && plant.lifecycleEvents.some(event => matchesLifecycleEvent(event, input)));
+}
+
+export async function savePersonalPlantLifecycle(plantId: string, input: PersonalPlantLifecycleInput) {
+  const response = await apiRequest<{
+    success: boolean;
+    plant: PersonalPlant;
+    event: PersonalPlantLifecycleEvent;
+    replayed: boolean;
+  }>(`/api/personal/plants/${encodeURIComponent(plantId)}/lifecycle`, { method: "POST", body: input });
+  if (response?.success !== true || typeof response.replayed !== "boolean" || !response.plant ||
+      !matchesLifecycleEvent(response.event, input) || !hasSavedPersonalPlantLifecycle(response.plant, plantId, input)) {
+    throw new Error("Could not confirm the saved plant activity. Check the plant before retrying.");
+  }
+  return response.plant;
+}
 
 function normalizePersonalPlants(response: any): PersonalPlant[] {
   const rows = Array.isArray(response)

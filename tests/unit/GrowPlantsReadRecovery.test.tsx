@@ -70,6 +70,25 @@ describe("Grow Plants read recovery", () => {
     expect(mockCreateWorkspacePlant).not.toHaveBeenCalled();
   });
 
+  it("offers lifecycle actions only to a verified plant in the current Personal grow", async () => {
+    mockListWorkspacePlants.mockResolvedValue([
+      { ...savedPlant, growId: "grow-1", lifecycleStatus: "active", isActive: true },
+      { id: "other-plant", name: "Other grow", growId: "grow-2", lifecycleStatus: "active", isActive: true }
+    ]);
+    const personal = await render(<GrowPlantsScreen />);
+    const manage = await personal.findByRole("button", { name: "Manage lifecycle for Saved blueberry" });
+    expect(personal.queryByRole("button", { name: "Manage lifecycle for Other grow" })).toBeNull();
+    expect(personal.getByLabelText("Record activity for Saved blueberry")).toBeTruthy();
+    await fireEvent.press(manage);
+    expect(personal.getByRole("button", { name: "Manicure / partial harvest" })).toBeTruthy();
+    expect(personal.getByRole("button", { name: "Whole-plant harvest" })).toBeTruthy();
+    expect(personal.getByRole("button", { name: "Plant destruction" })).toBeTruthy();
+    await personal.unmount();
+    const commercial = await render(<GrowPlantsScreen workspace="commercial" />);
+    await commercial.findByText("Saved blueberry");
+    expect(commercial.queryByRole("button", { name: "Manage lifecycle for Saved blueberry" })).toBeNull();
+  });
+
   it("keeps plant actions and empty copy out of a failed read and retries the same grow", async () => {
     let rejectRead!: (error: Error) => void;
     mockListWorkspacePlants.mockReturnValueOnce(new Promise((_, reject) => {

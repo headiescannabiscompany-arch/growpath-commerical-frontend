@@ -3,6 +3,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Link, useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +21,7 @@ import { coerceParam, getRowId } from "@/features/grows/routeUtils";
 import PersonalFeedPlacement from "@/components/feed/PersonalFeedPlacement";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
+import PersonalPlantLifecycleActions from "@/features/personal/plants/PersonalPlantLifecycleActions";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import {
@@ -38,10 +40,12 @@ type SaveReview = "idle" | "unconfirmed" | "checking" | "checked";
 function GrowPlantsContent({
   workspace,
   growId,
+  accountId,
   routePlantId
 }: {
   workspace: GrowWorkspace;
   growId: string;
+  accountId: string;
   routePlantId: string;
 }) {
   const { palette } = useAppTheme();
@@ -104,6 +108,44 @@ function GrowPlantsContent({
         current = false;
       };
     }, [attempt, growId, workspace])
+  );
+
+  // The nested web route can keep plantId in navigation state but omit it
+  // from the URL. Preserve the selected card across reload without navigating.
+  useFocusEffect(
+    useCallback(() => {
+      if (
+        Platform.OS !== "web" ||
+        typeof window === "undefined" ||
+        workspace !== "personal" ||
+        !accountId ||
+        !/^[a-f0-9]{24}$/i.test(growId) ||
+        !/^[a-f0-9]{24}$/i.test(routePlantId) ||
+        read.status !== "ready" ||
+        !read.plants.some(
+          (plant) => plant.growId === growId && getRowId(plant) === routePlantId
+        )
+      ) {
+        return;
+      }
+
+      try {
+        const url = new URL(window.location.href);
+        const growIds = url.searchParams.getAll("growId");
+        if (
+          url.pathname !== `/home/personal/grows/${growId}/plants` ||
+          url.searchParams.has("plantId") ||
+          growIds.length > 1 ||
+          (growIds.length === 1 && growIds[0] !== growId)
+        ) {
+          return;
+        }
+        url.searchParams.set("plantId", routePlantId);
+        window.history.replaceState(window.history.state, "", url.href);
+      } catch {
+        // A restricted browser can still display the selected plant.
+      }
+    }, [accountId, growId, read, routePlantId, workspace])
   );
 
   async function matchCropProfile() {
@@ -631,6 +673,20 @@ function GrowPlantsContent({
                   </Pressable>
                 </Link>
               </View>
+              {workspace === "personal" && accountId && currentPlantId && plant.growId === growId ? (
+                <PersonalPlantLifecycleActions
+                  accountId={accountId}
+                  growId={growId}
+                  plant={plant}
+                  onVerifiedPlant={(saved) => {
+                    if (saved.growId !== growId || getRowId(saved) !== currentPlantId) return;
+                    setRead((current) => current.status === "ready" ? {
+                      status: "ready",
+                      plants: current.plants.map((row) => getRowId(row) === currentPlantId ? saved : row)
+                    } : current);
+                  }}
+                />
+              ) : null}
             </View>
           );
         })
@@ -669,6 +725,7 @@ export default function GrowPlantsScreen({
         key={JSON.stringify([user?.id, workspace, growId])}
         workspace={workspace}
         growId={growId}
+        accountId={user?.id || ""}
         routePlantId={coerceParam(rawPlantId)}
       />
     </ScreenBoundary>
