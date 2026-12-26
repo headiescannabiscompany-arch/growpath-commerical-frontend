@@ -200,10 +200,46 @@ export function isCanonicalLegacyCancelReturn(rawBrowserPath?: unknown): boolean
   return rawBrowserPath === undefined || rawBrowserPath === GIFT_CHECKOUT_CANCEL_PATH;
 }
 
+// A product payment return is for login only. Never resume Buy or signup from it.
+function parsePaymentStatusReturn(value: unknown): string {
+  if (typeof value !== "string" || value !== value.trim()) return "";
+  const match =
+    /^\/store\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/products\/([a-f0-9]{24}))?\?checkout=success&product=([a-f0-9]{24})$/.exec(
+      value
+    );
+  return match && (!match[1] || match[1] === match[2]) ? value : "";
+}
+
+export function paymentStatusLoginPath(
+  params: Record<string, unknown>,
+  savedSlug: unknown,
+  savedProductId: unknown,
+  detail: boolean
+): string {
+  const allowed = detail
+    ? ["slug", "productId", "checkout", "product"]
+    : ["slug", "checkout", "product"];
+  if (
+    Object.keys(params).some((key) => !allowed.includes(key)) ||
+    params.checkout !== "success" ||
+    typeof savedSlug !== "string" ||
+    params.slug !== savedSlug ||
+    typeof savedProductId !== "string" ||
+    params.product !== savedProductId ||
+    (detail && params.productId !== savedProductId)
+  ) {
+    return "";
+  }
+  const base = detail ? `/store/${savedSlug}/products/${savedProductId}` : `/store/${savedSlug}`;
+  const next = parsePaymentStatusReturn(`${base}?checkout=success&product=${savedProductId}`);
+  return next ? safeLoginPath(undefined, next) : "";
+}
+
 export function parseSafeLoginReturnPath(value: unknown): string {
   return (
     courseGiftReturnPath(value) ||
     parsePublicTimelineReturnPath(value) ||
+    parsePaymentStatusReturn(value) ||
     parsePublicProductReturnPath(value) ||
     parsePublicCourseReturnPath(value) ||
     parseVideoLoginReturnPath(value) ||

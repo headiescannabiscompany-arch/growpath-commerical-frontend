@@ -12,13 +12,14 @@ import {
 } from "react-native";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 
-import { checkoutProduct, getProductPurchaseStatus } from "@/api/products";
+import { checkoutProduct } from "@/api/products";
 import { fetchPublicStorefront } from "@/api/storefront";
 import {
   recordCommercialAnalyticsEvent,
   type CommercialAnalyticsEvent
 } from "@/api/commercialAnalytics";
 import { useAuth } from "@/auth/AuthContext";
+import { useStorefrontCheckoutReturn } from "@/hooks/useStorefrontCheckoutReturn";
 import { useCheckoutAttempt } from "@/hooks/useCheckoutAttempt";
 import AppPage from "@/components/layout/AppPage";
 import ProductPurchaseIntentControl from "@/components/commercial/ProductPurchaseIntentControl";
@@ -32,7 +33,11 @@ import {
   publicLinks
 } from "@/utils/publicCommerce";
 import { currentPublicUrl, sharePublicLink } from "@/utils/publicLinks";
-import { parsePublicProductReturnPath, safeLoginPath } from "@/utils/authReturnPath";
+import {
+  parsePublicProductReturnPath,
+  paymentStatusLoginPath,
+  safeLoginPath
+} from "@/utils/authReturnPath";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
 import { resolveImageUri } from "@/utils/photoUploads";
@@ -139,11 +144,26 @@ export default function PublicStorefrontRoute() {
       copyAttempt.current += 1;
     };
   }, [slug]);
-  const handledCheckoutReturn = useRef("");
   const checkoutResult = String(params.checkout || "")
     .trim()
     .toLowerCase();
   const checkoutProductId = String(params.product || "").trim();
+  const returnProduct = products.find((item) => productId(item) === checkoutProductId);
+  const checkoutFeedback = useStorefrontCheckoutReturn(
+    readScope,
+    auth.isHydrating,
+    checkoutResult,
+    returnProduct ? checkoutProductId : ""
+  );
+  const paymentLogin =
+    !auth.isAuthed && !auth.isHydrating && checkoutFeedback
+      ? paymentStatusLoginPath(
+          params,
+          storefront?.slug,
+          returnProduct?.id || returnProduct?._id || returnProduct?.productId,
+          false
+        )
+      : "";
   const checkoutAttempt = useCheckoutAttempt([
     auth.token,
     auth.user?.id,
@@ -199,50 +219,6 @@ export default function PublicStorefrontRoute() {
       pendingRead.current = null;
     };
   }, [load]);
-
-  useEffect(() => {
-    const returnKey = `${checkoutResult}:${checkoutProductId}`;
-    if (
-      !checkoutResult ||
-      !checkoutProductId ||
-      handledCheckoutReturn.current === returnKey
-    ) {
-      return;
-    }
-    handledCheckoutReturn.current = returnKey;
-    if (checkoutResult === "canceled") {
-      setFeedback("Checkout canceled. No new payment was confirmed.");
-      return;
-    }
-    if (checkoutResult !== "success") return;
-    setFeedback(
-      "Stripe returned. GrowPath is verifying the order; no new Checkout was created."
-    );
-    void getProductPurchaseStatus(checkoutProductId)
-      .then((status) => {
-        if (status.paymentStatus === "paid") {
-          setFeedback(
-            status.fulfillmentStatus === "fulfilled"
-              ? "Payment and fulfillment are confirmed."
-              : "Payment confirmed. The order is recorded and awaiting fulfillment."
-          );
-        } else if (["refunded", "disputed"].includes(status.paymentStatus)) {
-          setFeedback(
-            `Order payment is ${status.paymentStatus}. Open support if this is unexpected.`
-          );
-        } else {
-          setFeedback(
-            "Payment is still being verified. Refresh shortly; do not start another Checkout."
-          );
-        }
-      })
-      .catch((err) => {
-        setFeedback(
-          err?.message ||
-            "Order verification is temporarily unavailable. No new Checkout was created."
-        );
-      });
-  }, [checkoutProductId, checkoutResult]);
 
   useEffect(() => {
     if (!slug || !storefront) return;
@@ -551,6 +527,16 @@ export default function PublicStorefrontRoute() {
                 ))}
               </View>
             </View>
+          ) : null}
+          {checkoutFeedback ? <Text style={styles.feedback}>{checkoutFeedback}</Text> : null}
+          {paymentLogin ? (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.secondaryButton}
+              onPress={() => router.push(paymentLogin as any)}
+            >
+              <Text style={styles.secondaryButtonText}>Sign in to check payment</Text>
+            </Pressable>
           ) : null}
           {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
           {selectedLineId ? (

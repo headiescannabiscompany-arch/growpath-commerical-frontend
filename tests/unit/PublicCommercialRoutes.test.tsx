@@ -27,6 +27,7 @@ const mockRecordCommercialAnalyticsEvent = jest.fn();
 const mockStartCourseCheckout = jest.fn();
 const mockPollCourseAccessStatus = jest.fn();
 const mockSubmitProductPurchaseIntent = jest.fn();
+const mockCheckoutView = jest.fn();
 const mockGetProductPurchaseStatus = jest.fn();
 const mockRequestProductRefund = jest.fn();
 const mockReportProductPaymentIssue = jest.fn();
@@ -89,7 +90,12 @@ jest.mock("@/api/storefront", () => ({
   checkPublicProductAccess: (...args: any[]) => mockCheckPublicProductAccess(...args)
 }));
 
+jest.mock("@/api/apiRequest", () => ({
+  apiRequest: (...args: any[]) => mockCheckoutView(...args)
+}));
+
 jest.mock("@/api/products", () => ({
+  getLatestProductCheckoutStatus: jest.requireActual("@/api/products").getLatestProductCheckoutStatus,
   checkoutProduct: jest.fn(),
   getProductPurchaseStatus: (...args: any[]) => mockGetProductPurchaseStatus(...args),
   reportProductPaymentIssue: (...args: any[]) => mockReportProductPaymentIssue(...args),
@@ -290,6 +296,7 @@ describe("public commercial routes", () => {
     mockStartCourseCheckout.mockReset();
     mockPollCourseAccessStatus.mockReset();
     mockSubmitProductPurchaseIntent.mockReset();
+    mockCheckoutView.mockReset();
     mockGetProductPurchaseStatus.mockReset();
     mockRequestProductRefund.mockReset();
     mockReportProductPaymentIssue.mockReset();
@@ -1039,26 +1046,187 @@ describe("public commercial routes", () => {
     );
   });
 
-  it("verifies a storefront Checkout return without starting another Checkout", async () => {
-    mockGetProductPurchaseStatus.mockResolvedValue(paidProductPurchaseStatus);
-    mockRouteParams = {
-      slug: "living-soil-labs",
-      productId: "product-1",
-      courseId: "course-1",
-      checkout: "success",
-      product: "product-1"
-    };
+  describe("storefront checkout return", () => {
+    // Synthetic responses captured from the signed, mounted API.
+    const pending = {"view":"latest_checkout","productId":"6b2b85ae71177489a15c8f78","paymentStatus":"pending","fulfillmentStatus":null};
+    const previous = {"productId":"6b2b85ae71177489a15c8f78","recordId":"6b2b85ae71177489a15c8f79","amountCents":2500,"currency":"usd","paymentStatus":"paid","checkoutStatus":"completed","fulfillmentStatus":"fulfilled","refundStatus":"none","refundLifecycleStatus":"none","refundedAmountCents":0,"refundRequestStatus":"none","disputeStatus":"none","providerDisputeStatus":"none","disputeReportStatus":"none","connectRecoveryStatus":"not_attempted","inventoryStatus":"not_required","accountingStatus":"applied"};
+    const failed = {"view":"latest_checkout","productId":"6b2b85ae71177489a15c8f78","paymentStatus":"failed","fulfillmentStatus":null};
+    const expired = {"view":"latest_checkout","productId":"6b2b85ae71177489a15c8f78","paymentStatus":"expired","fulfillmentStatus":null};
+    const unmatched = {"view":"latest_checkout","productId":"6b2b85ae71177489a15c8f78","paymentStatus":"unverified","fulfillmentStatus":null};
+    const paid = {"view":"latest_checkout","productId":"6b2b85ae71177489a15c8f78","paymentStatus":"paid","fulfillmentStatus":"unfulfilled"};
+    const unavailable = "We couldn't verify your latest checkout. Check your orders before paying again.";
+    const paidMessage = "Your latest checkout for this product is paid. Check your order for fulfillment details.";
 
-    const screen = render(<PublicProductRoute />);
+    beforeEach(() => {
+      mockRouteParams = {
+        ...mockRouteParams,
+        productId: pending.productId,
+        product: pending.productId,
+        checkout: "success"
+      };
+      mockFetchPublicStorefront.mockResolvedValue({
+        ...publicPayload,
+        products: [{ ...publicPayload.products[0], id: pending.productId }]
+      });
+      mockGetProductPurchaseStatus.mockResolvedValue(previous);
+    });
 
-    await waitFor(() =>
-      expect(mockGetProductPurchaseStatus).toHaveBeenCalledWith("product-1")
-    );
-    expect(
-      await screen.findByText(
-        "Payment confirmed. The order is recorded and awaiting fulfillment."
-      )
-    ).toBeTruthy();
+    afterEach(() => {
+      expect(jest.requireMock("@/api/products").checkoutProduct).not.toHaveBeenCalled();
+    });
+
+    it.each(["store", "product"])("offers payment status login without a purchase on %s", async (surface) => {
+      const detail = surface === "product";
+      const id = pending.productId;
+      mockRouteParams = {
+        slug: "living-soil-labs",
+        checkout: "success",
+        product: id,
+        ...(detail ? { productId: id } : {})
+      };
+      mockFetchPublicStorefront.mockResolvedValue({
+        ...publicPayload,
+        storefront: { ...publicPayload.storefront, slug: "living-soil-labs" },
+        products: [{ ...publicPayload.products[0], id }]
+      });
+      mockUseAuth.mockReturnValue({ isAuthed: false, isHydrating: false, user: null });
+      const Route = detail ? PublicProductRoute : PublicStorefrontRoute;
+      const screen = render(<Route />);
+      const name = "Sign in to check payment";
+      fireEvent.press(await screen.findByRole("button", { name }));
+      const next = "/store/living-soil-labs" + (detail ? "/products/" + id : "") +
+        "?checkout=success&product=" + id;
+      expect(mockRouterPush.mock.calls).toEqual([["/login?next=" + encodeURIComponent(next)]]);
+      expect(mockCheckoutView).not.toHaveBeenCalled();
+      expect(mockGetProductPurchaseStatus).not.toHaveBeenCalled();
+      mockCheckoutView.mockResolvedValue(pending);
+      mockUseAuth.mockReturnValue({ isAuthed: true, isHydrating: false, user: { id: "viewer-1" } });
+      screen.rerender(<Route />);
+      expect(await screen.findByText(/Your latest checkout for this product is pending/)).toBeTruthy();
+      expect(mockCheckoutView).toHaveBeenCalledTimes(1);
+      expect(mockCheckoutView).toHaveBeenCalledWith(
+        "/api/commercial/products/" + id + "/purchase-status?view=latest_checkout",
+        { method: "GET" }
+      );
+      expect(screen.queryByRole("button", { name })).toBeNull();
+      expect(mockSubmitProductPurchaseIntent).not.toHaveBeenCalled();
+    });
+
+    it("withholds payment status login on unrelated or ambiguous returns", async () => {
+      const id = pending.productId;
+      mockUseAuth.mockReturnValue({ isAuthed: false, isHydrating: false, user: null });
+      mockFetchPublicStorefront.mockResolvedValue({
+        ...publicPayload,
+        storefront: { ...publicPayload.storefront, slug: "living-soil-labs" },
+        products: [{ ...publicPayload.products[0], id }]
+      });
+      const params = { slug: "living-soil-labs", checkout: "success", product: id };
+      for (const change of [
+        { slug: "another-store" },
+        { checkout: "canceled" },
+        { product: "6b2b85ae71177489a15c8f79" },
+        { next: "/home" },
+        { product: [id, id] }
+      ]) {
+        mockRouteParams = { ...params, ...change } as unknown as Record<string, string>;
+        const screen = render(<PublicStorefrontRoute />);
+        await screen.findByText("Veg Mix");
+        expect(screen.queryByRole("button", { name: "Sign in to check payment" })).toBeNull();
+        screen.unmount();
+      }
+      expect(mockRouterPush).not.toHaveBeenCalled();
+      expect(mockCheckoutView).not.toHaveBeenCalled();
+    });
+
+    it.each(["product", "store"])("keeps an older order separate on %s", async (route) => {
+      mockCheckoutView.mockResolvedValue(pending);
+      const screen = render(route === "product" ? <PublicProductRoute /> : <PublicStorefrontRoute />);
+      expect(await screen.findByText("Your latest checkout for this product is pending. Wait for confirmation before paying again.")).toBeTruthy();
+      expect(mockCheckoutView).toHaveBeenCalledTimes(1);
+      expect(mockCheckoutView).toHaveBeenCalledWith(
+        "/api/commercial/products/6b2b85ae71177489a15c8f78/purchase-status?view=latest_checkout",
+        { method: "GET" }
+      );
+      expect(screen.queryByText(/paid and fulfilled|Payment and fulfillment are confirmed/)).toBeNull();
+      if (route === "product") {
+        expect(mockGetProductPurchaseStatus).toHaveBeenCalledWith(pending.productId);
+        expect(await screen.findByLabelText("Open payment support")).toBeTruthy();
+        expect(screen.getByText("Order history for this product may include an earlier payment.")).toBeTruthy();
+      }
+    });
+
+    it("verifies a storefront Checkout return without starting another Checkout", async () => {
+      mockCheckoutView.mockResolvedValue(paid);
+      const screen = render(<PublicProductRoute />);
+      expect(await screen.findByText(paidMessage)).toBeTruthy();
+      expect(mockGetProductPurchaseStatus).toHaveBeenCalledWith(pending.productId);
+    });
+
+    it.each([
+      ["older API", previous, unavailable],
+      ["wrong product", { ...paid, productId: "foreign" }, unavailable],
+      ["unmatched order", unmatched, unavailable],
+      ["failed", failed, "Your latest checkout attempt for this product didn't complete. Check your orders before paying again."],
+      ["expired", expired, "Your latest checkout for this product expired."],
+      ["fulfilled", { ...paid, fulfillmentStatus: "fulfilled" }, "Your latest checkout for this product is paid and fulfilled."]
+    ] as const)("handles %s safely", async (_name, body, message) => {
+      mockCheckoutView.mockResolvedValue(body);
+      const screen = render(<PublicStorefrontRoute />);
+      expect(await screen.findByText(message)).toBeTruthy();
+      expect(mockCheckoutView).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not claim a declined payment when the latest attempt failed before a session", async () => {
+      mockCheckoutView.mockResolvedValue(failed);
+      const screen = render(<PublicProductRoute />);
+      expect(await screen.findByText("Your latest checkout attempt for this product didn't complete. Check your orders before paying again.")).toBeTruthy();
+      expect(screen.queryByText(/payment failed|payment was declined/i)).toBeNull();
+      expect(screen.getByText("Order history for this product may include an earlier payment.")).toBeTruthy();
+      expect(mockCheckoutView).toHaveBeenCalledTimes(1);
+    });
+
+    it("discards delayed paid feedback after a session change", async () => {
+      let finish!: (value: typeof paid) => void;
+      mockCheckoutView.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+      const screen = render(<PublicProductRoute />);
+      await waitFor(() => expect(mockCheckoutView).toHaveBeenCalledTimes(1));
+      mockUseAuth.mockReturnValue({ isAuthed: false, isHydrating: false, user: null });
+      screen.rerender(<PublicProductRoute />);
+      expect(await screen.findByText("Sign in to check your latest checkout for this product.")).toBeTruthy();
+      await act(async () => { finish(paid); });
+      expect(screen.queryByText(paidMessage)).toBeNull();
+      expect(mockCheckoutView).toHaveBeenCalledTimes(1);
+    });
+
+    it("withholds an unrelated product lookup and ignores an untrusted URL", async () => {
+      mockRouteParams = { ...mockRouteParams, product: "different-item" };
+      const screen = render(<PublicProductRoute />);
+      await waitFor(() => expect(mockGetProductPurchaseStatus).toHaveBeenCalledWith(pending.productId));
+      expect(mockCheckoutView).not.toHaveBeenCalled();
+      expect(screen.queryByText(paidMessage)).toBeNull();
+    });
+
+    it("drops paid history and return feedback when the buyer changes", async () => {
+      mockCheckoutView.mockResolvedValueOnce(paid).mockResolvedValueOnce(pending);
+      mockGetProductPurchaseStatus.mockResolvedValueOnce(previous).mockResolvedValueOnce(null);
+      const screen = render(<PublicProductRoute />);
+      expect(await screen.findByText(paidMessage)).toBeTruthy();
+      expect(await screen.findByLabelText("Open payment support")).toBeTruthy();
+      mockUseAuth.mockReturnValue({ isAuthed: true, isHydrating: false, user: { id: "viewer-2" } });
+      screen.rerender(<PublicProductRoute />);
+      expect(screen.queryByText(paidMessage)).toBeNull();
+      expect(screen.queryByLabelText("Open payment support")).toBeNull();
+      expect(await screen.findByText(/Your latest checkout for this product is pending/)).toBeTruthy();
+      expect(screen.queryByLabelText("Open payment support")).toBeNull();
+      expect(mockCheckoutView).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps a failed lookup private", async () => {
+      mockCheckoutView.mockRejectedValue(new Error("private diagnostics"));
+      const screen = render(<PublicProductRoute />);
+      expect(await screen.findByText(unavailable)).toBeTruthy();
+      expect(screen.queryByText("private diagnostics")).toBeNull();
+    });
   });
 
   it("shows reusable purchase-interest answers on every enabled storefront product", async () => {

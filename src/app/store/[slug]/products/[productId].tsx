@@ -32,6 +32,7 @@ import {
   type CommercialAnalyticsEvent
 } from "@/api/commercialAnalytics";
 import { useAuth } from "@/auth/AuthContext";
+import { useStorefrontCheckoutReturn } from "@/hooks/useStorefrontCheckoutReturn";
 import { useCheckoutAttempt } from "@/hooks/useCheckoutAttempt";
 import ReportModal from "@/components/ReportModal";
 import AppCard from "@/components/layout/AppCard";
@@ -43,7 +44,11 @@ import {
   extractPublicCommercialPayload,
   publicGrowInterests
 } from "@/utils/publicCommerce";
-import { parsePublicProductReturnPath, safeLoginPath } from "@/utils/authReturnPath";
+import {
+  parsePublicProductReturnPath,
+  paymentStatusLoginPath,
+  safeLoginPath
+} from "@/utils/authReturnPath";
 import { resolveImageUri } from "@/utils/photoUploads";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
@@ -274,7 +279,6 @@ export default function PublicProductRoute() {
   const loading = readState.scope !== readScope || readState.loading;
   const error = readState.scope === readScope ? readState.error : "";
   const [feedback, setFeedback] = useState("");
-  const handledCheckoutReturn = useRef("");
   const checkoutResult = String(params.checkout || "")
     .trim()
     .toLowerCase();
@@ -286,9 +290,10 @@ export default function PublicProductRoute() {
   const [accessResult, setAccessResult] = useState<PublicProductAccessResult | null>(
     null
   );
-  const [purchaseStatus, setPurchaseStatus] = useState<StorefrontPurchaseStatus | null>(
-    null
-  );
+  const [history, setHistory] = useState<{
+    scope: typeof readScope;
+    status: StorefrontPurchaseStatus;
+  } | null>(null);
 
   const load = useCallback(async () => {
     if (currentReadScope.current !== readScope || pendingRead.current === readScope)
@@ -335,51 +340,6 @@ export default function PublicProductRoute() {
     };
   }, [load]);
 
-  useEffect(() => {
-    const returnKey = `${checkoutResult}:${checkoutProductId}`;
-    if (
-      !checkoutResult ||
-      !checkoutProductId ||
-      handledCheckoutReturn.current === returnKey
-    ) {
-      return;
-    }
-    handledCheckoutReturn.current = returnKey;
-    if (checkoutResult === "canceled") {
-      setFeedback("Checkout canceled. No new payment was confirmed.");
-      return;
-    }
-    if (checkoutResult !== "success") return;
-    setFeedback(
-      "Stripe returned. GrowPath is verifying the order; no new Checkout was created."
-    );
-    void getProductPurchaseStatus(checkoutProductId)
-      .then((status) => {
-        setPurchaseStatus(status);
-        if (status.paymentStatus === "paid") {
-          setFeedback(
-            status.fulfillmentStatus === "fulfilled"
-              ? "Payment and fulfillment are confirmed."
-              : "Payment confirmed. The order is recorded and awaiting fulfillment."
-          );
-        } else if (["refunded", "disputed"].includes(status.paymentStatus)) {
-          setFeedback(
-            `Order payment is ${status.paymentStatus}. Open support if this is unexpected.`
-          );
-        } else {
-          setFeedback(
-            "Payment is still being verified. Refresh shortly; do not start another Checkout."
-          );
-        }
-      })
-      .catch((err) => {
-        setFeedback(
-          err?.message ||
-            "Order verification is temporarily unavailable. No new Checkout was created."
-        );
-      });
-  }, [checkoutProductId, checkoutResult]);
-
   // Expo Router has already decoded the segment, including any literal %.
   const product = useMemo(
     () => resolvePublicProduct(products, requestedProductId),
@@ -391,7 +351,17 @@ export default function PublicProductRoute() {
     .slice(0, 3);
   const productId = productKey(product);
   const savedId = product?.id || product?._id || product?.productId;
+  const checkoutFeedback = useStorefrontCheckoutReturn(
+    readScope,
+    auth.isHydrating,
+    checkoutResult,
+    savedId && String(savedId) === checkoutProductId ? checkoutProductId : ""
+  );
   const savedSlug = storefront?.slug;
+  const paymentLogin =
+    !auth.isAuthed && !auth.isHydrating && checkoutFeedback
+      ? paymentStatusLoginPath(params, savedSlug, savedId, true)
+      : "";
   const checkoutAttempt = useCheckoutAttempt([
     auth.token,
     auth.user?.id,
@@ -407,40 +377,39 @@ export default function PublicProductRoute() {
     typeof savedId === "string" && typeof savedSlug === "string"
       ? parsePublicProductReturnPath(`/store/${savedSlug}/products/${savedId}`)
       : "";
+  const purchaseStatus =
+    !auth.isHydrating && auth.isAuthed && history?.scope === readScope &&
+    history.status.productId === productId ? history.status : null;
+  const historyRequest = useRef(0);
   const refreshProductPaymentStatus = useCallback(async () => {
-    if (!auth.isAuthed || !productId) {
-      setPurchaseStatus(null);
-      return null;
-    }
+    if (currentReadScope.current !== readScope || auth.isHydrating ||
+        !auth.isAuthed || !productId) return null;
+    const attempt = ++historyRequest.current;
+    const current = () =>
+      currentReadScope.current === readScope && historyRequest.current === attempt;
     try {
       const status = await getProductPurchaseStatus(productId);
-      setPurchaseStatus(status);
+      if (!current()) return null;
+      if (status?.productId !== productId) {
+        setHistory(null);
+        return null;
+      }
+      setHistory({ scope: readScope, status });
       return status;
     } catch {
-      setPurchaseStatus(null);
+      if (current()) setHistory(null);
       return null;
     }
-  }, [auth.isAuthed, productId]);
+  }, [readScope, auth.isHydrating, auth.isAuthed, productId]);
 
   useEffect(() => {
-    let active = true;
-    if (!auth.isAuthed || !productId) {
-      setPurchaseStatus(null);
-      return () => {
-        active = false;
-      };
-    }
-    void getProductPurchaseStatus(productId)
-      .then((status) => {
-        if (active) setPurchaseStatus(status);
-      })
-      .catch(() => {
-        if (active) setPurchaseStatus(null);
-      });
+    setHistory(null);
+    void refreshProductPaymentStatus();
     return () => {
-      active = false;
+      historyRequest.current += 1;
     };
-  }, [auth.isAuthed, productId]);
+  }, [refreshProductPaymentStatus]);
+
   const productLineIds = [
     product?.productLineId,
     product?.linkedProductLineId,
@@ -630,6 +599,16 @@ export default function PublicProductRoute() {
         </AppCard>
       ) : (
         <>
+          {checkoutFeedback ? <Text style={styles.feedback}>{checkoutFeedback}</Text> : null}
+          {paymentLogin ? (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.secondaryButton}
+              onPress={() => router.push(paymentLogin as any)}
+            >
+              <Text style={styles.secondaryButtonText}>Sign in to check payment</Text>
+            </Pressable>
+          ) : null}
           {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
           <AppCard>
             {product.imageUrl ? (
@@ -826,6 +805,11 @@ export default function PublicProductRoute() {
             </View>
           </AppCard>
 
+          {checkoutFeedback && purchaseStatus?.recordId ? (
+            <Text style={styles.meta}>
+              Order history for this product may include an earlier payment.
+            </Text>
+          ) : null}
           <BuyerPaymentReviewCard
             status={purchaseStatus}
             onRequestRefund={(input) => requestProductRefund(productId, input)}

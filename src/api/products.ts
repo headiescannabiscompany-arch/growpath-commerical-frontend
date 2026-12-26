@@ -178,6 +178,18 @@ export async function getProductPurchaseStatus(
   });
 }
 
+export async function getLatestProductCheckoutStatus(productId: string): Promise<{
+  view: "latest_checkout";
+  productId: string;
+  paymentStatus: string;
+  fulfillmentStatus: string | null;
+}> {
+  return apiRequest(
+    `${PRODUCTS_BASE}/${encodeURIComponent(productId)}/purchase-status?view=latest_checkout`,
+    { method: "GET" }
+  );
+}
+
 export type BuyerStorefrontPaymentReviewInput = {
   recordId: string;
   expectedRefundedAmountCents: number;

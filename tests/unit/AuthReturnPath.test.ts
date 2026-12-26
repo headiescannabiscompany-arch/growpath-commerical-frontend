@@ -293,6 +293,39 @@ describe("internal authentication return allowlist", () => {
     );
   });
 
+  it("limits payment status login to exact storefront and matching product returns", () => {
+    const id = "6b2b85ae71177489a15c8f78";
+    const query = "?checkout=success&product=" + id;
+    const store = "/store/living-soil-labs";
+    const detail = store + "/products/" + id;
+    for (const path of [store + query, detail + query]) {
+      expect(parseSafeLoginReturnPath(path)).toBe(path);
+      expect(safeLoginPath(undefined, path)).toBe("/login?next=" + encodeURIComponent(path));
+      expect(parseShopperSignupReturnPath(path)).toBe("");
+    }
+    for (const invalid of [
+      store + query + "&product=" + id,
+      store + query + "&checkout=success",
+      store + query + "&next=/admin",
+      detail + query + "#more",
+      store + query + "\n",
+      detail + query.replace("success", "canceled"),
+      detail + query.replace(id, "6b2b85ae71177489a15c8f79"),
+      detail + query.replace(id, id.toUpperCase()),
+      detail + "?product=" + id + "&checkout=success",
+      "https://example.invalid" + detail + query,
+      "/" + store + query,
+      "/store/a--b" + query,
+      "/store/wrong%2Fpath" + query,
+      "/store/../profile" + query,
+      "/store/ends-" + query
+    ]) {
+      expect(parseSafeLoginReturnPath(invalid)).toBe("");
+      expect(parseShopperSignupReturnPath(invalid)).toBe("");
+      expect(safeLoginPath(undefined, invalid)).toBe("/login");
+    }
+  });
+
   it("allows canonical public product returns without opening arbitrary redirects", () => {
     const next = "/store/growpathai/products/6a90f76bf113936857750634";
     expect(parseSafeLoginReturnPath(next)).toBe(next);
