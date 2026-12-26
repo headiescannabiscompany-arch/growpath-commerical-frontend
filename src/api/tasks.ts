@@ -220,6 +220,7 @@ export interface PersonalTask {
   linkedLogId?: string | null;
   recurrence?: Record<string, any> | null;
   reminderPlan?: Record<string, any> | null;
+  remindAt?: string | null;
   linkedGrowId?: string | null;
   linkedPlantId?: string | null;
   linkedToolRunId?: string | null;
@@ -328,6 +329,7 @@ export async function createPersonalTask(data: {
   linkedLogId?: string | null;
   recurrence?: Record<string, any> | null;
   reminderPlan?: Record<string, any> | null;
+  remindAt?: string | null;
   linkedGrowId?: string | null;
   linkedPlantId?: string | null;
   linkedToolRunId?: string | null;
@@ -382,6 +384,7 @@ export async function updatePersonalTask(
       | "linkedLogId"
       | "recurrence"
       | "reminderPlan"
+      | "remindAt"
     >
   >
 ): Promise<PersonalTask | null> {
