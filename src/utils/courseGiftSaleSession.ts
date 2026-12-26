@@ -41,11 +41,13 @@ export function createInternalCourseGiftSaleSession({
   client,
   courseId,
   attemptId,
+  withdrawalOnly = false,
   newRequestId
 }: {
   client: Client;
   courseId: string;
   attemptId: string;
+  withdrawalOnly?: boolean;
   newRequestId: () => string;
 }) {
   if (!giftObjectId(courseId) || !giftUuid(attemptId)) fail();
@@ -132,6 +134,7 @@ export function createInternalCourseGiftSaleSession({
     scope,
     courseId,
     attemptId,
+    withdrawalOnly,
     reviewCreator: () =>
       run(async () => {
         creator = null;
@@ -158,6 +161,7 @@ export function createInternalCourseGiftSaleSession({
             : null,
           consent: result.consent ? consentView(result.consent) : null,
           canAccept:
+            !withdrawalOnly &&
             result.canAccept &&
             !creatorBlocked &&
             (!creatorHint ||
@@ -169,7 +173,8 @@ export function createInternalCourseGiftSaleSession({
       }),
     acceptCreator: (accepted: boolean) =>
       run(async () => {
-        if (accepted !== true || !creator?.canAccept || !creator.policy) fail();
+        if (withdrawalOnly || accepted !== true || !creator?.canAccept || !creator.policy)
+          fail();
         const approved = creator;
         creator = null; // Any uncertain save requires a fresh explicit read.
         if (creatorBlocked) fail();
@@ -209,7 +214,8 @@ export function createInternalCourseGiftSaleSession({
           confirmed !== true ||
           !creator?.consent?.enabled ||
           creatorHint ||
-          creatorBlocked
+          creatorBlocked ||
+          (withdrawalOnly && client.recoverSale(courseId, "creator").state !== "empty")
         )
           fail();
         const reference = creator.consent.reference;

@@ -19,6 +19,7 @@ export function createInternalCourseGiftSaleHttpSession(
   options: ClientOptions & {
     courseId: string;
     attemptId: string;
+    withdrawalOnly?: boolean;
     newRequestId: () => string;
   }
 ) {
@@ -33,7 +34,8 @@ export function InternalCourseGiftSaleScreen(props: {
   session: Session;
   onNavigateToCheckout: (url: string) => void;
 }) {
-  if (Platform.OS !== "web") return null;
+  if (Platform.OS !== "web" || (props.session.withdrawalOnly && props.mode !== "creator"))
+    return null;
   // The internal authenticated host replaces this session on scope changes.
   // Even if it rerenders with the old object, never keep its private form visible.
   try {
@@ -160,7 +162,14 @@ function SaleScreen({
           </Text>
           {mode === "creator" ? (
             <>
-              {recovery.creatorPending && (
+              {session.withdrawalOnly && (
+                <Text style={body}>
+                  {recovery.creatorPending
+                    ? "Sales are closed. Contact support to resolve your previous consent request before withdrawing consent."
+                    : "Sales are closed. You can review or withdraw existing consent."}
+                </Text>
+              )}
+              {recovery.creatorPending && !session.withdrawalOnly && (
                 <Text style={body}>
                   A consent save needs confirmation. Review current terms, then explicitly
                   retry the same saved request. Reloading never opts you in.
@@ -202,9 +211,11 @@ function SaleScreen({
                 <>
                   <Text style={body}>
                     {creator.consent?.enabled
-                      ? creator.matchesPolicy
-                        ? "Your saved consent matches the current terms. Payment readiness is checked separately."
-                        : "Saved consent exists, but does not match current approved terms. You can still revoke it."
+                      ? session.withdrawalOnly
+                        ? "Gift consent is still saved for this course."
+                        : creator.matchesPolicy
+                          ? "Your saved consent matches the current terms. Payment readiness is checked separately."
+                          : "Saved consent exists, but does not match current approved terms. You can still revoke it."
                       : "No active gift consent is saved for this course."}
                   </Text>
                   {creator.policy ? (

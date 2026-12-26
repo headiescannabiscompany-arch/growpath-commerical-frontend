@@ -164,6 +164,7 @@ export type SoilNutrientBatch = {
 };
 
 export type CommercialCourse = {
+  userId?: string;
   salesClosed?: boolean;
   id?: string;
   _id?: string;

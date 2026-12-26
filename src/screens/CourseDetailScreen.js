@@ -1420,14 +1420,16 @@ function CourseDetailSession({
         courseId={rowId(course)}
         requestedCourseId={courseId}
         mode={ownsCourse ? "creator" : "buyer"}
+        withdrawalOnly={salesClosed}
+        withdrawalOwnerId={typeof course?.creator === "string" ? course.creator : ownerId}
         eligible={Boolean(
           signedIn &&
-          !salesClosed &&
           !facilityMode &&
           !genericFacilityLearnerMode &&
           !facilityManagedCourse &&
           !courseFacilityId &&
-          (canManageNativeCourse || (!ownsCourse && course.isPublished && isPaidCourse))
+          ((canManageNativeCourse && !saving) ||
+            (!salesClosed && !ownsCourse && course.isPublished && isPaidCourse))
         )}
       />
 

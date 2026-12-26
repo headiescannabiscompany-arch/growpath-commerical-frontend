@@ -41,6 +41,8 @@ type Props = {
   requestedCourseId: unknown;
   mode: "creator" | "buyer";
   eligible: boolean;
+  withdrawalOnly?: boolean;
+  withdrawalOwnerId?: unknown;
 };
 
 /** Code-only LOCAL composition. The ordinary root never imports/mounts this
@@ -139,6 +141,8 @@ export default function CourseGiftCourseEntry(props: Props) {
   if (
     !context ||
     props.eligible !== true ||
+    (props.withdrawalOnly &&
+      (props.mode !== "creator" || props.withdrawalOwnerId !== context.auth.userId)) ||
     !giftObjectId(props.courseId) ||
     props.courseId !== props.requestedCourseId ||
     !["creator", "buyer"].includes(props.mode)
@@ -146,7 +150,8 @@ export default function CourseGiftCourseEntry(props: Props) {
     return null;
   return (
     <SelectedEntry
-      key={`${context.revision}:${props.courseId}:${props.mode}`}
+      key={`${context.revision}:${props.courseId}:${props.mode}:${!!props.withdrawalOnly}`}
+      withdrawalOnly={props.withdrawalOnly === true}
       context={context}
       courseId={props.courseId}
       mode={props.mode}
@@ -155,10 +160,12 @@ export default function CourseGiftCourseEntry(props: Props) {
 }
 
 function SelectedEntry({
+  withdrawalOnly,
   context,
   courseId,
   mode
 }: {
+  withdrawalOnly: boolean;
   context: EntryContext;
   courseId: string;
   mode: "creator" | "buyer";
@@ -203,9 +210,11 @@ function SelectedEntry({
       {!attempt && (
         <PrimaryButton
           title={
-            mode === "creator"
-              ? "Review course gift settings"
-              : "Review gifting this course"
+            withdrawalOnly
+              ? "Review existing gift consent"
+              : mode === "creator"
+                ? "Review course gift settings"
+                : "Review gifting this course"
           }
           onPress={open}
         />
@@ -221,6 +230,7 @@ function SelectedEntry({
           context={context}
           courseId={courseId}
           mode={mode}
+          withdrawalOnly={withdrawalOnly}
           attempt={attempt}
           onNavigate={(url) => {
             if (alive.current && safeGiftCheckoutUrl(url))
@@ -233,12 +243,14 @@ function SelectedEntry({
 }
 
 function PrivateSale({
+  withdrawalOnly,
   context,
   courseId,
   mode,
   attempt,
   onNavigate
 }: {
+  withdrawalOnly: boolean;
   context: EntryContext;
   courseId: string;
   mode: "creator" | "buyer";
@@ -257,6 +269,7 @@ function PrivateSale({
     <InternalCourseGiftSaleHost
       mode={mode}
       courseId={courseId}
+      withdrawalOnly={withdrawalOnly}
       attemptId={attempt}
       storage={context.storage}
       newRequestId={context.newRequestId}

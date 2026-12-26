@@ -748,8 +748,10 @@ export default function CommercialCourseDetailRoute({ route }: { route?: any } =
         courseId={course?.id || course?._id}
         requestedCourseId={courseId}
         mode="creator"
+        withdrawalOnly={salesClosed}
+        withdrawalOwnerId={course?.userId}
         eligible={Boolean(
-          course && !salesClosed && !uncertainClosure && !loading && !error && !courseBusy && !learnerPreview
+          course && !loading && !error && !courseBusy && !learnerPreview && !uncertainClosure
         )}
       />
 

@@ -20,6 +20,7 @@ type Props = {
   courseId: string;
   // Caller supplies a stable original attempt, never a new ID on retry or mount.
   attemptId: string;
+  withdrawalOnly?: boolean;
   onNavigateToCheckout: (url: string) => void;
   storage?: Pick<Storage, "getItem" | "setItem">;
   newRequestId?: () => string;
@@ -67,6 +68,7 @@ function AuthenticatedSaleHost(props: Props) {
     entitlements.facilityRole,
     facility.selectedId,
     props.mode,
+    props.withdrawalOnly,
     props.courseId,
     props.attemptId
   ]);
@@ -109,11 +111,12 @@ function AuthenticatedSaleHost(props: Props) {
       continuation: createCourseGiftContinuation({ storage }),
       courseId: props.courseId,
       attemptId: props.attemptId,
+      withdrawalOnly: props.withdrawalOnly,
       newRequestId: makeId
     });
     setFrame({ key, session });
     return () => session.dispose(); // Also safe under Strict Mode setup/cleanup replay.
-  }, [key, ready, storage, makeId, props.courseId, props.attemptId, invoke]);
+  }, [key, ready, storage, makeId, props.courseId, props.attemptId, props.withdrawalOnly, invoke]);
 
   // Hide old data during the render that changes scope, before effect cleanup.
   if (!ready || !frame || frame.key !== key) return null;
