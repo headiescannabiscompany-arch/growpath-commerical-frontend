@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 22, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 26, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "website-personal-local-task-dates",
+        title: "Keep new Personal tasks on the day you choose",
+        date: "December 26, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, Today and Tomorrow follow your local calendar in Personal tasks. New plans in NPK, Watering, Topdress, Timeline Planner and Run Comparison also use local dates. Your saved tasks keep their original dates."
+      },
       {
         id: "website-facility-plant-move-review",
         title: "Open four Maryland plant CSVs from Facility Plants",

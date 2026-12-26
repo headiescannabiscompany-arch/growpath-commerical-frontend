@@ -53,6 +53,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "website-personal-local-task-dates",
       "website-facility-plant-move-review",
       "shared-product-link-matching",
       "personal-journal-history-linked-names",
@@ -100,7 +101,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 22, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 26, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -764,7 +765,7 @@ describe("public Updates page", () => {
       ["Not started", 3],
       ["On pause", 0],
       ["Working on it", 11],
-      ["Done", 114]
+      ["Done", 115]
     ]);
     const history = PUBLIC_UPDATE_GROUPS.flatMap(updateGroupSections);
     const ids = (id: string) =>
@@ -779,7 +780,7 @@ describe("public Updates page", () => {
       "final-web-acceptance", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
       "recovery-release", "timeline-improvements", "website-personal-plant-lifecycle"
     ]);
-    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(128);
+    expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(129);
     expect(PUBLIC_UPDATE_GROUPS.filter(item => item.status === "complete")).toHaveLength(4);
     expect(PUBLIC_UPDATE_GROUPS).toHaveLength(14);
   });
@@ -806,7 +807,7 @@ describe("public Updates page", () => {
     const beforeDone = checkoutNotes().length;
     const composerNotes = () => screen.queryAllByRole("button", { name: "Keep report rows when pasting into Personal Assistant" });
     const beforeComposer = composerNotes().length;
-    choose("Done, 114 updates");
+    choose("Done, 115 updates");
     expect(checkoutNotes()).toHaveLength(beforeDone + 1);
     expect(composerNotes()).toHaveLength(beforeComposer + 1);
     expect(screen.queryByText(/These offline features are not released/)).toBeNull();
@@ -1098,7 +1099,7 @@ describe("public Updates page", () => {
     expect(recent[0].summary).toContain("upload it yourself");
     expect(recent[0].summary).toContain("does not send records to Metrc");
     expect(recent[0].summary).toContain("licensee sandbox");
-    expect(PUBLIC_UPDATE_SECTIONS[0].entries[6].id).toBe("website-personal-grows-sign-in");
+    expect(PUBLIC_UPDATE_SECTIONS[0].entries[7].id).toBe("website-personal-grows-sign-in");
   });
 
   it("describes Schedule refresh on the website and keeps prior releases", () => {
@@ -1111,14 +1112,14 @@ describe("public Updates page", () => {
     expect(recent[1].summary).toContain("earlier response from replacing newer tasks");
     expect(recent[1].summary).toContain("Refresh becomes available again when loading finishes");
     expect(recent[1].summary).not.toMatch(/changes access|grants access|restores your session/i);
-    expect(PUBLIC_UPDATE_SECTIONS[0].entries[7].id).toBe("website-personal-plant-activities");
-    expect(PUBLIC_UPDATE_SECTIONS[0].entries[8].id).toBe("website-dew-point-history");
-    expect(PUBLIC_UPDATE_SECTIONS[0].entries[7].date).toBe("December 20, 2026");
+    expect(PUBLIC_UPDATE_SECTIONS[0].entries[8].id).toBe("website-personal-plant-activities");
+    expect(PUBLIC_UPDATE_SECTIONS[0].entries[9].id).toBe("website-dew-point-history");
+    expect(PUBLIC_UPDATE_SECTIONS[0].entries[8].date).toBe("December 20, 2026");
   });
 
   it("dates Schedule calendar corrections as website changes", () => {
     const dated = PUBLIC_UPDATE_SECTIONS[0].entries;
-    const note = dated[5];
+    const note = dated[6];
     expect(note.id).toBe("website-schedule-calendar");
     expect(note.summary).toContain("On the website");
     expect(note.summary).toContain("last day of February");
@@ -1129,18 +1130,18 @@ describe("public Updates page", () => {
 
   it("documents the Personal Grows sign-in link on its website release date", () => {
     const dated = PUBLIC_UPDATE_SECTIONS[0].entries;
-    expect(dated[6].id).toBe("website-personal-grows-sign-in");
-    expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === dated[6].id)).toBe(false);
-    expect(dated[6].summary).toContain("Personal Grows on the website");
-    expect(dated[6].summary).toContain("Sign in again");
-    expect(dated[6].summary).toContain("Try again");
+    expect(dated[7].id).toBe("website-personal-grows-sign-in");
+    expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === dated[7].id)).toBe(false);
+    expect(dated[7].summary).toContain("Personal Grows on the website");
+    expect(dated[7].summary).toContain("Sign in again");
+    expect(dated[7].summary).toContain("Try again");
   });
 
   it("dates Personal grow activities as website Journal changes only", () => {
     const dated = PUBLIC_UPDATE_SECTIONS[0].entries;
-    expect(dated[7].id).toBe("website-personal-plant-activities");
-    expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === dated[7].id)).toBe(false);
-    const dew = PUBLIC_UPDATE_SECTIONS[0].entries[8];
+    expect(dated[8].id).toBe("website-personal-plant-activities");
+    expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === dated[8].id)).toBe(false);
+    const dew = PUBLIC_UPDATE_SECTIONS[0].entries[9];
     expect(dew.id).toBe("website-dew-point-history");
     const journals = PUBLIC_UPDATE_GROUPS.find(g => g.id === "journals")!;
     const onlyDew = { ...journals, entryIds: [dew.id] };
@@ -1149,8 +1150,8 @@ describe("public Updates page", () => {
     expect(dew.summary).toContain("remaining readings");
     expect(dew.summary).toContain("temperature and humidity");
     expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === dew.id)).toBe(false);
-    expect(dated[7].summary).toContain("Record a grow activity");
-    expect(dated[7].summary).toContain("plant and inventory records stay unchanged");
+    expect(dated[8].summary).toContain("Record a grow activity");
+    expect(dated[8].summary).toContain("plant and inventory records stay unchanged");
   });
 
   it("shows the website grow draft in Done only after release and keeps Assistant partial", () => {
@@ -1265,13 +1266,13 @@ describe("public Updates page", () => {
     expect(latestGroupRelease(shopping, new Date(2026, 11, 15, 12))).toBe(seller.date);
     const releaseDay = new Date(2026, 11, 16, 12);
     expect(latestGroupRelease(shopping, releaseDay)).toBe(order.date);
-    expect(updateGroupSections(shopping)[0].entries.slice(0, 3)).toEqual([PUBLIC_UPDATE_SECTIONS[0].entries[1], order, seller]);
+    expect(updateGroupSections(shopping)[0].entries.slice(0, 3)).toEqual([PUBLIC_UPDATE_SECTIONS[0].entries[2], order, seller]);
     const journals = PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")!;
     expect(latestGroupRelease(journals, releaseDay)).toBe(timeline.date);
     const activity = recent.find(entry => entry.id === "website-personal-plant-activities")!;
     const dew = recent.find(entry => entry.id === "website-dew-point-history")!;
     const schedule = recent.find(entry => entry.id === "website-schedule-calendar")!;
-    expect(updateGroupSections(journals)[0].entries.slice(0, 5)).toEqual([PUBLIC_UPDATE_SECTIONS[0].entries[2], schedule, activity, dew, timeline]);
+    expect(updateGroupSections(journals)[0].entries.slice(0, 6)).toEqual([PUBLIC_UPDATE_SECTIONS[0].entries[0], PUBLIC_UPDATE_SECTIONS[0].entries[3], schedule, activity, dew, timeline]);
     expect(latestGroupRelease(journals, new Date(2026, 11, 20, 12))).toBe(activity.date);
     expect(testing.find(entry => entry.id === "facility-records-manual-exports")?.summary).toContain("manual CSV downloads and editable waste records");
     expect(testing.find(entry => entry.id === "offline-journal-drafts")?.summary).toContain("These offline features are not released");
@@ -1293,6 +1294,7 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "website-personal-local-task-dates",
       "website-facility-plant-move-review",
       "shared-product-link-matching",
       "personal-journal-history-linked-names",
@@ -1740,7 +1742,7 @@ describe("public Updates page", () => {
   });
 
   it("records linked names in Personal Journal History Links", () => {
-    const note = PUBLIC_UPDATE_SECTIONS[0].entries[2];
+    const note = PUBLIC_UPDATE_SECTIONS[0].entries[3];
     expect(note.id).toBe("personal-journal-history-linked-names");
     expect(note.date).toBe("December 22, 2026");
     expect(note.summary).toContain("name of the linked grow");
@@ -1752,7 +1754,7 @@ describe("public Updates page", () => {
   });
 
   it("records the four Facility plant CSV shortcuts without filing", () => {
-    const note = PUBLIC_UPDATE_SECTIONS[0].entries[0];
+    const note = PUBLIC_UPDATE_SECTIONS[0].entries[1];
     expect(note.id).toBe("website-facility-plant-move-review");
     expect(note.date).toBe("December 22, 2026");
     expect(note.summary).toContain("move, tagged plant growth phase, manicure or whole-plant harvest");
@@ -1769,14 +1771,37 @@ describe("public Updates page", () => {
 
   it("records the verified shared product release and keeps inbox verification open", () => {
     const notes = PUBLIC_UPDATE_SECTIONS[0].entries;
-    expect(notes[0].id).toBe("website-facility-plant-move-review");
+    expect(notes[1].id).toBe("website-facility-plant-move-review");
     const product = notes.find(entry => entry.id === "shared-product-link-matching")!;
     expect(notes.some(entry => entry.id === "scheduled-inbox-labels")).toBe(false);
     expect(product.summary).toContain("Product not found");
-    expect(notes[1]).toEqual(product);
+    expect(notes[2]).toEqual(product);
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "shopping")?.entryIds).toContain(product.id);
     expect(product.dateLabel).toBe("Released");
-    expect(UPDATE_COUNTS.find(item => item.title === "Done")?.count).toBe(114);
+    expect(UPDATE_COUNTS.find(item => item.title === "Done")?.count).toBe(115);
+  });
+
+  it("keeps the selected website releases in order and preserves pending checks", () => {
+    const journals = PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")!;
+    expect(journals.status).toBe("partial");
+    const sections = updateGroupSections(journals);
+    const note0 = PUBLIC_UPDATE_SECTIONS[0].entries[0];
+    expect(note0.id).toBe("website-personal-local-task-dates");
+    expect(note0.date).toBe("December 26, 2026");
+    expect(note0.dateLabel).toBe("Released");
+    expect(note0.summary).toContain("Today and Tomorrow follow your local calendar");
+    expect(note0.summary).not.toMatch(/push notification|automatic reminder|android|iphone/i);
+    expect(sections[0].entries[0]).toBe(note0);
+    expect(journals.live).toContain("New Personal tasks and tool plans on the website use local calendar dates.");
+    const pending = sections.find(section => section.id === "working")!.entries;
+    expect(pending.find(entry => entry.id === "timeline-improvements")?.summary).toContain("how PDFs show a saved Journal date and how sharing works on phones");
+    expect(pending.find(entry => entry.id === "offline-journal-drafts")?.summary).toContain("These offline features are not released");
+    const today = new Date(2026, 11, 26, 12);
+    const prior = new Date(2026, 11, 25, 12);
+    expect(latestGroupRelease(journals, today)).toBe(note0.date);
+    expect(latestGroupRelease(journals, prior)).toBe("December 22, 2026");
+    expect(recentPublicReleases(today)).toEqual(PUBLIC_UPDATE_SECTIONS[0].entries.slice(0, 3));
+    expect(recentPublicReleases(prior)).toEqual(PUBLIC_UPDATE_SECTIONS[0].entries.slice(1, 4));
   });
 
 });
