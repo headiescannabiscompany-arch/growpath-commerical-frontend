@@ -719,6 +719,9 @@ function CoursesSession({
 
   if (selectedCourse && selectedCourseMatchesScope) {
     const selectedId = String(selectedCourse?._id || selectedCourse?.id || "");
+    // The URL can change before or after the selected card during navigation.
+    const selectedCheckout =
+      selectedId && selectedId === requestedCourseId ? checkoutResult : "";
     return (
       <View
         accessibilityLabel={selectedId ? `Selected course ${selectedId}` : undefined}
@@ -735,7 +738,7 @@ function CoursesSession({
           }
           onArchived={handleCourseArchived}
           route={{
-            params: { course: selectedCourse, id: selectedId, checkout: checkoutResult }
+            params: { course: selectedCourse, id: selectedId, checkout: selectedCheckout }
           }}
           navigation={navigation}
           facilityWorkspace={facilityDetailWorkspace}

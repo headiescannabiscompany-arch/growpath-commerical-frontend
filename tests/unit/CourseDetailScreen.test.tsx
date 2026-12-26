@@ -12,6 +12,11 @@ import { getThemePalette } from "@/theme/appTheme";
 import FacilityCoursesRoute from "@/app/home/facility/(tabs)/courses";
 import CoursesScreen from "@/screens/CoursesScreen";
 
+let mockCatalogParams: Record<string, string> = {};
+const mockReadPendingCourse = jest.fn();
+jest.mock("@/utils/buyerCheckoutRecovery", () => ({
+  readPendingBuyerCheckout: (...args: any[]) => mockReadPendingCourse(...args)
+}));
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockArchiveCourse = jest.fn();
@@ -72,7 +77,7 @@ const mockNavGift = {isReady:()=>true,addListener:()=>()=>{}};
   useGlobalSearchParams: () => ({}),
   useNavigationContainerRef: () => mockNavGift,
   useUnstableGlobalHref: () => "/courses",
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockCatalogParams,
   useRouter: () => mockGiftRouter
 }));
 jest.mock("@/auth/AuthContext", () => ({
@@ -2545,5 +2550,98 @@ describe("CourseDetailScreen learner player", () => {
         expect(mockStartCourseCheckout).not.toHaveBeenCalled();
       }
     );
+  });
+
+  describe("catalog checkout target", () => {
+    const courseA = publishedCourse({
+      title: "Garden design", priceCents: 1800, access: "paid", _viewerHasAccess: true
+    });
+    const courseB = publishedCourse({
+      id: secondPublicCourseId, title: "Garden planning", priceCents: 1900, access: "paid",
+      _viewerHasAccess: false, documents: [], lessons: [{ title: "A garden plan", order: 0 }]
+    });
+    const paid = { enrolled: true, paymentStatus: "paid", recordId: "507f191e810c19729de86001" };
+    const unpaid = { enrolled: false, paymentStatus: "not_started", recordId: null };
+
+    beforeEach(() => {
+      mockReadPendingCourse.mockResolvedValue({ kind: "course", itemId: publicCourseId });
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/courses" ? [courseA, courseB] : []
+      );
+      mockGetCourse.mockImplementation(async (id: string) =>
+        id === publicCourseId ? courseA : courseB
+      );
+      mockGetCoursePaymentStatus.mockImplementation(async (id: string) =>
+        id === publicCourseId ? paid : unpaid
+      );
+      mockGetEnrollmentStatus.mockImplementation(async (id: string) => ({
+        enrolled: id === publicCourseId
+      }));
+    });
+
+    afterEach(() => {
+      mockCatalogParams = {};
+    });
+
+    it.each([
+      ["direct", "success"],
+      ["direct", "canceled"],
+      ["recovered", "success"],
+      ["recovered", "canceled"]
+    ])("isolates a %s %s return while URL replacement is pending", async (source, checkout) => {
+      mockCatalogParams = source === "direct" ? { course: publicCourseId, checkout } : { checkout };
+      const screen = render(<CoursesScreen />);
+      await screen.findByText(
+        checkout === "success" ? /Payment confirmed/ : /Checkout was canceled/,
+        {}, { timeout: 7000 }
+      );
+      expect(screen.getByLabelText("Selected course " + publicCourseId)).toBeTruthy();
+      if (source === "direct") expect(mockReadPendingCourse).not.toHaveBeenCalled();
+      else expect(mockReadPendingCourse).toHaveBeenCalledWith("course");
+      expect(mockGetCoursePaymentStatus.mock.calls).toEqual(
+        checkout === "success" ? [[publicCourseId], [publicCourseId]] : [[publicCourseId]]
+      );
+
+      // Hold the old params until after the next card is selected.
+      fireEvent.press(screen.getByText("Back to courses"));
+      expect(mockReplace).toHaveBeenCalledWith("/courses");
+      fireEvent.press(await screen.findByText(courseB.title));
+      await screen.findByText("Purchase Status");
+      expect(screen.getByLabelText("Selected course " + secondPublicCourseId)).toBeTruthy();
+      expect(screen.getByText("Start Checkout")).toBeTruthy();
+      expect(screen.queryByText(/Payment confirmed|Checkout was canceled|Course access is unconfirmed/)).toBeNull();
+      expect(mockGetCoursePaymentStatus.mock.calls.filter(([id]) => id === secondPublicCourseId))
+        .toEqual([[secondPublicCourseId]]);
+      expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+      expect(mockEnrollInCourse).not.toHaveBeenCalled();
+    });
+
+    it.each(["success", "canceled"])(
+      "ignores a new URL for B while A is still mounted on %s",
+      async (checkout) => {
+        mockCatalogParams = { courseId: publicCourseId };
+        const screen = render(<CoursesScreen />);
+        await screen.findByText("Purchase Status", {}, { timeout: 7000 });
+        mockCatalogParams = { course: secondPublicCourseId, checkout };
+        await act(async () => {
+          screen.rerender(<CoursesScreen />);
+        });
+        expect(screen.getByLabelText("Selected course " + publicCourseId)).toBeTruthy();
+        expect(screen.queryByText(/Payment confirmed|Checkout was canceled/)).toBeNull();
+        expect(mockGetCoursePaymentStatus.mock.calls).toEqual([[publicCourseId]]);
+        expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+      }
+    );
+
+    it("recognizes a real success return to the second paid course", async () => {
+      mockCatalogParams = { course: secondPublicCourseId, checkout: "success" };
+      const screen = render(<CoursesScreen />);
+      await screen.findByText(/Course access is unconfirmed/, {}, { timeout: 7000 });
+      expect(screen.getByLabelText("Selected course " + secondPublicCourseId)).toBeTruthy();
+      expect(screen.queryByText("Start Checkout")).toBeNull();
+      expect(mockGetCoursePaymentStatus.mock.calls).toEqual([[secondPublicCourseId], [secondPublicCourseId]]);
+      expect(mockReadPendingCourse).not.toHaveBeenCalled();
+      expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+    });
   });
 });
