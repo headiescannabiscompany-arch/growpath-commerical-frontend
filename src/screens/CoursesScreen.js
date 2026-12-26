@@ -638,6 +638,27 @@ function CoursesSession({
     [auth.user?.growInterests]
   );
 
+  function canOpenCard(course) {
+    if (facilityMode || matchesCourseInterests(course, userInterests)) return true;
+    // A creator still needs the closed course's detail page to withdraw
+    // consent. This only affects navigation to an already visible card.
+    return Boolean(
+      ent.mode === "personal" &&
+      isSignedIn &&
+      auth.isAuthed &&
+      auth.token &&
+      auth.meStatus === "ready" &&
+      viewerId &&
+      course?.salesClosed === true &&
+      course?.isPublished === true &&
+      !course._verifyClosure &&
+      !isCommercialManagedCourse(course) &&
+      !isFacilityManagedCourse(course) &&
+      entityId(course.creator) === viewerId &&
+      (course.creatorId == null || entityId(course.creatorId) === viewerId)
+    );
+  }
+
   function openCourse(course) {
     if (
       !facilityMode &&
@@ -832,7 +853,7 @@ function CoursesSession({
         <Pressable
           key={String(item?._id || item?.id || idx)}
           style={styles.card}
-          disabled={!facilityMode && !matchesCourseInterests(item, userInterests)}
+          disabled={!canOpenCard(item)}
           onPress={() => openCourse(item)}
         >
           {courseImageSource(item) ? (
@@ -866,7 +887,7 @@ function CoursesSession({
           ) : (
             <Text style={styles.meta}>Grow interests: General</Text>
           )}
-          {!facilityMode && !matchesCourseInterests(item, userInterests) ? (
+          {!canOpenCard(item) ? (
             <Text style={styles.lockedText}>
               Hidden from your learning path until you add a matching grow interest.
             </Text>
@@ -915,7 +936,7 @@ function CoursesSession({
             </Pressable>
           ) : null}
           <Text style={styles.link}>
-            {facilityMode || matchesCourseInterests(item, userInterests)
+            {canOpenCard(item)
               ? "Open details"
               : "Outside your grow interests"}
           </Text>

@@ -132,6 +132,7 @@ describe("R09-04T catalog price", () => {
     jest.resetAllMocks();
     mockOwnerActions = null;
     Object.assign(mockAuth, {
+      meStatus: "ready",
       isAuthed: true,
       isHydrating: false,
       token: "synthetic-catalog-session",
@@ -181,6 +182,48 @@ describe("R09-04T catalog price", () => {
     }
   });
 
+
+  it.each([
+    ["closed native owner", { salesClosed: true }, true],
+    ["different seller", { salesClosed: true, creator: "other" }, false],
+    ["flag alone", { salesClosed: true, creator: null, _viewerOwnsCourse: true }, false],
+    ["conflicting seller", { salesClosed: true, creatorId: "another" }, false],
+    ["open course", { salesClosed: false }, false],
+    ["commercial", { salesClosed: true, sourceType: "commercial_course" }, false],
+    ["facility", { salesClosed: true, authoringSource: "facility_workspace" }, false],
+    ["signed out", { salesClosed: true }, false],
+    ["unverified", { salesClosed: true }, false],
+    ["free-only discovery", { salesClosed: true }, false]
+  ] as const)("closed seller navigation outside interests %s", async (name, fields, eligible) => {
+    mockAuth.user = Object.freeze({ ...mockAuth.user, growInterests: { crops: ["Herbs"] } });
+    mockAuth.meStatus = name === "unverified" ? "error" : "ready";
+    if (name === "signed out") {
+      mockAuth.isAuthed = false;
+      mockAuth.token = null;
+    }
+    mockPaidDiscovery = name !== "free-only discovery";
+    accountBefore = JSON.stringify(mockAuth);
+    const row = course({ creator: "catalog-reader", tags: ["Vegetables"], priceCents: 100, ...fields });
+    supply([row]);
+    const screen = render(<CoursesScreen navigation={{ navigate: mockNavigate }} />);
+    await waitFor(() => expect(screen.queryByText("Loading courses...")).toBeNull());
+    if (!mockPaidDiscovery) {
+      expect(screen.queryByText(row.title)).toBeNull();
+    } else {
+      const title = screen.getByText(row.title);
+      fireEvent.press(title);
+      if (eligible) {
+        expect(mockNavigate).toHaveBeenCalledWith("CourseDetail", expect.objectContaining({ id: row._id }));
+        expect(mockNavigate).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText("Outside your grow interests")).toBeNull();
+        expect(screen.getByText("New sales are closed")).toBeTruthy();
+      } else {
+        expect(screen.getByText("Outside your grow interests")).toBeTruthy();
+      }
+    }
+    if (!eligible) expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
 
   it.each([0, 2400])("closed catalog course hides offer at %s cents", async (priceCents) => {
     supply([course({ priceCents, salesClosed: true })]);
