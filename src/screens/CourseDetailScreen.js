@@ -207,6 +207,8 @@ function CourseDetailSession({
   const mountedRef = useRef(true);
   const loadGeneration = useRef(0);
   const paymentGeneration = useRef(0);
+  const [recoveringEnrollment, setRecoveringEnrollment] = useState(false);
+  const checkoutBlockedRef = useRef(false);
   const publishing = useRef(false);
   const chosenAudience = useRef("");
   const [audience, setAudience] = useState("");
@@ -381,10 +383,24 @@ function CourseDetailSession({
       refundRequestStatus !== "none" ||
       disputeStatus !== "none" ||
       disputeReportStatus !== "none");
-  const closedPreview = salesClosed && course?._viewerHasAccess !== true && !workspaceOwnsCourse;
+  const learnerPreview =
+    !workspaceOwnsCourse &&
+    (salesClosed
+      ? course?._viewerHasAccess !== true
+      : isPaidCourse && course?._viewerHasAccess === false);
+  const checkoutBlocked =
+    salesClosed ||
+    (isPaidCourse &&
+      (checkoutResult === "success" ||
+        enrolled ||
+        course?._viewerHasAccess === true ||
+        recoveringEnrollment));
+  useEffect(() => {
+    checkoutBlockedRef.current = checkoutBlocked;
+  }, [checkoutBlocked]);
   const canOpenLessons = facilityMode
     ? facilityScopeMatches
-    : !closedPreview &&
+    : !learnerPreview &&
       (!isPaidCourse ||
         (signedIn && (workspaceOwnsCourse || enrolled || course?._viewerHasAccess === true)));
   const learnerActionsAvailable =
@@ -583,7 +599,11 @@ function CourseDetailSession({
       const active = next.enrolled === true || next.isEnrolled === true;
       // A checkout can settle after the server sent only a title/order preview.
       // Status alone cannot supply the learner's lesson content or documents.
-      if (active && closedPreview) {
+      if (active && learnerPreview) {
+        // Close the purchase path immediately, including a saved press handler.
+        // A failed lesson read is retried through status, never a new checkout.
+        checkoutBlockedRef.current = true;
+        setRecoveringEnrollment(true);
         const [detail, notes] = await Promise.all([
           getCourse(loadedCourseId).catch(() => null),
           getCourseLearnerNotes(loadedCourseId).catch(() => null)
@@ -594,12 +614,13 @@ function CourseDetailSession({
           loadedCourseId !== courseId ||
           rowId(fresh) !== loadedCourseId ||
           fresh?._viewerHasAccess !== true ||
-          !(fresh.salesClosed === true || fresh.courseSalesClosedAt != null)
+          (salesClosed && fresh.salesClosed !== true && fresh.courseSalesClosedAt == null)
         ) {
           setFeedback(unconfirmed);
           return null;
         }
         setCourse(fresh);
+        setRecoveringEnrollment(false);
         setLearnerNotes(
           Object.fromEntries(
             normalizeList(notes, "notes").map((item) => [String(item.lessonId), item.note])
@@ -622,7 +643,7 @@ function CourseDetailSession({
       if (isCurrent()) setFeedback(error?.message || "Unable to refresh payment status.");
       return null;
     }
-  }, [signedIn, facilityMode, loadedCourseId, courseId, closedPreview]);
+  }, [signedIn, facilityMode, loadedCourseId, courseId, learnerPreview, salesClosed]);
 
   useEffect(() => {
     if (
@@ -653,7 +674,7 @@ function CourseDetailSession({
   }
 
   async function enroll() {
-    if (salesClosed) return;
+    if (checkoutBlocked || checkoutBlockedRef.current) return;
     if (!signedIn || !mountedRef.current || !loadedCourseId || facilityMode) return;
     setSaving(true);
     setFeedback("");
@@ -1622,7 +1643,7 @@ function CourseDetailSession({
             </Text>
           )}
         </View>
-      ) : facilityMode || (salesClosed && !enrolled) ? null : !workspaceOwnsCourse &&
+      ) : facilityMode || (checkoutBlocked && !enrolled) ? null : !workspaceOwnsCourse &&
         !enrolled ? (
         <Pressable disabled={saving} onPress={enroll} style={styles.primaryBtn}>
           <Text style={styles.primaryText}>
@@ -1652,7 +1673,7 @@ function CourseDetailSession({
           ) : null}
           <Pressable
             disabled={saving}
-            onPress={() => refreshPaymentStatus(salesClosed)}
+            onPress={() => refreshPaymentStatus(salesClosed || learnerPreview)}
             style={styles.secondaryBtn}
           >
             <Text style={styles.secondaryText}>Refresh Status</Text>

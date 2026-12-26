@@ -2398,9 +2398,10 @@ describe("CourseDetailScreen learner player", () => {
     }
   );
 
-  describe("closed course late enrollment", () => {
+  describe.each(["closed", "open"])("%s course late enrollment", (state) => {
+    const closed = state === "closed";
     const preview = publishedCourse({
-      salesClosed: true,
+      ...(closed ? { salesClosed: true } : {}),
       access: "paid",
       priceCents: 100,
       _viewerHasAccess: false,
@@ -2417,6 +2418,13 @@ describe("CourseDetailScreen learner player", () => {
     const route = { params: { id: publicCourseId, checkout: "success" } };
     const paid = { paymentStatus: "paid", recordId: "507f191e810c19729de86001" };
 
+    async function checkAvailability(screen: ReturnType<typeof render>) {
+      await screen.findByText("Purchase Status", {}, { timeout: 7000 });
+      const notice = screen.queryByText(/New enrollment and gift purchases are closed/);
+      if (closed) expect(notice).toBeTruthy();
+      else expect(notice).toBeNull();
+    }
+
     beforeEach(() => {
       mockGetCourse.mockReset().mockResolvedValue(full).mockResolvedValueOnce(preview);
       mockGetCourseLearnerNotes.mockResolvedValueOnce({ notes: [] });
@@ -2432,11 +2440,12 @@ describe("CourseDetailScreen learner player", () => {
         mockGetCoursePaymentStatus.mockResolvedValueOnce({ paymentStatus: "pending" });
       }
       const screen = render(<CourseDetailScreen route={route} />);
-      await screen.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+      await checkAvailability(screen);
       if (mode === "manual") {
         await screen.findByText(/Course access is unconfirmed/, {}, { timeout: 7000 });
         expect(screen.queryByText("Worksheet")).toBeNull();
         expect(mockGetCourse).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText("Start Checkout")).toBeNull();
         fireEvent.press(screen.getByText("Refresh Status"));
       }
       await screen.findByText(/Payment confirmed/, {}, { timeout: 7000 });
@@ -2462,7 +2471,7 @@ describe("CourseDetailScreen learner player", () => {
           );
         }
         const screen = render(<CourseDetailScreen route={route} />);
-        await screen.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+        await checkAvailability(screen);
         await screen.findByText(/Course access is unconfirmed/, {}, { timeout: 7000 });
         expect(screen.queryByText(/Payment confirmed|Course access confirmed/)).toBeNull();
         expect(screen.queryByText("Worksheet")).toBeNull();
@@ -2477,13 +2486,41 @@ describe("CourseDetailScreen learner player", () => {
       }
     );
 
+    if (!closed) it("holds a first purchase button through active status and failed detail recovery", async () => {
+      const late = deferred();
+      mockGetCourse.mockReturnValueOnce(late.promise);
+      const screen = render(<CourseDetailScreen route={{ params: { id: publicCourseId } }} />);
+      let button: any = await screen.findByText("Start Checkout", {}, { timeout: 7000 });
+      while (button && typeof button.props.onPress !== "function") button = button.parent;
+      const savedHandler = button?.props.onPress;
+      expect(savedHandler).toEqual(expect.any(Function));
+      fireEvent.press(screen.getByText("Refresh Status"));
+      await waitFor(() => expect(mockGetCourse).toHaveBeenCalledTimes(2));
+      expect(screen.queryByText("Start Checkout")).toBeNull();
+      expect(screen.queryByLabelText("Open lesson Build the mix")).toBeNull();
+      await act(async () => {
+        await savedHandler();
+        late.resolve(preview);
+        await late.promise;
+      });
+      await screen.findByText(/Course access is unconfirmed/);
+      expect(screen.queryByText("Start Checkout")).toBeNull();
+      await act(async () => { await savedHandler(); });
+      fireEvent.press(screen.getByText("Refresh Status"));
+      await screen.findByText("Worksheet");
+      expect(screen.getByLabelText("Open lesson Build the mix")).toBeTruthy();
+      expect(screen.queryByText("Start Checkout")).toBeNull();
+      expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+      expect(mockEnrollInCourse).not.toHaveBeenCalled();
+    });
+
     it.each(["sign-out", "newer status"])(
       "ignores an outstanding lesson response after %s",
       async (reason) => {
         const late = deferred();
         mockGetCourse.mockReturnValueOnce(late.promise);
         const screen = render(<CourseDetailScreen route={route} />);
-        await screen.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+        await checkAvailability(screen);
         await waitFor(() => expect(mockGetCourse).toHaveBeenCalledTimes(2), { timeout: 7000 });
         expect(screen.queryByText(/Payment confirmed/)).toBeNull();
         if (reason === "sign-out") {
