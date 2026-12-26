@@ -2397,4 +2397,116 @@ describe("CourseDetailScreen learner player", () => {
       expect(mockRequestCourseRefund).not.toHaveBeenCalled();
     }
   );
+
+  describe("closed course late enrollment", () => {
+    const preview = publishedCourse({
+      salesClosed: true,
+      access: "paid",
+      priceCents: 100,
+      _viewerHasAccess: false,
+      lessons: [{ title: "Build the mix", order: 0 }],
+      documents: [],
+      liveSessions: []
+    });
+    const full = {
+      ...preview,
+      _viewerHasAccess: true,
+      documents: freeCourse.documents,
+      lessons: [{ ...freeCourse.lessons[0], pdfUrl: "https://example.com/lesson.pdf" }]
+    };
+    const route = { params: { id: publicCourseId, checkout: "success" } };
+    const paid = { paymentStatus: "paid", recordId: "507f191e810c19729de86001" };
+
+    beforeEach(() => {
+      mockGetCourse.mockReset().mockResolvedValue(full).mockResolvedValueOnce(preview);
+      mockGetCourseLearnerNotes.mockResolvedValueOnce({ notes: [] });
+      mockGetEnrollmentStatus.mockResolvedValueOnce({ enrolled: false });
+      mockGetCoursePaymentStatus
+        .mockResolvedValue(paid)
+        .mockResolvedValueOnce({ paymentStatus: "pending" });
+    });
+
+    it.each(["automatic", "manual"])("recovers the actual lesson on %s refresh", async (mode) => {
+      if (mode === "manual") {
+        mockGetEnrollmentStatus.mockResolvedValueOnce({ enrolled: false });
+        mockGetCoursePaymentStatus.mockResolvedValueOnce({ paymentStatus: "pending" });
+      }
+      const screen = render(<CourseDetailScreen route={route} />);
+      await screen.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+      if (mode === "manual") {
+        await screen.findByText(/Course access is unconfirmed/, {}, { timeout: 7000 });
+        expect(screen.queryByText("Worksheet")).toBeNull();
+        expect(mockGetCourse).toHaveBeenCalledTimes(1);
+        fireEvent.press(screen.getByText("Refresh Status"));
+      }
+      await screen.findByText(/Payment confirmed/, {}, { timeout: 7000 });
+      expect(screen.getByText("Worksheet")).toBeTruthy();
+      expect(mockGetCourse.mock.calls).toEqual([[publicCourseId], [publicCourseId]]);
+      expect(mockGetCourseLearnerNotes.mock.calls).toEqual([[publicCourseId], [publicCourseId]]);
+      fireEvent.press(screen.getByLabelText("Open lesson Build the mix"));
+      await screen.findByText("Mix it.");
+      expect(screen.getByLabelText("Open PDF lesson")).toBeTruthy();
+      expect(screen.getByDisplayValue("Existing note")).toBeTruthy();
+      expect(screen.queryByText(/Course access is unconfirmed/)).toBeNull();
+      expect(mockEnrollInCourse).not.toHaveBeenCalled();
+      expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+    });
+
+    it.each(["failure", "preview", "wrong course"])(
+      "keeps the preview locked after %s and permits a fresh read",
+      async (kind) => {
+        if (kind === "failure") mockGetCourse.mockRejectedValueOnce(new Error("Offline"));
+        else {
+          mockGetCourse.mockResolvedValueOnce(
+            kind === "preview" ? preview : { ...full, id: secondPublicCourseId }
+          );
+        }
+        const screen = render(<CourseDetailScreen route={route} />);
+        await screen.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+        await screen.findByText(/Course access is unconfirmed/, {}, { timeout: 7000 });
+        expect(screen.queryByText(/Payment confirmed|Course access confirmed/)).toBeNull();
+        expect(screen.queryByText("Worksheet")).toBeNull();
+        expect(screen.queryByLabelText("Open lesson Build the mix")).toBeNull();
+        expect(screen.queryByText("Start Checkout")).toBeNull();
+        fireEvent.press(screen.getByText("Refresh Status"));
+        await screen.findByText("Worksheet");
+        expect(screen.getByLabelText("Open lesson Build the mix")).toBeTruthy();
+        expect(mockGetCourse).toHaveBeenCalledTimes(3);
+        expect(mockEnrollInCourse).not.toHaveBeenCalled();
+        expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(["sign-out", "newer status"])(
+      "ignores an outstanding lesson response after %s",
+      async (reason) => {
+        const late = deferred();
+        mockGetCourse.mockReturnValueOnce(late.promise);
+        const screen = render(<CourseDetailScreen route={route} />);
+        await screen.findByText(/New enrollment and gift purchases are closed/, {}, { timeout: 7000 });
+        await waitFor(() => expect(mockGetCourse).toHaveBeenCalledTimes(2), { timeout: 7000 });
+        expect(screen.queryByText(/Payment confirmed/)).toBeNull();
+        if (reason === "sign-out") {
+          signOut();
+          mockGetCourse.mockResolvedValue(preview);
+          screen.rerender(<CourseDetailScreen route={route} />);
+          await screen.findByLabelText("Sign in to continue with this course");
+        } else {
+          mockGetEnrollmentStatus.mockResolvedValueOnce({ enrolled: false });
+          mockGetCoursePaymentStatus.mockResolvedValueOnce({ paymentStatus: "pending" });
+          fireEvent.press(screen.getByText("Refresh Status"));
+          await screen.findByText(/Course access is unconfirmed/, {}, { timeout: 7000 });
+        }
+        await act(async () => {
+          late.resolve(full);
+          await late.promise;
+        });
+        expect(screen.queryByText(/Payment confirmed|Course access confirmed/)).toBeNull();
+        expect(screen.queryByLabelText("Open lesson Build the mix")).toBeNull();
+        expect(screen.queryByText("Worksheet")).toBeNull();
+        expect(mockEnrollInCourse).not.toHaveBeenCalled();
+        expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+      }
+    );
+  });
 });

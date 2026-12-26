@@ -206,6 +206,7 @@ function CourseDetailSession({
   const [course, setCourse] = useState(null);
   const mountedRef = useRef(true);
   const loadGeneration = useRef(0);
+  const paymentGeneration = useRef(0);
   const publishing = useRef(false);
   const chosenAudience = useRef("");
   const [audience, setAudience] = useState("");
@@ -380,11 +381,12 @@ function CourseDetailSession({
       refundRequestStatus !== "none" ||
       disputeStatus !== "none" ||
       disputeReportStatus !== "none");
+  const closedPreview = salesClosed && course?._viewerHasAccess !== true && !workspaceOwnsCourse;
   const canOpenLessons = facilityMode
     ? facilityScopeMatches
-    : !isPaidCourse ||
-      (signedIn &&
-        (workspaceOwnsCourse || enrolled || course?._viewerHasAccess === true));
+    : !closedPreview &&
+      (!isPaidCourse ||
+        (signedIn && (workspaceOwnsCourse || enrolled || course?._viewerHasAccess === true)));
   const learnerActionsAvailable =
     signedIn &&
     (facilityMode
@@ -559,25 +561,68 @@ function CourseDetailSession({
     };
   }, [signedIn, facilityMode, loadedCourseId]);
 
-  const refreshPaymentStatus = useCallback(async () => {
+  const refreshPaymentStatus = useCallback(async (reportAccess = false) => {
     if (!signedIn || !mountedRef.current || !loadedCourseId || facilityMode) return null;
+    const generation = loadGeneration.current;
+    const request = ++paymentGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      generation === loadGeneration.current &&
+      request === paymentGeneration.current;
+    const unconfirmed = "Course access is unconfirmed. Refresh the status before trying again.";
     try {
       const [payment, status] = await Promise.all([
         getCoursePaymentStatus(loadedCourseId).catch(() => null),
         getEnrollmentStatus(loadedCourseId).catch(() => null)
       ]);
+      if (!isCurrent()) return null;
       const next = {
         ...(payment || {}),
         ...(status?.data || status || {})
       };
-      if (!mountedRef.current) return null;
+      const active = next.enrolled === true || next.isEnrolled === true;
+      // A checkout can settle after the server sent only a title/order preview.
+      // Status alone cannot supply the learner's lesson content or documents.
+      if (active && closedPreview) {
+        const [detail, notes] = await Promise.all([
+          getCourse(loadedCourseId).catch(() => null),
+          getCourseLearnerNotes(loadedCourseId).catch(() => null)
+        ]);
+        if (!isCurrent()) return null;
+        const fresh = normalizeCourse(detail, null);
+        if (
+          loadedCourseId !== courseId ||
+          rowId(fresh) !== loadedCourseId ||
+          fresh?._viewerHasAccess !== true ||
+          !(fresh.salesClosed === true || fresh.courseSalesClosedAt != null)
+        ) {
+          setFeedback(unconfirmed);
+          return null;
+        }
+        setCourse(fresh);
+        setLearnerNotes(
+          Object.fromEntries(
+            normalizeList(notes, "notes").map((item) => [String(item.lessonId), item.note])
+          )
+        );
+      }
       setEnrollment(next);
+      if (reportAccess) {
+        // Enrollment also covers gift recipients and previously free courses.
+        if (active && next.recordId && next.paymentStatus === "paid") {
+          setFeedback("Payment confirmed. This course is unlocked.");
+        } else if (active) {
+          setFeedback("Course access confirmed. You can open your lessons.");
+        } else {
+          setFeedback(unconfirmed);
+        }
+      }
       return next;
     } catch (error) {
-      setFeedback(error?.message || "Unable to refresh payment status.");
+      if (isCurrent()) setFeedback(error?.message || "Unable to refresh payment status.");
       return null;
     }
-  }, [signedIn, facilityMode, loadedCourseId]);
+  }, [signedIn, facilityMode, loadedCourseId, courseId, closedPreview]);
 
   useEffect(() => {
     if (
@@ -594,19 +639,7 @@ function CourseDetailSession({
       return;
     }
     if (checkoutResult !== "success") return;
-    void (async () => {
-      const next = await refreshPaymentStatus();
-      if (!mountedRef.current) return;
-      const active = next?.enrolled === true || next?.isEnrolled === true;
-      // Enrollment also covers gift recipients and previously free courses.
-      if (active && next?.recordId && next.paymentStatus === "paid") {
-        setFeedback("Payment confirmed. This course is unlocked.");
-      } else if (active) {
-        setFeedback("Course access confirmed. You can open your lessons.");
-      } else {
-        setFeedback("Course access is unconfirmed. Refresh the status before trying again.");
-      }
-    })();
+    void refreshPaymentStatus(true);
   }, [signedIn, checkoutResult, facilityMode, loading, refreshPaymentStatus]);
 
   function signInToCourse() {
@@ -1619,7 +1652,7 @@ function CourseDetailSession({
           ) : null}
           <Pressable
             disabled={saving}
-            onPress={refreshPaymentStatus}
+            onPress={() => refreshPaymentStatus(salesClosed)}
             style={styles.secondaryBtn}
           >
             <Text style={styles.secondaryText}>Refresh Status</Text>
