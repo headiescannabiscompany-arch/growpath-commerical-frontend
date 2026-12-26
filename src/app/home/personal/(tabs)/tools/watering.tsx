@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { toolDay } from "@/features/personal/tools/toolCalendar";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -30,12 +31,6 @@ function toOptionalNum(value: string) {
   if (!value.trim()) return NaN;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : NaN;
-}
-
-function nextDate(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function coerceParam(value?: string | string[]) {
@@ -150,7 +145,7 @@ export default function WateringToolScreen() {
     });
     return {
       ...estimate,
-      nextWaterDate: nextDate(toNum(intervalDays, 1))
+      nextWaterDate: toolDay(toNum(intervalDays, 1))
     };
   }, [
     actualDrybackPercent,

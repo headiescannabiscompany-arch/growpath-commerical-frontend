@@ -102,7 +102,12 @@ describe("TimelinePlannerScreen", () => {
     });
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("creates milestone tasks with shared Schedule metadata", async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 31, 23, 30) });
     const screen = render(<TimelinePlannerScreen />);
 
     fireEvent.press(screen.getByLabelText("Timeline start date"));

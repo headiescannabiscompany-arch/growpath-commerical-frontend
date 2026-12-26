@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { toolDay } from "@/features/personal/tools/toolCalendar";
 import { useLocalSearchParams } from "expo-router";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -53,7 +54,7 @@ export default function TimelinePlannerScreen() {
   const plantContext = useToolPlantContext(growId, initialPlantId);
   const entitlements = useEntitlements();
   const enabled = entitlements.can(CAPABILITY_KEYS.TOOL_TIMELINE_PLANNER);
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(() => toolDay(0));
   const [vegWeeks, setVegWeeks] = useState("4");
   const [flowerWeeks, setFlowerWeeks] = useState("9");
   const [dryDays, setDryDays] = useState("10");

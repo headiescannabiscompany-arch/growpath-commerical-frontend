@@ -27,6 +27,12 @@ const milestones = PUBLIC_UPDATE_GROUPS.map((item) => {
   return { item, sections };
 });
 
+const activeWithoutWorkingNotes = milestones.filter(
+  ({ item, sections }) =>
+    (item.status === "partial" || item.status === "progress") &&
+    !sections.some((section) => section.id === "working")
+);
+
 export default function UpdatesPage() {
   const { from } = useLocalSearchParams<{ from?: string | string[] }>();
   const moreReturn = personalMoreReturnHref(from);
@@ -42,6 +48,10 @@ export default function UpdatesPage() {
       matches: sections.find((section) => section.id === filter)
     }))
     .filter(({ matches }) => !filter || matches);
+  const matchingUpdates = groups.reduce(
+    (count, { matches }) => count + (matches?.entries.length ?? 0),
+    0
+  );
   const [expanded, setExpanded] = useState(false);
   const [openRelease, setOpenRelease] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -200,8 +210,10 @@ export default function UpdatesPage() {
               {PUBLIC_UPDATE_GROUPS.length - remaining} done
             </Text>
             <Text style={styles.body}>
-              Choose a status to see individual updates by milestone. Plans are not a
-              promise of a release date.
+              A milestone can have several updates. Plans carry no promise of a release date.
+            </Text>
+            <Text accessibilityRole="header" aria-level={3} style={styles.cardTitle}>
+              Individual updates by status
             </Text>
             <View style={styles.progress}>
               {UPDATE_COUNTS.map(({ id, title, count }) => {
@@ -235,7 +247,7 @@ export default function UpdatesPage() {
                     ? filter === "paused"
                       ? "No updates are on pause."
                       : "No updates in this group."
-                    : `${groups.length} ${groups.length === 1 ? "milestone" : "milestones"} with matching updates`}
+                    : `${matchingUpdates} ${matchingUpdates === 1 ? "update" : "updates"} across ${groups.length} ${groups.length === 1 ? "milestone" : "milestones"}`}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
@@ -247,6 +259,33 @@ export default function UpdatesPage() {
                 >
                   <Text style={styles.link}>Show all</Text>
                 </Pressable>
+              </View>
+            ) : null}
+            {filter === "working" && activeWithoutWorkingNotes.length > 0 ? (
+              <View style={styles.card}>
+                <Text accessibilityRole="header" aria-level={3} style={styles.cardTitle}>
+                  {activeWithoutWorkingNotes.length === 1
+                    ? "1 other milestone in progress"
+                    : `${activeWithoutWorkingNotes.length} other milestones in progress`}
+                </Text>
+                <Text style={styles.body}>
+                  These milestones have no individual updates marked “Working on it”.
+                </Text>
+                <View style={styles.actions}>
+                  {activeWithoutWorkingNotes.map(({ item }) => (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View ${item.tab} milestone`}
+                      onPress={() =>
+                        selectAndFocus(tabs.findIndex((tab) => tab.id === item.id))
+                      }
+                      style={styles.detailButton}
+                    >
+                      <Text style={styles.link}>{item.tab}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
             ) : null}
             {groups.map(({ item, sections, matches }) => (

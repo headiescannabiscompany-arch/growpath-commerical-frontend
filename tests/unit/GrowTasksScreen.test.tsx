@@ -452,4 +452,23 @@ describe("GrowTasksScreen", () => {
     expect(screen.queryByLabelText("View grow task source")).toBeNull();
     expect(screen.queryByLabelText("Add task")).toBeNull();
   });
+
+  it("Personal calendar day keeps the grow shortcut on the next local day", async () => {
+    jest.useFakeTimers();
+    try {
+      const hour = new Date(2026, 11, 26).getTimezoneOffset() < 0 ? 0 : 23;
+      jest.setSystemTime(new Date(2026, 11, 26, hour, 30));
+      const ui = render(<GrowTasksScreen />);
+      await waitFor(() => expect(ui.getByText("Tasks")).toBeTruthy());
+      fireEvent.changeText(ui.getByLabelText("Task title"), "Grow tomorrow");
+      fireEvent.press(ui.getByLabelText("Grow task quick date Tomorrow"));
+      fireEvent.press(ui.getByLabelText("Add task"));
+      await waitFor(() => expect(mockCreatePersonalTask).toHaveBeenCalledTimes(1));
+      const sent = mockCreatePersonalTask.mock.calls[0][0];
+      expect(sent.dueDate).toBe("2026-12-27");
+      expect(sent.remindAt).toBeUndefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

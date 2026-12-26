@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { AppState, Platform } from "react-native";
-import { checkJournalSave, createPersonalLog } from "@/api/logs";
+import { checkJournalSave, confirmJournalText, createPersonalLog } from "@/api/logs";
 import { apiRequest } from "@/api/apiRequest";
 import { getToken } from "@/auth/tokenStore";
 import { useJournalTextQueue } from "@/features/personal/logs/useJournalTextQueue";
@@ -85,7 +85,7 @@ it("coalesces concurrent drains and reconciles a lost success on reopen without 
   await enqueueJournalText(scope, draft, key);
   const create = jest.fn().mockRejectedValueOnce(new Error("Lost response"));
   const check = jest.fn().mockResolvedValue({ status: "saved", logId });
-  const transport = { canContinue: () => true, create, check };
+  const transport = { canContinue: () => true, verify: jest.fn().mockResolvedValue(true), create, check };
   await Promise.all([
     syncJournalTextQueue(scope, transport),
     syncJournalTextQueue(scope, transport)
@@ -109,7 +109,7 @@ it("retries an unconfirmed delivery with exactly the same idempotency key and te
     .mockRejectedValueOnce(new Error("Offline"))
     .mockResolvedValueOnce(logId);
   const check = jest.fn().mockResolvedValue({ status: "unconfirmed" });
-  const transport = { canContinue: () => true, create, check };
+  const transport = { canContinue: () => true, verify: jest.fn().mockResolvedValue(true), create, check };
   await syncJournalTextQueue(scope, transport);
   await syncJournalTextQueue(scope, transport);
   expect(create.mock.calls[0][0]).toMatchObject({ ...draft, saveKey: key });
@@ -122,6 +122,7 @@ it("does not send for another account or continue a pending lookup after sign-ou
   await enqueueJournalText(scope, draft, key);
   await enqueueJournalText(accountB, { ...draft, title: "Other scope" }, anotherKey);
   const transportB = {
+    verify: jest.fn(),
     canContinue: () => true,
     create: jest.fn().mockResolvedValue(logId),
     check: jest.fn()
@@ -137,6 +138,7 @@ it("does not send for another account or continue a pending lookup after sign-ou
   const checking = deferred<void>();
   const create = jest.fn().mockRejectedValueOnce(new Error("Offline"));
   const transportA = {
+    verify: jest.fn(),
     canContinue: () => authenticated,
     create,
     check: jest.fn(() => {
@@ -158,7 +160,7 @@ it("keeps a removed receipt visible without recreating its journal entry", async
   await enqueueJournalText(scope, draft, key);
   const create = jest.fn().mockRejectedValueOnce(new Error("Response uncertain"));
   const check = jest.fn().mockResolvedValue({ status: "removed" });
-  const transport = { canContinue: () => true, create, check };
+  const transport = { canContinue: () => true, verify: jest.fn().mockResolvedValue(true), create, check };
   await syncJournalTextQueue(scope, transport);
   await syncJournalTextQueue(scope, transport);
   await syncJournalTextQueue(scope, transport);
@@ -330,7 +332,7 @@ it("keeps local text and rechecks the same key after an incomplete save reply", 
     .fn()
     .mockRejectedValueOnce({ status: 206 })
     .mockResolvedValueOnce({ status: "saved", logId });
-  const transport = { canContinue: () => true, check, create };
+  const transport = { canContinue: () => true, verify: jest.fn().mockResolvedValue(true), check, create };
   for (let i = 0; i < 2; i++) {
     await syncJournalTextQueue(scope, transport);
     expect(await readJournalTextQueue(scope)).toMatchObject([
@@ -359,4 +361,180 @@ it("rejects conflicting keyed Journal replies before clearing local text", async
       createPersonalLog({ growId: "grow-a", title: draft.title, clientSaveKey: key })
     ).rejects.toThrow(/confirm this journal save/);
   }
+});
+
+function textDetail() {
+  const log = {
+    id: logId,
+    _id: logId,
+    userId: "owner-a",
+    growId: "grow-a",
+    plantId: null,
+    isActive: true,
+    deletedAt: null,
+    title: draft.title,
+    type: draft.logType,
+    date: "2026-12-05T00:00:00.000Z",
+    notes: draft.notes,
+    note: draft.notes
+  };
+  return { success: true, log, item: log, data: { log } };
+}
+
+it("retains the second tab text when a saved key identifies the first tab entry", async () => {
+  const edited = { ...draft, notes: "Second tab text" };
+  await enqueueJournalText(scope, edited, key);
+  const bearer = "synthetic-owner-bearer";
+  readToken.mockResolvedValue(bearer);
+  request
+    .mockRejectedValueOnce({ status: 503 })
+    .mockResolvedValueOnce({ status: "saved", logId })
+    .mockResolvedValueOnce(textDetail());
+  const listener = jest.spyOn(AppState, "addEventListener").mockReturnValue({ remove: jest.fn() });
+  const hook = renderHook(() => useJournalTextQueue(scope, "grow-a", bearer, "owner-a"));
+  try {
+    await waitFor(() => expect(hook.result.current.rows[0]?.failure).toBe("retry"));
+    await act(async () => hook.result.current.refresh());
+    await waitFor(() => expect(hook.result.current.rows[0]?.failure).toBe("refused"));
+    await act(async () => hook.result.current.refresh());
+    expect(await readJournalTextQueue(scope)).toEqual([
+      { ...edited, attempted: true, saveKey: key, status: "failed", failure: "refused", logId }
+    ]);
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      "/api/personal/logs",
+      "/api/personal/logs/save-status/" + key,
+      "/api/personal/logs/" + logId
+    ]);
+    expect(request.mock.calls[0][1].body.notes).toBe(edited.notes);
+    expect(request.mock.calls[2][1]).toMatchObject({
+      headers: { Authorization: "Bearer " + bearer },
+      auth: false,
+      expectedStatus: 200,
+      cache: "no-store",
+      redirect: "error"
+    });
+  } finally {
+    hook.unmount();
+    listener.mockRestore();
+  }
+});
+
+it("releases queued text only after an exact signed detail match", async () => {
+  const session = { bearer: "owner-a-token", signal: new AbortController().signal };
+  readToken.mockResolvedValue(session.bearer);
+  const transport = {
+    canContinue: () => true,
+    create: jest.fn().mockRejectedValue(new Error("Offline")),
+    check: jest.fn().mockResolvedValue({ status: "saved", logId }),
+    verify: () => confirmJournalText(logId, "owner-a", "grow-a", draft, session)
+  };
+  await enqueueJournalText(scope, draft, key);
+  await syncJournalTextQueue(scope, transport);
+  request.mockResolvedValueOnce(textDetail());
+  await syncJournalTextQueue(scope, transport);
+  expect(await readJournalTextQueue(scope)).toMatchObject([{ status: "synced", notes: "", logId }]);
+  expect(transport.create).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("rejects stale or conflicting detail fields before releasing a queued note", async () => {
+  const session = { bearer: "owner-a-token", signal: new AbortController().signal };
+  readToken.mockResolvedValue(session.bearer);
+  const detail = textDetail();
+  for (const patch of [
+    { title: "Other" }, { notes: "" }, { note: "Other" }, { type: "other" },
+    { date: "2026-12-06T00:00:00.000Z" }, { isActive: false }, { deletedAt: "2026-12-06" },
+    { userId: "owner-b" }, { growId: "grow-b" }, { plantId: "plant-b" },
+    { id: "b".repeat(24) }, { _id: "b".repeat(24) }
+  ]) {
+    const other = { ...detail.log, ...patch };
+    for (const response of [
+      { ...detail, log: other }, { ...detail, item: other }, { ...detail, data: { log: other } }
+    ]) {
+      request.mockResolvedValueOnce(response);
+      await expect(
+        confirmJournalText(logId, "owner-a", "grow-a", draft, session)
+      ).rejects.toThrow(/could not be verified/);
+    }
+  }
+});
+
+it("keeps a receipt through a partial detail read and a later unconfirmed status without posting", async () => {
+  await enqueueJournalText(scope, draft, key);
+  const transport = {
+    canContinue: () => true,
+    create: jest.fn().mockRejectedValueOnce(new Error("Offline")),
+    check: jest.fn()
+      .mockResolvedValueOnce({ status: "saved", logId })
+      .mockResolvedValueOnce({ status: "unconfirmed" })
+      .mockResolvedValueOnce({ status: "saved", logId: "b".repeat(24) })
+      .mockResolvedValueOnce({ status: "removed" }),
+    verify: jest.fn().mockRejectedValueOnce({ status: 206 })
+  };
+  await syncJournalTextQueue(scope, transport);
+  for (let i = 0; i < 3; i++) {
+    await syncJournalTextQueue(scope, transport);
+    expect(await readJournalTextQueue(scope)).toMatchObject([
+      { ...draft, logId, status: "failed", failure: "retry" }
+    ]);
+  }
+  await syncJournalTextQueue(scope, transport);
+  expect(await readJournalTextQueue(scope)).toMatchObject([
+    { ...draft, status: "failed", failure: "removed" }
+  ]);
+  expect(transport.create).toHaveBeenCalledTimes(1);
+  expect(transport.verify).toHaveBeenCalledTimes(1);
+});
+
+it("ignores a late detail response after another tab marks the entry removed", async () => {
+  await enqueueJournalText(scope, draft, key);
+  const transport = {
+    canContinue: () => true,
+    create: jest.fn().mockRejectedValueOnce(new Error("Offline")),
+    check: jest.fn().mockResolvedValue({ status: "saved", logId }),
+    verify: async () => {
+      const [current] = await readJournalTextQueue(scope);
+      mockStorage.set(scope, JSON.stringify([{ ...current, status: "failed", failure: "removed" }]));
+      return true;
+    }
+  };
+  await syncJournalTextQueue(scope, transport);
+  await syncJournalTextQueue(scope, transport);
+  expect(await readJournalTextQueue(scope)).toMatchObject([
+    { ...draft, status: "failed", failure: "removed" }
+  ]);
+  expect(transport.create).toHaveBeenCalledTimes(1);
+});
+
+it("retries incomplete detail reads without creating another entry or losing text", async () => {
+  const session = { bearer: "owner-a-token", signal: new AbortController().signal };
+  readToken.mockResolvedValue(session.bearer);
+  const transport = {
+    canContinue: () => true,
+    create: jest.fn().mockRejectedValue(new Error("Offline")),
+    check: jest.fn().mockResolvedValue({ status: "saved", logId }),
+    verify: () => confirmJournalText(logId, "owner-a", "grow-a", draft, session)
+  };
+  await enqueueJournalText(scope, draft, key);
+  await syncJournalTextQueue(scope, transport);
+  const detail = textDetail();
+  for (const response of [
+    null,
+    { success: true, log: detail.log },
+    { ...detail, success: false },
+    { ...detail, data: { log: { ...detail.log, notes: "Conflicting" } } },
+    { ...detail, item: { ...detail.log, userId: "not-owner-a" } }
+  ]) {
+    request.mockResolvedValueOnce(response);
+    await syncJournalTextQueue(scope, transport);
+    expect(await readJournalTextQueue(scope)).toMatchObject([
+      { ...draft, logId, status: "failed", failure: "retry" }
+    ]);
+  }
+  request.mockResolvedValueOnce(detail);
+  await syncJournalTextQueue(scope, transport);
+  expect(await readJournalTextQueue(scope)).toMatchObject([{ status: "synced", notes: "", logId }]);
+  expect(transport.create).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(6);
+  expect(request.mock.calls.every(([path]) => path === "/api/personal/logs/" + logId)).toBe(true);
 });

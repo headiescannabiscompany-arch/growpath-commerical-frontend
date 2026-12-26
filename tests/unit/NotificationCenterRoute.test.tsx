@@ -1,5 +1,5 @@
 import React from "react";
-import { Linking } from "react-native";
+import { Linking, Platform } from "react-native";
 import { AppState, type AppStateStatus } from "react-native";
 import {
   act,
@@ -16,6 +16,8 @@ import { getThemePalette } from "@/theme/appTheme";
 
 const mockApiRequest = jest.fn();
 let mockFacilityEvents: any;
+let mockInboxOwner: string | null;
+let mockInboxToken: string | null;
 const mockRefreshFacilityEvents = jest.fn();
 jest.mock("@/hooks/useFacilityCourseLiveEvents", () => ({
   useFacilityCourseLiveEvents: () => mockFacilityEvents
@@ -46,9 +48,15 @@ jest.mock("@/components/ScreenBoundary", () => ({
 jest.mock("@/auth/AuthContext", () => ({
   useAuth: () => ({
     ctx: { mode: mockWorkspaceMode },
-    user: {
+    token: mockInboxToken,
+    isAuthed: !!mockInboxToken,
+    isHydrating: false,
+    meStatus: mockInboxToken ? "ready" : "idle",
+    user: mockInboxOwner ? {
+      id: mockInboxOwner,
+      _id: mockInboxOwner,
       notificationPreferences: mockNotificationPreferences
-    }
+    } : null
   })
 }));
 
@@ -77,6 +85,193 @@ jest.mock("expo-router", () => {
 jest.setTimeout(15000);
 
 describe("NotificationCenterRoute", () => {
+
+  describe("Website inbox scope", () => {
+    const initialPlatform = Object.getOwnPropertyDescriptor(Platform, "OS")!;
+    const notifications = "/api/notifications";
+    const lives = "/api/courses/mine/live-events";
+
+    beforeEach(() => {
+      Object.defineProperty(Platform, "OS", { ...initialPlatform, value: "web" });
+    });
+    afterEach(() => {
+      Object.defineProperty(Platform, "OS", initialPlatform);
+    });
+
+    function notice(title: string) {
+      return {
+        items: [{
+          id: "row-" + title,
+          title,
+          message: "Private inbox detail for " + title,
+          sourceType: "course",
+          sourceId: "course-" + title,
+          workspaceType: "personal",
+          channel: "in_app",
+          read: false
+        }]
+      };
+    }
+
+    function pending() {
+      let finish!: (value: unknown) => void;
+      const promise = new Promise<unknown>((resolve) => { finish = resolve; });
+      return { promise, finish };
+    }
+
+    function respond(firstList: unknown, firstLives: unknown, secondList: unknown) {
+      mockApiRequest.mockImplementation(async (path: string, options?: any) => {
+        if (!mockInboxToken || options?.method !== "GET") throw new Error("Unexpected inbox request");
+        const first = mockInboxToken === "synthetic-first";
+        if (path === notifications) return first ? firstList : secondList;
+        if (path === lives) return first ? firstLives : [];
+        throw new Error("Unexpected inbox read");
+      });
+    }
+
+    function switchAccount(screen: ReturnType<typeof render>) {
+      mockInboxOwner = "second";
+      mockInboxToken = "synthetic-second";
+      screen.rerender(<NotificationCenterRoute />);
+    }
+
+    function expectFirstAbsent(screen: ReturnType<typeof render>) {
+      expect(screen.queryByText("First private reminder")).toBeNull();
+      expect(screen.queryByText(/Private inbox detail for First private reminder/)).toBeNull();
+      expect(screen.queryByText("Upcoming live: First live")).toBeNull();
+    }
+
+    it("clears loaded rows before the next account resolves", async () => {
+      const second = pending();
+      respond(notice("First private reminder"), [], second.promise);
+      const screen = render(<NotificationCenterRoute />);
+      await screen.findByText("First private reminder");
+      switchAccount(screen);
+      expectFirstAbsent(screen);
+      expect(screen.queryByLabelText("Mark notification read")).toBeNull();
+      await act(async () => { second.finish(notice("Second inbox")); });
+      await screen.findByText("Second inbox");
+      expectFirstAbsent(screen);
+    });
+
+    it("ignores a late notification list after the new account loads", async () => {
+      const first = pending();
+      respond(first.promise, [], notice("Second inbox"));
+      const screen = render(<NotificationCenterRoute />);
+      expect(mockApiRequest.mock.calls.some(([path]) => path === notifications)).toBe(true);
+      switchAccount(screen);
+      await screen.findByText("Second inbox");
+      await act(async () => { first.finish(notice("First private reminder")); });
+      expectFirstAbsent(screen);
+      expect(screen.getByText("Second inbox")).toBeTruthy();
+    });
+
+    it("ignores an earlier account waiting on live events", async () => {
+      const first = pending();
+      respond(notice("First private reminder"), first.promise, notice("Second inbox"));
+      const screen = render(<NotificationCenterRoute />);
+      expect(mockApiRequest.mock.calls.some(([path]) => path === lives)).toBe(true);
+      await act(async () => { await Promise.resolve(); });
+      switchAccount(screen);
+      await screen.findByText("Second inbox");
+      await act(async () => {
+        first.finish([{
+          courseId: "first-course",
+          sessionId: "first-session",
+          title: "First live",
+          scheduledStart: "2099-01-01T10:00:00Z",
+          rsvped: true
+        }]);
+      });
+      expectFirstAbsent(screen);
+      expect(screen.getByText("Second inbox")).toBeTruthy();
+    });
+
+    it("refreshes after token replacement for the same account", async () => {
+      const refreshed = pending();
+      respond(notice("First private reminder"), [], refreshed.promise);
+      const screen = render(<NotificationCenterRoute />);
+      await screen.findByText("First private reminder");
+      mockInboxToken = "synthetic-replaced";
+      screen.rerender(<NotificationCenterRoute />);
+      expectFirstAbsent(screen);
+      await act(async () => { refreshed.finish(notice("Refreshed inbox")); });
+      await screen.findByText("Refreshed inbox");
+      expectFirstAbsent(screen);
+      expect(mockApiRequest.mock.calls.filter(([path]) => path === notifications)).toHaveLength(2);
+    });
+
+    it("drops the prior account on logout without another request", async () => {
+      respond(notice("First private reminder"), [], []);
+      const screen = render(<NotificationCenterRoute />);
+      await screen.findByText("First private reminder");
+      const before = mockApiRequest.mock.calls.length;
+      mockInboxOwner = null;
+      mockInboxToken = null;
+      screen.rerender(<NotificationCenterRoute />);
+      await act(async () => { await Promise.resolve(); });
+      expectFirstAbsent(screen);
+      expect(screen.queryByLabelText("Mark notification read")).toBeNull();
+      expect(mockApiRequest).toHaveBeenCalledTimes(before);
+    });
+
+    it("refuses retained mark-read and create-task callbacks after an account change", async () => {
+      respond(notice("First private reminder"), [], notice("Second inbox"));
+      const screen = render(<NotificationCenterRoute />);
+      await screen.findByText("First private reminder");
+      function retain(label: string): () => unknown {
+        let button: any = screen.getByLabelText(label);
+        while (button && typeof button.props.onPress !== "function") button = button.parent;
+        expect(typeof button?.props.onPress).toBe("function");
+        return button.props.onPress;
+      }
+      const mark = retain("Mark notification read");
+      const create = retain("Create task from notification");
+      switchAccount(screen);
+      await act(async () => { await mark(); await create(); });
+      expect(mockApiRequest.mock.calls.filter(([, opts]) => opts?.method !== "GET")).toEqual([]);
+      await screen.findByText("Second inbox");
+      expectFirstAbsent(screen);
+      expect(screen.queryByText("Notification marked read.")).toBeNull();
+      expect(screen.queryByText("Task created from notification.")).toBeNull();
+    });
+  });
+
+  it.each([
+    ["web", "personal", "6b2fe884db852603f2b46d1d", true],
+    ["web", "facility", "6b2fe884db852603f2b46d1d", false],
+    ["web", "personal", "unverified?id=other", false],
+    ["ios", "personal", "6b2fe884db852603f2b46d1d", false],
+    ["android", "personal", "6b2fe884db852603f2b46d1d", false]
+  ] as const)("keeps task history scoped to %s %s %s", async (platform, workspaceType, sourceId, browserTask) => {
+    const original = Object.getOwnPropertyDescriptor(Platform, "OS")!;
+    Object.defineProperty(Platform, "OS", { ...original, value: platform });
+    try {
+      mockApiRequest.mockImplementation(async (path: string) => {
+        if (path === "/api/courses/mine/live-events") return [];
+        if (path !== "/api/notifications") throw new Error("Unexpected request");
+        return { items: [{ id: "test-link", title: "Check soil", sourceType: "task",
+          sourceId, workspaceType, channel: "in_app", read: false }] };
+      });
+      const screen = render(<NotificationCenterRoute />);
+      const text = await screen.findByText("View Source");
+      let element: any = text;
+      while (element && !element.props.href) element = element.parent;
+      const root = workspaceType === "facility" ? "/home/facility/tasks/" : "/home/personal/tasks?taskId=";
+      const expected = root + encodeURIComponent(sourceId);
+      if (browserTask) {
+        expect(element.props.href).toBe(expected);
+        expect(screen.queryByLabelText("Notification link " + expected)).toBeNull();
+      } else {
+        expect(element?.props.accessibilityRole).not.toBe("link");
+        expect(screen.getByLabelText("Notification link " + expected)).toBeTruthy();
+      }
+      expect(mockApiRequest.mock.calls.some(([, options]) => options?.method === "PATCH")).toBe(false);
+      screen.unmount();
+    } finally {
+      Object.defineProperty(Platform, "OS", original);
+    }
+  });
 
   it("labels a scheduled task from the worker as inbox only", async () => {
     mockApiRequest.mockImplementation(async (path: string) => {
@@ -154,6 +349,8 @@ describe("NotificationCenterRoute", () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    mockInboxOwner = "first";
+    mockInboxToken = "synthetic-first";
     // resetAllMocks also removes the subscription returned by React Native.
     jest.mocked(AppState.addEventListener).mockReturnValue({ remove: jest.fn() });
     mockFacilityEvents = {

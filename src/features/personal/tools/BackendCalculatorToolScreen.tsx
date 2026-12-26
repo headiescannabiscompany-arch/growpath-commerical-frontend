@@ -4,6 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import CalendarDateField from "@/components/forms/CalendarDateField";
+import { localCalendarDate } from "@/features/grows/routeUtils";
 import FeedBanner from "@/components/feed/FeedBanner";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import {
@@ -276,8 +277,10 @@ function coerceParam(value?: string | string[]) {
 
 function tomorrow(days = 1) {
   const date = new Date();
+  date.setHours(12, 0, 0, 0);
   date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
+  if (!Number.isFinite(date.getTime())) throw new RangeError("Invalid task date");
+  return localCalendarDate(date);
 }
 
 function formatValue(value: unknown): string {

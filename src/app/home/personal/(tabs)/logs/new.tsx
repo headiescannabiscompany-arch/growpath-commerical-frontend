@@ -237,7 +237,7 @@ function JournalForm({
     workspace === "personal" && journalBearer
       ? journalTextQueueScope(accountId, growId)
       : null;
-  const textQueue = useJournalTextQueue(queueScope, growId, journalBearer);
+  const textQueue = useJournalTextQueue(queueScope, growId, journalBearer, accountId);
   const [queueing, setQueueing] = useState(false);
   const [queueNotice, setQueueNotice] = useState("");
   const [deviceDraft, setDeviceDraft] = useState<JournalDeviceDraft | null>(null);
@@ -610,7 +610,7 @@ function JournalForm({
       notifyTransport: false
     })
       .catch(() => null)
-      .then((grow) => {
+      .then((grow: { id: string; _id?: string; name?: string } | null) => {
         if (!current) return;
         const matches = grow?.id === growId || grow?._id === growId;
         const name = matches && typeof grow?.name === "string" ? grow.name.trim() : "";
@@ -1537,22 +1537,30 @@ function JournalForm({
               </Text>
             ) : null}
             {textQueue.rows.map((row) => (
-              <Text
-                key={row.saveKey}
-                accessibilityLiveRegion="polite"
-                style={styles.helper}
-              >
-                {row.title} ·{" "}
-                {row.status === "synced"
-                  ? "Synced"
-                  : row.status === "pending"
-                    ? "Pending"
-                    : row.failure === "retry"
-                      ? "Failed. Waiting to retry."
-                      : row.failure === "removed"
-                        ? "Failed. The original entry was removed."
-                        : "Failed. The server refused this entry."}
-              </Text>
+              <View key={row.saveKey}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={styles.helper}
+                >
+                  {row.title} ·{" "}
+                  {row.status === "synced"
+                    ? "Synced"
+                    : row.status === "pending"
+                      ? "Pending"
+                      : row.failure === "retry"
+                        ? "Failed. Waiting to retry."
+                        : row.failure === "removed"
+                          ? "Failed. The original entry was removed."
+                          : row.logId
+                            ? "Couldn’t match this text to the saved entry. Your queued text is still on this device."
+                            : "Failed. The server refused this entry."}
+                </Text>
+                {row.status === "failed" && row.failure !== "removed" ? (
+                  <Text selectable style={styles.helper}>
+                    {row.date} · {row.logType}{"\n"}{row.notes}
+                  </Text>
+                ) : null}
+              </View>
             ))}
             {textQueue.rows.some(
               (row) => row.status === "failed" && row.failure === "retry"

@@ -194,6 +194,61 @@ export async function checkJournalSave(
   throw new Error("The previous save could not be checked. Try again.");
 }
 
+// A status receipt identifies a prior save, but another tab can have edited the same draft.
+export async function confirmJournalText(
+  logId: string,
+  accountId: string | undefined,
+  growId: string,
+  text: { title: string; notes: string; logType: string; date: string },
+  session: JournalQueueSession
+): Promise<boolean> {
+  const date = new Date(text.date);
+  if (!accountId || !/^[0-9a-f]{24}$/i.test(logId) || !Number.isFinite(date.getTime()))
+    throw new Error("The queued entry could not be checked.");
+  const result: any = await scopedJournalRequest(
+    "/api/personal/logs/" + encodeURIComponent(logId),
+    { cache: "no-store", redirect: "error", expectedStatus: 200, params: withFreshnessParam() },
+    session
+  );
+  // Only a consistent, scoped detail can establish a conflict. An incomplete
+  // read must keep the receipt locked and retryable.
+  const log = result?.log;
+  const consistent = (row: any) =>
+    row?.id === logId &&
+    row._id === logId &&
+    row.userId === accountId &&
+    row.growId === growId &&
+    row.isActive === true &&
+    row.deletedAt === null &&
+    row.plantId === log.plantId &&
+    row.title === log.title &&
+    row.type === log.type &&
+    row.date === log.date &&
+    row.notes === log.notes &&
+    row.note === log.notes;
+  if (
+    result?.success !== true ||
+    typeof log?.title !== "string" ||
+    typeof log.notes !== "string" ||
+    typeof log.type !== "string" ||
+    (log.plantId !== null && typeof log.plantId !== "string") ||
+    typeof log.date !== "string" ||
+    !Number.isFinite(Date.parse(log.date)) ||
+    new Date(log.date).toISOString() !== log.date ||
+    !consistent(log) ||
+    !consistent(result.item) ||
+    !consistent(result.data?.log)
+  )
+    throw new Error("The saved journal entry could not be verified.");
+  return (
+    log.plantId === null &&
+    log.title === text.title &&
+    log.type === text.logType &&
+    log.date === date.toISOString() &&
+    log.notes === text.notes
+  );
+}
+
 export async function getPersonalLog(
   id: string,
   session?: JournalRequestSession

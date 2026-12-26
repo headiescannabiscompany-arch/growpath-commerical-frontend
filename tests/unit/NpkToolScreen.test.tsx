@@ -475,7 +475,12 @@ describe("NpkToolScreen", () => {
     );
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("creates a source-linked NPK recipe task plan from the saved ToolRun", async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 31, 23, 30) });
     const screen = await renderNpkToolScreen();
 
     fireEvent.changeText(screen.getByPlaceholderText("e.g. Veg base"), "Kelp veg feed");
@@ -502,6 +507,7 @@ describe("NpkToolScreen", () => {
               title: "Verify labels for Kelp veg feed",
               allDay: true,
               calendarType: "npk_recipe_followup",
+              dueDate: "2026-12-31",
               sourceStage: "npk_label_verification",
               reminderPlan: expect.objectContaining({
                 channels: ["in_app"],
@@ -511,19 +517,23 @@ describe("NpkToolScreen", () => {
             expect.objectContaining({
               title: "Mix Kelp veg feed",
               priority: "high",
+              dueDate: "2027-01-01",
               sourceStage: "npk_recipe_mixing"
             }),
             expect.objectContaining({
               title: "Apply Kelp veg feed",
               priority: "high",
+              dueDate: "2027-01-01",
               sourceStage: "npk_recipe_application"
             }),
             expect.objectContaining({
               title: "Check response to Kelp veg feed",
+              dueDate: "2027-01-03",
               sourceStage: "npk_recipe_response_check"
             }),
             expect.objectContaining({
               title: "Review next adjustment for Kelp veg feed",
+              dueDate: "2027-01-07",
               sourceStage: "npk_recipe_adjustment_review"
             })
           ])

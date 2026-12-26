@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
-import { checkJournalSave, createPersonalLog } from "@/api/logs";
+import { checkJournalSave, confirmJournalText, createPersonalLog } from "@/api/logs";
 import {
   journalTextCanRetry,
   readJournalTextQueue,
@@ -11,7 +11,8 @@ import {
 export function useJournalTextQueue(
   scope: string | null,
   growId: string,
-  bearer: string | null
+  bearer: string | null,
+  accountId?: string
 ) {
   const [rows, setRows] = useState<JournalTextQueueRow[]>([]);
   const [ready, setReady] = useState(false);
@@ -57,6 +58,7 @@ export function useJournalTextQueue(
         await syncJournalTextQueue(scope!, {
           canContinue: () => !abort.signal.aborted && inForeground && canConnect(),
           check: (saveKey) => checkJournalSave(growId, saveKey, session),
+          verify: (row, logId) => confirmJournalText(logId, accountId, growId, row, session),
           async create(row) {
             const log = await createPersonalLog(
               {
@@ -109,7 +111,7 @@ export function useJournalTextQueue(
       appState.remove();
       if (web) window.removeEventListener("online", request);
     };
-  }, [bearer, growId, scope]);
+  }, [accountId, bearer, growId, scope]);
 
   return { rows, ready, error, refresh: () => cue.current() };
 }

@@ -1,3 +1,5 @@
+import { toolDay } from "@/features/personal/tools/toolCalendar";
+
 export type HarvestEstimatorInput = {
   floweringDay: number;
   breederFlowerDays: number;
@@ -48,16 +50,6 @@ export type ExportRow = {
 
 function finiteNumber(value: number, fallback: number) {
   return Number.isFinite(value) ? value : fallback;
-}
-
-function addDays(date: Date, days: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
-function isoDate(date: Date) {
-  return date.toISOString().slice(0, 10);
 }
 
 export function estimateHarvestWindow(
@@ -162,7 +154,7 @@ export function estimateHarvestWindow(
 }
 
 export function buildTimelinePlan(input: TimelineInput): TimelineMilestone[] {
-  const start = input.startDate ? new Date(`${input.startDate}T00:00:00`) : new Date();
+  const start = input.startDate || toolDay(0);
   const vegDays = Math.max(0, finiteNumber(input.vegWeeks, 4) * 7);
   const flowerDays = Math.max(35, finiteNumber(input.flowerWeeks, 9) * 7);
   const dryDays = Math.max(3, finiteNumber(input.dryDays, 10));
@@ -172,31 +164,31 @@ export function buildTimelinePlan(input: TimelineInput): TimelineMilestone[] {
     {
       key: "start",
       label: "Start grow",
-      date: isoDate(start),
+      date: toolDay(0, start),
       detail: "Germination, clone transplant, or imported grow start."
     },
     {
       key: "flip",
       label: "Flip or flower start",
-      date: isoDate(addDays(start, vegDays)),
+      date: toolDay(vegDays, start),
       detail: "Switch photoperiod or mark the first confirmed flowering week."
     },
     {
       key: "harvest-window",
       label: "Harvest window",
-      date: isoDate(addDays(start, vegDays + flowerDays)),
+      date: toolDay(vegDays + flowerDays, start),
       detail: "Start final harvest checks and line up drying space."
     },
     {
       key: "dry-complete",
       label: "Dry complete",
-      date: isoDate(addDays(start, vegDays + flowerDays + dryDays)),
+      date: toolDay(vegDays + flowerDays + dryDays, start),
       detail: "Move from drying to trim, cure, or packaging workflow."
     },
     {
       key: "cure-check",
       label: "Cure check",
-      date: isoDate(addDays(start, vegDays + flowerDays + dryDays + cureDays)),
+      date: toolDay(vegDays + flowerDays + dryDays + cureDays, start),
       detail: "Review moisture, aroma, storage, and batch notes."
     }
   ];

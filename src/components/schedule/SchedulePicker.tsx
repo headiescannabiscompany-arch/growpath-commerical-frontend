@@ -12,6 +12,7 @@ type SchedulePickerProps = {
   allDay?: boolean;
   dateTime?: boolean;
   localDateTimeQuickDates?: boolean;
+  localDateToday?: string;
   timezone?: string;
   lightsOnTime?: string;
   lightsOffTime?: string;
@@ -56,8 +57,7 @@ function nextTimeKey(time: string, localCalendar = false) {
   return `${calendarKey(candidate, localCalendar)}T${normalized}`;
 }
 
-function nextWeekKey(localCalendar = false) {
-  const date = new Date();
+function nextWeekKey(localCalendar = false, date = new Date()) {
   const day = date.getDay();
   const daysUntilNextMonday = (8 - day) % 7 || 7;
   date.setDate(date.getDate() + daysUntilNextMonday);
@@ -71,6 +71,7 @@ export default function SchedulePicker({
   allDay = false,
   dateTime = false,
   localDateTimeQuickDates = false,
+  localDateToday,
   timezone,
   lightsOnTime,
   lightsOffTime,
@@ -91,19 +92,32 @@ export default function SchedulePicker({
   const resolvedTimezone =
     timezone || Intl.DateTimeFormat?.().resolvedOptions?.().timeZone || "local time";
   const localQuickDates = localDateTimeQuickDates && dateTime && !allDay;
+  // Only opted-in date-only forms use the same local day as their task queue.
+  const localDay = !dateTime && localDateToday;
+  function quickDay(days: number) {
+    if (!localDay) return dateKey(days, localQuickDates);
+    const day = new Date(localDay + "T12:00");
+    day.setDate(day.getDate() + days);
+    return calendarKey(day, true);
+  }
   const quickDates = [
-    ["Today", dateKey(0, localQuickDates)],
-    ["This evening", eveningKey(localQuickDates)],
-    ["Tomorrow", dateKey(1, localQuickDates)],
+    ["Today", quickDay(0)],
+    ["This evening", localDay ? localDay + "T18:00" : eveningKey(localQuickDates)],
+    ["Tomorrow", quickDay(1)],
     lightsOnTime ? ["Next lights on", nextTimeKey(lightsOnTime, localQuickDates)] : null,
     lightsOffTime
       ? ["Next lights off", nextTimeKey(lightsOffTime, localQuickDates)]
       : null,
-    ["In 3 days", dateKey(3, localQuickDates)],
-    ["In 7 days", dateKey(7, localQuickDates)],
-    ["In 14 days", dateKey(14, localQuickDates)],
-    ["In 21 days", dateKey(21, localQuickDates)],
-    ["Next week", nextWeekKey(localQuickDates)]
+    ["In 3 days", quickDay(3)],
+    ["In 7 days", quickDay(7)],
+    ["In 14 days", quickDay(14)],
+    ["In 21 days", quickDay(21)],
+    [
+      "Next week",
+      localDay
+        ? nextWeekKey(true, new Date(localDay + "T12:00"))
+        : nextWeekKey(localQuickDates)
+    ]
   ]
     .filter((row): row is string[] => Array.isArray(row) && Boolean(row[1]))
     .map(([label, value]) => [

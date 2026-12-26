@@ -117,6 +117,10 @@ jest.mock("@/api/tasks", () => ({
 }));
 
 describe("ForumPostDetailRoute", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   beforeEach(() => {
     jest.resetAllMocks();
     mockParams = { id: "post-1", growId: "grow-1" };
@@ -403,6 +407,10 @@ describe("ForumPostDetailRoute", () => {
   );
 
   it("creates a grow task from forum advice with the forum source link", async () => {
+    jest.useFakeTimers();
+    const hour = new Date(2026, 11, 29).getTimezoneOffset() < 0 ? 0 : 23;
+    jest.setSystemTime(new Date(2026, 11, 29, hour, 30));
+    expect(new Date().toISOString().slice(0, 10)).not.toBe("2026-12-29");
     const screen = render(<ForumPostDetailRoute />);
 
     await waitFor(() => expect(screen.getByText("Leaf spot follow-up")).toBeTruthy());
@@ -425,6 +433,7 @@ describe("ForumPostDetailRoute", () => {
           description: expect.stringContaining("Created from a Forum/Q&A discussion"),
           priority: "medium",
           allDay: true,
+          dueDate: "2027-01-01",
           calendarType: "forum_followup",
           sourceStage: "forum_advice_review",
           sourceType: "forum",
@@ -434,6 +443,7 @@ describe("ForumPostDetailRoute", () => {
         })
       )
     );
+    expect(mockCreatePersonalTask).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Forum follow-up task created.")).toBeTruthy();
   });
 

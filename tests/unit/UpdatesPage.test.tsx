@@ -831,6 +831,46 @@ describe("public Updates page", () => {
     );
   });
 
+  it("distinguishes individual updates from milestones in the Working on it filter", () => {
+    const screen = render(<UpdatesPage />);
+    expect(screen.getByText("14 milestones · 10 in progress · 4 done")).toBeTruthy();
+    expect(screen.getByText("A milestone can have several updates. Plans carry no promise of a release date.")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Individual updates by status" })).toBeTruthy();
+    const choose = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+    choose("Working on it, 11 updates");
+    expect(screen.getByText("11 updates across 6 milestones")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "4 other milestones in progress" })).toBeTruthy();
+    expect(screen.getByText(/no individual updates marked “Working on it”/)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^View .+ milestone$/ })).toHaveLength(10);
+    for (const tab of ["Website & plans", "Courses", "Plant ID", "Stores & shopping"]) {
+      expect(screen.getByRole("button", { name: `View ${tab} milestone` })).toBeTruthy();
+    }
+    expect(screen.queryByRole("button", { name: "View Inventory milestone" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Further storefront experience improvements" })).toBeNull();
+    choose("Not started, 3 updates");
+    expect(screen.getByText("3 updates across 2 milestones")).toBeTruthy();
+    expect(screen.queryByText("4 other milestones in progress")).toBeNull();
+    expect(screen.queryByRole("button", { name: "View Courses milestone" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Further storefront experience improvements" })).toBeTruthy();
+    choose("Show all");
+    expect(screen.getAllByRole("button", { name: /^View .+ milestone$/ })).toHaveLength(14);
+    expect(screen.queryByText("3 updates across 2 milestones")).toBeNull();
+  });
+
+  it("opens an active milestone without a Working note and resets its filter on return", () => {
+    const screen = render(<UpdatesPage />);
+    const courses = PUBLIC_UPDATE_GROUPS.find((item) => item.id === "courses")!;
+    fireEvent.press(screen.getByRole("button", { name: "Working on it, 11 updates" }));
+    fireEvent.press(screen.getByRole("button", { name: "View Courses milestone" }));
+    expect(screen.getByRole("tab", { name: "Courses" }).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByText(courses.next)).toBeTruthy();
+    expect(screen.getByText("Working on it")).toBeTruthy();
+    fireEvent.press(screen.getByRole("tab", { name: "Overview" }));
+    expect(screen.queryByText("4 other milestones in progress")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Working on it, 11 updates" }).props.accessibilityState.selected).toBe(false);
+  });
+
   it("collapses history when switching groups and supports overview shortcuts", () => {
     const screen = render(<UpdatesPage />);
     fireEvent.press(screen.getByRole("button", { name: "View Courses milestone" }));

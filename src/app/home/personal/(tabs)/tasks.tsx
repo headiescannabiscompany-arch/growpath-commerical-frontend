@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Linking,
   Pressable,
   ScrollView,
@@ -9,6 +10,7 @@ import {
   TextInput,
   View
 } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { Link, useLocalSearchParams } from "expo-router";
 
 import {
@@ -17,12 +19,14 @@ import {
   updatePersonalTask,
   type PersonalTask
 } from "@/api/tasks";
+import { useOptionalAuth } from "@/auth/AuthContext";
 import PersonalFeedPlacement from "@/components/feed/PersonalFeedPlacement";
 import BackButton from "@/components/nav/BackButton";
 import ContextualWorkflowLinks from "@/components/personal/ContextualWorkflowLinks";
+import useLocalTaskDay from "@/components/schedule/useLocalTaskDay";
 import SchedulePicker from "@/components/schedule/SchedulePicker";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
-import { fmtDate, getRowId } from "@/features/grows/routeUtils";
+import { fmtDate, getRowId, localCalendarDate, parseDisplayDate } from "@/features/grows/routeUtils";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { sourceObjectHref } from "@/utils/sourceLinks";
@@ -61,20 +65,11 @@ function storefrontAlias(task: PersonalTask) {
   );
 }
 
-function dateKey(value?: string | null) {
-  if (!value) return "";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
-  return parsed.toISOString().slice(0, 10);
-}
-
-function todayKey() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function sectionForTask(task: PersonalTask, today = todayKey()): SectionKey {
+function sectionForTask(task: PersonalTask, today: string): SectionKey {
   if (task.completed) return "completed";
-  const due = dateKey(task.dueDate);
+  // Match the displayed day for both date-only API values and actual instants.
+  const date = parseDisplayDate(task.dueDate ?? undefined);
+  const due = date ? localCalendarDate(date) : "";
   if (due && due < today) return "overdue";
   if (due === today) return "today";
   return "upcoming";
@@ -363,6 +358,17 @@ function scheduleSummary(task: PersonalTask) {
 }
 
 export default function PersonalTaskCenterRoute() {
+  const auth = useOptionalAuth();
+  const user = auth?.user?.id;
+  const token = auth?.token;
+  const session = useRef({ user, token, revision: 0 });
+  if (user !== session.current.user || token !== session.current.token) {
+    session.current = { user, token, revision: session.current.revision + 1 };
+  }
+  return <TaskCenterContent key={session.current.revision} />;
+}
+
+function TaskCenterContent() {
   const params = useLocalSearchParams<{ taskId?: string | string[] }>();
   const focusedTaskId = String(
     Array.isArray(params.taskId) ? params.taskId[0] || "" : params.taskId || ""
@@ -374,6 +380,10 @@ export default function PersonalTaskCenterRoute() {
 
   const [tasks, setTasks] = useState<PersonalTask[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const readVersion = useRef(0);
+  const active = useRef(false);
+  const retrying = useRef(false);
   const [creating, setCreating] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [growId, setGrowId] = useState("");
@@ -389,22 +399,74 @@ export default function PersonalTaskCenterRoute() {
   const [queueFilter, setQueueFilter] = useState<QueueFilter>("all");
   const [sourceFilter, setSourceFilter] = useState("all");
 
-  async function load() {
+  const load = useCallback(async () => {
+    if (!active.current) return;
+    const version = ++readVersion.current;
     setLoading(true);
+    setLoadError(false);
     try {
-      const rows = await listPersonalTasks();
-      setTasks(Array.isArray(rows) ? rows : []);
+      const rows = await listPersonalTasks({ requireCompleteList: true });
+      if (version !== readVersion.current) return;
+      if (!Array.isArray(rows)) throw new Error("Invalid task list");
+      setTasks(rows);
+      return rows;
     } catch {
+      if (version !== readVersion.current) return;
       setTasks([]);
+      setLoadError(true);
     } finally {
-      setLoading(false);
+      if (version === readVersion.current) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    active.current = true;
+    void load();
+    return () => {
+      active.current = false;
+      readVersion.current++;
+    };
+  }, [focusedTaskId, load]);
+
+  // Nested web navigation may write the path after focus. Preserve the link
+  // before an API response, including when that response never arrives.
+  useFocusEffect(
+    useCallback(() => {
+      if (
+        Platform.OS !== "web" ||
+        typeof window === "undefined" ||
+        !/^[a-f0-9]{24}$/i.test(focusedTaskId)
+      ) return;
+      const restoreLink = () => {
+        try {
+          const url = new URL(window.location.href);
+          if (url.pathname !== "/home/personal/tasks" || url.searchParams.has("taskId")) {
+            return;
+          }
+          url.searchParams.set("taskId", focusedTaskId);
+          window.history.replaceState(window.history.state, "", url.href);
+        } catch {
+          // Restricted history must not interfere with reading or retrying.
+        }
+      };
+      restoreLink();
+      if (typeof window.requestAnimationFrame !== "function") return;
+      const frame = window.requestAnimationFrame(restoreLink);
+      return () => window.cancelAnimationFrame(frame);
+    }, [focusedTaskId])
+  );
+
+  async function retryLoad() {
+    if (retrying.current || loading || !loadError || !active.current) return;
+    retrying.current = true;
+    try {
+      await load();
+    } finally {
+      retrying.current = false;
     }
   }
 
-  useEffect(() => {
-    void load();
-  }, []);
-
+  const today = useLocalTaskDay();
   const visibleTasks = useMemo(
     () =>
       tasks.filter((task) => {
@@ -414,11 +476,11 @@ export default function PersonalTaskCenterRoute() {
           (queueFilter === "all" ||
             (queueFilter === "assigned"
               ? assigned
-              : sectionForTask(task) === queueFilter)) &&
+              : sectionForTask(task, today) === queueFilter)) &&
           (sourceFilter === "all" || String(task.sourceType || "manual") === sourceFilter)
         );
       }),
-    [focusedTaskId, tasks, queueFilter, sourceFilter]
+    [focusedTaskId, tasks, queueFilter, sourceFilter, today]
   );
   const focusedTask = useMemo(
     () =>
@@ -441,9 +503,9 @@ export default function PersonalTaskCenterRoute() {
       upcoming: [],
       completed: []
     };
-    visibleTasks.forEach((task) => grouped[sectionForTask(task)].push(task));
+    visibleTasks.forEach((task) => grouped[sectionForTask(task, today)].push(task));
     return grouped;
-  }, [visibleTasks]);
+  }, [visibleTasks, today]);
   const taskStats = useMemo(
     () => [
       { label: "Overdue", value: sections.overdue.length, tone: "red" as const },
@@ -455,6 +517,7 @@ export default function PersonalTaskCenterRoute() {
   );
 
   async function createTask() {
+    if (!active.current) return;
     if (!canWriteTasks || creating || !growId.trim() || !title.trim()) return;
     setCreating(true);
     setFeedback("");
@@ -502,6 +565,7 @@ export default function PersonalTaskCenterRoute() {
   }
 
   async function toggleTask(task: PersonalTask) {
+    if (!active.current) return;
     const id = getRowId(task);
     if (!id || !canWriteTasks) return;
     const updated = await updatePersonalTask(id, { completed: !task.completed });
@@ -618,32 +682,50 @@ export default function PersonalTaskCenterRoute() {
         One action layer for grow work, ToolRuns, recipes, course assignments, lives,
         product-linked notes, alerts, and sensor follow-ups.
       </Text>
-      <View style={styles.metricGrid}>
-        {taskStats.map((item) => (
-          <View
-            key={item.label}
-            style={[
-              styles.metricCard,
-              item.tone === "red" && styles.redMetric,
-              item.tone === "green" && styles.greenMetric,
-              item.tone === "blue" && styles.blueMetric,
-              item.tone === "slate" && styles.slateMetric
-            ]}
+      {loadError ? (
+        <View style={styles.focusBanner}>
+          <Text accessibilityRole="alert" style={styles.formTitle}>
+            Couldn’t load your tasks. Try again.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading tasks"
+            style={styles.ghostButton}
+            onPress={() => void retryLoad()}
           >
-            <Text style={styles.metricValue}>{item.value}</Text>
-            <Text style={styles.metricLabel}>{item.label}</Text>
-          </View>
-        ))}
-      </View>
+            <Text style={styles.ghostButtonText}>Retry</Text>
+          </Pressable>
+        </View>
+      ) : !loading && !focusedTaskId ? (
+        <View style={styles.metricGrid}>
+          {taskStats.map((item) => (
+            <View
+              key={item.label}
+              style={[
+                styles.metricCard,
+                item.tone === "red" && styles.redMetric,
+                item.tone === "green" && styles.greenMetric,
+                item.tone === "blue" && styles.blueMetric,
+                item.tone === "slate" && styles.slateMetric
+              ]}
+            >
+              <Text style={styles.metricValue}>{item.value}</Text>
+              <Text style={styles.metricLabel}>{item.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {focusedTaskId ? (
         <View accessibilityRole="alert" style={styles.focusBanner}>
-          <Text style={styles.formTitle}>
-            {loading
-              ? "Opening the linked task…"
-              : focusedTask
-                ? "Showing the task linked from your notification."
-                : "This linked task was not found or is no longer available to this account."}
-          </Text>
+          {!loadError ? (
+            <Text style={styles.formTitle}>
+              {loading
+                ? "Opening the linked task…"
+                : focusedTask
+                  ? "Showing the task linked from your notification."
+                  : "This linked task was not found or is no longer available to this account."}
+            </Text>
+          ) : null}
           <Link href="/home/personal/tasks" asChild>
             <Pressable accessibilityRole="link" style={styles.ghostButton}>
               <Text style={styles.ghostButtonText}>View all tasks</Text>
@@ -699,6 +781,7 @@ export default function PersonalTaskCenterRoute() {
           </View>
         </View>
       )}
+      {!loading && !loadError && focusedTask ? renderTask(focusedTask) : null}
       <ContextualWorkflowLinks
         title="Task planning tools"
         helper="These planners belong here because their main output is a real grow task or calendar entry. Select the grow inside the planner when one is not already in context."
@@ -744,6 +827,7 @@ export default function PersonalTaskCenterRoute() {
             multiline
           />
           <SchedulePicker
+            localDateToday={today}
             dueDate={dueDate}
             reminder={reminderNote}
             recurrence={recurrenceRule}
@@ -840,14 +924,14 @@ export default function PersonalTaskCenterRoute() {
         <View style={styles.card}>
           <ActivityIndicator color={palette.accent} />
         </View>
-      ) : (
+      ) : !loadError && !focusedTaskId ? (
         <>
           {renderSection("overdue", "Overdue")}
           {renderSection("today", "Today")}
           {renderSection("upcoming", "Upcoming")}
           {renderSection("completed", "Completed")}
         </>
-      )}
+      ) : null}
 
       <PersonalFeedPlacement
         placement="bottom"

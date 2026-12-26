@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -300,6 +301,37 @@ const NOTIFICATION_INBOX_FILTERS = NOTIFICATION_PREFERENCE_OPTIONS.filter(
 
 export default function NotificationCenterRoute() {
   const auth = useAuth();
+  const owner = auth.user?.id || auth.user?._id;
+  const token = auth.token;
+  // Reset the entire inbox before rendering another session. Never use a token as a key.
+  const [session, setSession] = useState({ owner, token, version: 0 });
+  if (session.owner !== owner || session.token !== token) {
+    setSession({ owner, token, version: session.version + 1 });
+    return null;
+  }
+  if (!token || !owner) {
+    return (
+      <ScreenBoundary name="NotificationCenter" showBack backFallbackHref="/home">
+        {auth.isHydrating || auth.meStatus === "loading" ? (
+          <ActivityIndicator accessibilityLabel="Loading account" />
+        ) : (
+          <Text>Sign in to view your notifications.</Text>
+        )}
+      </ScreenBoundary>
+    );
+  }
+  return <SessionInbox key={session.version} />;
+}
+
+function SessionInbox() {
+  const auth = useAuth();
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const entitlements = useEntitlements();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createNotificationCenterStyles(palette), [palette]);
@@ -409,11 +441,13 @@ export default function NotificationCenterRoute() {
   );
 
   async function saveNotificationPreferences() {
+    if (!active.current) return;
     setPreferencesSaving(true);
     setError("");
     setFeedback("");
     try {
       await updateNotificationPreferences(notificationPrefs);
+      if (!active.current) return;
       await auth.retryMe?.();
       setFeedback("Notification settings saved.");
     } catch (err: any) {
@@ -424,6 +458,7 @@ export default function NotificationCenterRoute() {
   }
 
   async function loadNotifications() {
+    if (!active.current) return;
     setLoading(true);
     setError("");
     try {
@@ -433,6 +468,7 @@ export default function NotificationCenterRoute() {
           liveEvents: []
         }))
       ]);
+      if (!active.current) return;
       const liveReminders = rows(courseLivesResponse)
         .filter((session) => session.rsvped && session.scheduledStart)
         .map((session) => ({
@@ -462,9 +498,9 @@ export default function NotificationCenterRoute() {
         ...rows(response).map((row) => ({ ...row, _courseLive: false }))
       ]);
     } catch (err: any) {
-      setError(err?.message || "Unable to load notifications.");
+      if (active.current) setError(err?.message || "Unable to load notifications.");
     } finally {
-      setLoading(false);
+      if (active.current) setLoading(false);
     }
   }
 
@@ -482,6 +518,7 @@ export default function NotificationCenterRoute() {
   }, [filter, allNotifications]);
 
   async function markRead(row: NotificationRow) {
+    if (!active.current) return;
     const id = rowId(row);
     if (!id || saving) return;
     setSaving(true);
@@ -524,6 +561,7 @@ export default function NotificationCenterRoute() {
   }
 
   async function markAllRead() {
+    if (!active.current) return;
     if (saving) return;
     setSaving(true);
     setFeedback("");
@@ -547,6 +585,7 @@ export default function NotificationCenterRoute() {
   }
 
   async function createTaskFromNotification(row: NotificationRow) {
+    if (!active.current) return;
     const id = rowId(row);
     if (!id || saving || row._facilityCourseLive) return;
     setSaving(true);
@@ -715,7 +754,7 @@ export default function NotificationCenterRoute() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Retry Facility course reminders"
-              onPress={() => void facilityEvents.refresh()}
+              onPress={() => active.current && void facilityEvents.refresh()}
               style={styles.secondaryButton}
             >
               <Text style={styles.secondaryButtonText}>Refresh</Text>
@@ -744,6 +783,12 @@ export default function NotificationCenterRoute() {
           const id = rowId(row);
           const unread = isUnread(row);
           const session = sessionLink(row);
+          const destination = sourceHref(row);
+          // The nested task tab drops its query on browser navigation. Give the
+          // browser its own history entry for a direct Personal task link.
+          const browserTask =
+            Platform.OS === "web" &&
+            /^\/home\/personal\/tasks\?taskId=[a-f0-9]{24}$/i.test(destination);
           const isFocused = Boolean(
             focusedNotificationId && focusedNotificationId === id
           );
@@ -784,16 +829,23 @@ export default function NotificationCenterRoute() {
                     <Text style={styles.secondaryButtonText}>Mark Read</Text>
                   </Pressable>
                 ) : null}
-                <Link href={sourceHref(row) as any} asChild>
-                  <Pressable accessibilityRole="link" style={styles.linkButton}>
+                {browserTask ? (
+                  <View {...{ href: destination }} accessibilityRole="link" style={styles.linkButton}>
                     <Text style={styles.linkButtonText}>View Source</Text>
-                  </Pressable>
-                </Link>
+                  </View>
+                ) : (
+                  <Link href={destination as any} asChild>
+                    <Pressable accessibilityRole="link" style={styles.linkButton}>
+                      <Text style={styles.linkButtonText}>View Source</Text>
+                    </Pressable>
+                  </Link>
+                )}
                 {session ? (
                   <Pressable
                     accessibilityRole="link"
                     accessibilityLabel={session.label}
                     onPress={() =>
+                      active.current &&
                       void Linking.openURL(session.url).catch(() =>
                         setError("Could not open the session link. Try View Source.")
                       )

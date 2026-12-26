@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { toolDay } from "@/features/personal/tools/toolCalendar";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Picker } from "@react-native-picker/picker";
@@ -465,12 +466,6 @@ function normalizeProductRow(row: ProductRow) {
   };
 }
 
-function daysFromNow(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
 function npkRecipeTasks(args: {
   recipeName: string;
   recipeMode: string;
@@ -509,7 +504,7 @@ function npkRecipeTasks(args: {
         .filter(Boolean)
         .join("\n"),
       priority: confidence === "low" ? ("high" as const) : ("medium" as const),
-      dueDate: daysFromNow(0),
+      dueDate: toolDay(0),
       ...calendarMetadata,
       sourceStage: "npk_label_verification"
     },
@@ -522,7 +517,7 @@ function npkRecipeTasks(args: {
         .filter(Boolean)
         .join("\n"),
       priority: "high" as const,
-      dueDate: daysFromNow(1),
+      dueDate: toolDay(1),
       ...calendarMetadata,
       sourceStage: "npk_recipe_mixing"
     },
@@ -531,7 +526,7 @@ function npkRecipeTasks(args: {
       description:
         "Apply only after label, water, EC/pH, plant stage, and release timing checks are complete.",
       priority: "high" as const,
-      dueDate: daysFromNow(1),
+      dueDate: toolDay(1),
       ...calendarMetadata,
       sourceStage: "npk_recipe_application"
     },
@@ -540,7 +535,7 @@ function npkRecipeTasks(args: {
       description:
         "Compare plant posture, color, runoff/feed notes, and any stress response against the recipe target.",
       priority: "medium" as const,
-      dueDate: daysFromNow(3),
+      dueDate: toolDay(3),
       ...calendarMetadata,
       sourceStage: "npk_recipe_response_check"
     },
@@ -549,7 +544,7 @@ function npkRecipeTasks(args: {
       description:
         "Decide whether to repeat, reduce, increase, or revise the recipe based on measured response and release timing.",
       priority: "medium" as const,
-      dueDate: daysFromNow(7),
+      dueDate: toolDay(7),
       ...calendarMetadata,
       sourceStage: "npk_recipe_adjustment_review"
     }

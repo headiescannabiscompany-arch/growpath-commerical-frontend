@@ -12,6 +12,7 @@ import {
 } from "react-native";
 
 import { type PersonalTask } from "@/api/tasks";
+import useLocalTaskDay from "@/components/schedule/useLocalTaskDay";
 import SchedulePicker from "@/components/schedule/SchedulePicker";
 import GrowWorkspaceNav from "@/components/personal/GrowWorkspaceNav";
 import ContextualWorkflowLinks from "@/components/personal/ContextualWorkflowLinks";
@@ -476,6 +477,7 @@ export default function GrowTasksScreen({
 }
 
 function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
+  const today = useLocalTaskDay(workspace === "personal");
   const { palette } = useAppTheme();
   const styles = useMemo(() => createGrowTasksStyles(palette), [palette]);
   const entitlements = useEntitlements();
@@ -674,6 +676,7 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
           />
           <Text style={styles.label}>Due date</Text>
           <SchedulePicker
+            localDateToday={workspace === "personal" ? today : undefined}
             dueDate={newDueDate}
             reminder={newReminderNote}
             recurrence={newRecurrenceRule}

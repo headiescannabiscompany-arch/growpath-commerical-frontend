@@ -179,6 +179,44 @@ describe("TopdressToolScreen", () => {
     );
   });
 
+  it("keeps follow-up days across the March clock change", async () => {
+    mockRunCalculator.mockResolvedValueOnce({
+      outputs: {
+        productName: "Bloom topdress",
+        amountPerPlant: 20,
+        amountUnit: "tbsp",
+        totalAmount: 80,
+        plantCount: 4,
+        plannedApplyDate: "2026-03-06",
+        releaseWindowDays: { min: 7, max: 21 },
+        purposeFit: "flower",
+        taskToCreate: { title: "Apply Bloom topdress", priority: "high" }
+      },
+      toolRun: { id: "toolrun-1", _id: "toolrun-1" }
+    });
+    const screen = render(<TopdressToolScreen />);
+
+    fireEvent.changeText(
+      screen.getByLabelText("Topdress Planner Product or recipe name"),
+      "Bloom topdress"
+    );
+    const label = "Topdress Planner Planned apply date";
+    fireEvent.press(screen.getByLabelText(label));
+    fireEvent(screen.getByLabelText(label + " year"), "valueChange", 2026);
+    fireEvent(screen.getByLabelText(label + " month"), "valueChange", 3);
+    fireEvent.press(screen.getByLabelText(label + " day 2026-03-06"));
+    fireEvent.press(screen.getByLabelText(label + " use selected date"));
+    fireEvent.press(screen.getByLabelText("Run Topdress Planner"));
+
+    await waitFor(() => expect(screen.getByText("Topdress Planner result")).toBeTruthy());
+    fireEvent.press(screen.getByText("Create Topdress Follow-up Tasks"));
+    await waitFor(() => expect(mockSaveToolRunAndCreateTasks).toHaveBeenCalledTimes(1));
+    const { tasks } = mockSaveToolRunAndCreateTasks.mock.calls[0][0];
+    expect(tasks.map((task: { dueDate: string }) => task.dueDate)).toEqual([
+      "2026-03-06", "2026-03-06", "2026-03-09", "2026-03-13", "2026-03-27"
+    ]);
+  });
+
   it("builds an AI topdress brief without replacing rate and task math", () => {
     const screen = render(<TopdressToolScreen />);
 

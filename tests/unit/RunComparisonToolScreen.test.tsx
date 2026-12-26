@@ -334,7 +334,12 @@ describe("RunComparisonToolRoute", () => {
     expect(mockCompareSavedGrows).not.toHaveBeenCalled();
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("compares selected owned saved grows without demo rows and creates linked actions", async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 31, 23, 30) });
     const screen = render(<RunComparisonToolRoute />);
 
     expect(screen.queryByText(/Run 1, Sour Diesel/)).toBeNull();
@@ -394,6 +399,7 @@ describe("RunComparisonToolRoute", () => {
             expect.objectContaining({
               title: "Review run-comparison evidence gaps",
               priority: "high",
+              dueDate: "2027-01-01",
               allDay: true,
               calendarType: "run_comparison_followup",
               sourceStage: "run_comparison_evidence_review"

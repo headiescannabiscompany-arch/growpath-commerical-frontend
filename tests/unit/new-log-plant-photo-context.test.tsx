@@ -705,8 +705,8 @@ describe("NewLogScreen plant/photo context", () => {
           revision,
           attachments: attachments.map((photo, index) => ({
             uri: "file:///documents/" + revision + "/photo-" + index + ".jpg",
-            width: photo.width,
-            height: photo.height,
+            width: photo.width ?? null,
+            height: photo.height ?? null,
             mimeType: "image/jpeg",
             nativePickerFile: true,
             sizeBytes: 10
@@ -930,6 +930,34 @@ describe("NewLogScreen plant/photo context", () => {
     expect(mockCreatePersonalLog).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
     screen.unmount();
+  });
+
+  it("shows the retained queued notes only to their owner when a receipt cannot be matched", async () => {
+    mockSearchParams = { growId: "grow-1" };
+    const scope = "personal-journal-text-queue-v2:" +
+      JSON.stringify(["https://synthetic-journal.invalid", mockJournalAccount, "grow-1"]);
+    mockDeviceStorage.set(scope, JSON.stringify([{
+      title: "Canopy check", notes: "Second tab private text", date: "2026-01-12",
+      logType: "feed", saveKey: "00000000-0000-4000-8000-000000000001",
+      attempted: true, logId: "a".repeat(24), status: "failed", failure: "refused"
+    }]));
+    const screen = render(<NewLogScreen />);
+    try {
+      await screen.findByText(/Couldn’t match this text/);
+      const note = screen.getByText(/Second tab private text/);
+      expect(note.props.selectable).toBe(true);
+      expect(note.props.accessibilityLiveRegion).toBeUndefined();
+      expect(screen.queryByText("Retry queued entries")).toBeNull();
+      mockJournalAccount = "private-account-b";
+      mockJournalBearer = "other-token";
+      screen.rerender(<NewLogScreen />);
+      await act(async () => {});
+      expect(screen.queryByText(/Second tab private text/)).toBeNull();
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+      expect(mockCheckSave).not.toHaveBeenCalled();
+    } finally {
+      screen.unmount();
+    }
   });
 
   it("keeps a saved draft private until explicit queueing and syncs the queued text when the app returns", async () => {

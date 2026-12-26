@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import PersonalTaskCenterRoute from "@/app/home/personal/(tabs)/tasks";
 
@@ -11,7 +11,11 @@ let mockFocusedTaskId: string | undefined;
 function addDaysKey(days: number) {
   const date = new Date();
   date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0")
+  ].join("-");
 }
 
 jest.mock("@/api/tasks", () => ({
@@ -417,5 +421,71 @@ describe("PersonalTaskCenterRoute", () => {
         completed: true
       })
     );
+  });
+
+  describe("Personal calendar day", () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      const hour = new Date(2026, 11, 26).getTimezoneOffset() < 0 ? 0 : 23;
+      jest.setSystemTime(new Date(2026, 11, 26, hour, 30));
+      mockListPersonalTasks.mockResolvedValue([
+        { id: "date", growId: "g", title: "Saved day", dueDate: "2026-12-26T00:00:00.000Z" },
+        { id: "next", growId: "g", title: "Next day", dueDate: "2026-12-27" },
+        { id: "instant", growId: "g", title: "Local instant", dueDate: new Date().toISOString() }
+      ]);
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it("groups date-only and timed rows by the displayed day", async () => {
+      const ui = render(<PersonalTaskCenterRoute />);
+      await waitFor(() => expect(ui.getByText("Saved day")).toBeTruthy());
+      fireEvent.press(ui.getByLabelText("Personal task queue filter today"));
+      expect(ui.getByText("Saved day")).toBeTruthy();
+      expect(ui.getByText("Local instant")).toBeTruthy();
+      expect(ui.queryByText("Next day")).toBeNull();
+      fireEvent.press(ui.getByLabelText("Personal task queue filter upcoming"));
+      expect(ui.getByText("Next day")).toBeTruthy();
+      expect(ui.queryByText("Saved day")).toBeNull();
+    });
+
+    it("sends the chosen calendar day without shifting the date or scheduling an alert", async () => {
+      const ui = render(<PersonalTaskCenterRoute />);
+      await waitFor(() => expect(ui.getByText("Saved day")).toBeTruthy());
+      fireEvent.changeText(ui.getByLabelText("Task center grow ID"), "g");
+      fireEvent.changeText(ui.getByLabelText("Task center title"), "Today only");
+      for (const [label, date] of [
+        ["In 3 days", "2026-12-29"],
+        ["In 7 days", "2027-01-02"],
+        ["In 14 days", "2027-01-09"],
+        ["In 21 days", "2027-01-16"],
+        ["Next week", "2026-12-28"],
+        ["This evening", "2026-12-26T18:00"],
+        ["Today", "2026-12-26"]
+      ]) {
+        fireEvent.press(ui.getByLabelText('Task center quick date ' + label));
+        expect(ui.getByText(new RegExp("^Due " + date + " "))).toBeTruthy();
+      }
+      fireEvent.press(ui.getByLabelText("Create task center task"));
+      await waitFor(() => expect(mockCreatePersonalTask).toHaveBeenCalledTimes(1));
+      const sent = mockCreatePersonalTask.mock.calls[0][0];
+      expect(sent.dueDate).toBe("2026-12-26");
+      expect(sent.remindAt).toBeUndefined();
+    });
+
+    it("moves the selected Today filter at midnight without losing edits or fetching again", async () => {
+      jest.setSystemTime(new Date(2026, 11, 26, 23, 59, 58));
+      const ui = render(<PersonalTaskCenterRoute />);
+      await waitFor(() => expect(ui.getByText("Saved day")).toBeTruthy());
+      fireEvent.press(ui.getByLabelText("Personal task queue filter today"));
+      fireEvent.changeText(ui.getByLabelText("Task center title"), "Unsent title");
+      expect(ui.getByText("Saved day")).toBeTruthy();
+      expect(ui.queryByText("Next day")).toBeNull();
+      act(() => jest.advanceTimersByTime(3000));
+      expect(ui.getByText("Next day")).toBeTruthy();
+      expect(ui.queryByText("Saved day")).toBeNull();
+      expect(ui.getByLabelText("Task center title").props.value).toBe("Unsent title");
+      expect(mockListPersonalTasks).toHaveBeenCalledTimes(1);
+      expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+    });
   });
 });

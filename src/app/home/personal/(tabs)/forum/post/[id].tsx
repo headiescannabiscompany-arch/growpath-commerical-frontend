@@ -28,6 +28,7 @@ import {
   updateForumPost
 } from "@/api/communitySocial";
 import { createPersonalTask } from "@/api/tasks";
+import { localCalendarDate } from "@/features/grows/routeUtils";
 import { useAuth } from "@/auth/AuthContext";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import ReportModal from "@/components/ReportModal";
@@ -539,6 +540,7 @@ function ReadyForumPostDetailRoute() {
     setCreatingTask(true);
     setFeedback("");
     const due = new Date();
+    due.setHours(12, 0, 0, 0);
     due.setDate(due.getDate() + 3);
     try {
       const created = await createPersonalTask({
@@ -558,7 +560,7 @@ function ReadyForumPostDetailRoute() {
         ]
           .filter(Boolean)
           .join("\n"),
-        dueDate: due.toISOString().slice(0, 10),
+        dueDate: localCalendarDate(due),
         priority: "medium",
         allDay: true,
         calendarType: "forum_followup",

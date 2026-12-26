@@ -1,4 +1,5 @@
 import React from "react";
+import { toolDay } from "@/features/personal/tools/toolCalendar";
 
 import BackendCalculatorToolScreen, {
   tomorrow
@@ -11,10 +12,9 @@ function n(value: string, fallback?: number) {
 }
 
 function addDays(dateValue: unknown, days: number) {
-  const base = new Date(String(dateValue || tomorrow(1)));
-  if (Number.isNaN(base.getTime())) return tomorrow(days);
-  base.setDate(base.getDate() + days);
-  return base.toISOString().slice(0, 10);
+  const day = String(dateValue || tomorrow(1));
+  if (!Number.isFinite(Date.parse(day))) return tomorrow(days);
+  return toolDay(days, day);
 }
 
 function topdressTasks(outputs: Record<string, any>, payload: Record<string, any>) {

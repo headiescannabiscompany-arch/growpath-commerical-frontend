@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { toolDay } from "@/features/personal/tools/toolCalendar";
 import {
   ActivityIndicator,
   Pressable,
@@ -382,8 +383,7 @@ function RunComparisonContent({
     if (!id || !outputs || !referenceGrowId) throw new Error("Run the comparison first.");
     const planned = Array.isArray(outputs.tasksToCreate) ? outputs.tasksToCreate : [];
     const tasks = planned.slice(0, 8).map((task: any, index: number) => {
-      const due = new Date();
-      due.setDate(due.getDate() + Number(task.dueInDays || index + 1));
+      const days = Number(task.dueInDays ?? index + 1);
       return {
         title: String(task.title || `Run comparison follow-up ${index + 1}`),
         description: String(
@@ -393,7 +393,7 @@ function RunComparisonContent({
           task.priority === "high" || task.priority === "low"
             ? task.priority
             : ("medium" as const),
-        dueDate: due.toISOString().slice(0, 10),
+        dueDate: toolDay(days),
         allDay: true,
         calendarType: "run_comparison_followup",
         sourceStage: String(task.sourceStage || `run_comparison_followup_${index + 1}`),

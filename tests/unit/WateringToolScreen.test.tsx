@@ -94,7 +94,12 @@ describe("WateringToolScreen", () => {
     });
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("creates watering tasks with shared Schedule metadata", async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 31, 23, 30) });
     const screen = render(<WateringToolScreen />);
 
     fireEvent.changeText(screen.getByLabelText("Watering interval days"), "3");
@@ -107,6 +112,7 @@ describe("WateringToolScreen", () => {
           toolKey: "watering",
           title: "Water plants",
           priority: "medium",
+          dueDate: "2027-01-03",
           allDay: true,
           calendarType: "watering_followup",
           sourceStage: "watering_application",

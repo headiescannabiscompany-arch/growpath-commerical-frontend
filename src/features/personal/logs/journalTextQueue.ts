@@ -22,6 +22,7 @@ type QueueTransport = {
   check(
     saveKey: string
   ): Promise<{ status: "saved"; logId: string } | { status: "unconfirmed" | "removed" }>;
+  verify(row: JournalTextQueueRow, logId: string): Promise<boolean>;
   create(row: JournalTextQueueRow): Promise<string>;
 };
 
@@ -47,6 +48,8 @@ function validRow(row: JournalTextQueueRow) {
     typeof row.saveKey === "string" &&
     saveKeyPattern.test(row.saveKey) &&
     typeof row.attempted === "boolean" &&
+    (row.logId === undefined ||
+      (row.attempted && typeof row.logId === "string" && logIdPattern.test(row.logId))) &&
     (row.status === "pending" ||
       (row.status === "failed" &&
         ["retry", "removed", "refused"].includes(row.failure ?? "")) ||
@@ -133,44 +136,80 @@ export function journalTextCanRetry(row: JournalTextQueueRow) {
 
 async function settleRow(
   scope: string,
-  saveKey: string,
+  expected: JournalTextQueueRow,
   patch: Partial<JournalTextQueueRow>
 ) {
-  return changeQueue(scope, (rows) =>
-    rows.map((row) =>
-      row.saveKey === saveKey && row.status !== "synced" ? { ...row, ...patch } : row
-    )
+  // Another tab can finish the same row while this tab awaits a response.
+  let updated: JournalTextQueueRow | undefined;
+  await changeQueue(scope, (rows) =>
+    rows.map((row) => {
+      if (
+        row.saveKey !== expected.saveKey ||
+        !journalTextCanRetry(row) ||
+        row.attempted !== expected.attempted ||
+        row.logId !== expected.logId ||
+        row.title !== expected.title ||
+        row.notes !== expected.notes ||
+        row.date !== expected.date ||
+        row.logType !== expected.logType
+      )
+        return row;
+      updated = { ...row, ...patch };
+      return updated;
+    })
   );
+  return updated;
 }
 
 async function drain(scope: string, transport: QueueTransport) {
   for (const row of (await readJournalTextQueue(scope)).filter(journalTextCanRetry)) {
     if (!transport.canContinue()) return;
+    let current = row;
     try {
-      let logId: string | undefined;
+      let logId = row.logId;
       if (row.attempted) {
         const receipt = await transport.check(row.saveKey);
         if (!transport.canContinue()) return;
         if (receipt.status === "removed") {
-          await settleRow(scope, row.saveKey, { status: "failed", failure: "removed" });
+          await settleRow(scope, current, { status: "failed", failure: "removed" });
           continue;
         }
-        if (receipt.status === "saved") logId = receipt.logId;
+        if (receipt.status === "saved") {
+          if (!logIdPattern.test(receipt.logId) || (logId && logId !== receipt.logId))
+            throw new Error("Journal receipt could not be confirmed.");
+          // Persist the receipt before reading the entry. Even a lost read must not
+          // turn this key back into a create request on a later retry.
+          logId = receipt.logId;
+          const locked = await settleRow(scope, current, { logId });
+          if (!locked) continue;
+          current = locked;
+          if (!transport.canContinue()) return;
+          const confirmed = await transport.verify(current, logId);
+          if (!transport.canContinue()) return;
+          if (confirmed !== true) {
+            await settleRow(scope, current, { status: "failed", failure: "refused" });
+            continue;
+          }
+        } else if (logId) {
+          throw new Error("The earlier journal receipt could not be checked.");
+        }
       }
       if (!logId) {
         // Persist the uncertain-attempt marker before the request can leave the device.
-        await settleRow(scope, row.saveKey, {
+        const attempted = await settleRow(scope, current, {
           attempted: true,
           status: "pending",
           failure: undefined
         });
+        if (!attempted) continue;
+        current = attempted;
         if (!transport.canContinue()) return;
         logId = await transport.create(row);
       }
       if (!transport.canContinue()) return;
       if (!logIdPattern.test(logId))
         throw new Error("Journal response could not be confirmed.");
-      await settleRow(scope, row.saveKey, {
+      await settleRow(scope, current, {
         status: "synced",
         logId,
         notes: "",
@@ -186,7 +225,7 @@ async function drain(scope: string, transport: QueueTransport) {
         status === 408 ||
         status === 429 ||
         status >= 500;
-      await settleRow(scope, row.saveKey, {
+      await settleRow(scope, current, {
         status: "failed",
         failure: retry ? "retry" : "refused"
       });
