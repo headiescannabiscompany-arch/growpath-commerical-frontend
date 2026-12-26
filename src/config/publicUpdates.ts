@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "website-journal-text-queue",
+        title: "Queue a text entry in Personal Journal",
+        date: "December 26, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, choose Queue text entry to send a Personal Journal note when you reconnect. If you want to keep editing, choose Save text draft on this device. That draft stays in this browser until you decide to send or discard it."
+      },
+      {
         id: "website-personal-plant-lifecycle",
         title: "Record plant lifecycle actions in Personal Grows",
         date: "December 26, 2026",
@@ -973,7 +981,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 16, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "We’re testing how Personal Journal text and photo drafts stay on your device and reopen after you reconnect. These offline features are not released."
+          "We’re testing how Personal Journal text and photo drafts reopen after you reconnect on Android and iPhone. These phone features are not released."
       },
       {
         id: "account-deletion-follow-up",
