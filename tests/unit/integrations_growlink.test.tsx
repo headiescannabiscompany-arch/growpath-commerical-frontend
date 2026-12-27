@@ -1,8 +1,8 @@
 import React from "react";
 import { Alert } from "react-native";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
-import DataIntegrationsScreen from "@/app/home/personal/(tabs)/tools/integrations";
+import DataIntegrationsScreen, { growlinkPreview } from "@/app/home/personal/(tabs)/tools/integrations";
 
 let mockSearchParams: { growId?: string } = { growId: "grow-1" };
 
@@ -190,85 +190,89 @@ describe("Data Integrations Growlink flow", () => {
           growlink: {
             userName: "grower@example.com",
             password: "secret",
-            controllerId: "controller-1",
-            accountStructure: expect.objectContaining({
-              provider: "growlink",
-              permissionLevel: "read-only",
-              detectedRooms: 1,
-              detectedDevices: 1,
-              detectedStreams: 2,
-              suggestedGrowSpaces: [
-                expect.objectContaining({
-                  name: "Flower A",
-                  type: "flower",
-                  source: "growlink_account_structure",
-                  provider: "growlink",
-                  permissionLevel: "read-only",
-                  devices: ["Flower A Temp/RH"],
-                  normalizedMetrics: ["air_temperature", "relative_humidity"],
-                  sensorStreams: [
-                    expect.objectContaining({
-                      providerMetricKey: "air_temperature",
-                      normalizedMetric: "air_temperature",
-                      suggestedRoomName: "Flower A",
-                      suggestedDeviceName: "Flower A Temp/RH"
-                    }),
-                    expect.objectContaining({
-                      providerMetricKey: "relative_humidity",
-                      normalizedMetric: "relative_humidity",
-                      suggestedRoomName: "Flower A",
-                      suggestedDeviceName: "Flower A Temp/RH"
-                    })
-                  ]
-                })
-              ],
-              suggestedAutomationRules: expect.arrayContaining([
-                expect.objectContaining({
-                  roomName: "Flower A",
-                  source: "growlink_account_structure",
-                  ruleType: "tool_suggestion",
-                  suggestedToolType: "vpd_dew_point_guard",
-                  requiredMetrics: ["air_temperature", "relative_humidity"],
-                  action: "Use imported room readings in VPD and Dew Point Guard."
-                }),
-                expect.objectContaining({
-                  roomName: "Flower A",
-                  source: "growlink_account_structure",
-                  ruleType: "alert_suggestion",
-                  triggerMetric: "relative_humidity",
-                  action:
-                    "Create high-humidity and dew-point-risk reminders after lights out."
-                })
-              ]),
-              rooms: [
-                expect.objectContaining({
-                  name: "Flower A",
-                  type: "flower",
-                  controllerName: "Flower A",
-                  devices: ["Flower A Temp/RH"],
-                  metrics: ["air_temperature", "relative_humidity"],
-                  sensorStreams: [
-                    expect.objectContaining({
-                      providerMetricKey: "air_temperature",
-                      normalizedMetric: "air_temperature",
-                      suggestedRoomName: "Flower A",
-                      suggestedDeviceName: "Flower A Temp/RH"
-                    }),
-                    expect.objectContaining({
-                      providerMetricKey: "relative_humidity",
-                      normalizedMetric: "relative_humidity",
-                      suggestedRoomName: "Flower A",
-                      suggestedDeviceName: "Flower A Temp/RH"
-                    })
-                  ],
-                  permissionLevel: "read-only",
-                  provider: "growlink"
-                })
-              ]
-            })
+            controllerId: "controller-1"
           }
         }
       })
+    );
+
+    const discovered = await mockListGrowlinkControllers.mock.results[0].value;
+    expect(growlinkPreview(discovered)).toEqual(
+      expect.objectContaining({
+    provider: "growlink",
+    permissionLevel: "read-only",
+    detectedRooms: 1,
+    detectedDevices: 1,
+    detectedStreams: 2,
+    suggestedGrowSpaces: [
+      expect.objectContaining({
+        name: "Flower A",
+        type: "flower",
+        source: "growlink_account_structure",
+        provider: "growlink",
+        permissionLevel: "read-only",
+        devices: ["Flower A Temp/RH"],
+        normalizedMetrics: ["air_temperature", "relative_humidity"],
+        sensorStreams: [
+          expect.objectContaining({
+            providerMetricKey: "air_temperature",
+            normalizedMetric: "air_temperature",
+            suggestedRoomName: "Flower A",
+            suggestedDeviceName: "Flower A Temp/RH"
+          }),
+          expect.objectContaining({
+            providerMetricKey: "relative_humidity",
+            normalizedMetric: "relative_humidity",
+            suggestedRoomName: "Flower A",
+            suggestedDeviceName: "Flower A Temp/RH"
+          })
+        ]
+      })
+    ],
+    suggestedAutomationRules: expect.arrayContaining([
+      expect.objectContaining({
+        roomName: "Flower A",
+        source: "growlink_account_structure",
+        ruleType: "tool_suggestion",
+        suggestedToolType: "vpd_dew_point_guard",
+        requiredMetrics: ["air_temperature", "relative_humidity"],
+        action: "Use imported room readings in VPD and Dew Point Guard."
+      }),
+      expect.objectContaining({
+        roomName: "Flower A",
+        source: "growlink_account_structure",
+        ruleType: "alert_suggestion",
+        triggerMetric: "relative_humidity",
+        action:
+          "Create high-humidity and dew-point-risk reminders after lights out."
+      })
+    ]),
+    rooms: [
+      expect.objectContaining({
+        name: "Flower A",
+        type: "flower",
+        controllerName: "Flower A",
+        devices: ["Flower A Temp/RH"],
+        metrics: ["air_temperature", "relative_humidity"],
+        sensorStreams: [
+          expect.objectContaining({
+            providerMetricKey: "air_temperature",
+            normalizedMetric: "air_temperature",
+            suggestedRoomName: "Flower A",
+            suggestedDeviceName: "Flower A Temp/RH"
+          }),
+          expect.objectContaining({
+            providerMetricKey: "relative_humidity",
+            normalizedMetric: "relative_humidity",
+            suggestedRoomName: "Flower A",
+            suggestedDeviceName: "Flower A Temp/RH"
+          })
+        ],
+        permissionLevel: "read-only",
+        provider: "growlink"
+      })
+    ]
+  })
     );
 
     fireEvent.press(screen.getAllByText("Pull now")[0]);
@@ -303,6 +307,80 @@ describe("Data Integrations Growlink flow", () => {
         "2026-06-22T14:00"
       )
     );
+  });
+
+  async function openGrowlinkForm() {
+    const page = render(<DataIntegrationsScreen />);
+    await page.findByText("Tomato Patio Grow · Tomato");
+    await waitFor(() => expect(mockListTelemetrySources).toHaveBeenCalled());
+    fireEvent.changeText(page.getByPlaceholderText("Growlink email"), "grower@example.com");
+    fireEvent.changeText(page.getByPlaceholderText("Growlink password"), "secret");
+    return page;
+  }
+
+  it("stops before discovery when Growlink rejects verification", async () => {
+    const page = await openGrowlinkForm();
+    mockVerifyGrowlinkCredentials.mockResolvedValueOnce({ ok: false });
+    await act(async () => { fireEvent.press(page.getByText("Verify + preview controllers")); });
+    expect(Alert.alert).toHaveBeenCalledWith("Growlink verify failed", expect.any(String));
+    expect(mockListGrowlinkControllers).not.toHaveBeenCalled();
+    expect(mockCreateTelemetrySource).not.toHaveBeenCalled();
+  });
+
+  it("discards a prior selection when Growlink returns duplicate IDs", async () => {
+    const page = await openGrowlinkForm();
+    fireEvent.press(page.getByText("Verify + preview controllers"));
+    await page.findByText("Flower A");
+    mockListGrowlinkControllers.mockResolvedValueOnce([
+      { id: "c1", name: "One" }, { id: "c1", name: "Two" }
+    ]);
+    await act(async () => { fireEvent.press(page.getByText("Verify + preview controllers")); });
+    expect(Alert.alert).toHaveBeenCalledWith("Growlink verify failed", expect.stringContaining("duplicate"));
+    expect(page.queryByText("Room import preview")).toBeNull();
+    fireEvent.press(page.getByText("Create read-only source"));
+    expect(mockCreateTelemetrySource).not.toHaveBeenCalled();
+  });
+
+  it("drops the old controller when a refreshed list no longer contains it", async () => {
+    const page = await openGrowlinkForm();
+    fireEvent.press(page.getByText("Verify + preview controllers"));
+    await page.findByText("Flower A");
+    mockListGrowlinkControllers.mockResolvedValueOnce([{ id: "c2", name: "Second" }]);
+    fireEvent.press(page.getByText("Verify + preview controllers"));
+    await page.findByText("Select a controller from the updated list.");
+    expect(page.queryByText("Flower A")).toBeNull();
+    fireEvent.press(page.getByText("Create read-only source"));
+    expect(mockCreateTelemetrySource).not.toHaveBeenCalled();
+    fireEvent.press(page.getByText("Second"));
+    await act(async () => { fireEvent.press(page.getByText("Create read-only source")); });
+    expect(mockCreateTelemetrySource).toHaveBeenCalledTimes(1);
+    expect(mockCreateTelemetrySource.mock.calls[0][0].config).toEqual({
+      growlink: { userName: "grower@example.com", password: "secret", controllerId: "c2" }
+    });
+  });
+
+  it("ignores a late controller list after editing credentials and reverting", async () => {
+    let complete!: (rows: unknown[]) => void;
+    mockListGrowlinkControllers.mockImplementationOnce(() => new Promise((r) => { complete = r; }));
+    const page = await openGrowlinkForm();
+    fireEvent.press(page.getByText("Verify + preview controllers"));
+    await waitFor(() => expect(mockListGrowlinkControllers).toHaveBeenCalledTimes(1));
+    fireEvent.changeText(page.getByPlaceholderText("Growlink password"), "changed");
+    fireEvent.changeText(page.getByPlaceholderText("Growlink password"), "secret");
+    await act(async () => { complete([{ id: "late", name: "Late controller" }]); });
+    expect(page.queryByText("Late controller")).toBeNull();
+    fireEvent.press(page.getByText("Create read-only source"));
+    expect(mockCreateTelemetrySource).not.toHaveBeenCalled();
+  });
+
+  it("invalidates the verified selection on account change", async () => {
+    const page = await openGrowlinkForm();
+    fireEvent.press(page.getByText("Verify + preview controllers"));
+    await page.findByText("Flower A");
+    fireEvent.changeText(page.getByPlaceholderText("Growlink email"), "changed@example.com");
+    expect(page.queryByText("Room import preview")).toBeNull();
+    fireEvent.press(page.getByText("Create read-only source"));
+    expect(mockCreateTelemetrySource).not.toHaveBeenCalled();
   });
 
   it("allows Growlink account verification to succeed when no hardware controllers exist yet", async () => {

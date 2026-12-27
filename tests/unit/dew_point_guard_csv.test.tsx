@@ -24,14 +24,16 @@ const mockSaveToolRunAndCreateTask = jest.fn(async () => ({
 const mockListPersonalPlants = jest.fn();
 const mockGetDocumentAsync = jest.fn();
 let mockCsvAccount = "csv-owner";
+let mockPulseGrow = "g1";
+let mockPulseSession = "test-session";
 jest.mock("@/auth/AuthContext", () => ({
   ...jest.requireActual("@/auth/AuthContext"),
-  useOptionalAuth: () => ({ user: { id: mockCsvAccount }, token: "test-session" })
+  useOptionalAuth: () => ({ user: { id: mockCsvAccount }, token: mockPulseSession })
 }));
 const mockReadAsStringAsync = jest.fn();
 
 jest.mock("expo-router", () => ({
-  useLocalSearchParams: () => ({ growId: "g1", plantId: "plant-blueberry-1" }),
+  useLocalSearchParams: () => ({ growId: mockPulseGrow, plantId: "plant-blueberry-1" }),
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() })
 }));
 
@@ -84,6 +86,8 @@ describe("Dew Point Guard CSV flow", () => {
   beforeEach(() => {
     jest.resetAllMocks();
     mockCsvAccount = "csv-owner";
+    mockPulseGrow = "g1";
+    mockPulseSession = "test-session";
     const storage = new Map<string, string>();
     jest
       .mocked(AsyncStorage.getItem)
@@ -778,24 +782,7 @@ describe("Dew Point Guard CSV flow", () => {
         config: {
           pulse: {
             apiKey: "PULSE-SECRET",
-            deviceId: "pulse-1",
-            accountStructure: expect.objectContaining({
-              provider: "pulse",
-              permissionLevel: "read-only",
-              detectedRooms: 1,
-              detectedDevices: 1,
-              detectedStreams: 4,
-              rooms: [
-                expect.objectContaining({
-                  name: "Flower Room",
-                  type: "environment",
-                  devices: ["Flower Room"],
-                  metrics: ["air_temperature", "relative_humidity", "dew_point", "vpd"],
-                  permissionLevel: "read-only",
-                  provider: "pulse"
-                })
-              ]
-            })
+            deviceId: "pulse-1"
           }
         }
       })
@@ -825,6 +812,181 @@ describe("Dew Point Guard CSV flow", () => {
         apiKey: "FACILITY-PULSE-SECRET"
       })
     );
+  });
+
+  describe("Pulse setup scope", () => {
+    const first = { id: "probe-a", name: "First" };
+    const chosen = { id: "probe-b", name: "Chosen" };
+
+    function setup() {
+      const screen = render(<DewPointGuard />);
+      fireEvent.press(screen.getByTestId("dpg-mode-source"));
+      const edit = (key: string) =>
+        fireEvent.changeText(screen.getByTestId("dpg-pulse-api-key"), key);
+      const verify = () => fireEvent.press(screen.getByTestId("dpg-pulse-verify-devices"));
+      const create = () => fireEvent.press(screen.getByTestId("dpg-create-pulse-source"));
+      const choose = (id: string) =>
+        fireEvent.press(screen.getByTestId("dpg-pulse-device-" + id));
+      edit("synthetic-A");
+      return { screen, edit, verify, create, choose };
+    }
+
+    it("keeps the chosen Pulse device across a reordered refresh for the same key", async () => {
+      mockListPulseDevices.mockResolvedValueOnce([first, chosen]).mockResolvedValueOnce([
+        { id: "probe-c", name: "New" }, { ...chosen, name: "Updated" }, first
+      ]);
+      const { screen, verify, choose, create } = setup();
+      verify();
+      await screen.findByText("Chosen");
+      choose(chosen.id);
+      verify();
+      await screen.findByText("Updated");
+      create();
+      await waitFor(() => expect(mockCreateTelemetrySource).toHaveBeenCalledTimes(1));
+      expect(mockCreateTelemetrySource.mock.calls[0][0].name).toBe("Pulse Updated");
+      expect(mockCreateTelemetrySource.mock.calls[0][0].config).toStrictEqual({
+        pulse: { apiKey: "synthetic-A", deviceId: chosen.id }
+      });
+    });
+
+    it("blocks an obsolete Pulse selection during rediscovery and until a replacement is chosen", async () => {
+      let finish!: () => void;
+      mockListPulseDevices.mockResolvedValueOnce([first, chosen]).mockImplementationOnce(
+        () => new Promise((resolve) => { finish = () => resolve([first]); })
+      );
+      const { screen, verify, choose, create } = setup();
+      verify();
+      await screen.findByText("Chosen");
+      choose(chosen.id);
+      verify();
+      await waitFor(() => expect(mockListPulseDevices).toHaveBeenCalledTimes(2));
+      expect(screen.queryByText("Chosen")).toBeNull();
+      expect(screen.getByTestId("dpg-create-pulse-source")).toBeDisabled();
+      create();
+      await act(async () => { finish(); });
+      expect(screen.getByTestId("dpg-create-pulse-source")).toBeDisabled();
+      create();
+      expect(mockCreateTelemetrySource).not.toHaveBeenCalled();
+      choose(first.id);
+      create();
+      await waitFor(() => expect(mockCreateTelemetrySource).toHaveBeenCalledTimes(1));
+      expect(mockCreateTelemetrySource.mock.calls[0][0].config.pulse.deviceId).toBe(first.id);
+    });
+
+    it("rejects a late Pulse verification after a key changes away and back", async () => {
+      let finish!: () => void;
+      mockVerifyPulseApiKey.mockImplementationOnce(
+        () => new Promise((resolve) => { finish = () => resolve({ ok: true }); })
+      );
+      const { screen, edit, verify } = setup();
+      verify();
+      edit("synthetic-B");
+      edit("synthetic-A");
+      await act(async () => { finish(); });
+      expect(mockListPulseDevices).not.toHaveBeenCalled();
+      expect(screen.getByTestId("dpg-create-pulse-source")).toBeDisabled();
+      expect(screen.getByTestId("dpg-pulse-verify-devices")).not.toBeDisabled();
+    });
+
+    it("discards old Pulse devices and ignores a late list after changing credentials", async () => {
+      let finish!: () => void;
+      mockListPulseDevices.mockResolvedValueOnce([first]).mockImplementationOnce(
+        () => new Promise((resolve) => { finish = () => resolve([first]); })
+      ).mockResolvedValueOnce([chosen]);
+      const { screen, edit, verify, choose, create } = setup();
+      verify();
+      await screen.findByText("First");
+      choose(first.id);
+      edit("synthetic-B");
+      expect(screen.queryByText("First")).toBeNull();
+      expect(screen.getByTestId("dpg-create-pulse-source")).toBeDisabled();
+      verify();
+      await waitFor(() => expect(mockListPulseDevices).toHaveBeenCalledTimes(2));
+      edit("synthetic-C");
+      verify();
+      await screen.findByText("Chosen");
+      choose(chosen.id);
+      await act(async () => { finish(); });
+      expect(screen.queryByText("First")).toBeNull();
+      create();
+      await waitFor(() => expect(mockCreateTelemetrySource).toHaveBeenCalledTimes(1));
+      expect(mockCreateTelemetrySource.mock.calls[0][0].config.pulse).toEqual({
+        apiKey: "synthetic-C", deviceId: chosen.id
+      });
+    });
+
+    it("clears Pulse credentials and ignores an old list on account and grow changes", async () => {
+      let finish!: () => void;
+      mockListPulseDevices.mockResolvedValueOnce([first]).mockImplementationOnce(
+        () => new Promise((resolve) => { finish = () => resolve([chosen]); })
+      );
+      const { screen, edit, verify, choose } = setup();
+      verify();
+      await screen.findByText("First");
+      choose(first.id);
+      mockCsvAccount = "different-owner";
+      screen.rerender(<DewPointGuard />);
+      expect(screen.getByTestId("dpg-pulse-api-key").props.value).toBe("");
+      expect(screen.queryByText("First")).toBeNull();
+      edit("synthetic-B");
+      verify();
+      await waitFor(() => expect(mockListPulseDevices).toHaveBeenCalledTimes(2));
+      mockPulseGrow = "g2";
+      screen.rerender(<DewPointGuard />);
+      await act(async () => { finish(); });
+      expect(screen.getByTestId("dpg-pulse-api-key").props.value).toBe("");
+      expect(screen.queryByText("Chosen")).toBeNull();
+      expect(screen.getByTestId("dpg-create-pulse-source")).toBeDisabled();
+      expect(mockCreateTelemetrySource).not.toHaveBeenCalled();
+    });
+
+    it("does not select an old Pulse source or clear a new key after a session change", async () => {
+      let finish!: () => void;
+      mockListPulseDevices.mockResolvedValueOnce([first]);
+      mockCreateTelemetrySource.mockImplementationOnce(
+        () => new Promise((resolve) => {
+          finish = () => resolve({ id: "old-pulse", name: "Old", type: "pulse" });
+        })
+      );
+      const { screen, edit, verify, choose, create } = setup();
+      verify();
+      await screen.findByText("First");
+      choose(first.id);
+      create();
+      expect(mockCreateTelemetrySource).toHaveBeenCalledTimes(1);
+      mockPulseSession = "new-session";
+      screen.rerender(<DewPointGuard />);
+      edit("synthetic-C");
+      await act(async () => { finish(); });
+      expect(screen.queryByTestId("dpg-source-old-pulse")).toBeNull();
+      expect(screen.getByTestId("dpg-pulse-api-key").props.value).toBe("synthetic-C");
+      expect(screen.getByTestId("dpg-create-pulse-source")).toBeDisabled();
+    });
+
+    it("does not list devices if Pulse verification returns false", async () => {
+      mockVerifyPulseApiKey.mockResolvedValueOnce({ ok: false });
+      const { screen, verify } = setup();
+      await act(async () => { verify(); });
+      expect(mockVerifyPulseApiKey).toHaveBeenCalledTimes(1);
+      expect(mockListPulseDevices).not.toHaveBeenCalled();
+      expect(screen.getByTestId("dpg-create-pulse-source")).toBeDisabled();
+    });
+
+    it("refuses an ambiguous Pulse discovery without keeping an earlier selection", async () => {
+      mockListPulseDevices.mockResolvedValueOnce([first]).mockResolvedValueOnce([
+        { ...first, id: 42 }, { ...chosen, id: "42" }
+      ]);
+      const { screen, verify, choose, create } = setup();
+      verify();
+      await screen.findByText("First");
+      choose(first.id);
+      await act(async () => { verify(); });
+      expect(mockListPulseDevices).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("First")).toBeNull();
+      expect(screen.getByTestId("dpg-create-pulse-source")).toBeDisabled();
+      create();
+      expect(mockCreateTelemetrySource).not.toHaveBeenCalled();
+    });
   });
 
   describe("Pulse reading scope", () => {

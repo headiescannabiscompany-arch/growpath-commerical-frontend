@@ -284,6 +284,38 @@ function buildSuggestedAutomationRules(
   });
 }
 
+// Display suggestions stay on this device. The source API accepts only credentials and ID.
+export function growlinkPreview(controllers: GrowlinkController[]) {
+  const growlinkImportPreview = buildGrowlinkImportPreview(controllers);
+  const importPreview = growlinkImportPreview.map((room) => ({
+    ...room,
+    permissionLevel: "read-only",
+    provider: "growlink"
+  }));
+  const suggestedGrowSpaces = importPreview.map((room) => ({
+    name: room.name,
+    type: room.type,
+    source: "growlink_account_structure",
+    provider: "growlink",
+    permissionLevel: "read-only",
+    devices: room.devices,
+    normalizedMetrics: room.metrics,
+    sensorStreams: room.sensorStreams
+  }));
+  const suggestedAutomationRules =
+    buildSuggestedAutomationRules(growlinkImportPreview);
+  return {
+    provider: "growlink",
+    permissionLevel: "read-only",
+    detectedRooms: importPreview.length,
+    detectedDevices: importPreview.reduce((sum, room) => sum + room.devices.length, 0),
+    detectedStreams: importPreview.reduce((sum, room) => sum + room.metrics.length, 0),
+    suggestedGrowSpaces,
+    suggestedAutomationRules,
+    rooms: importPreview
+  };
+}
+
 function defaultHistoryWindow() {
   const end = new Date();
   const start = new Date(end.getTime() - 24 * 60 * 60 * 1000);
@@ -354,24 +386,25 @@ export default function DataIntegrationsScreen({
       ),
     [growlinkControllers, selectedGrowlinkControllerId]
   );
-  const growlinkImportPreview = useMemo(
-    () => buildGrowlinkImportPreview(growlinkControllers),
-    [growlinkControllers]
-  );
-  const growlinkPreviewTotals = useMemo(
-    () => ({
-      rooms: growlinkImportPreview.length,
-      devices: growlinkImportPreview.reduce(
-        (total, room) => total + room.devices.length,
-        0
-      ),
-      streams: growlinkImportPreview.reduce(
-        (total, room) => total + room.metrics.length,
-        0
-      )
-    }),
-    [growlinkImportPreview]
-  );
+  const preview = useMemo(() => growlinkPreview(growlinkControllers), [growlinkControllers]);
+  const growlinkImportPreview = preview.rooms;
+  const accessRevision = React.useRef(0);
+  const inFlight = React.useRef(false);
+  const [verifiedRevision, setVerifiedRevision] = useState<number | null>(null);
+
+  function clearDiscovery() {
+    accessRevision.current += 1;
+    setGrowlinkControllers([]);
+    setSelectedGrowlinkControllerId("");
+    setVerifiedRevision(null);
+    setGrowlinkStatus("");
+  }
+
+  React.useLayoutEffect(() => {
+    clearDiscovery();
+    setGrowlinkPassword("");
+    return () => { accessRevision.current += 1; };
+  }, [growId, workspaceType, requestedGrowId]);
 
   const loadGrowlinkSources = useCallback(
     async (nextGrowId = growId.trim(), showError = true) => {
@@ -513,7 +546,10 @@ export default function DataIntegrationsScreen({
     }
   }
 
+  const formRevision = accessRevision.current;
+
   async function verifyGrowlinkAndLoadControllers() {
+    if (formRevision !== accessRevision.current) return;
     const userName = growlinkUserName.trim();
     const password = growlinkPassword.trim();
     if (!userName || !password) {
@@ -523,36 +559,60 @@ export default function DataIntegrationsScreen({
       );
     }
 
+    if (!growId || inFlight.current) return;
+    inFlight.current = true;
+    clearDiscovery();
+    const revision = accessRevision.current;
     setGrowlinkBusy(true);
-    setGrowlinkStatus("");
     try {
-      await verifyGrowlinkCredentials({ workspaceType, userName, password });
+      const verification = await verifyGrowlinkCredentials({ workspaceType, userName, password });
+      if (revision !== accessRevision.current) return;
+      if (verification?.ok !== true) {
+        throw new Error("Check your Growlink credentials before choosing a controller.");
+      }
       const controllers = await listGrowlinkControllers({
         workspaceType,
         userName,
         password
       });
+      if (revision !== accessRevision.current) return;
+      const ids = new Set<string>();
+      for (const item of controllers) {
+        const id = item?.id;
+        if (typeof id !== "string" || !id || id.trim() !== id || ids.has(id)) {
+          throw new Error("Growlink returned missing or duplicate controller IDs. Check the account and try again.");
+        }
+        ids.add(id);
+      }
       setGrowlinkControllers(controllers);
+      setVerifiedRevision(revision);
       const firstControllerId = controllers[0]?.id || "";
-      setSelectedGrowlinkControllerId((current) => current || firstControllerId);
+      const nextControllerId = selectedGrowlinkControllerId
+        ? controllers.find((item) => item.id === selectedGrowlinkControllerId)?.id || ""
+        : firstControllerId;
+      setSelectedGrowlinkControllerId(nextControllerId);
       if (!controllers.length) {
         setGrowlinkStatus(
           "Growlink account verified. No controllers were returned, so a telemetry source cannot be created until hardware is attached or API access includes a controller."
         );
+      } else if (!nextControllerId) {
+        setGrowlinkStatus("Select a controller from the updated list.");
       } else {
         setGrowlinkStatus(
           `Growlink account verified. ${controllers.length} controller${controllers.length === 1 ? "" : "s"} available.`
         );
       }
     } catch (error) {
-      setGrowlinkStatus("");
+      if (revision !== accessRevision.current) return;
       Alert.alert("Growlink verify failed", message(error));
     } finally {
+      inFlight.current = false;
       setGrowlinkBusy(false);
     }
   }
 
   async function createGrowlinkSource() {
+    if (formRevision !== accessRevision.current) return;
     const nextGrowId = growId.trim();
     const userName = growlinkUserName.trim();
     const password = growlinkPassword.trim();
@@ -569,32 +629,18 @@ export default function DataIntegrationsScreen({
         "Enter the customer's Growlink email and password."
       );
     }
-    if (!controllerId) {
+    if (inFlight.current) return;
+    if (!controllerId || !selectedGrowlinkController || verifiedRevision !== accessRevision.current) {
       return Alert.alert(
         "Controller required",
         "Verify Growlink and select a controller first."
       );
     }
 
+    inFlight.current = true;
+    const revision = accessRevision.current;
     setGrowlinkBusy(true);
     try {
-      const importPreview = growlinkImportPreview.map((room) => ({
-        ...room,
-        permissionLevel: "read-only",
-        provider: "growlink"
-      }));
-      const suggestedGrowSpaces = importPreview.map((room) => ({
-        name: room.name,
-        type: room.type,
-        source: "growlink_account_structure",
-        provider: "growlink",
-        permissionLevel: "read-only",
-        devices: room.devices,
-        normalizedMetrics: room.metrics,
-        sensorStreams: room.sensorStreams
-      }));
-      const suggestedAutomationRules =
-        buildSuggestedAutomationRules(growlinkImportPreview);
       const created = await createTelemetrySource({
         growId: nextGrowId,
         type: "growlink",
@@ -606,20 +652,12 @@ export default function DataIntegrationsScreen({
           growlink: {
             userName,
             password,
-            controllerId,
-            accountStructure: {
-              provider: "growlink",
-              permissionLevel: "read-only",
-              detectedRooms: growlinkPreviewTotals.rooms,
-              detectedDevices: growlinkPreviewTotals.devices,
-              detectedStreams: growlinkPreviewTotals.streams,
-              suggestedGrowSpaces,
-              suggestedAutomationRules,
-              rooms: importPreview
-            }
+            controllerId
           }
         }
       });
+      if (revision !== accessRevision.current) return;
+      clearDiscovery();
       setGrowlinkSources((rows) => [
         created,
         ...rows.filter((source) => source.id !== created.id)
@@ -631,8 +669,10 @@ export default function DataIntegrationsScreen({
       );
       setGrowlinkStatus("Growlink source created. Current readings can be pulled now.");
     } catch (error) {
+      if (revision !== accessRevision.current) return;
       Alert.alert("Create Growlink source failed", message(error));
     } finally {
+      inFlight.current = false;
       setGrowlinkBusy(false);
     }
   }
@@ -834,7 +874,10 @@ export default function DataIntegrationsScreen({
           <TextInput
             style={styles.input}
             value={growlinkUserName}
-            onChangeText={setGrowlinkUserName}
+            onChangeText={(text) => {
+              clearDiscovery();
+              setGrowlinkUserName(text);
+            }}
             placeholder="Growlink email"
             placeholderTextColor={palette.textMuted}
             selectionColor={palette.accent}
@@ -844,7 +887,10 @@ export default function DataIntegrationsScreen({
           <TextInput
             style={styles.input}
             value={growlinkPassword}
-            onChangeText={setGrowlinkPassword}
+            onChangeText={(text) => {
+              clearDiscovery();
+              setGrowlinkPassword(text);
+            }}
             placeholder="Growlink password"
             placeholderTextColor={palette.textMuted}
             selectionColor={palette.accent}
@@ -889,7 +935,11 @@ export default function DataIntegrationsScreen({
                       styles.controllerOption,
                       selectedController ? styles.controllerSelected : null
                     ]}
-                    onPress={() => setSelectedGrowlinkControllerId(controller.id)}
+                    onPress={() => {
+                      if (!inFlight.current && verifiedRevision === accessRevision.current) {
+                        setSelectedGrowlinkControllerId(controller.id);
+                      }
+                    }}
                   >
                     <Text style={styles.controllerName}>
                       {controller.name || "Unnamed controller"}
@@ -911,9 +961,9 @@ export default function DataIntegrationsScreen({
                 separate from write/control actions.
               </Text>
               <Text style={styles.meta}>
-                Permission: read-only / Detected rooms: {growlinkPreviewTotals.rooms} /
-                Detected devices: {growlinkPreviewTotals.devices} / Detected streams:{" "}
-                {growlinkPreviewTotals.streams || "manual mapping needed"}
+                Permission: read-only / Detected rooms: {preview.detectedRooms} /
+                Detected devices: {preview.detectedDevices} / Detected streams:{" "}
+                {preview.detectedStreams || "manual mapping needed"}
               </Text>
               {growlinkImportPreview.map((room) => (
                 <View

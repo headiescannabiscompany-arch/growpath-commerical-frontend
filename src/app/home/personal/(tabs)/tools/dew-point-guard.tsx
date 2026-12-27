@@ -209,12 +209,16 @@ function csvFileBytes(text: string) {
   return bytes;
 }
 
-const PULSE_IMPORTED_METRICS = [
-  "air_temperature",
-  "relative_humidity",
-  "dew_point",
-  "vpd"
-];
+function emptyPulseDraft(apiKey = ""): PulseDraft {
+  return { apiKey, devices: [], selectedId: "", phase: "idle" };
+}
+
+type PulseDraft = {
+  apiKey: string;
+  devices: PulseDevice[];
+  selectedId: string;
+  phase: "idle" | "verifying" | "loading" | "creating";
+};
 
 function normalizeCsvTimestampToIso(
   tsRaw: string,
@@ -340,16 +344,20 @@ export default function DewPointGuardTool({
 
   const [sources, setSources] = useState<TelemetrySource[]>([]);
   const [loadingSources, setLoadingSources] = useState(false);
-  const [creatingSource, setCreatingSource] = useState(false);
+  const [creatingLocalSource, setCreatingSource] = useState(false);
   const [deletingSourceId, setDeletingSourceId] = useState("");
   const [selectedSourceId, setSelectedSourceId] = useState("");
   const [pendingSourceRemoval, setPendingSourceRemoval] =
     useState<TelemetrySource | null>(null);
-  const [pulseApiKey, setPulseApiKey] = useState("");
-  const [verifyingPulse, setVerifyingPulse] = useState(false);
-  const [loadingPulseDevices, setLoadingPulseDevices] = useState(false);
-  const [pulseDevices, setPulseDevices] = useState<PulseDevice[]>([]);
-  const [selectedPulseDeviceId, setSelectedPulseDeviceId] = useState("");
+  const [pulse, setPulse] = useState(() => emptyPulseDraft());
+  const currentPulse = useRef<PulseDraft | null>(pulse);
+  const { apiKey: pulseApiKey, devices: pulseDevices, selectedId: selectedPulseDeviceId } =
+    pulse;
+  const verifyingPulse = pulse.phase === "verifying";
+  const loadingPulseDevices = pulse.phase === "loading";
+  const creatingSource = creatingLocalSource || pulse.phase === "creating";
+  const selectedPulse = pulseDevices.find((device) => device.id === selectedPulseDeviceId);
+  const canCreatePulse = !creatingSource && pulse.phase === "idle" && !!selectedPulse;
   const pulseCredentialScope = useMemo<TelemetryCredentialWorkspaceScope>(
     () =>
       workspaceType === "facility"
@@ -556,6 +564,15 @@ export default function DewPointGuardTool({
   );
 
   const csvDestination = JSON.stringify([accountId, workspaceType, facilityId, growId]);
+  useLayoutEffect(() => {
+    const draft = emptyPulseDraft();
+    currentPulse.current = draft;
+    setPulse(draft);
+    return () => {
+      currentPulse.current = null;
+    };
+  }, [csvDestination, auth?.token]);
+
   function readingScope(period: typeof windowMode, start: string, end: string) {
     return JSON.stringify([
       csvDestination, mode, selectedSource?.id, period,
@@ -889,8 +906,25 @@ export default function DewPointGuardTool({
     setPendingSourceRemoval(source);
   }
 
+  // A new draft immediately invalidates old handlers and outstanding responses.
+  function replacePulse(next: PulseDraft) {
+    currentPulse.current = next;
+    setPulse(next);
+  }
+
+  function editPulseKey(value: string) {
+    if (currentPulse.current !== pulse || pulseApiKey === value) return;
+    replacePulse(emptyPulseDraft(value));
+  }
+
+  function choosePulseDevice(id: string) {
+    if (currentPulse.current !== pulse || pulse.phase !== "idle") return;
+    replacePulse({ ...pulse, selectedId: id });
+  }
+
   async function verifyPulseAndLoadDevices() {
-    const apiKey = String(pulseApiKey || "").trim();
+    if (currentPulse.current !== pulse || pulse.phase !== "idle") return;
+    const apiKey = pulseApiKey.trim();
     if (!apiKey) return Alert.alert("Missing API key", "Enter your Pulse API key.");
     if (workspaceType === "facility" && !facilityId.trim()) {
       return Alert.alert(
@@ -899,93 +933,78 @@ export default function DewPointGuardTool({
       );
     }
 
-    setVerifyingPulse(true);
+    let request: PulseDraft = { ...emptyPulseDraft(pulseApiKey), phase: "verifying" };
+    replacePulse(request);
     try {
-      await verifyPulseApiKey({ ...pulseCredentialScope, apiKey });
+      const verified = await verifyPulseApiKey({ ...pulseCredentialScope, apiKey });
+      if (currentPulse.current !== request) return;
+      if (verified?.ok !== true) throw new Error("Pulse verification was not confirmed.");
+      request = { ...request, phase: "loading" };
+      replacePulse(request);
       Alert.alert("Pulse verified", "API key verified successfully.");
-    } catch (e: any) {
-      const auth = telemetryAuthMessage(e);
-      Alert.alert("Pulse verify failed", auth || formatApiError(e));
-      return;
-    } finally {
-      setVerifyingPulse(false);
-    }
-
-    setLoadingPulseDevices(true);
-    try {
-      const devices = await listPulseDevices({ ...pulseCredentialScope, apiKey });
-      setPulseDevices(devices);
-      if (!selectedPulseDeviceId && devices.length) {
-        setSelectedPulseDeviceId(String(devices[0].id || ""));
-      }
+      const rows = await listPulseDevices({ ...pulseCredentialScope, apiKey });
+      if (currentPulse.current !== request) return;
+      const ids = new Set<string>();
+      const devices = rows.map((device) => {
+        const raw: unknown = device?.id;
+        const id = typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
+          ? String(raw)
+          : raw;
+        if (typeof id !== "string" || !id.trim() || id.trim() !== id || ids.has(id)) {
+          throw new Error("Pulse returned an invalid or duplicate device ID.");
+        }
+        ids.add(id);
+        return { ...device, id };
+      });
+      const selectedId = ids.has(selectedPulseDeviceId)
+        ? selectedPulseDeviceId
+        : selectedPulseDeviceId ? "" : devices[0]?.id ?? "";
+      replacePulse({ apiKey: pulseApiKey, devices, selectedId, phase: "idle" });
       if (!devices.length) {
         Alert.alert("No devices", "No Pulse devices returned for this API key.");
       }
     } catch (e: any) {
+      if (currentPulse.current !== request) return;
+      replacePulse(emptyPulseDraft(pulseApiKey));
       const auth = telemetryAuthMessage(e);
-      Alert.alert("Load devices failed", auth || formatApiError(e));
-    } finally {
-      setLoadingPulseDevices(false);
+      Alert.alert(
+        request.phase === "verifying" ? "Pulse verify failed" : "Load devices failed",
+        auth || formatApiError(e)
+      );
     }
   }
 
   async function createPulseSourceInline() {
+    if (currentPulse.current !== pulse || !canCreatePulse || !selectedPulse) return;
     if (!growId)
       return Alert.alert(
         "Missing growId",
         "A growId is required to create a telemetry source."
       );
-    const apiKey = String(pulseApiKey || "").trim();
-    if (!apiKey) return Alert.alert("Missing API key", "Enter your Pulse API key.");
-    if (!selectedPulseDeviceId)
-      return Alert.alert("Missing device", "Select a Pulse device first.");
-
-    setCreatingSource(true);
+    const request: PulseDraft = { ...pulse, phase: "creating" };
+    replacePulse(request);
     try {
-      const selected = pulseDevices.find((d) => String(d.id) === selectedPulseDeviceId);
-      const selectedName = selected?.name || "Pulse device";
       const created = await createTelemetrySource({
         growId,
         type: "pulse",
-        name: selected?.name ? `Pulse ${selected.name}` : "Pulse Telemetry",
+        name: selectedPulse.name ? `Pulse ${selectedPulse.name}` : "Pulse Telemetry",
         timezone: "America/New_York",
         workspaceType,
         ...(workspaceType === "facility" && facilityId ? { facilityId } : {}),
         targetType: "grow",
-        config: {
-          pulse: {
-            apiKey,
-            deviceId: selectedPulseDeviceId,
-            accountStructure: {
-              provider: "pulse",
-              permissionLevel: "read-only",
-              detectedRooms: 1,
-              detectedDevices: 1,
-              detectedStreams: PULSE_IMPORTED_METRICS.length,
-              rooms: [
-                {
-                  name: selectedName,
-                  type: "environment",
-                  devices: [selectedName],
-                  metrics: PULSE_IMPORTED_METRICS,
-                  permissionLevel: "read-only",
-                  provider: "pulse"
-                }
-              ]
-            }
-          }
-        }
+        config: { pulse: { apiKey: pulseApiKey.trim(), deviceId: selectedPulse.id } }
       });
-      if (destinationRef.current !== csvDestination) return;
+      if (currentPulse.current !== request || destinationRef.current !== csvDestination)
+        return;
       setSources((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
       setSelectedSourceId(created.id);
-      setPulseApiKey("");
+      replacePulse(emptyPulseDraft());
       Alert.alert("Pulse source created", `${created.name} (${created.type})`);
     } catch (e: any) {
+      if (currentPulse.current !== request) return;
+      replacePulse({ ...pulse });
       const auth = telemetryAuthMessage(e);
       Alert.alert("Failed to create pulse source", auth || formatApiError(e));
-    } finally {
-      setCreatingSource(false);
     }
   }
 
@@ -1779,20 +1798,11 @@ export default function DewPointGuardTool({
             <Pressable
               testID="dpg-create-pulse-source"
               onPress={createPulseSourceInline}
-              disabled={
-                creatingSource ||
-                !selectedPulseDeviceId ||
-                !String(pulseApiKey || "").trim()
-              }
+              disabled={!canCreatePulse}
               style={[
                 styles.secondaryButton,
                 {
-                  opacity:
-                    creatingSource ||
-                    !selectedPulseDeviceId ||
-                    !String(pulseApiKey || "").trim()
-                      ? 0.6
-                      : 1,
+                  opacity: canCreatePulse ? 1 : 0.6,
                   paddingVertical: 10,
                   paddingHorizontal: 12,
                   marginBottom: 8
@@ -1809,7 +1819,7 @@ export default function DewPointGuardTool({
             <Field
               label="Pulse API key"
               value={pulseApiKey}
-              onChangeText={setPulseApiKey}
+              onChangeText={editPulseKey}
               keyboardType="default"
               secureTextEntry
               testID="dpg-pulse-api-key"
@@ -1817,11 +1827,11 @@ export default function DewPointGuardTool({
             <Pressable
               testID="dpg-pulse-verify-devices"
               onPress={verifyPulseAndLoadDevices}
-              disabled={verifyingPulse || loadingPulseDevices}
+              disabled={pulse.phase !== "idle"}
               style={[
                 styles.secondaryButton,
                 {
-                  opacity: verifyingPulse || loadingPulseDevices ? 0.6 : 1,
+                  opacity: pulse.phase !== "idle" ? 0.6 : 1,
                   paddingVertical: 10,
                   paddingHorizontal: 12,
                   marginBottom: 8,
@@ -1842,7 +1852,7 @@ export default function DewPointGuardTool({
                   <Pressable
                     testID={`dpg-pulse-device-${String(d.id)}`}
                     key={String(d.id)}
-                    onPress={() => setSelectedPulseDeviceId(String(d.id))}
+                    onPress={() => choosePulseDevice(d.id)}
                     style={[
                       styles.selectCard,
                       String(d.id) === selectedPulseDeviceId && styles.selectCardActive,
