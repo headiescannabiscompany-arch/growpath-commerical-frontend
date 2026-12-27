@@ -7,7 +7,16 @@ import { useFacilityCourseLiveEvents } from "@/hooks/useFacilityCourseLiveEvents
 
 const mockListFacilityCourseLiveEvents = jest.fn();
 
-let mockAuthState: { user: { id?: string; _id?: string } | null };
+let mockAuthState: {
+  user: { id?: string; _id?: string } | null;
+  ctx?: {
+    mode: string;
+    plan: string;
+    facilityId: string;
+    facilityPlan?: string;
+    facilitySubscriptionStatus?: string;
+  };
+};
 let mockEntitlementsState: {
   ready: boolean;
   facilityId: string | null;
@@ -131,6 +140,101 @@ describe("useFacilityCourseLiveEvents", () => {
     expect(screen.getByTestId("events").props.children).toBe("none");
     expect(screen.getByTestId("loading").props.children).toBe("idle");
     expect(screen.getByTestId("error").props.children).toBe("none");
+  });
+
+  it.each([
+    ["inactive membership", "free", "inactive"],
+    ["expired workspace", "facility", "inactive"],
+    ["partial workspace metadata", "facility", undefined]
+  ])("keeps Personal Free quiet for %s", async (_, facilityPlan, facilitySubscriptionStatus) => {
+    mockAuthState.ctx = {
+      mode: "personal",
+      plan: "free",
+      facilityId: "facility-public-a",
+      facilityPlan,
+      facilitySubscriptionStatus
+    };
+    mockListFacilityCourseLiveEvents.mockRejectedValue(new Error("Facility plan required"));
+    const screen = render(<Probe />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.press(screen.getByLabelText("refresh Facility course events"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockListFacilityCourseLiveEvents).not.toHaveBeenCalled();
+    expect(screen.getByTestId("events").props.children).toBe("none");
+    expect(screen.getByTestId("loading").props.children).toBe("idle");
+    expect(screen.getByTestId("error").props.children).toBe("none");
+  });
+
+  it.each(["active", "trialing"])(
+    "keeps shared Personal RSVPs and retry for an %s Facility workspace",
+    async (status) => {
+      mockAuthState.ctx = {
+        mode: "personal",
+        plan: "free",
+        facilityId: "facility-public-a",
+        facilityPlan: "facility",
+        facilitySubscriptionStatus: status
+      };
+      mockListFacilityCourseLiveEvents
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce([liveEvent("session-restored")]);
+      const screen = render(<Probe />);
+      expect(
+        await screen.findByText("Facility course events could not be verified. Refresh to retry.")
+      ).toBeTruthy();
+      fireEvent.press(screen.getByLabelText("refresh Facility course events"));
+      expect(await screen.findByText("session-restored")).toBeTruthy();
+      expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(2);
+      expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledWith("facility-public-a");
+      expect(screen.getByTestId("error").props.children).toBe("none");
+    }
+  );
+
+  it("drops a late Facility failure when the same workspace loses access", async () => {
+    const pending = deferred<FacilityCourseLiveEvent[]>();
+    mockListFacilityCourseLiveEvents.mockReturnValueOnce(pending.promise);
+    mockAuthState.ctx = {
+      mode: "personal",
+      plan: "free",
+      facilityId: "facility-public-a",
+      facilityPlan: "facility",
+      facilitySubscriptionStatus: "active"
+    };
+    const screen = render(<Probe />);
+    expect(screen.getByTestId("loading").props.children).toBe("loading");
+    mockAuthState.ctx = { ...mockAuthState.ctx, facilitySubscriptionStatus: "inactive" };
+    screen.rerender(<Probe marker="inactive" />);
+    await act(async () => {
+      pending.reject(new Error("expired"));
+      await Promise.resolve();
+    });
+    expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("loading").props.children).toBe("idle");
+    expect(screen.getByTestId("error").props.children).toBe("none");
+  });
+
+  it("waits for matching workspace metadata and clears expired Facility rows", async () => {
+    mockAuthState.ctx = {
+      mode: "personal",
+      plan: "free",
+      facilityId: "facility-public-b",
+      facilityPlan: "facility",
+      facilitySubscriptionStatus: "active"
+    };
+    mockListFacilityCourseLiveEvents.mockResolvedValue([liveEvent("only-while-current")]);
+    const screen = render(<Probe />);
+    expect(mockListFacilityCourseLiveEvents).not.toHaveBeenCalled();
+    mockAuthState.ctx = { ...mockAuthState.ctx, facilityId: "facility-public-a" };
+    screen.rerender(<Probe marker="matched" />);
+    expect(await screen.findByText("only-while-current")).toBeTruthy();
+    mockAuthState.ctx = { ...mockAuthState.ctx, facilitySubscriptionStatus: "inactive" };
+    screen.rerender(<Probe marker="inactive" />);
+    expect(screen.getByTestId("events").props.children).toBe("none");
+    expect(mockListFacilityCourseLiveEvents).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to the authoritative entitlement Facility on a shared hard reload", async () => {
