@@ -12,6 +12,14 @@ import {
 } from "react-native";
 
 import { type PersonalTask } from "@/api/tasks";
+import {
+  futureReminder,
+  invalidReminder,
+  reminderResult,
+  ReminderTimeField,
+  SavedTaskReminder,
+  useTaskReminderSession
+} from "@/components/schedule/PersonalTaskReminder";
 import useLocalTaskDay from "@/components/schedule/useLocalTaskDay";
 import SchedulePicker from "@/components/schedule/SchedulePicker";
 import GrowWorkspaceNav from "@/components/personal/GrowWorkspaceNav";
@@ -356,7 +364,7 @@ function explicitLinkedObjectPath(
   });
 }
 
-function scheduleSummary(task: PersonalTask) {
+function scheduleSummary(task: PersonalTask, notesOnly: boolean) {
   const parts = [
     `Due: ${fmtDate(task?.dueDate)}`,
     `Priority: ${task.priority || "medium"}`
@@ -367,7 +375,7 @@ function scheduleSummary(task: PersonalTask) {
       : typeof task.reminderPlan?.summary === "string"
         ? task.reminderPlan.summary
         : "";
-  if (reminderLabel) parts.push(`Reminder: ${reminderLabel}`);
+  if (reminderLabel) parts.push(`Reminder: ${reminderLabel}${notesOnly ? " (note only)" : ""}`);
   if (task.recurrence?.rule) parts.push(`Repeats: ${task.recurrence.rule}`);
   return parts.join(" | ");
 }
@@ -468,15 +476,20 @@ export default function GrowTasksScreen({
   workspace?: GrowWorkspace;
 } = {}) {
   const params = useLocalSearchParams<{ growId?: string | string[] }>();
+  const session = useTaskReminderSession(workspace === "personal");
   return (
     <GrowTasksContent
-      key={`${workspace}:${coerceParam(params.growId)}`}
+      session={session}
+      key={`${session.revision}:${workspace}:${coerceParam(params.growId)}`}
       workspace={workspace}
     />
   );
 }
 
-function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
+function GrowTasksContent({ workspace, session }: {
+  workspace: GrowWorkspace;
+  session: ReturnType<typeof useTaskReminderSession>;
+}) {
   const today = useLocalTaskDay(workspace === "personal");
   const { palette } = useAppTheme();
   const styles = useMemo(() => createGrowTasksStyles(palette), [palette]);
@@ -498,8 +511,10 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
   const [loadError, setLoadError] = useState(false);
   const readSequence = useRef(0);
   const reading = useRef(false);
-  const focused = useRef(false);
+  const screenFocused = useRef(false);
   const [creating, setCreating] = useState(false);
+  const [reminderTime, setReminderTime] = useState("");
+  const showReminderTime = session.ready && entitlements.mode === "personal";
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newDueDate, setNewDueDate] = useState("");
@@ -531,7 +546,7 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
 
   const load = useCallback(
     async (supersede = false) => {
-      if (!focused.current || (reading.current && !supersede)) return;
+      if (!screenFocused.current || (reading.current && !supersede)) return;
       if (!growId) {
         setTasks([]);
         setLoading(false);
@@ -543,13 +558,14 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
       setLoadError(false);
       try {
         const rows = await listWorkspaceTasks(workspace, growId, { throwOnError: true });
-        if (!focused.current || sequence !== readSequence.current) return;
+        if (!screenFocused.current || sequence !== readSequence.current) return;
         setTasks(Array.isArray(rows) ? rows : []);
+        return Array.isArray(rows) ? rows : undefined;
       } catch {
-        if (!focused.current || sequence !== readSequence.current) return;
+        if (!screenFocused.current || sequence !== readSequence.current) return;
         setLoadError(true);
       } finally {
-        if (focused.current && sequence === readSequence.current) {
+        if (screenFocused.current && sequence === readSequence.current) {
           reading.current = false;
           setLoading(false);
         }
@@ -560,11 +576,11 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
 
   useFocusEffect(
     useCallback(() => {
-      focused.current = true;
+      screenFocused.current = true;
       scrolledTaskIdRef.current = "";
       void load();
       return () => {
-        focused.current = false;
+        screenFocused.current = false;
         readSequence.current += 1;
         reading.current = false;
       };
@@ -572,7 +588,13 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
   );
 
   async function createTask() {
-    if (!growId || !newTitle.trim() || creating) return;
+    if (!canWriteTasks || !growId || !newTitle.trim() || creating) return;
+    if (!session.current()) return;
+    const remindAt = showReminderTime ? futureReminder(reminderTime) : undefined;
+    if (showReminderTime && reminderTime && !remindAt) {
+      setFeedback(invalidReminder);
+      return;
+    }
     setCreating(true);
     setFeedback("");
     try {
@@ -590,6 +612,7 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
         linkedLogId: newLinkedLogId.trim() || undefined,
         ...calendarMetadataForTaskSource(newSourceType),
         ...linkedFieldsForSource(newSourceType, newSourceObjectId, growId, newToolRunId),
+        ...(remindAt ? { remindAt } : {}),
         reminderPlan: newReminderNote.trim()
           ? { label: newReminderNote.trim(), channels: ["in_app"] }
           : undefined,
@@ -597,6 +620,7 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
           ? { rule: newRecurrenceRule.trim() }
           : undefined
       });
+      if (!session.current()) return;
       if (created) {
         setNewTitle("");
         setNewDescription("");
@@ -609,8 +633,11 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
         setNewLinkedLogId("");
         setNewReminderNote("");
         setNewRecurrenceRule("");
-        setFeedback("Task created.");
-        await load(true);
+        setReminderTime("");
+        const rows = await load(true);
+        setFeedback(remindAt
+          ? `Task created. ${reminderResult(rows, getRowId(created), growId, remindAt)}`
+          : "Task created.");
       } else {
         setFeedback("Unable to create task.");
       }
@@ -683,6 +710,7 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
             onDueDateChange={setNewDueDate}
             onReminderChange={setNewReminderNote}
             onRecurrenceChange={setNewRecurrenceRule}
+            onClearReminderTime={showReminderTime ? () => setReminderTime("") : undefined}
             accessibilityPrefix="Grow task"
             dueDateAccessibilityLabel="Task due date"
             reminderAccessibilityLabel="Task reminder note"
@@ -690,6 +718,13 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
             reminderPlaceholder="Reminder note, e.g. 24 hours before"
             recurrencePlaceholder="Repeat rule, e.g. every 7 days"
           />
+          {showReminderTime ? (
+            <ReminderTimeField
+              value={reminderTime}
+              onChange={setReminderTime}
+              disabled={creating}
+            />
+          ) : null}
           <Text style={styles.label}>Priority</Text>
           <View style={styles.row}>
             {priorities.map((priority) => (
@@ -788,7 +823,7 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
         </View>
       )}
 
-      {feedback ? <Text style={styles.taskMeta}>{feedback}</Text> : null}
+      {feedback ? <Text accessibilityLiveRegion="polite" style={styles.taskMeta}>{feedback}</Text> : null}
       {loadError ? (
         <View style={styles.card}>
           <Text style={styles.taskTitle} accessibilityRole="alert">
@@ -873,7 +908,23 @@ function GrowTasksContent({ workspace }: { workspace: GrowWorkspace }) {
               {task.description ? (
                 <Text style={styles.taskMeta}>{task.description}</Text>
               ) : null}
-              <Text style={styles.taskMeta}>{scheduleSummary(task)}</Text>
+              <Text style={styles.taskMeta}>{scheduleSummary(task, showReminderTime)}</Text>
+              {showReminderTime && task.growId === growId ? (
+                <SavedTaskReminder
+                  task={task}
+                  editable={canWriteTasks && !loadError}
+                  save={async (remindAt) => {
+                    if (!session.current() || !screenFocused.current || !canWriteTasks || loadError) return;
+                    const sequence = readSequence.current;
+                    setFeedback("");
+                    await updateWorkspaceTask(workspace, id, { remindAt }, growId);
+                    if (!session.current() || !screenFocused.current || readSequence.current !== sequence) return;
+                    const rows = await load(true);
+                    if (screenFocused.current && readSequence.current === sequence + 1)
+                      setFeedback(reminderResult(rows, id, growId, remindAt));
+                  }}
+                />
+              ) : null}
               {task.snoozeUntil ? (
                 <Text style={styles.taskMeta}>
                   Snoozed until: {fmtDate(task.snoozeUntil)}

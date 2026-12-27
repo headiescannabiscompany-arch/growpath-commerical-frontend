@@ -273,6 +273,73 @@ describe("NotificationCenterRoute", () => {
     }
   });
 
+  describe("Personal reminder time", () => {
+    // At America/New_York these two instants are already on December 27 in UTC.
+    const scheduledFor = new Date(2026, 11, 26, 23, 30).toISOString();
+    const sentAt = new Date(2026, 11, 26, 23, 35).toISOString();
+    const workerRow = {
+      id: "scheduled-personal",
+      type: "task_reminder",
+      title: "Task reminder",
+      body: "Check the lights",
+      channel: "in_app",
+      workspaceType: "personal",
+      createdFromIntent: "000000000000000000000001",
+      sourceType: "task",
+      sourceId: "000000000000000000000002",
+      linkedTaskId: "000000000000000000000002",
+      dueAt: "2026-12-28T03:24:57.879Z",
+      scheduledFor,
+      sentAt,
+      read: false
+    };
+
+    async function mountReminder(changes: Record<string, unknown> = {}) {
+      mockApiRequest.mockImplementation(async (path: string) => {
+        if (path === "/api/courses/mine/live-events") return [];
+        if (path !== "/api/notifications") throw new Error("Unexpected request");
+        return { items: [{ ...workerRow, ...changes }], nextCursor: null };
+      });
+      const screen = render(<NotificationCenterRoute />);
+      await waitFor(() => expect(screen.getByText("Check the lights")).toBeTruthy());
+      return screen;
+    }
+
+    it("shows the local day and time of a late Personal reminder", async () => {
+      const screen = await mountReminder();
+      expect(screen.getByText(
+        /Delivery in-app only \| Channel in_app \| Sent 2026-12-26 23:35 \| Scheduled 2026-12-26 23:30$/
+      )).toBeTruthy();
+      expect(screen.getByLabelText("Mark notification read")).toBeTruthy();
+      expect(screen.getByText("View Source")).toBeTruthy();
+      expect(screen.queryByLabelText("Create task from notification")).toBeNull();
+    });
+
+    it("keeps calendar dates literal and never infers a schedule from dueAt", async () => {
+      const dates = await mountReminder({ sentAt: "2026-12-27", scheduledFor: "2026-12-26" });
+      expect(dates.getByText(/Sent 2026-12-27 \| Scheduled 2026-12-26$/)).toBeTruthy();
+      dates.unmount();
+      const unscheduled = await mountReminder({ scheduledFor: undefined });
+      expect(unscheduled.getByText(/Delivery in-app only/)).toBeTruthy();
+      expect(unscheduled.queryByText(/Scheduled /)).toBeNull();
+    });
+
+    it.each([
+      { label: "Facility", changes: { workspaceType: "facility" } },
+      { label: "course", changes: { sourceType: "course" } },
+      { label: "direct", changes: { createdFromIntent: undefined } },
+      { label: "other-channel", changes: { channel: "push" } },
+      { label: "other-type", changes: { type: "task_created" } }
+    ])("keeps $label notifications on their existing date labels", async ({ changes }) => {
+      const screen = await mountReminder(changes);
+      const status = screen.getByText(/Sent /);
+      expect(status.props.children).toContain(
+        "Sent " + sentAt.slice(0, 10) + " | Scheduled " + scheduledFor.slice(0, 10)
+      );
+      expect(status.props.children).not.toContain("23:30");
+    });
+  });
+
   it("labels a scheduled task from the worker as inbox only", async () => {
     mockApiRequest.mockImplementation(async (path: string) => {
       if (path === "/api/courses/mine/live-events") return [];

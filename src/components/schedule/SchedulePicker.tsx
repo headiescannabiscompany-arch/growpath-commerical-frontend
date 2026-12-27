@@ -8,6 +8,7 @@ import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 type SchedulePickerProps = {
   dueDate: string;
   reminder: string;
+  onClearReminderTime?: () => void;
   recurrence: string;
   allDay?: boolean;
   dateTime?: boolean;
@@ -67,6 +68,7 @@ function nextWeekKey(localCalendar = false, date = new Date()) {
 export default function SchedulePicker({
   dueDate,
   reminder,
+  onClearReminderTime,
   recurrence,
   allDay = false,
   dateTime = false,
@@ -145,13 +147,16 @@ export default function SchedulePicker({
   const scheduleSummary = [
     dueDate ? `Due ${dueDate}` : "No due date selected",
     allDay ? "All day" : "Timed",
-    reminder ? `Reminder: ${reminder}` : "No reminder",
+    onClearReminderTime
+      ? reminder ? `Note: ${reminder}` : "No reminder note"
+      : reminder ? `Reminder: ${reminder}` : "No reminder",
     recurrence ? `Repeats: ${recurrence}` : "Does not repeat",
     `Timezone: ${resolvedTimezone}`
   ].join(" | ");
   function clearSchedule() {
     onDueDateChange("");
     onReminderChange("");
+    onClearReminderTime?.();
     onRecurrenceChange("");
     onAllDayChange?.(false);
   }
@@ -224,6 +229,9 @@ export default function SchedulePicker({
         ))}
       </View>
 
+      {onClearReminderTime ? (
+        <Text style={styles.label}>Reminder notes only. Choose an inbox time separately.</Text>
+      ) : null}
       <View style={styles.chipRow}>
         {reminderPresets.map((label) => (
           <Pressable
@@ -247,7 +255,7 @@ export default function SchedulePicker({
                   styles.chipTextOn
               ]}
             >
-              {label}
+              {onClearReminderTime && label === "no reminder" ? "no note" : label}
             </Text>
           </Pressable>
         ))}

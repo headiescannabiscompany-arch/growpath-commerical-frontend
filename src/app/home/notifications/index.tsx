@@ -236,6 +236,19 @@ function notificationScheduleMetadata(row: NotificationRow) {
   };
 }
 
+// Calendar dates stay literal. Only a timed Personal inbox reminder has local times.
+function localReminderTime(value?: string) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+  ) return undefined;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return undefined;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const day = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join("-");
+  return day + " " + pad(date.getHours()) + ":" + pad(date.getMinutes());
+}
+
 function statusText(
   row: NotificationRow,
   prefs: NotificationPreferenceState = DEFAULT_NOTIFICATION_PREFERENCES
@@ -256,14 +269,23 @@ function statusText(
           ? "muted in Profile"
           : "in-app only"
       : "device push off";
+  const localSchedule =
+    row.channel === "in_app" &&
+    !!row.createdFromIntent &&
+    row.workspaceType === "personal" &&
+    row.sourceType === "task" &&
+    row.type === "task_reminder"
+      ? localReminderTime(row.scheduledFor)
+      : undefined;
+  const localSent = localSchedule ? localReminderTime(row.sentAt) : undefined;
   const parts = [
     row.workspaceType && `Workspace ${row.workspaceType}`,
     row.sourceType && `Source ${row.sourceType}`,
     `Category ${preferenceTitle}`,
     `Delivery ${pushLabel}`,
     row.channel && `Channel ${row.channel}`,
-    row.sentAt && `Sent ${String(row.sentAt).slice(0, 10)}`,
-    row.scheduledFor && `Scheduled ${String(row.scheduledFor).slice(0, 10)}`
+    row.sentAt && `Sent ${localSent ?? String(row.sentAt).slice(0, 10)}`,
+    row.scheduledFor && `Scheduled ${localSchedule ?? String(row.scheduledFor).slice(0, 10)}`
   ].filter(Boolean);
   return parts.join(" | ");
 }

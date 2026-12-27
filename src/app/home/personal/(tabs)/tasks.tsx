@@ -19,10 +19,17 @@ import {
   updatePersonalTask,
   type PersonalTask
 } from "@/api/tasks";
-import { useOptionalAuth } from "@/auth/AuthContext";
 import PersonalFeedPlacement from "@/components/feed/PersonalFeedPlacement";
 import BackButton from "@/components/nav/BackButton";
 import ContextualWorkflowLinks from "@/components/personal/ContextualWorkflowLinks";
+import {
+  futureReminder,
+  invalidReminder,
+  reminderResult,
+  ReminderTimeField,
+  SavedTaskReminder,
+  useTaskReminderSession
+} from "@/components/schedule/PersonalTaskReminder";
 import useLocalTaskDay from "@/components/schedule/useLocalTaskDay";
 import SchedulePicker from "@/components/schedule/SchedulePicker";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
@@ -340,7 +347,7 @@ function calendarMetadataForTaskSource(sourceType: string) {
   };
 }
 
-function scheduleSummary(task: PersonalTask) {
+function scheduleSummary(task: PersonalTask, notesOnly: boolean) {
   const reminder =
     typeof task.reminderPlan?.label === "string"
       ? task.reminderPlan.label
@@ -350,7 +357,7 @@ function scheduleSummary(task: PersonalTask) {
   return [
     `Due: ${fmtDate(task.dueDate)}`,
     `Priority: ${task.priority || "medium"}`,
-    reminder && `Reminder: ${reminder}`,
+    reminder && `Reminder: ${reminder}${notesOnly ? " (note only)" : ""}`,
     task.recurrence?.rule && `Repeats: ${task.recurrence.rule}`
   ]
     .filter(Boolean)
@@ -358,17 +365,11 @@ function scheduleSummary(task: PersonalTask) {
 }
 
 export default function PersonalTaskCenterRoute() {
-  const auth = useOptionalAuth();
-  const user = auth?.user?.id;
-  const token = auth?.token;
-  const session = useRef({ user, token, revision: 0 });
-  if (user !== session.current.user || token !== session.current.token) {
-    session.current = { user, token, revision: session.current.revision + 1 };
-  }
-  return <TaskCenterContent key={session.current.revision} />;
+  const session = useTaskReminderSession();
+  return <TaskCenterContent key={session.revision} session={session} />;
 }
 
-function TaskCenterContent() {
+function TaskCenterContent({ session }: { session: ReturnType<typeof useTaskReminderSession> }) {
   const params = useLocalSearchParams<{ taskId?: string | string[] }>();
   const focusedTaskId = String(
     Array.isArray(params.taskId) ? params.taskId[0] || "" : params.taskId || ""
@@ -385,6 +386,8 @@ function TaskCenterContent() {
   const active = useRef(false);
   const retrying = useRef(false);
   const [creating, setCreating] = useState(false);
+  const [reminderTime, setReminderTime] = useState("");
+  const showReminderTime = session.ready && entitlements.mode === "personal";
   const [feedback, setFeedback] = useState("");
   const [growId, setGrowId] = useState("");
   const [title, setTitle] = useState("");
@@ -519,6 +522,12 @@ function TaskCenterContent() {
   async function createTask() {
     if (!active.current) return;
     if (!canWriteTasks || creating || !growId.trim() || !title.trim()) return;
+    if (!session.current()) return;
+    const remindAt = showReminderTime ? futureReminder(reminderTime) : undefined;
+    if (showReminderTime && reminderTime && !remindAt) {
+      setFeedback(invalidReminder);
+      return;
+    }
     setCreating(true);
     setFeedback("");
     const cleanGrowId = growId.trim();
@@ -540,11 +549,13 @@ function TaskCenterContent() {
         cleanGrowId,
         cleanToolRunId
       ),
+      ...(remindAt ? { remindAt } : {}),
       reminderPlan: reminderNote.trim()
         ? { label: reminderNote.trim(), channels: ["in_app"] }
         : undefined,
       recurrence: recurrenceRule.trim() ? { rule: recurrenceRule.trim() } : undefined
     });
+    if (!session.current()) return;
     setCreating(false);
     if (!created) {
       setFeedback("Unable to create task.");
@@ -560,8 +571,11 @@ function TaskCenterContent() {
     setToolRunId("");
     setReminderNote("");
     setRecurrenceRule("");
-    setFeedback("Task created.");
-    await load();
+    setReminderTime("");
+    const rows = await load();
+    setFeedback(remindAt
+      ? `Task created. ${reminderResult(rows, getRowId(created), cleanGrowId, remindAt)}`
+      : "Task created.");
   }
 
   async function toggleTask(task: PersonalTask) {
@@ -601,7 +615,21 @@ function TaskCenterContent() {
           <Text style={styles.sourcePill}>{taskSource(task)}</Text>
         </View>
         {task.description ? <Text style={styles.meta}>{task.description}</Text> : null}
-        <Text style={styles.meta}>{scheduleSummary(task)}</Text>
+        <Text style={styles.meta}>{scheduleSummary(task, showReminderTime)}</Text>
+        {showReminderTime ? (
+          <SavedTaskReminder
+            task={task}
+            editable={canWriteTasks}
+            save={async (remindAt) => {
+              if (!session.current() || !canWriteTasks) return;
+              setFeedback("");
+              await updatePersonalTask(id, { remindAt });
+              if (!session.current()) return;
+              const rows = await load();
+              setFeedback(reminderResult(rows, id, task.growId, remindAt));
+            }}
+          />
+        ) : null}
         <Text style={styles.meta}>{taskLinks(task)}</Text>
         {task.snoozeUntil ? (
           <Text style={styles.meta}>Snoozed until: {fmtDate(task.snoozeUntil)}</Text>
@@ -834,8 +862,17 @@ function TaskCenterContent() {
             onDueDateChange={setDueDate}
             onReminderChange={setReminderNote}
             onRecurrenceChange={setRecurrenceRule}
+            onClearReminderTime={showReminderTime ? () => setReminderTime("") : undefined}
+            reminderPlaceholder={showReminderTime ? "Reminder note" : undefined}
             accessibilityPrefix="Task center"
           />
+          {showReminderTime ? (
+            <ReminderTimeField
+              value={reminderTime}
+              onChange={setReminderTime}
+              disabled={creating}
+            />
+          ) : null}
           <Text style={styles.label}>Priority</Text>
           <View style={styles.chipRow}>
             {priorities.map((option) => (
@@ -913,7 +950,7 @@ function TaskCenterContent() {
         </View>
       )}
 
-      {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
+      {feedback ? <Text accessibilityLiveRegion="polite" style={styles.feedback}>{feedback}</Text> : null}
       <PersonalFeedPlacement
         placement="middle"
         routeKey="personal_task_center"
