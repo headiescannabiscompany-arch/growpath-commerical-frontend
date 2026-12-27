@@ -12,6 +12,7 @@ const mockFetchStructure = jest.fn();
 const mockPreview = jest.fn();
 const mockConfirm = jest.fn();
 const mockAutoBuild = jest.fn();
+const mockReadTrolMasterCurrent = jest.fn();
 const mockImportHistory = jest.fn();
 let mockAuth: any;
 
@@ -98,6 +99,7 @@ jest.mock("@/api/integrations", () => ({
   previewIntegrationMapping: (...args: any[]) => mockPreview(...args),
   confirmIntegrationMapping: (...args: any[]) => mockConfirm(...args),
   autoBuildIntegrationSpaces: (...args: any[]) => mockAutoBuild(...args),
+  readTrolMasterCurrent: (...args: any[]) => mockReadTrolMasterCurrent(...args),
   importIntegrationHistory: (...args: any[]) => mockImportHistory(...args)
 }));
 
@@ -392,6 +394,176 @@ describe("GrowIntegrationBuildPanel", () => {
     expect(screen.queryByLabelText(/Import the last/)).toBeNull();
     expect(mockTestConnection).not.toHaveBeenCalled();
     expect(mockFetchStructure).not.toHaveBeenCalled();
+  });
+
+  describe("TrolMaster current sensors", () => {
+    const scope = {
+      mode: "facility" as const,
+      setupProvider: "trolmaster" as const,
+      facilityId: "6b31500e8afc928d2150e956",
+      targetRef: "6b31500e8afc928d2150e954"
+    };
+    const provider = {
+      ...offered,
+      id: "trolmaster",
+      name: "TrolMaster",
+      category: "cloud_api",
+      contractStatus: "access_required",
+      access: "developer_api_key_per_account",
+      credentialRequired: true,
+      capabilities: ["telemetry", "devices", "controller_data"]
+    };
+    const stored = {
+      ...scoped,
+      id: "6b31501e8afc928d2150e978",
+      label: "Test greenhouse",
+      workspaceId: scope.facilityId,
+      facilityId: scope.facilityId,
+      provider: provider.id,
+      status: "configured",
+      config: {},
+      auth: { type: provider.access, encrypted: true, configured: true },
+      hasCredentials: true,
+      capabilities: provider.capabilities,
+      connectionRevision: "ab".repeat(32)
+    };
+    const controllerId = "FEBCA01234567890";
+    const report = {
+      model: "HCS-1",
+      kind: "current",
+      status: "parsed",
+      samples: [{
+        timeField: "timestamp",
+        timestamp: 1798416000,
+        measurements: {
+          hy: { scalar: "48.7" },
+          co2: { scalar: "720" },
+          lp: { scalar: "0" },
+          vpd: { scalar: "1.23" },
+          tp: { scalar: "21.4" }
+        }
+      }]
+    };
+
+    beforeEach(() => {
+      mockListProviders.mockResolvedValue([provider]);
+      mockListConnections.mockResolvedValue([stored]);
+      mockReadTrolMasterCurrent.mockResolvedValue(report);
+    });
+
+    async function enterController(model: string) {
+      fireEvent.press(await screen.findByText(model));
+      fireEvent.changeText(screen.getByLabelText("Controller ID"), controllerId);
+      return screen.getByText("Read current sensors");
+    }
+
+    it.each(["missing revision", "malformed revision", "missing credentials"])(
+      "withholds current reads for a saved connection with %s", async reason => {
+        const changes = reason === "missing credentials"
+          ? { hasCredentials: false, auth: { type: provider.access, encrypted: false, configured: false } }
+          : { connectionRevision: reason === "missing revision" ? undefined : "AB".repeat(32) };
+        mockListConnections.mockResolvedValue([{ ...stored, ...changes }]);
+        render(<GrowIntegrationBuildPanel {...scope} />);
+        await screen.findByText(stored.label);
+        expect(screen.queryByLabelText("Controller ID")).toBeNull();
+        expect(screen.queryByText("Read current sensors")).toBeNull();
+        expect(mockReadTrolMasterCurrent).not.toHaveBeenCalled();
+      }
+    );
+
+    it("reads only on request with the selected grow and saved revision, without discovery or import", async () => {
+      render(<GrowIntegrationBuildPanel {...scope} />);
+      await screen.findByText(stored.label);
+      expect(screen.getByText("HCS-2")).toBeTruthy();
+      expect(screen.getByText("NFS-1")).toBeTruthy();
+      const read = await enterController("HCS-1");
+      expect(mockReadTrolMasterCurrent).not.toHaveBeenCalled();
+      fireEvent.press(read);
+      await screen.findByText(/Current sensor data/);
+      expect(screen.getByText(/48\.7/)).toBeTruthy();
+      expect(mockReadTrolMasterCurrent.mock.calls).toEqual([[{
+        facilityId: scope.facilityId,
+        connectionId: stored.id,
+        connectionRevision: stored.connectionRevision,
+        targetType: "grow",
+        targetRef: scope.targetRef,
+        model: "HCS-1",
+        controllerId
+      }]]);
+      expect(mockTestConnection).not.toHaveBeenCalled();
+      expect(mockFetchStructure).not.toHaveBeenCalled();
+      expect(mockImportHistory).not.toHaveBeenCalled();
+      expect(mockAutoBuild).not.toHaveBeenCalled();
+    });
+
+    it("rejects a wrong-model response and hides unverified values", async () => {
+      render(<GrowIntegrationBuildPanel {...scope} />);
+      fireEvent.press(await enterController("HCS-2"));
+      await screen.findByText(/Could not verify readings/);
+      expect(screen.queryByText("48.7")).toBeNull();
+    });
+
+    it("keeps zero and distinguishes a reported zone from the first value", async () => {
+      mockReadTrolMasterCurrent.mockResolvedValueOnce({
+        ...report, samples: [{ ...report.samples[0], measurements: {
+          ...report.samples[0].measurements,
+          vpd: { leading: "0.99", zones: [{ zone: "2", value: "1.02" }] }
+        }}]
+      });
+      render(<GrowIntegrationBuildPanel {...scope} />);
+      fireEvent.press(await enterController("HCS-1"));
+      await screen.findByText("VPD · zone 2");
+      expect(screen.getByText("0")).toBeTruthy();
+      expect(screen.getByText("0.99")).toBeTruthy();
+      expect(screen.getByText("1.02")).toBeTruthy();
+      fireEvent.press(screen.getByText("NFS-1"));
+      expect(screen.queryByText("0.99")).toBeNull();
+    });
+
+    it("treats an empty NFS-1 response as no readings", async () => {
+      mockReadTrolMasterCurrent.mockResolvedValueOnce({
+        model: "NFS-1", kind: "current", status: "no_readings", samples: []
+      });
+      render(<GrowIntegrationBuildPanel {...scope} />);
+      fireEvent.press(await enterController("NFS-1"));
+      await screen.findByText("No current readings returned.");
+      expect(mockReadTrolMasterCurrent).toHaveBeenCalledTimes(1);
+      expect(mockReadTrolMasterCurrent.mock.calls[0][0].model).toBe("NFS-1");
+      expect(screen.queryByText(/48\.7/)).toBeNull();
+    });
+
+    it("rejects a duplicate press and discards a late report when the selected grow changes", async () => {
+      const pending = deferred();
+      mockReadTrolMasterCurrent.mockReturnValueOnce(pending.promise);
+      const view = render(<GrowIntegrationBuildPanel {...scope} />);
+      const savedRead = pressHandler(await enterController("HCS-1"));
+      act(() => { savedRead(); savedRead(); });
+      await waitFor(() => expect(mockReadTrolMasterCurrent).toHaveBeenCalledTimes(1));
+      view.rerender(<GrowIntegrationBuildPanel {...scope} targetRef="6b31500e8afc928d2150e955" />);
+      await screen.findByText(stored.label);
+      await act(async () => pending.resolve(report));
+      act(() => { savedRead(); });
+      expect(screen.queryByText(/Current sensor data/)).toBeNull();
+      expect(screen.queryByText(/48\.7/)).toBeNull();
+      expect(mockReadTrolMasterCurrent).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows a server cooldown without a retry or an empty reading claim", async () => {
+      const message = "Please wait 10 minutes before trying this key again.";
+      mockReadTrolMasterCurrent.mockRejectedValueOnce(
+        Object.assign(new Error("Wait ten minutes between current reading requests on this account key."), {
+          code: "TROLMASTER_COOLDOWN",
+          status: 429
+        })
+      );
+      render(<GrowIntegrationBuildPanel {...scope} />);
+      fireEvent.press(await enterController("HCS-2"));
+      await screen.findByText(message);
+      expect(mockReadTrolMasterCurrent).toHaveBeenCalledTimes(1);
+      expect(mockReadTrolMasterCurrent.mock.calls[0][0].model).toBe("HCS-2");
+      expect(screen.queryByText("No current readings returned.")).toBeNull();
+      expect(screen.queryByText(/Current sensor data/)).toBeNull();
+    });
   });
 
   it("lets each configurable workspace save and test a customer provider key", async () => {

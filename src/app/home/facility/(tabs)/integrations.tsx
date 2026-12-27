@@ -25,7 +25,7 @@ const SETUP_OPTIONS = [
   ["pulse", "Pulse", "Read-only setup available"],
   ["ubibot", "UbiBot", "Read-only setup · account key"],
   ["zentra", "METER / ZENTRA", "Read-only setup · API token"],
-  ["trolmaster", "TrolMaster", "Key storage only · API access required"]
+  ["trolmaster", "TrolMaster", "Read-only preview · API access required"]
 ] as const;
 type SetupProvider = (typeof SETUP_OPTIONS)[number][0];
 
@@ -172,6 +172,24 @@ function FacilityIntegrationsContent() {
           </Text>
         </View>
 
+        <View style={styles.card}>
+          <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
+            In testing
+          </Text>
+          <Text style={styles.body}>
+            You can try a read-only check with your Pulse, UbiBot or METER / ZENTRA
+            device. TrolMaster previews require a supported controller and an enabled account.
+          </Text>
+          <Text style={styles.body}>
+            Before using the first reading, compare its value, unit and time with
+            what your provider shows.
+          </Text>
+          <Text style={styles.body}>
+            If you use Report Bug, describe the model and any mismatch.
+            Leave out keys, tokens, IDs and private data.
+          </Text>
+        </View>
+
         <View style={styles.choiceRow}>
           {SETUP_OPTIONS.map(([provider, name, detail]) => (
             <Pressable
@@ -242,10 +260,9 @@ function FacilityIntegrationsContent() {
               TrolMaster developer access
             </Text>
             <Text style={styles.body}>
-              TrolMaster publishes an official developer portal for API subscriptions,
-              credentials, usage, documentation, and live API testing. GrowPath will
-              enable this connection after its read-only adapter is implemented and
-              verified.
+              Save your API key for a Facility grow. If Read current sensors appears
+              under Available connections, you can try one reading from an HCS-1,
+              HCS-2 or NFS-1. Otherwise only key storage is available.
             </Text>
             <Pressable
               accessibilityRole="link"
@@ -254,14 +271,6 @@ function FacilityIntegrationsContent() {
               onPress={() => Linking.openURL("https://developer.trolmaster.com/")}
             >
               <Text style={styles.primaryActionText}>Open developer portal</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Request the TrolMaster Facility integration"
-              style={styles.secondaryAction}
-              onPress={() => requestProvider("TrolMaster")}
-            >
-              <Text style={styles.secondaryActionText}>Ask GrowPath to enable it</Text>
             </Pressable>
           </View>
         )}

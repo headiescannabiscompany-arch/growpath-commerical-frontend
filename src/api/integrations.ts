@@ -38,6 +38,7 @@ export type IntegrationConnection = {
   readOnly: true;
   capabilities: string[];
   hasCredentials: boolean;
+  connectionRevision?: string;
   lastTestAt?: string | null;
   lastError?: string | null;
   error?: { code: string; message: string; at?: string | null } | null;
@@ -344,4 +345,25 @@ export async function createIntegrationAccessRequest(provider: string) {
     body: { provider, organization: "GrowPath" }
   });
   return dataOf(response);
+}
+
+export type TrolMasterModel = "HCS-1" | "HCS-2" | "NFS-1";
+
+export async function readTrolMasterCurrent(input: {
+  facilityId: string;
+  connectionId: string;
+  connectionRevision: string;
+  targetRef: string;
+  targetType: "grow";
+  model: TrolMasterModel;
+  controllerId: string;
+}): Promise<unknown> {
+  const response = await apiRequest<unknown>(
+    "/api/integrations/connections/trolmaster/current",
+    { method: "POST", body: input, retries: 0, expectedStatus: 200 }
+  );
+  if (!isRecord(response) || response.ok !== true || !isRecord(response.data)) {
+    throw new Error("Could not verify sensor data.");
+  }
+  return response.data.report;
 }

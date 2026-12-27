@@ -35,7 +35,7 @@ describe("public Updates page", () => {
   it("distinguishes Facility setup from a verified sensor reading", () => {
     const entry = PUBLIC_UPDATE_SECTIONS.flatMap((section) => [...section.entries])
       .find((item) => item.id === "website-grower-start-and-facility-hardware");
-    expect(entry?.summary).toContain("On December 27, the Facility Integrations page added separate read-only setup choices for UbiBot and METER / ZENTRA alongside Pulse. TrolMaster can store a key only. Check the device, grow and reading time before relying on imported data.");
+    expect(entry?.summary).toContain("On December 27, the Facility Integrations page added separate read-only setup choices for UbiBot and METER / ZENTRA alongside Pulse. Saving a TrolMaster key alone does not confirm device access. Check the device, grow and reading time before relying on imported data.");
     expect(entry?.summary).toContain("On the website, review how devices map to rooms and zones in your selected grow.");
     expect(entry?.summary).toContain("If the mapping changes or no longer matches that grow, you must review it again before creating or updating grow spaces.");
   });

@@ -241,13 +241,42 @@ describe("FacilityIntegrationsRoute", () => {
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
   });
 
+  it("shows optional read-only hardware checks and safe feedback before grow selection", async () => {
+    const page = render(<FacilityIntegrationsRoute />);
+    expect(page.getByText("In testing")).toBeTruthy();
+    expect(
+      page.getByText(
+        "You can try a read-only check with your Pulse, UbiBot or METER / ZENTRA device. TrolMaster previews require a supported controller and an enabled account."
+      )
+    ).toBeTruthy();
+    expect(
+      page.getByText(
+        "Before using the first reading, compare its value, unit and time with what your provider shows."
+      )
+    ).toBeTruthy();
+    expect(
+      page.getByText(
+        "If you use Report Bug, describe the model and any mismatch. Leave out keys, tokens, IDs and private data."
+      )
+    ).toBeTruthy();
+
+    await page.findByText("Flower Cycle 12");
+    expect(mockApiRequest).toHaveBeenCalledTimes(1);
+    expect(mockApiRequest).toHaveBeenCalledWith("/api/facilities/facility-1/grows", {
+      method: "GET",
+      cache: "no-store"
+    });
+    expect(mockBuildPanel).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it("states provider readiness without claiming unfinished adapters are live", async () => {
     const screen = render(<FacilityIntegrationsRoute />);
 
     expect(screen.getByText("Read-only setup available")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Select trolmaster integration"));
-    expect(screen.getByText("Key storage only · API access required")).toBeTruthy();
-    expect(screen.getByText(/after its read-only adapter is implemented/)).toBeTruthy();
+    expect(screen.getByText("Read-only preview · API access required")).toBeTruthy();
+    expect(screen.getByText(/Otherwise only key storage is available/)).toBeTruthy();
     expect(screen.getByText("Available · review required")).toBeTruthy();
     expect(screen.getByText("UbiBot")).toBeTruthy();
     expect(screen.getByText("METER / ZENTRA")).toBeTruthy();
@@ -327,4 +356,24 @@ describe("FacilityIntegrationsRoute", () => {
       }
     });
   });
+});
+
+it("sends only a single scoped preview POST without putting device details in the URL", async () => {
+  const { readTrolMasterCurrent } = jest.requireActual("@/api/integrations");
+  const request = {
+    model: "NFS-1", controllerId: "EE00000000000011",
+    targetType: "grow", targetRef: "6b31500e8afc928d2150e954",
+    connectionId: "6b31501e8afc928d2150e978",
+    facilityId: "6b31500e8afc928d2150e956",
+    connectionRevision: "ab".repeat(32)
+  };
+  const report = { model: request.model, kind: "current", status: "no_readings", samples: [] };
+  mockApiRequest.mockReset().mockResolvedValueOnce({ ok: true, data: { report } });
+  await expect(readTrolMasterCurrent(request)).resolves.toEqual(report);
+  expect(mockApiRequest.mock.calls).toEqual([[
+    "/api/integrations/connections/trolmaster/current",
+    { method: "POST", retries: 0, expectedStatus: 200, body: request }
+  ]]);
+  mockApiRequest.mockResolvedValueOnce({ ok: false, data: { report } });
+  await expect(readTrolMasterCurrent(request)).rejects.toThrow("Could not verify");
 });
