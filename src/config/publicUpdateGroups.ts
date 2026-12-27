@@ -75,6 +75,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     live: "Course discovery, authoring, media recovery and learner returns are live. Creator tools keep private drafts separate from reviewed publication. Course-to-discussion returns and bounded protected-document delivery have been verified. Choosing Pro offers a separate course return without activating paid access. Removed Commercial lesson videos and their availability notes stay cleared after saving and reopening. Commercial course lessons on the website keep saved library attachments, require a new review after replacement and preserve the library video when it is removed from the lesson.",
     next: "Finish general public document availability and remaining mobile and sharing flows. Course gifting is tracked separately.",
     entryIds: [
+      "website-course-access-refresh",
       "course-media-replacement-detachment",
       "private-course-draft-files",
       "course-media-playback-recovery",
@@ -100,6 +101,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     live: "Photo requests keep recoverable drafts, and mobile scrolling reaches Send. Lab-report replies preserve report sections; text feeding-schedule replies can open in the planner for review before saving a note or task.",
     next: "Improve photo-answer reliability and memory recovery, and compare report answers with independently measured samples. Identification and report interpretation remain subject to uncertainty.",
     entryIds: [
+      "website-assistant-grow-journal-fallback",
       "assistant-plant-harvest-lab-progress",
       "website-grow-records-assistant-draft",
       "website-personal-assistant-multiline",

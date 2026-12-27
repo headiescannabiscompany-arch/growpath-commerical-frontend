@@ -49,6 +49,22 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "On the website, Today and Tomorrow follow your local calendar in Personal tasks. New plans in NPK, Watering, Topdress, Timeline Planner and Run Comparison also use local dates. Your saved tasks keep their original dates."
       },
       {
+        id: "website-course-access-refresh",
+        title: "Refresh course access before paying again",
+        date: "December 26, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, if payment and enrollment disagree, the course shows Payment: unconfirmed and blocks another purchase. Choose Refresh Status to check both records again. Once access is confirmed, the website reloads the course before showing the lesson."
+      },
+      {
+        id: "website-assistant-grow-journal-fallback",
+        title: "Keep Journal answers in the selected grow",
+        date: "December 26, 2026",
+        dateLabel: "Released",
+        summary:
+          "If the Personal Assistant cannot confirm a reply on the website, a Journal question can still show the latest entry loaded for the selected grow. The Assistant flags an uncertain task link and keeps your question without sending it again. Check AI usage before retrying."
+      },
+      {
         id: "website-facility-plant-move-review",
         title: "Open four Maryland plant CSVs from Facility Plants",
         date: "December 22, 2026",
