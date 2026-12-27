@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +14,7 @@ import { useRouter } from "expo-router";
 
 import { apiRequest } from "@/api/apiRequest";
 import { endpoints } from "@/api/endpoints";
+import { previewSensorCsv, type ProbeFormat } from "@/utils/previewSensorCsv";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import GrowIntegrationBuildPanel from "@/components/integrations/GrowIntegrationBuildPanel";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
@@ -62,6 +64,83 @@ function growId(row: any) {
 
 function growName(row: any) {
   return String(row?.name || row?.title || row?.strain || "Facility grow");
+}
+
+function ProbeCsvPreview({ styles }: { styles: ReturnType<typeof createFacilityIntegrationsStyles> }) {
+  const [lines, setLines] = useState<string[]>([]);
+  const version = useRef(0);
+  React.useLayoutEffect(() => {
+    version.current = 0;
+    return () => { version.current = -1; };
+  }, []);
+
+  function choose(format: ProbeFormat) {
+    if (version.current < 0) return;
+    const ticket = ++version.current;
+    setLines([]);
+    try {
+      const picker = document.createElement("input");
+      picker.type = "file";
+      picker.accept = ".csv";
+      picker.onchange = async () => {
+        if (ticket !== version.current) return;
+        const file = picker.files?.[0];
+        picker.value = "";
+        if (!file) return;
+        setLines(["Checking file…"]);
+        const next = await previewSensorCsv(format, file);
+        if (ticket === version.current) setLines(next);
+      };
+      picker.click();
+    } catch {
+      setLines(["Couldn’t open the file picker. Try again in your browser."]);
+    }
+  }
+
+  return (
+    <View style={styles.card}>
+      <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
+        In testing · Local probe CSV preview
+      </Text>
+      <Text style={styles.body}>
+        Preview up to three readings in this browser. No upload, import or cloud connection.
+        Use a normalized file from one probe. Raw vendor exports haven’t been verified.
+      </Text>
+      <Text style={styles.body}>
+        Use plain UTF-8 CSV without quotes. Start with timestamp, then include at least one
+        measurement below. Use an ISO time with Z or a UTC offset, and a number in every
+        measurement cell. Limit the file to 500 readings and 64,000 characters.
+      </Text>
+      <Text style={styles.body}>
+        Check the time zone and units first. Use °C for temperature, mS/cm for EC and
+        percent for water. GrowPath does not convert the measurements.
+      </Text>
+      <Text selectable style={styles.body}>timestamp,ph,ecMsCm,solutionTempC</Text>
+      <Pressable accessibilityRole="button" style={[styles.secondaryAction, { maxWidth: "100%" }]} onPress={() => choose("bluelab")}>
+        <Text style={styles.secondaryActionText}>Preview Bluelab / Edenic CSV</Text>
+      </Pressable>
+      <Text selectable style={styles.body}>timestamp,waterPct,ecMsCm,rootTempC</Text>
+      <Pressable accessibilityRole="button" style={[styles.secondaryAction, { maxWidth: "100%" }]} onPress={() => choose("grodan")}>
+        <Text style={styles.secondaryActionText}>Preview Grodan GroSens CSV</Text>
+      </Pressable>
+      {lines.length ? (
+        <View style={styles.growChoices} accessibilityLiveRegion="polite">
+          {lines.map((line, index) => <Text key={index} style={styles.body}>{line}</Text>)}
+          <Pressable
+            accessibilityRole="button"
+            style={styles.secondaryAction}
+            onPress={() => {
+              if (version.current < 0) return;
+              version.current++;
+              setLines([]);
+            }}
+          >
+            <Text style={styles.secondaryActionText}>Clear probe preview</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 export default function FacilityIntegrationsRoute() {
@@ -469,10 +548,14 @@ function FacilityIntegrationsContent() {
             history check are still pending for this Facility setup.
           </Text>
           <Text style={styles.body}>
-            Bluelab / Edenic and Grodan GroSens probe imports are still in testing.
+            Bluelab / Edenic and Grodan GroSens probe imports are unavailable.
             The general CSV importer above is for temperature and humidity.
           </Text>
         </View>
+
+        {Platform.OS === "web" && !!facilityId ? (
+          <ProbeCsvPreview key={selectedGrowId} styles={styles} />
+        ) : null}
 
         <View style={styles.card}>
           <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>

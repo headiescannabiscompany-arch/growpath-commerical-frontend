@@ -1,4 +1,6 @@
 import React from "react";
+import { Platform } from "react-native";
+import { previewSensorCsv } from "@/utils/previewSensorCsv";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import FacilityIntegrationsRoute, {
@@ -304,6 +306,142 @@ describe("FacilityIntegrationsRoute", () => {
       expect(mockApiRequest).toHaveBeenCalledTimes(1);
     }
   );
+
+  describe("local probe preview", () => {
+    const blue = "timestamp,ph,ecMsCm,solutionTempC\n2026-12-01T09:00:00-05:00,5.85,1.82,20.6\n2026-12-01T09:15:00-05:00,5.89,1.86,20.9\n";
+    const grodan = "timestamp,waterPct,ecMsCm,rootTempC\n2026-12-01T09:00:00-05:00,56.2,3.35,21.7\n2026-12-01T09:15:00-05:00,54.7,3.43,21.9\n";
+    const blueButton = "Preview Bluelab / Edenic CSV";
+    const grodanButton = "Preview Grodan GroSens CSV";
+    const platform = Object.getOwnPropertyDescriptor(Platform, "OS")!;
+    beforeEach(() => {
+      Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
+    });
+    afterEach(() => { Object.defineProperty(Platform, "OS", platform); });
+
+    function file(data: string) {
+      const bytes = Uint8Array.from(data, (letter) => letter.charCodeAt(0));
+      return { name: "private-probe.csv", size: bytes.length,
+        arrayBuffer: jest.fn(async () => bytes.buffer) } as unknown as File;
+    }
+
+    function choose(page: ReturnType<typeof render>, action: string, selected?: File) {
+      const original = Object.getOwnPropertyDescriptor(globalThis, "document");
+      const input = { type: "", accept: "", value: "", click: jest.fn(),
+        files: selected ? [selected] : [], onchange: null as null | (() => Promise<void>) };
+      const createElement = jest.fn(() => input);
+      Object.defineProperty(globalThis, "document", { configurable: true, value: { createElement } });
+      try {
+        fireEvent.press(page.getByRole("button", { name: action }));
+        expect(createElement).toHaveBeenCalledWith("input");
+        expect(input.type).toBe("file");
+        expect(input.accept).toBe(".csv");
+        expect(input.click).toHaveBeenCalledTimes(1);
+        return input.onchange!;
+      } finally {
+        if (original) Object.defineProperty(globalThis, "document", original);
+        else Reflect.deleteProperty(globalThis, "document");
+      }
+    }
+
+    it("shows both normalized examples locally without sending or importing readings", async () => {
+      mockFacilityRole = "VIEWER";
+      const page = render(<FacilityIntegrationsRoute />);
+      await page.findByText("Flower Cycle 12");
+      expect(page.getByText("In testing · Local probe CSV preview")).toBeTruthy();
+      expect(page.getByText(/No upload, import or cloud connection/)).toBeTruthy();
+      expect(page.getByLabelText("Import Facility grow history")).toBeDisabled();
+      const first = choose(page, blueButton, file(blue));
+      await act(async () => { await first(); });
+      for (const line of ["Bluelab / Edenic · First 2 of 2 in file order (UTC)",
+        "2026-12-01T14:00:00.000Z", "pH 5.85", "EC 1.82 mS/cm", "Solution temperature 20.6 °C",
+        "2026-12-01T14:15:00.000Z", "pH 5.89", "EC 1.86 mS/cm", "Solution temperature 20.9 °C"]) {
+        expect(page.getByText(line)).toBeTruthy();
+      }
+      const second = choose(page, grodanButton, file(grodan));
+      expect(page.queryByText("pH 5.85")).toBeNull();
+      await act(async () => { await second(); });
+      for (const line of ["Grodan GroSens · First 2 of 2 in file order (UTC)",
+        "2026-12-01T14:00:00.000Z", "Water 56.2%", "EC 3.35 mS/cm", "Root temperature 21.7 °C",
+        "2026-12-01T14:15:00.000Z", "Water 54.7%", "EC 3.43 mS/cm", "Root temperature 21.9 °C"]) {
+        expect(page.getByText(line)).toBeTruthy();
+      }
+      expect(page.queryByText(/private-probe/)).toBeNull();
+      fireEvent.press(page.getByText("Clear probe preview"));
+      expect(page.queryByText("Water 56.2%")).toBeNull();
+      expect(mockApiRequest).toHaveBeenCalledTimes(1);
+      expect(mockApiRequest).toHaveBeenCalledWith("/api/facilities/facility-1/grows", {
+        method: "GET", cache: "no-store"
+      });
+      expect(mockBuildPanel).not.toHaveBeenCalled();
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("drops superseded file reads and rejects old pickers after switching Facility", async () => {
+      const page = render(<FacilityIntegrationsRoute />);
+      await page.findByText("Flower Cycle 12");
+      const slow = file(blue);
+      let finish!: (bytes: ArrayBuffer) => void;
+      slow.arrayBuffer = () => new Promise<ArrayBuffer>((resolve) => { finish = resolve; });
+      const previous = choose(page, blueButton, slow);
+      let pending!: Promise<void>;
+      act(() => { pending = previous(); });
+      const next = choose(page, grodanButton, file(grodan));
+      await act(async () => { await next(); });
+      await act(async () => { finish(await file(blue).arrayBuffer()); await pending; });
+      expect(page.getByText("Water 56.2%")).toBeTruthy();
+      expect(page.queryByText("pH 5.85")).toBeNull();
+      const old = file(blue);
+      const stale = choose(page, blueButton, old);
+      mockSelectedFacilityId = "facility-2";
+      page.rerender(<FacilityIntegrationsRoute />);
+      await page.findByText("Flower Cycle 12");
+      await act(async () => { await stale(); });
+      expect(old.arrayBuffer).not.toHaveBeenCalled();
+      expect(page.queryByText("pH 5.85")).toBeNull();
+      expect(mockApiRequest).toHaveBeenCalledTimes(2);
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("hides the browser picker off web", async () => {
+      Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
+      const page = render(<FacilityIntegrationsRoute />);
+      await page.findByText("Flower Cycle 12");
+      expect(page.queryByText(blueButton)).toBeNull();
+      expect(page.queryByText(grodanButton)).toBeNull();
+    });
+
+    it("samples three rows in file order with explicit zeros and no invented measurements", async () => {
+      const sample = "timestamp,ecMsCm\r\n2026-12-01T01:45:00-05:00,0\r\n" +
+        "2026-12-01T01:45:00-04:00,1\r\n2026-12-01T07:00Z,2\r\n2026-12-01T07:15Z,3";
+      expect(await previewSensorCsv("bluelab", file(sample))).toEqual([
+        "Bluelab / Edenic · First 3 of 4 in file order (UTC)",
+        "2026-12-01T06:45:00.000Z", "EC 0 mS/cm", "2026-12-01T05:45:00.000Z", "EC 1 mS/cm",
+        "2026-12-01T07:00:00.000Z", "EC 2 mS/cm"
+      ]);
+    });
+
+    it.each<[string, string, RegExp]>([
+      ["other provider", grodan, /column names/],
+      ["probe identity", blue.replace("ph,", "private-identifier,"), /column names/],
+      ["unverified units", blue.replace("solutionTempC", "solutionTempF"), /column names/],
+      ["missing offset", blue.replace("-05:00", ""), /UTC offset on row 2/],
+      ["same instant", blue.replace("09:15:00-05:00", "14:00:00Z"), /Duplicate timestamp on row 3/],
+      ["invalid fourth reading", blue + "2026-12-01T15:00Z,6,2,20\n2026-12-01T16:00Z,15,2,20", /units on row 5/],
+      ["empty reading", blue.replace("5.85", ""), /units on row 2/]
+    ])("rejects %s before showing any values", async (_name, data, expected) => {
+      const result = await previewSensorCsv("bluelab", file(data));
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatch(expected);
+      expect(result[0]).not.toMatch(/2026-|private-|5\.85|56\.2/);
+    });
+
+    it("withholds oversized and undecodable files without exposing names or contents", async () => {
+      const large = file("x".repeat(64003));
+      expect((await previewSensorCsv("grodan", large))[0]).toMatch(/64,000/);
+      expect(large.arrayBuffer).not.toHaveBeenCalled();
+      expect((await previewSensorCsv("bluelab", file("\xff")))[0]).toMatch(/UTF-8/);
+    });
+  });
 
   it("keeps planned probes separate from active setup for a viewer", async () => {
     mockFacilityRole = "VIEWER";
