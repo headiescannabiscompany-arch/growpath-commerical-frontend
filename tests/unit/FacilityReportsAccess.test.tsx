@@ -2,6 +2,7 @@ import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Platform } from "react-native";
 
+import { checkMarylandLocationFile } from "@/utils/checkMarylandLocationFile";
 import { buildMarylandCsv } from "@/utils/metrcMarylandCsv";
 import FacilityReportsTab from "@/app/home/facility/(tabs)/reports";
 import { getFacilityComplianceExport } from "@/api/complianceExport";
@@ -739,6 +740,127 @@ describe("FacilityReportsTab viewer access", () => {
       expect(getFacilityComplianceExport).not.toHaveBeenCalled();
     });
 
+    const fileAction = "Check a Plants Location CSV";
+    const moveHeader = "Label,Location,Sublocation,ActualDate";
+    const moveData = '000125,"Room ""A"", North",,2026-12-04';
+
+    function syntheticFile(content: string | Uint8Array) {
+      const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+      return {
+        name: "private-filename.csv",
+        size: bytes.byteLength,
+        arrayBuffer: jest.fn(async () => bytes.buffer)
+      } as unknown as File;
+    }
+
+    function chooseLocationFile(screen: ReturnType<typeof render>, file: File) {
+      const original = Object.getOwnPropertyDescriptor(globalThis, "document");
+      const input = { type: "", accept: "", value: "", click: jest.fn(), files: [file],
+        onchange: null as null | (() => Promise<void>) };
+      const createElement = jest.fn(() => input);
+      Object.defineProperty(globalThis, "document", { configurable: true, value: { createElement } });
+      try {
+        fireEvent.press(screen.getByRole("button", { name: fileAction }));
+        expect(createElement).toHaveBeenCalledTimes(1);
+        expect(createElement).toHaveBeenCalledWith("input");
+        expect(input.type).toBe("file");
+        expect(input.accept).toBe(".csv");
+        expect(input.click).toHaveBeenCalledTimes(1);
+        return input;
+      } finally {
+        if (original) Object.defineProperty(globalThis, "document", original);
+        else Reflect.deleteProperty(globalThis, "document");
+      }
+    }
+
+    it("checks an existing Plants Location file locally without replacing a manual draft", async () => {
+      mockRole = "MANAGER";
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+      expect(screen.queryByRole("button", { name: fileAction })).toBeNull();
+      press("External reporting options");
+      expect(screen.getByText(/In testing · Plants Location file check/)).toBeTruthy();
+      expect(screen.getByText(/does not upload the file/)).toBeTruthy();
+      press("Move tagged plants");
+      enterFirstRow(screen);
+      openForm(screen);
+      const file = syntheticFile(moveHeader + "\r\n" + moveData + "\r\n125,Room B,,2026-12-05\r\n");
+      const picker = chooseLocationFile(screen, file);
+      await act(async () => { await picker.onchange!(); });
+      expect(screen.getByText("2 rows passed GrowPath’s file checks.")).toBeTruthy();
+      expect(screen.queryByText(/private-filename|000125|Room B/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      openForm(screen);
+      expect(screen.getByLabelText("Row 1 Plant label").props.value).toBe("00000123");
+      expect(screen.queryByText(/passed GrowPath/)).toBeNull();
+      expect(getFacilityReport).toHaveBeenCalledTimes(1);
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+      expect(mockRouter.push).not.toHaveBeenCalled();
+    });
+
+    it("rejects a stale Plants Location file picker when access is withdrawn", async () => {
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      fireEvent.press(screen.getByRole("button", { name: "External reporting options" }));
+      const file = syntheticFile(moveHeader + "\n" + moveData);
+      const picker = chooseLocationFile(screen, file);
+      jest.mocked(getFacilityReport).mockResolvedValueOnce({
+        ...reportFixture(), viewerAccess: { canPrepareMarylandCsv: false }
+      });
+      fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      await waitFor(() => expect(screen.getByLabelText("Refresh facility reports")).toBeEnabled());
+      await act(async () => { await picker.onchange!(); });
+      expect(file.arrayBuffer).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: fileAction })).toBeNull();
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("ignores an earlier file result and clears it before checking another file", async () => {
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      fireEvent.press(screen.getByRole("button", { name: "External reporting options" }));
+      const content = moveHeader + "\n" + moveData;
+      const first = syntheticFile(content);
+      let finish!: (value: ArrayBuffer) => void;
+      first.arrayBuffer = () => new Promise<ArrayBuffer>((resolve) => { finish = resolve; });
+      const earlier = chooseLocationFile(screen, first);
+      let pending!: Promise<void>;
+      act(() => { pending = earlier.onchange!(); });
+      const next = chooseLocationFile(screen, syntheticFile(content + "\n" + moveData));
+      await act(async () => { await next.onchange!(); });
+      await act(async () => { finish(await syntheticFile(content).arrayBuffer()); await pending; });
+      expect(screen.getByText("Row 2: Label must be unique in this file.")).toBeTruthy();
+      expect(screen.queryByText(/passed GrowPath/)).toBeNull();
+      chooseLocationFile(screen, syntheticFile(content));
+      expect(screen.queryByText(/Label must be unique/)).toBeNull();
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, string, RegExp]>([
+      ["wrong header", "Plant,Location,Sublocation,ActualDate\n" + moveData, /columns in this order/],
+      ["header only", moveHeader, /1 to 1,000/],
+      ["extra column", moveHeader + "\n" + moveData + ",bad", /four fields/],
+      ["bad quoting", moveHeader + '\n000125,"Room A,,2026-12-04', /valid CSV quoting/],
+      ["invisible label", moveHeader + "\n \u2060\uFE0F,Room A,,2026-12-04", /Row 1: Label is required/],
+      ["invisible location", moveHeader + "\n000125,\u200B,,2026-12-04", /Row 1: Location is required/],
+      ["empty label", moveHeader + "\n,Room A,,2026-12-04", /Row 1: Label is required/],
+      ["invalid day", moveHeader + "\n000125,Room A,,2026-02-29", /valid calendar date/],
+      ["too many rows", moveHeader + ("\n" + moveData).repeat(1001), /1 to 1,000/]
+    ])("withholds a passing Plants Location file result for %s", async (_name, content, issue) => {
+      const result = await checkMarylandLocationFile(syntheticFile(content));
+      expect(result).toMatch(issue);
+      expect(result).not.toMatch(/passed|000125|private-filename/);
+    });
+
+    it("refuses oversized and undecodable Plants Location files without exposing their contents", async () => {
+      const file = syntheticFile("private");
+      Object.defineProperty(file, "size", { value: 256 * 1024 + 1 });
+      expect(await checkMarylandLocationFile(file)).toMatch(/256 KB/);
+      expect(file.arrayBuffer).not.toHaveBeenCalled();
+      expect(await checkMarylandLocationFile(syntheticFile(new Uint8Array([0xff])))).toMatch(/UTF-8/);
+    });
+
     it("protects a collapsed review when a manager picks another reporting task", async () => {
       mockRole = "MANAGER";
       const screen = render(<FacilityReportsTab />);
@@ -813,6 +935,7 @@ describe("FacilityReportsTab viewer access", () => {
         const options = screen.queryByRole("button", { name: "External reporting options" });
         if (options) fireEvent.press(options);
         expect(screen.queryByRole("button", { name: "Move tagged plants" })).toBeNull();
+        expect(screen.queryByRole("button", { name: fileAction })).toBeNull();
       }
     );
 

@@ -40,6 +40,12 @@ describe("Maryland Plants Location CSV", () => {
     );
   });
 
+  it("rejects invisible required fields and preserves visible text verbatim", () => {
+    expect(() => buildMarylandPlantLocationCsv([{ ...row, location: "\u200B" }])).toThrow("Location is required");
+    expect(() => buildMarylandPlantLocationCsv([{ ...row, label: " \u2060\uFE0F" }])).toThrow("Label is required");
+    expect(buildMarylandPlantLocationCsv([{ ...row, location: "A\u200CB" }])).toContain("A\u200CB");
+  });
+
   it("identifies missing fields and duplicate labels without exporting a partial file", () => {
     const rows = [row, { ...row, location: "" }, { ...row, label: "  ", actualDate: "" }];
 

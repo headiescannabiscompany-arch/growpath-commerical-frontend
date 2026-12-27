@@ -56,7 +56,7 @@ export function validateMarylandPlantLocationRows(
         problem = `${heading} must be text.`;
       } else if (CONTROL_OR_LINE_BREAK.test(value)) {
         problem = `${heading} cannot contain line breaks or control characters.`;
-      } else if (required && value.trim() === "") {
+      } else if (required && !/[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value)) {
         problem = `${heading} is required.`;
       } else if (field === "label") {
         if (seenLabels.has(value)) {

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { checkMarylandLocationFile } from "@/utils/checkMarylandLocationFile";
 import CalendarDateField from "@/components/forms/CalendarDateField";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { type PlantReview } from "@/features/facility/marylandPlantReviews";
@@ -40,6 +41,57 @@ function checkboxEvents(toggle: () => void) {
 
 function newRow(id: number): DraftRow {
   return { id, values: {} };
+}
+
+// This opt-in check never hands a file or its rows to the editable CSV form.
+function LocationFileCheck({ styles }: { styles: ReturnType<typeof createStyles> }) {
+  const [result, setResult] = useState("");
+  const selection = useRef(0);
+  React.useLayoutEffect(() => {
+    selection.current = 0;
+    return () => { selection.current = -1; };
+  }, []);
+
+  function chooseFile() {
+    if (selection.current < 0) return;
+    const ticket = ++selection.current;
+    setResult("");
+    try {
+      const picker = document.createElement("input");
+      picker.type = "file";
+      picker.accept = ".csv";
+      picker.onchange = async () => {
+        if (ticket !== selection.current) return;
+        const file = picker.files?.[0];
+        picker.value = "";
+        if (!file) return;
+        setResult("Checking file…");
+        const message = await checkMarylandLocationFile(file);
+        if (ticket === selection.current) setResult(message);
+      };
+      picker.click();
+    } catch {
+      setResult("Couldn’t open the file picker. Try again in your browser.");
+    }
+  }
+
+  return (
+    <View style={styles.row}>
+      <Text style={styles.label}>In testing · Plants Location file check</Text>
+      <Text style={styles.note}>
+        Check an existing Maryland CSV for missing fields, duplicate labels and invalid dates.
+        Choose a UTF-8 file up to 256 KB with up to 1,000 data rows.
+      </Text>
+      <Text style={styles.note}>
+        This check runs in your browser. It does not upload the file, change your draft or
+        contact Metrc. Only Metrc can confirm acceptance.
+      </Text>
+      <Pressable accessibilityRole="button" style={styles.button} onPress={chooseFile}>
+        <Text style={styles.buttonText}>Check a Plants Location CSV</Text>
+      </Pressable>
+      {result ? <Text accessibilityLiveRegion="polite" style={styles.note}>{result}</Text> : null}
+    </View>
+  );
 }
 
 export default function FacilityMarylandPlantLocationCsv({
@@ -215,6 +267,7 @@ export default function FacilityMarylandPlantLocationCsv({
       </Pressable>
       {showTasks && !expanded && !pending && !rejected ? (
         <View style={styles.content}>
+          <LocationFileCheck styles={styles} />
           <Text style={styles.note}>
             Choose a plant task to prepare a Maryland CSV. Review the file and upload it
             yourself in Metrc. GrowPath does not submit these records.
