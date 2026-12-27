@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Linking,
   Pressable,
   ScrollView,
@@ -9,6 +10,7 @@ import {
   TextInput,
   View
 } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { Link, useLocalSearchParams } from "expo-router";
 
 import {
@@ -20,9 +22,18 @@ import {
 import PersonalFeedPlacement from "@/components/feed/PersonalFeedPlacement";
 import BackButton from "@/components/nav/BackButton";
 import ContextualWorkflowLinks from "@/components/personal/ContextualWorkflowLinks";
+import {
+  futureReminder,
+  invalidReminder,
+  reminderResult,
+  ReminderTimeField,
+  SavedTaskReminder,
+  useTaskReminderSession
+} from "@/components/schedule/PersonalTaskReminder";
+import useLocalTaskDay from "@/components/schedule/useLocalTaskDay";
 import SchedulePicker from "@/components/schedule/SchedulePicker";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
-import { fmtDate, getRowId } from "@/features/grows/routeUtils";
+import { fmtDate, getRowId, localCalendarDate, parseDisplayDate } from "@/features/grows/routeUtils";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { sourceObjectHref } from "@/utils/sourceLinks";
@@ -61,20 +72,11 @@ function storefrontAlias(task: PersonalTask) {
   );
 }
 
-function dateKey(value?: string | null) {
-  if (!value) return "";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
-  return parsed.toISOString().slice(0, 10);
-}
-
-function todayKey() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function sectionForTask(task: PersonalTask, today = todayKey()): SectionKey {
+function sectionForTask(task: PersonalTask, today: string): SectionKey {
   if (task.completed) return "completed";
-  const due = dateKey(task.dueDate);
+  // Match the displayed day for both date-only API values and actual instants.
+  const date = parseDisplayDate(task.dueDate ?? undefined);
+  const due = date ? localCalendarDate(date) : "";
   if (due && due < today) return "overdue";
   if (due === today) return "today";
   return "upcoming";
@@ -345,7 +347,7 @@ function calendarMetadataForTaskSource(sourceType: string) {
   };
 }
 
-function scheduleSummary(task: PersonalTask) {
+function scheduleSummary(task: PersonalTask, notesOnly: boolean) {
   const reminder =
     typeof task.reminderPlan?.label === "string"
       ? task.reminderPlan.label
@@ -355,7 +357,7 @@ function scheduleSummary(task: PersonalTask) {
   return [
     `Due: ${fmtDate(task.dueDate)}`,
     `Priority: ${task.priority || "medium"}`,
-    reminder && `Reminder: ${reminder}`,
+    reminder && `Reminder: ${reminder}${notesOnly ? " (note only)" : ""}`,
     task.recurrence?.rule && `Repeats: ${task.recurrence.rule}`
   ]
     .filter(Boolean)
@@ -363,6 +365,11 @@ function scheduleSummary(task: PersonalTask) {
 }
 
 export default function PersonalTaskCenterRoute() {
+  const session = useTaskReminderSession();
+  return <TaskCenterContent key={session.revision} session={session} />;
+}
+
+function TaskCenterContent({ session }: { session: ReturnType<typeof useTaskReminderSession> }) {
   const params = useLocalSearchParams<{ taskId?: string | string[] }>();
   const focusedTaskId = String(
     Array.isArray(params.taskId) ? params.taskId[0] || "" : params.taskId || ""
@@ -374,7 +381,13 @@ export default function PersonalTaskCenterRoute() {
 
   const [tasks, setTasks] = useState<PersonalTask[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const readVersion = useRef(0);
+  const active = useRef(false);
+  const retrying = useRef(false);
   const [creating, setCreating] = useState(false);
+  const [reminderTime, setReminderTime] = useState("");
+  const showReminderTime = session.ready && entitlements.mode === "personal";
   const [feedback, setFeedback] = useState("");
   const [growId, setGrowId] = useState("");
   const [title, setTitle] = useState("");
@@ -389,22 +402,74 @@ export default function PersonalTaskCenterRoute() {
   const [queueFilter, setQueueFilter] = useState<QueueFilter>("all");
   const [sourceFilter, setSourceFilter] = useState("all");
 
-  async function load() {
+  const load = useCallback(async () => {
+    if (!active.current) return;
+    const version = ++readVersion.current;
     setLoading(true);
+    setLoadError(false);
     try {
-      const rows = await listPersonalTasks();
-      setTasks(Array.isArray(rows) ? rows : []);
+      const rows = await listPersonalTasks({ requireCompleteList: true });
+      if (version !== readVersion.current) return;
+      if (!Array.isArray(rows)) throw new Error("Invalid task list");
+      setTasks(rows);
+      return rows;
     } catch {
+      if (version !== readVersion.current) return;
       setTasks([]);
+      setLoadError(true);
     } finally {
-      setLoading(false);
+      if (version === readVersion.current) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    active.current = true;
+    void load();
+    return () => {
+      active.current = false;
+      readVersion.current++;
+    };
+  }, [focusedTaskId, load]);
+
+  // Nested web navigation may write the path after focus. Preserve the link
+  // before an API response, including when that response never arrives.
+  useFocusEffect(
+    useCallback(() => {
+      if (
+        Platform.OS !== "web" ||
+        typeof window === "undefined" ||
+        !/^[a-f0-9]{24}$/i.test(focusedTaskId)
+      ) return;
+      const restoreLink = () => {
+        try {
+          const url = new URL(window.location.href);
+          if (url.pathname !== "/home/personal/tasks" || url.searchParams.has("taskId")) {
+            return;
+          }
+          url.searchParams.set("taskId", focusedTaskId);
+          window.history.replaceState(window.history.state, "", url.href);
+        } catch {
+          // Restricted history must not interfere with reading or retrying.
+        }
+      };
+      restoreLink();
+      if (typeof window.requestAnimationFrame !== "function") return;
+      const frame = window.requestAnimationFrame(restoreLink);
+      return () => window.cancelAnimationFrame(frame);
+    }, [focusedTaskId])
+  );
+
+  async function retryLoad() {
+    if (retrying.current || loading || !loadError || !active.current) return;
+    retrying.current = true;
+    try {
+      await load();
+    } finally {
+      retrying.current = false;
     }
   }
 
-  useEffect(() => {
-    void load();
-  }, []);
-
+  const today = useLocalTaskDay();
   const visibleTasks = useMemo(
     () =>
       tasks.filter((task) => {
@@ -414,11 +479,11 @@ export default function PersonalTaskCenterRoute() {
           (queueFilter === "all" ||
             (queueFilter === "assigned"
               ? assigned
-              : sectionForTask(task) === queueFilter)) &&
+              : sectionForTask(task, today) === queueFilter)) &&
           (sourceFilter === "all" || String(task.sourceType || "manual") === sourceFilter)
         );
       }),
-    [focusedTaskId, tasks, queueFilter, sourceFilter]
+    [focusedTaskId, tasks, queueFilter, sourceFilter, today]
   );
   const focusedTask = useMemo(
     () =>
@@ -441,9 +506,9 @@ export default function PersonalTaskCenterRoute() {
       upcoming: [],
       completed: []
     };
-    visibleTasks.forEach((task) => grouped[sectionForTask(task)].push(task));
+    visibleTasks.forEach((task) => grouped[sectionForTask(task, today)].push(task));
     return grouped;
-  }, [visibleTasks]);
+  }, [visibleTasks, today]);
   const taskStats = useMemo(
     () => [
       { label: "Overdue", value: sections.overdue.length, tone: "red" as const },
@@ -455,7 +520,14 @@ export default function PersonalTaskCenterRoute() {
   );
 
   async function createTask() {
+    if (!active.current) return;
     if (!canWriteTasks || creating || !growId.trim() || !title.trim()) return;
+    if (!session.current()) return;
+    const remindAt = showReminderTime ? futureReminder(reminderTime) : undefined;
+    if (showReminderTime && reminderTime && !remindAt) {
+      setFeedback(invalidReminder);
+      return;
+    }
     setCreating(true);
     setFeedback("");
     const cleanGrowId = growId.trim();
@@ -477,11 +549,13 @@ export default function PersonalTaskCenterRoute() {
         cleanGrowId,
         cleanToolRunId
       ),
+      ...(remindAt ? { remindAt } : {}),
       reminderPlan: reminderNote.trim()
         ? { label: reminderNote.trim(), channels: ["in_app"] }
         : undefined,
       recurrence: recurrenceRule.trim() ? { rule: recurrenceRule.trim() } : undefined
     });
+    if (!session.current()) return;
     setCreating(false);
     if (!created) {
       setFeedback("Unable to create task.");
@@ -497,11 +571,15 @@ export default function PersonalTaskCenterRoute() {
     setToolRunId("");
     setReminderNote("");
     setRecurrenceRule("");
-    setFeedback("Task created.");
-    await load();
+    setReminderTime("");
+    const rows = await load();
+    setFeedback(remindAt
+      ? `Task created. ${reminderResult(rows, getRowId(created), cleanGrowId, remindAt)}`
+      : "Task created.");
   }
 
   async function toggleTask(task: PersonalTask) {
+    if (!active.current) return;
     const id = getRowId(task);
     if (!id || !canWriteTasks) return;
     const updated = await updatePersonalTask(id, { completed: !task.completed });
@@ -537,7 +615,21 @@ export default function PersonalTaskCenterRoute() {
           <Text style={styles.sourcePill}>{taskSource(task)}</Text>
         </View>
         {task.description ? <Text style={styles.meta}>{task.description}</Text> : null}
-        <Text style={styles.meta}>{scheduleSummary(task)}</Text>
+        <Text style={styles.meta}>{scheduleSummary(task, showReminderTime)}</Text>
+        {showReminderTime ? (
+          <SavedTaskReminder
+            task={task}
+            editable={canWriteTasks}
+            save={async (remindAt) => {
+              if (!session.current() || !canWriteTasks) return;
+              setFeedback("");
+              await updatePersonalTask(id, { remindAt });
+              if (!session.current()) return;
+              const rows = await load();
+              setFeedback(reminderResult(rows, id, task.growId, remindAt));
+            }}
+          />
+        ) : null}
         <Text style={styles.meta}>{taskLinks(task)}</Text>
         {task.snoozeUntil ? (
           <Text style={styles.meta}>Snoozed until: {fmtDate(task.snoozeUntil)}</Text>
@@ -618,32 +710,50 @@ export default function PersonalTaskCenterRoute() {
         One action layer for grow work, ToolRuns, recipes, course assignments, lives,
         product-linked notes, alerts, and sensor follow-ups.
       </Text>
-      <View style={styles.metricGrid}>
-        {taskStats.map((item) => (
-          <View
-            key={item.label}
-            style={[
-              styles.metricCard,
-              item.tone === "red" && styles.redMetric,
-              item.tone === "green" && styles.greenMetric,
-              item.tone === "blue" && styles.blueMetric,
-              item.tone === "slate" && styles.slateMetric
-            ]}
+      {loadError ? (
+        <View style={styles.focusBanner}>
+          <Text accessibilityRole="alert" style={styles.formTitle}>
+            Couldn’t load your tasks. Try again.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading tasks"
+            style={styles.ghostButton}
+            onPress={() => void retryLoad()}
           >
-            <Text style={styles.metricValue}>{item.value}</Text>
-            <Text style={styles.metricLabel}>{item.label}</Text>
-          </View>
-        ))}
-      </View>
+            <Text style={styles.ghostButtonText}>Retry</Text>
+          </Pressable>
+        </View>
+      ) : !loading && !focusedTaskId ? (
+        <View style={styles.metricGrid}>
+          {taskStats.map((item) => (
+            <View
+              key={item.label}
+              style={[
+                styles.metricCard,
+                item.tone === "red" && styles.redMetric,
+                item.tone === "green" && styles.greenMetric,
+                item.tone === "blue" && styles.blueMetric,
+                item.tone === "slate" && styles.slateMetric
+              ]}
+            >
+              <Text style={styles.metricValue}>{item.value}</Text>
+              <Text style={styles.metricLabel}>{item.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {focusedTaskId ? (
         <View accessibilityRole="alert" style={styles.focusBanner}>
-          <Text style={styles.formTitle}>
-            {loading
-              ? "Opening the linked task…"
-              : focusedTask
-                ? "Showing the task linked from your notification."
-                : "This linked task was not found or is no longer available to this account."}
-          </Text>
+          {!loadError ? (
+            <Text style={styles.formTitle}>
+              {loading
+                ? "Opening the linked task…"
+                : focusedTask
+                  ? "Showing the task linked from your notification."
+                  : "This linked task was not found or is no longer available to this account."}
+            </Text>
+          ) : null}
           <Link href="/home/personal/tasks" asChild>
             <Pressable accessibilityRole="link" style={styles.ghostButton}>
               <Text style={styles.ghostButtonText}>View all tasks</Text>
@@ -699,6 +809,7 @@ export default function PersonalTaskCenterRoute() {
           </View>
         </View>
       )}
+      {!loading && !loadError && focusedTask ? renderTask(focusedTask) : null}
       <ContextualWorkflowLinks
         title="Task planning tools"
         helper="These planners belong here because their main output is a real grow task or calendar entry. Select the grow inside the planner when one is not already in context."
@@ -744,14 +855,24 @@ export default function PersonalTaskCenterRoute() {
             multiline
           />
           <SchedulePicker
+            localDateToday={today}
             dueDate={dueDate}
             reminder={reminderNote}
             recurrence={recurrenceRule}
             onDueDateChange={setDueDate}
             onReminderChange={setReminderNote}
             onRecurrenceChange={setRecurrenceRule}
+            onClearReminderTime={showReminderTime ? () => setReminderTime("") : undefined}
+            reminderPlaceholder={showReminderTime ? "Reminder note" : undefined}
             accessibilityPrefix="Task center"
           />
+          {showReminderTime ? (
+            <ReminderTimeField
+              value={reminderTime}
+              onChange={setReminderTime}
+              disabled={creating}
+            />
+          ) : null}
           <Text style={styles.label}>Priority</Text>
           <View style={styles.chipRow}>
             {priorities.map((option) => (
@@ -829,7 +950,7 @@ export default function PersonalTaskCenterRoute() {
         </View>
       )}
 
-      {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
+      {feedback ? <Text accessibilityLiveRegion="polite" style={styles.feedback}>{feedback}</Text> : null}
       <PersonalFeedPlacement
         placement="middle"
         routeKey="personal_task_center"
@@ -840,14 +961,14 @@ export default function PersonalTaskCenterRoute() {
         <View style={styles.card}>
           <ActivityIndicator color={palette.accent} />
         </View>
-      ) : (
+      ) : !loadError && !focusedTaskId ? (
         <>
           {renderSection("overdue", "Overdue")}
           {renderSection("today", "Today")}
           {renderSection("upcoming", "Upcoming")}
           {renderSection("completed", "Completed")}
         </>
-      )}
+      ) : null}
 
       <PersonalFeedPlacement
         placement="bottom"

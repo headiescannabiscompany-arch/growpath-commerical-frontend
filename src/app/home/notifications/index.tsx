@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -234,6 +235,19 @@ function notificationScheduleMetadata(row: NotificationRow) {
   };
 }
 
+// Calendar dates stay literal. Only a timed Personal inbox reminder has local times.
+function localReminderTime(value?: string) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+  ) return undefined;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return undefined;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const day = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join("-");
+  return day + " " + pad(date.getHours()) + ":" + pad(date.getMinutes());
+}
+
 function statusText(
   row: NotificationRow,
   prefs: NotificationPreferenceState = DEFAULT_NOTIFICATION_PREFERENCES
@@ -242,7 +256,10 @@ function statusText(
   const preferenceTitle = preferenceKey
     ? NOTIFICATION_PREFERENCE_TITLES[preferenceKey] || preferenceKey
     : "Other";
-  const pushLabel = row._facilityCourseLive
+  const personalTaskIntent =
+    row.workspaceType === "personal" && row.sourceType === "task" &&
+    row.channel === "in_app" && !!row.createdFromIntent;
+  const pushLabel = row._facilityCourseLive || personalTaskIntent
     ? "in-app only"
     : prefs.pushEnabled
       ? preferenceKey && prefs[preferenceKey]
@@ -251,14 +268,23 @@ function statusText(
           ? "muted in Profile"
           : "in-app only"
       : "device push off";
+  const localSchedule =
+    row.channel === "in_app" &&
+    !!row.createdFromIntent &&
+    row.workspaceType === "personal" &&
+    row.sourceType === "task" &&
+    row.type === "task_reminder"
+      ? localReminderTime(row.scheduledFor)
+      : undefined;
+  const localSent = localSchedule ? localReminderTime(row.sentAt) : undefined;
   const parts = [
     row.workspaceType && `Workspace ${row.workspaceType}`,
     row.sourceType && `Source ${row.sourceType}`,
     `Category ${preferenceTitle}`,
     `Delivery ${pushLabel}`,
     row.channel && `Channel ${row.channel}`,
-    row.sentAt && `Sent ${String(row.sentAt).slice(0, 10)}`,
-    row.scheduledFor && `Scheduled ${String(row.scheduledFor).slice(0, 10)}`
+    row.sentAt && `Sent ${localSent ?? String(row.sentAt).slice(0, 10)}`,
+    row.scheduledFor && `Scheduled ${localSchedule ?? String(row.scheduledFor).slice(0, 10)}`
   ].filter(Boolean);
   return parts.join(" | ");
 }
@@ -280,6 +306,37 @@ const NOTIFICATION_INBOX_FILTERS = NOTIFICATION_PREFERENCE_OPTIONS.filter(
 
 export default function NotificationCenterRoute() {
   const auth = useAuth();
+  const owner = auth.user?.id || auth.user?._id;
+  const token = auth.token;
+  // Reset the entire inbox before rendering another session. Never use a token as a key.
+  const [session, setSession] = useState({ owner, token, version: 0 });
+  if (session.owner !== owner || session.token !== token) {
+    setSession({ owner, token, version: session.version + 1 });
+    return null;
+  }
+  if (!token || !owner) {
+    return (
+      <ScreenBoundary name="NotificationCenter" showBack backFallbackHref="/home">
+        {auth.isHydrating || auth.meStatus === "loading" ? (
+          <ActivityIndicator accessibilityLabel="Loading account" />
+        ) : (
+          <Text>Sign in to view your notifications.</Text>
+        )}
+      </ScreenBoundary>
+    );
+  }
+  return <SessionInbox key={session.version} />;
+}
+
+function SessionInbox() {
+  const auth = useAuth();
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const entitlements = useEntitlements();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createNotificationCenterStyles(palette), [palette]);
@@ -361,11 +418,13 @@ export default function NotificationCenterRoute() {
   );
 
   async function saveNotificationPreferences() {
+    if (!active.current) return;
     setPreferencesSaving(true);
     setError("");
     setFeedback("");
     try {
       await updateNotificationPreferences(notificationPrefs);
+      if (!active.current) return;
       await auth.retryMe?.();
       setFeedback("Notification settings saved.");
     } catch (err: any) {
@@ -376,6 +435,7 @@ export default function NotificationCenterRoute() {
   }
 
   async function loadNotifications() {
+    if (!active.current) return;
     setLoading(true);
     setError("");
     try {
@@ -385,6 +445,7 @@ export default function NotificationCenterRoute() {
           liveEvents: []
         }))
       ]);
+      if (!active.current) return;
       const liveReminders = rows(courseLivesResponse)
         .filter((session) => session.rsvped && session.scheduledStart)
         .map((session) => ({
@@ -406,9 +467,9 @@ export default function NotificationCenterRoute() {
         }));
       setNotifications([...liveReminders, ...rows(response)]);
     } catch (err: any) {
-      setError(err?.message || "Unable to load notifications.");
+      if (active.current) setError(err?.message || "Unable to load notifications.");
     } finally {
-      setLoading(false);
+      if (active.current) setLoading(false);
     }
   }
 
@@ -426,6 +487,7 @@ export default function NotificationCenterRoute() {
   }, [filter, allNotifications]);
 
   async function markRead(row: NotificationRow) {
+    if (!active.current) return;
     const id = rowId(row);
     if (!id || saving) return;
     setSaving(true);
@@ -468,6 +530,7 @@ export default function NotificationCenterRoute() {
   }
 
   async function markAllRead() {
+    if (!active.current) return;
     if (saving) return;
     setSaving(true);
     setFeedback("");
@@ -491,6 +554,7 @@ export default function NotificationCenterRoute() {
   }
 
   async function createTaskFromNotification(row: NotificationRow) {
+    if (!active.current) return;
     const id = rowId(row);
     if (!id || saving || row._facilityCourseLive) return;
     setSaving(true);
@@ -659,7 +723,7 @@ export default function NotificationCenterRoute() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Retry Facility course reminders"
-              onPress={() => void facilityEvents.refresh()}
+              onPress={() => active.current && void facilityEvents.refresh()}
               style={styles.secondaryButton}
             >
               <Text style={styles.secondaryButtonText}>Refresh</Text>
@@ -687,6 +751,12 @@ export default function NotificationCenterRoute() {
         {filtered.map((row) => {
           const id = rowId(row);
           const unread = isUnread(row);
+          const destination = sourceHref(row);
+          // The nested task tab drops its query on browser navigation. Give the
+          // browser its own history entry for a direct Personal task link.
+          const browserTask =
+            Platform.OS === "web" &&
+            /^\/home\/personal\/tasks\?taskId=[a-f0-9]{24}$/i.test(destination);
           const isFocused = Boolean(
             focusedNotificationId && focusedNotificationId === id
           );
@@ -727,11 +797,17 @@ export default function NotificationCenterRoute() {
                     <Text style={styles.secondaryButtonText}>Mark Read</Text>
                   </Pressable>
                 ) : null}
-                <Link href={sourceHref(row) as any} asChild>
-                  <Pressable accessibilityRole="link" style={styles.linkButton}>
+                {browserTask ? (
+                  <View {...{ href: destination }} accessibilityRole="link" style={styles.linkButton}>
                     <Text style={styles.linkButtonText}>View Source</Text>
-                  </Pressable>
-                </Link>
+                  </View>
+                ) : (
+                  <Link href={destination as any} asChild>
+                    <Pressable accessibilityRole="link" style={styles.linkButton}>
+                      <Text style={styles.linkButtonText}>View Source</Text>
+                    </Pressable>
+                  </Link>
+                )}
                 {row.actionUrl ? (
                   <Pressable
                     accessibilityRole="link"

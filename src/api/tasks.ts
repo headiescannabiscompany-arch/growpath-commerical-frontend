@@ -220,6 +220,7 @@ export interface PersonalTask {
   linkedLogId?: string | null;
   recurrence?: Record<string, any> | null;
   reminderPlan?: Record<string, any> | null;
+  remindAt?: string | null;
   linkedGrowId?: string | null;
   linkedPlantId?: string | null;
   linkedToolRunId?: string | null;
@@ -265,21 +266,41 @@ export async function listPersonalTasks(options?: {
   growId?: string;
   throwOnError?: boolean;
   verifyRecords?: boolean;
+  requireCompleteList?: boolean;
 }): Promise<PersonalTask[]> {
   try {
     const listPersonalRes = await apiRequest("/api/personal/tasks", {
+      ...(options?.requireCompleteList ? { expectedStatus: 200 } : {}),
       method: "GET",
       cache: "no-store",
       params: withFreshnessParam(options?.growId ? { growId: options.growId } : {})
     });
 
-    if (options?.verifyRecords) {
+    if (options?.requireCompleteList) {
+      // A linked task can be called missing only after a complete, consistent read.
+      const response = listPersonalRes as any;
+      for (const part of [response, response?.data, response?.pagination, response?.data?.pagination]) {
+        if (part?.partial || part?.hasMore || part?.nextCursor || part?.truncated ||
+            part?.complete === false) {
+          throw new Error("Incomplete task list");
+        }
+      }
+      const lists = [response?.data?.tasks, response?.tasks, response?.items].filter(
+        (list) => list !== undefined
+      );
+      const canonical = JSON.stringify(lists[0]);
+      if (lists.some((list) => !Array.isArray(list) || JSON.stringify(list) !== canonical)) {
+        throw new Error("Conflicting task lists");
+      }
+    }
+    if (options?.verifyRecords || options?.requireCompleteList) {
       return strictRecordCollection<PersonalTask>(
         listPersonalRes,
         [["data", "tasks"], ["tasks"], ["items"]],
         "Task records",
         {
           stringFields: [
+            ...(options?.requireCompleteList ? ["sourceType", "priority"] : []),
             "title",
             "description",
             "dueDate",
@@ -303,7 +324,8 @@ export async function listPersonalTasks(options?: {
     const tasks = listPersonalRes?.tasks ?? listPersonalRes?.items;
     return Array.isArray(tasks) ? (tasks as PersonalTask[]) : [];
   } catch (_err) {
-    if (options?.throwOnError || options?.verifyRecords) throw _err;
+    if (options?.throwOnError || options?.verifyRecords || options?.requireCompleteList)
+      throw _err;
     return [];
   }
 }
@@ -328,6 +350,7 @@ export async function createPersonalTask(data: {
   linkedLogId?: string | null;
   recurrence?: Record<string, any> | null;
   reminderPlan?: Record<string, any> | null;
+  remindAt?: string | null;
   linkedGrowId?: string | null;
   linkedPlantId?: string | null;
   linkedToolRunId?: string | null;
@@ -382,6 +405,7 @@ export async function updatePersonalTask(
       | "linkedLogId"
       | "recurrence"
       | "reminderPlan"
+      | "remindAt"
     >
   >
 ): Promise<PersonalTask | null> {
