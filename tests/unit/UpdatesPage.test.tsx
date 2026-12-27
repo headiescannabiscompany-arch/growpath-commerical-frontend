@@ -39,6 +39,8 @@ describe("public Updates page", () => {
     expect(entry?.summary).toContain("On the website, review how devices map to rooms and zones in your selected grow.");
     expect(entry?.summary).toContain("If the mapping changes or no longer matches that grow, you must review it again before creating or updating grow spaces.");
     expect(entry?.summary).toContain("In Facility Integrations, owners and managers can check the first saved reading from the latest successful Pulse, UbiBot or ZENTRA import for the selected grow. Compare the time and values with your device. Check any missing units with the provider.");
+    expect(entry?.summary).toContain("In testing on the website, Facility Integrations previews up to three readings from a normalized Bluelab / Edenic or Grodan GroSens CSV for one probe. The file stays in your browser. This preview does not save readings or connect to a device. Original vendor exports still need testing.");
+    expect(entry?.summary).not.toContain("Bluelab CSV imports");
   });
 
   it.each(["personal-more", undefined, "https://example.invalid"])(
@@ -1125,6 +1127,7 @@ describe("public Updates page", () => {
     expect(recent[0].summary).toContain("upload it yourself");
     expect(recent[0].summary).toContain("does not send records to Metrc");
     expect(recent[0].summary).toContain("licensee sandbox");
+    expect(recent[0].summary).toContain("In testing on the website, choose Check a Plants Location CSV to find missing fields, duplicate labels and invalid dates. Your file stays in your browser. Passing this check does not mean Metrc has accepted your file.");
     expect(PUBLIC_UPDATE_SECTIONS[0].entries[15].id).toBe("website-personal-grows-sign-in");
   });
 

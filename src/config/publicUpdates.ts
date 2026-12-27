@@ -110,7 +110,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 20, 2026",
         dateLabel: "Released",
         summary:
-          "On the website, eligible owners and managers can open Reports in their primary Facility, expand External reporting options and choose a task. Prepare a CSV for plant location, plant growth phase, immature batch growth phase, manicuring or harvest. You review the file and upload it yourself. GrowPath does not send records to Metrc. Licensed Maryland facilities can test the files in the licensee sandbox. Please leave license numbers and plant records out of feedback."
+          "On the website, eligible owners and managers can open Reports in their primary Facility, expand External reporting options and choose a task. Prepare a CSV for plant location, plant growth phase, immature batch growth phase, manicuring or harvest. You review the file and upload it yourself. GrowPath does not send records to Metrc. Licensed Maryland facilities can test the files in the licensee sandbox. Please leave license numbers and plant records out of feedback. In testing on the website, choose Check a Plants Location CSV to find missing fields, duplicate labels and invalid dates. Your file stays in your browser. Passing this check does not mean Metrc has accepted your file."
       },
       {
         id: "website-schedule-refresh-workspace",
@@ -374,9 +374,10 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "November 17, 2026",
         dateLabel: "Released",
         summary:
-          "Home highlights Personal growers with Start here. Facility pages distinguish read-only Pulse telemetry, AC Infinity history imports and Bluelab CSV imports, and explain the provider setup and runtime verification needed for ZENTRA and UbiBot. " +
+          "Home highlights Personal growers with Start here. Facility pages distinguish read-only Pulse telemetry, AC Infinity history imports and local CSV previews, and explain the provider setup and runtime verification needed for ZENTRA and UbiBot. " +
           "On December 27, the Facility Integrations page added separate read-only setup choices for UbiBot and METER / ZENTRA alongside Pulse. Saving a TrolMaster key alone does not confirm device access. Check the device, grow and reading time before relying on imported data. " +
-          "On the website, review how devices map to rooms and zones in your selected grow. If the mapping changes or no longer matches that grow, you must review it again before creating or updating grow spaces. In Facility Integrations, owners and managers can check the first saved reading from the latest successful Pulse, UbiBot or ZENTRA import for the selected grow. Compare the time and values with your device. Check any missing units with the provider."
+          "On the website, review how devices map to rooms and zones in your selected grow. If the mapping changes or no longer matches that grow, you must review it again before creating or updating grow spaces. In Facility Integrations, owners and managers can check the first saved reading from the latest successful Pulse, UbiBot or ZENTRA import for the selected grow. Compare the time and values with your device. Check any missing units with the provider. " +
+          "In testing on the website, Facility Integrations previews up to three readings from a normalized Bluelab / Edenic or Grodan GroSens CSV for one probe. The file stays in your browser. This preview does not save readings or connect to a device. Original vendor exports still need testing."
       },
       {
         id: "mobile-grow-tools-and-run-comparison",
