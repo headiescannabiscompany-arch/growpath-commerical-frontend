@@ -154,15 +154,21 @@ describe("GrowIntegrationBuildPanel", () => {
         }
       ]
     });
-    mockPreview.mockImplementation(async (_id, mappings) => ({
+    mockPreview.mockImplementation(async (_id, mappings, destination) => ({
       provider: "pulse",
       permissionLevel: "read_only",
       deviceCount: mappings.length,
       roomCount: 1,
       zoneCount: 1,
-      mappings
+      mappings,
+      ...(destination ? { ...destination, requestedTargetRef: destination.targetRef } : {})
     }));
-    mockConfirm.mockResolvedValue({ id: "connection-1" });
+    mockConfirm.mockImplementation(async (id, _mappings, destination) => ({
+      id,
+      ...(destination ? {
+        mappingConfirmation: { id: "review-1", ...destination, requestedTargetRef: destination.targetRef }
+      } : {})
+    }));
     mockAutoBuild.mockResolvedValue({
       mode: "commercial",
       targetRef: "trial-1",
@@ -188,6 +194,126 @@ describe("GrowIntegrationBuildPanel", () => {
 
   const scoped = { ...connectedPulse, provider: "ubibot", label: "Own monitor",
     workspaceType: "facility", facilityId: "facility-1", permissionLevel: "read_only", readOnly: true };
+
+  function nextDiscovery(sourceRevision: string) {
+    mockFetchStructure.mockResolvedValueOnce({
+      sourceRevision, devices: [], suggestedMappings: [{
+        deviceId: "new-sensor", deviceName: "Greenhouse sensor", roomName: "New room",
+        zoneName: "Canopy", metrics: ["humidity"]
+      }]
+    });
+  }
+
+  it("keeps the discovered Facility source revision through edits and both mapping calls", async () => {
+    nextDiscovery("source-b");
+    render(<GrowIntegrationBuildPanel {...integrationProps} />);
+    await discoverMapping();
+    fireEvent.changeText(screen.getByDisplayValue("New room"), "Edited room");
+    fireEvent.press(screen.getByLabelText("Confirm reviewed grow space mappings"));
+    await screen.findByLabelText("Create or update the confirmed grow spaces");
+    const scope = { targetRef: "grow-1", targetType: "grow", sourceRevision: "source-b" };
+    const mappings = [expect.objectContaining({ deviceId: "new-sensor", roomName: "Edited room" })];
+    expect(mockPreview).toHaveBeenCalledWith("connection-1", mappings, scope);
+    expect(mockConfirm).toHaveBeenCalledWith("connection-1", mappings, scope);
+    expect(mockAutoBuild).not.toHaveBeenCalled();
+  });
+
+  it.each(["preview", "confirmation"])("clears stale Facility devices on a changed source during %s", async phase => {
+    const failure = Object.assign(new Error("Connection changed"), { code: "MAPPING_SOURCE_CHANGED" });
+    (phase === "preview" ? mockPreview : mockConfirm).mockRejectedValueOnce(failure);
+    render(<GrowIntegrationBuildPanel {...integrationProps} />);
+    await discoverMapping();
+    fireEvent.press(screen.getByLabelText("Confirm reviewed grow space mappings"));
+    await screen.findByText(/Choose Discover devices again/);
+    expect(screen.queryByText("Greenhouse sensor")).toBeNull();
+    expect(screen.queryByLabelText("Confirm reviewed grow space mappings")).toBeNull();
+    expect(screen.queryByLabelText("Create or update the confirmed grow spaces")).toBeNull();
+    expect(mockConfirm).toHaveBeenCalledTimes(phase === "preview" ? 0 : 1);
+    expect(mockAutoBuild).not.toHaveBeenCalled();
+    nextDiscovery("source-new");
+    await confirmMapping();
+    expect(mockConfirm).toHaveBeenLastCalledWith("connection-1", expect.any(Array),
+      expect.objectContaining({ sourceRevision: "source-new" }));
+    expect(mockAutoBuild).not.toHaveBeenCalled();
+  });
+
+  it("rejects a Facility preview for a different source revision", async () => {
+    nextDiscovery("source-b");
+    mockPreview.mockResolvedValueOnce({
+      sourceRevision: "source-a", targetRef: "grow-1", requestedTargetRef: "grow-1", targetType: "grow"
+    });
+    render(<GrowIntegrationBuildPanel {...integrationProps} />);
+    await discoverMapping();
+    fireEvent.press(screen.getByLabelText("Confirm reviewed grow space mappings"));
+    await screen.findByText(/Choose Discover devices again/);
+    expect(mockConfirm).not.toHaveBeenCalled();
+    expect(screen.queryByText("Greenhouse sensor")).toBeNull();
+  });
+
+  it("rejects a Facility confirmation missing the discovered revision", async () => {
+    nextDiscovery("source-b");
+    mockConfirm.mockResolvedValueOnce({ id: "connection-1", mappingConfirmation: {
+      id: "review-1", targetRef: "grow-1", requestedTargetRef: "grow-1", targetType: "grow"
+    } });
+    render(<GrowIntegrationBuildPanel {...integrationProps} />);
+    await discoverMapping();
+    fireEvent.press(screen.getByLabelText("Confirm reviewed grow space mappings"));
+    await screen.findByText(/Choose Discover devices again/);
+    expect(screen.queryByLabelText("Create or update the confirmed grow spaces")).toBeNull();
+    expect(mockAutoBuild).not.toHaveBeenCalled();
+  });
+
+  it("requires a new Facility review after a superseded confirmation", async () => {
+    render(<GrowIntegrationBuildPanel {...integrationProps} />);
+    await confirmMapping();
+    mockAutoBuild.mockRejectedValueOnce(Object.assign(new Error("Stale review"), { code: "MAPPING_REVIEW_REQUIRED" }));
+    fireEvent.press(screen.getByLabelText("Create or update the confirmed grow spaces"));
+    await screen.findByText(/Review the mapping again before building/);
+    expect(mockAutoBuild).toHaveBeenCalledWith("connection-1", {
+      mode: "facility", targetRef: "grow-1", targetType: "grow", confirmationId: "review-1"
+    });
+    expect(screen.queryByLabelText("Create or update the confirmed grow spaces")).toBeNull();
+    expect(screen.getByLabelText("Confirm reviewed grow space mappings")).toBeEnabled();
+  });
+
+  it("does not enable a Facility build when confirmation is for another destination", async () => {
+    mockConfirm.mockResolvedValueOnce({ id: "connection-1", mappingConfirmation: {
+      id: "review-other", targetRef: "grow-2", requestedTargetRef: "grow-2", targetType: "grow"
+    } });
+    render(<GrowIntegrationBuildPanel {...integrationProps} />);
+    await discoverMapping();
+    fireEvent.press(screen.getByLabelText("Confirm reviewed grow space mappings"));
+    await screen.findByText(/Mapping confirmation did not match the selected grow/);
+    expect(screen.queryByLabelText("Create or update the confirmed grow spaces")).toBeNull();
+    expect(mockAutoBuild).not.toHaveBeenCalled();
+  });
+
+  it.each(["ubibot", "zentra"] as const)("binds %s discovery and review to the selected Facility grow", async provider => {
+    const row = { ...scoped, provider };
+    mockListProviders.mockResolvedValue([{ ...offered, id: provider, name: provider === "zentra" ? "ZENTRA" : "UbiBot" }]);
+    mockListConnections.mockResolvedValue([row]);
+    mockTestConnection.mockResolvedValue(row);
+    nextDiscovery("source-current");
+    mockPreview.mockImplementationOnce(async (_id, mappings, destination) => ({
+      ...destination, requestedTargetRef: destination.targetRef, provider, permissionLevel: "read_only",
+      deviceCount: mappings.length, roomCount: 1, zoneCount: 1, mappings
+    }));
+    mockAutoBuild.mockRejectedValueOnce(Object.assign(new Error("private details"), { code: "MAPPING_REVIEW_REQUIRED" }));
+    render(<GrowIntegrationBuildPanel {...integrationProps} setupProvider={provider} />);
+    fireEvent.press(await screen.findByLabelText("Discover devices from Own monitor"));
+    await screen.findByText("Greenhouse sensor");
+    fireEvent.press(screen.getByLabelText("Confirm reviewed grow space mappings"));
+    fireEvent.press(await screen.findByLabelText("Create or update the confirmed grow spaces"));
+    await screen.findByText(/Review the mapping again before building/);
+    const destination = { targetType: "grow", targetRef: "grow-1", sourceRevision: "source-current" };
+    expect(mockPreview).toHaveBeenCalledWith("connection-1", expect.any(Array), destination);
+    expect(mockConfirm).toHaveBeenCalledWith("connection-1", expect.any(Array), destination);
+    expect(mockAutoBuild).toHaveBeenCalledWith("connection-1", {
+      mode: "facility", targetRef: "grow-1", targetType: "grow", confirmationId: "review-1"
+    });
+    expect(screen.queryByText(/private details/)).toBeNull();
+    expect(screen.queryByLabelText("Create or update the confirmed grow spaces")).toBeNull();
+  });
 
   it("limits provider actions to the selected Facility and mapped grow", async () => {
     mockListProviders.mockResolvedValue([offered]);

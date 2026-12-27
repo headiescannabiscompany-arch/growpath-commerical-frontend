@@ -70,10 +70,11 @@ export default function GrowIntegrationBuildPanel({
   const [providers, setProviders] = useState<IntegrationProvider[]>([]);
   const [spaces, setSpaces] = useState<IntegrationGrowSpace[]>([]);
   const [connectionId, setConnectionId] = useState("");
+  const [sourceRevision, setSourceRevision] = useState<string>();
   const connectionIdRef = useRef(connectionId);
   connectionIdRef.current = connectionId;
   const [mappings, setMappings] = useState<IntegrationDeviceMapping[]>([]);
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmed, setConfirmed] = useState<false | { confirmationId?: string }>(false);
   const [busy, setBusyState] = useState(false);
   function requestMessage(error: unknown) {
     return setupProvider
@@ -190,6 +191,7 @@ export default function GrowIntegrationBuildPanel({
           !connectionRows.some((row) => row.id === connectionIdRef.current)
         ) {
           setConnectionId("");
+          setSourceRevision(undefined);
           setMappings([]);
         }
         const connectable = availableSetup(providerRows, setupProvider);
@@ -228,6 +230,7 @@ export default function GrowIntegrationBuildPanel({
     setSpaces([]);
     setSnapshotContext(null);
     setConnectionId("");
+    setSourceRevision(undefined);
     setMappings([]);
     setConfirmed(false);
     setCredential("");
@@ -362,6 +365,7 @@ export default function GrowIntegrationBuildPanel({
     setStatus(`Testing ${connection.label} and discovering its devices...`);
     setConfirmed(false);
     setConnectionId("");
+    setSourceRevision(undefined);
     setMappings([]);
     try {
       const tested = await testIntegrationConnection(connection.id);
@@ -379,6 +383,12 @@ export default function GrowIntegrationBuildPanel({
       }
       const structure = await fetchIntegrationStructure(connection.id);
       if (!isOperationCurrent(operation)) return;
+      if (mode === "facility" && structure.sourceRevision !== undefined &&
+          (typeof structure.sourceRevision !== "string" || !structure.sourceRevision.trim())) {
+        clearOutdatedDevices();
+        return;
+      }
+      setSourceRevision(mode === "facility" ? structure.sourceRevision : undefined);
       setConnectionId(connection.id);
       setMappings(structure.suggestedMappings);
       setStatus(
@@ -405,6 +415,14 @@ export default function GrowIntegrationBuildPanel({
     setConfirmed(false);
   }
 
+  function clearOutdatedDevices() {
+    setConfirmed(false);
+    setConnectionId("");
+    setSourceRevision(undefined);
+    setMappings([]);
+    setStatus("The connection changed. Choose Discover devices again to load its current devices.");
+  }
+
   async function confirm() {
     if (
       !connectionId ||
@@ -417,17 +435,47 @@ export default function GrowIntegrationBuildPanel({
     setConfirmed(false);
     setStatus("Reviewing grow space mappings...");
     try {
-      const preview = await previewIntegrationMapping(connectionId, mappings);
+      const destination = mode === "facility" ? {
+        targetRef,
+        targetType: "grow" as const,
+        ...(sourceRevision ? { sourceRevision } : {})
+      } : undefined;
+      const preview = destination
+        ? await previewIntegrationMapping(connectionId, mappings, destination)
+        : await previewIntegrationMapping(connectionId, mappings);
       if (!isOperationCurrent(operation)) return;
-      await confirmIntegrationMapping(connectionId, preview.mappings);
+      if (destination && preview.sourceRevision !== sourceRevision) {
+        clearOutdatedDevices();
+        return;
+      }
+      if (destination && (preview.requestedTargetRef !== targetRef || preview.targetType !== "grow")) {
+        throw new Error("Mapping review did not confirm the selected grow. Review the mapping again.");
+      }
+      const saved = destination
+        ? await confirmIntegrationMapping(connectionId, preview.mappings, destination)
+        : await confirmIntegrationMapping(connectionId, preview.mappings);
       if (!isOperationCurrent(operation)) return;
+      const confirmation = saved?.mappingConfirmation;
+      if (destination && confirmation?.sourceRevision !== sourceRevision) {
+        clearOutdatedDevices();
+        return;
+      }
+      if (destination && (saved?.id !== connectionId || !confirmation?.id ||
+          confirmation.requestedTargetRef !== targetRef || confirmation.targetType !== "grow" ||
+          confirmation.targetRef !== preview.targetRef)) {
+        throw new Error("Mapping confirmation did not match the selected grow. Review the mapping again.");
+      }
       setMappings(preview.mappings);
-      setConfirmed(true);
+      setConfirmed({ ...(destination ? { confirmationId: confirmation?.id } : {}) });
       setStatus(
         `Reviewed ${preview.deviceCount} device${preview.deviceCount === 1 ? "" : "s"} across ${preview.roomCount} space${preview.roomCount === 1 ? "" : "s"}. Confirm below to create or update them.`
       );
     } catch (error) {
       if (!isOperationCurrent(operation)) return;
+      if (mode === "facility" && (error as { code?: string })?.code === "MAPPING_SOURCE_CHANGED") {
+        clearOutdatedDevices();
+        return;
+      }
       setStatus(requestMessage(error));
     } finally {
       finishOperation(operation);
@@ -448,7 +496,8 @@ export default function GrowIntegrationBuildPanel({
       const result = await autoBuildIntegrationSpaces(connectionId, {
         mode,
         targetRef,
-        targetType: "grow"
+        targetType: "grow",
+        ...(mode === "facility" && confirmed.confirmationId ? { confirmationId: confirmed.confirmationId } : {})
       });
       if (!isOperationCurrent(operation)) return;
       setStatus(
@@ -458,7 +507,12 @@ export default function GrowIntegrationBuildPanel({
       await load(operation);
     } catch (error) {
       if (!isOperationCurrent(operation)) return;
-      setStatus(requestMessage(error));
+      if (mode === "facility" && (error as { code?: string })?.code === "MAPPING_REVIEW_REQUIRED") {
+        setConfirmed(false);
+        setStatus("This mapping changed or no longer matches your selected grow. Review the mapping again before building.");
+      } else {
+        setStatus(requestMessage(error));
+      }
     } finally {
       finishOperation(operation);
     }

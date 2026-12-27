@@ -46,6 +46,7 @@ export type IntegrationConnection = {
     status: "never" | "running" | "succeeded" | "failed";
     summary?: Record<string, unknown> | null;
   };
+  mappingConfirmation?: IntegrationMappingConfirmation;
 };
 
 export type IntegrationWorkspaceType = "personal" | "commercial" | "facility";
@@ -58,6 +59,17 @@ export type IntegrationWorkspaceScope = {
 
 export type IntegrationTargetType = "grow" | "productTrial";
 
+export type IntegrationMappingTarget = {
+  sourceRevision?: string;
+  targetRef: string;
+  targetType: IntegrationTargetType | "facility";
+};
+
+export type IntegrationMappingConfirmation = IntegrationMappingTarget & {
+  id: string;
+  requestedTargetRef: string;
+};
+
 export type IntegrationDeviceMapping = {
   deviceId: string;
   deviceName: string;
@@ -68,12 +80,16 @@ export type IntegrationDeviceMapping = {
 };
 
 export type IntegrationMappingPreview = {
+  sourceRevision?: string;
   provider: string;
   permissionLevel: "read_only";
   deviceCount: number;
   roomCount: number;
   zoneCount: number;
   mappings: IntegrationDeviceMapping[];
+  targetRef?: string;
+  requestedTargetRef?: string;
+  targetType?: IntegrationMappingTarget["targetType"];
 };
 
 export type IntegrationGrowSpace = {
@@ -202,35 +218,44 @@ export async function listIntegrationDevices(id: string): Promise<any[]> {
 export async function fetchIntegrationStructure(id: string): Promise<{
   devices: any[];
   suggestedMappings: IntegrationDeviceMapping[];
+  sourceRevision?: string;
 }> {
   const response = await apiRequest(`/api/integrations/connections/${id}/structure`);
   const data = dataOf(response);
   return {
     devices: data?.devices ?? [],
-    suggestedMappings: data?.suggestedMappings ?? []
+    suggestedMappings: data?.suggestedMappings ?? [],
+    ...(data?.sourceRevision !== undefined ? { sourceRevision: data.sourceRevision } : {})
   };
 }
 
 export async function previewIntegrationMapping(
   id: string,
-  mappings: IntegrationDeviceMapping[]
+  mappings: IntegrationDeviceMapping[],
+  target?: IntegrationMappingTarget
 ): Promise<IntegrationMappingPreview> {
   const response = await apiRequest(
     `/api/integrations/connections/${id}/mapping/preview`,
-    { method: "POST", body: { mappings } }
+    { method: "POST", body: { mappings, ...target } }
   );
   return dataOf(response).preview;
 }
 
 export async function confirmIntegrationMapping(
   id: string,
-  mappings: IntegrationDeviceMapping[]
+  mappings: IntegrationDeviceMapping[],
+  target?: IntegrationMappingTarget
 ): Promise<IntegrationConnection> {
   const response = await apiRequest(
-    `/api/integrations/connections/${id}/mapping/confirm`,
-    { method: "POST", body: { mappings } }
+    target
+      ? `/api/integrations/connections/${id}/mapping/confirm-reviewed`
+      : `/api/integrations/connections/${id}/mapping/confirm`,
+    { method: "POST", body: { mappings, ...target } }
   );
-  return dataOf(response).connection;
+  const data = dataOf(response);
+  return data.confirmation
+    ? { ...data.connection, mappingConfirmation: data.confirmation }
+    : data.connection;
 }
 
 export async function autoBuildIntegrationSpaces(
@@ -239,9 +264,11 @@ export async function autoBuildIntegrationSpaces(
     mode: IntegrationWorkspaceType;
     targetRef: string;
     targetType?: IntegrationTargetType;
+    confirmationId?: string;
   }
 ): Promise<{ mode: string; targetRef: string; spaces: any[]; createdOrUpdated: number }> {
-  const response = await apiRequest(`/api/integrations/connections/${id}/auto-build`, {
+  const action = input.mode === "facility" ? "auto-build-reviewed" : "auto-build";
+  const response = await apiRequest(`/api/integrations/connections/${id}/${action}`, {
     method: "POST",
     body: input
   });
