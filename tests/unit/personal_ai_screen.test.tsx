@@ -374,6 +374,111 @@ describe("personal AI screen", () => {
     expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe("");
   });
 
+  it.each([
+    ["task", "What is my next task?", "EAST_TASK", "WEST_TASK"],
+    ["Journal", "What is my latest journal entry?", "EAST_LOG", "WEST_LOG"]
+  ])("keeps the %s fallback on the selected grow across a manual switch", async (_kind, question, east, west) => {
+    mockSearchParams = { growId: "grow-1" };
+    mockListPersonalGrows.mockResolvedValue([
+      { id: "grow-1", name: "East" },
+      { id: "grow-2", name: "West" }
+    ]);
+    const globalTask = { id: "t0", growId: null, title: "GLOBAL_TASK", dueDate: "2026-12-01" };
+    const eastTask = { id: "t1", growId: "grow-1", title: "EAST_TASK", dueDate: "2026-12-02" };
+    const westTask = { id: "t2", growId: "grow-2", title: "WEST_TASK", dueDate: "2026-12-03" };
+    mockListPersonalTasks.mockResolvedValue([
+      globalTask, eastTask, westTask,
+      { id: "t3", growId: "grow-2", title: "DONE_TASK", dueDate: "2026-11-30", completed: true }
+    ]);
+    mockListPersonalLogs.mockResolvedValue([
+      { id: "l0", date: "2026-12-05", notes: "GLOBAL_LOG" },
+      { id: "l1", growId: "grow-1", date: "2026-12-04", notes: "EAST_LOG" },
+      { id: "l2", growId: "grow-2", date: "2026-12-03", notes: "WEST_LOG" },
+      { id: "l3", growId: "grow-2", date: "2026-11-30", notes: "OLD_LOG" }
+    ]);
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), question);
+    fireEvent.press(screen.getByLabelText("Send"));
+    const first = await screen.findByText(/API fallback:/);
+    expect(first.props.children).toContain(east);
+    expect(first.props.children).not.toMatch(/WEST_|GLOBAL_|DONE_TASK|OLD_LOG/);
+
+    fireEvent.press(screen.getByLabelText("Select AI grow West"));
+    fireEvent.press(await screen.findByText("Switch grow"));
+    await screen.findByText("Context Loaded");
+    expect(screen.getByLabelText("Select AI grow West").props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByText(/API fallback:/)).toBeNull();
+    expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe(question);
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByLabelText("Send"));
+    const second = await screen.findByText(/API fallback:/);
+    expect(second.props.children).toContain(west);
+    expect(second.props.children).not.toMatch(/EAST_|GLOBAL_|DONE_TASK|OLD_LOG/);
+
+    // The existing online picker still keeps account-wide tasks alongside the selected grow.
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(2);
+    const request = mockAskPersonalAssistant.mock.calls[1][0];
+    expect(request.growId).toBe("grow-2");
+    expect(request.context.tasks).toEqual(expect.arrayContaining([globalTask, westTask]));
+    expect(request.context.tasks).not.toContainEqual(eastTask);
+    expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+    expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["task", "What is my next task?", "Task records are unavailable", "Tasks"],
+    ["Journal", "What is my latest journal entry?", "Journal entries are unavailable", "Logs"]
+  ])("does not report a failed %s read as an empty grow", async (kind, question, answer, label) => {
+    mockSearchParams = { growId: "grow-1" };
+    const reader = kind === "task" ? mockListPersonalTasks : mockListPersonalLogs;
+    reader.mockRejectedValue(new Error("Private read error"));
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    expect(reader).toHaveBeenCalledWith({ requireCompleteList: true });
+    expect(screen.getByText(label + ": unavailable")).toBeTruthy();
+    expect(screen.queryByText(label + ": 0")).toBeNull();
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), question);
+    fireEvent.press(screen.getByLabelText("Send"));
+    const reply = await screen.findByText(/API fallback:/);
+    expect(reply.props.children).toContain(answer);
+    expect(reply.props.children).not.toMatch(/Private read error|no open|no journal|couldn't find/i);
+    expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe(question);
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+  });
+
+  it("withholds global and unrelated tasks when no selected open task was loaded", async () => {
+    mockSearchParams = { growId: "grow-1" };
+    mockListPersonalTasks.mockResolvedValue([
+      { id: "t1", title: "GLOBAL_TASK" },
+      { id: "t2", growId: "grow-2", title: "FOREIGN_TASK" },
+      { id: "t3", growId: "grow-1", title: "DONE_TASK", completed: true }
+    ]);
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "What is my next task?");
+    fireEvent.press(screen.getByLabelText("Send"));
+    const reply = await screen.findByText(/API fallback:/);
+    expect(reply.props.children).toContain("couldn't find an open task for this grow in the loaded records");
+    expect(reply.props.children).not.toMatch(/GLOBAL_TASK|FOREIGN_TASK|DONE_TASK|no open personal/i);
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["next task", "latest journal entry"])(
+    "requires a selected grow instead of returning any cached %s",
+    async (subject) => {
+      mockListPersonalGrows.mockResolvedValue([]);
+      const screen = render(<AiScreen />);
+      await screen.findByText("Context Loaded");
+      fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), "What is my " + subject + "?");
+      fireEvent.press(screen.getByLabelText("Send"));
+      const reply = await screen.findByText(/API fallback:/);
+      expect(reply.props.children).toContain("Choose a grow");
+      expect(reply.props.children).not.toMatch(/Inspect lowers|Canopy check|Next open task/);
+      expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it("keeps a Journal request about a task in the selected grow on Assistant failure", async () => {
     mockSearchParams = { growId: "grow-1" };
     mockListPersonalLogs.mockResolvedValue([
@@ -407,11 +512,16 @@ describe("personal AI screen", () => {
       );
       const screen = render(<AiScreen />);
       await screen.findByText("Context Loaded");
+      if (kind === "empty") expect(screen.getByText("Logs: 0")).toBeTruthy();
       const question = "Please show me my latest journal entry about the next task.";
       fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), question);
       fireEvent.press(screen.getByLabelText("Send"));
       const reply = await screen.findByText(/API fallback:/);
-      expect(reply.props.children).toMatch(/couldn't find a Journal entry for this grow in the loaded records/);
+      expect(reply.props.children).toMatch(
+        kind === "unavailable"
+          ? /Journal entries are unavailable/
+          : /couldn't find a Journal entry for this grow in the loaded records/
+      );
       expect(reply.props.children).not.toMatch(/FOREIGN_NOTE|Next open task|Inspect lowers|No journal entries are recorded/);
       expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe(question);
       expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
@@ -554,7 +664,8 @@ describe("personal AI screen", () => {
 
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
     expect(screen.getByText("Grows: 1")).toBeTruthy();
-    expect(screen.getByText("Logs: 0")).toBeTruthy();
+    expect(screen.getByText("Logs: unavailable")).toBeTruthy();
+    expect(screen.queryByText("Logs: 0")).toBeNull();
     expect(
       screen.getByText(/Partial context: logs unavailable\. AI can still use/)
     ).toBeTruthy();

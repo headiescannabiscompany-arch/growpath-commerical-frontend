@@ -461,30 +461,46 @@ function buildContextReply(text: string, context: ContextData | null, personalGr
     return "I am still loading your grows, journal entries, and tasks. Try again in a moment, or use: vpd 78f 60.";
   }
 
-  if (lower.includes("task") || lower.includes("todo") || lower.includes("next")) {
-    if (personalGrowId !== null && requestsJournal(text)) {
-      // The local cache may contain several grows. Only use positively linked entries.
-      const log = personalGrowId && latestLog(
-        context.logs.filter((row) => row?.growId === personalGrowId)
-      );
-      if (!log) {
-        return "I couldn't find a Journal entry for this grow in the loaded records. Check your Journal.";
-      }
-      const linkCaveat = /\b(?:about|for|related to|linked to)\b[^.!?]*\b(?:tasks?|to-?dos?)\b/i.test(text)
-        ? " I cannot verify that this entry is linked to that task."
-        : "";
-      const title = log.title || log.type || "Untitled entry";
-      const date = formatReferenceDate({ type: "log", title, timestamp: log.date || log.createdAt });
-      return `Latest journal entry loaded for this grow: ${title} on ${date}. ${log.notes || "Open the journal to review details."}${linkCaveat}`;
+  const asksTask = lower.includes("task") || lower.includes("todo") || lower.includes("next");
+  const asksLog = lower.includes("log") || lower.includes("journal") || lower.includes("recent");
+  // The picker includes account-wide records. Only answer for the selected Personal grow.
+  if (personalGrowId !== null && (asksTask ? requestsJournal(text) : asksLog)) {
+    if (!personalGrowId) return "Choose a grow to check its Journal.";
+    if (context.failedSources.includes("logs")) {
+      return "Journal entries are unavailable. Check your Journal or try again later.";
     }
-    const task = nextOpenTask(context.tasks);
+    const log = latestLog(context.logs.filter((row) => row?.growId === personalGrowId));
+    if (!log) {
+      return "I couldn't find a Journal entry for this grow in the loaded records. Check your Journal.";
+    }
+    const linkCaveat = /\b(?:about|for|related to|linked to)\b[^.!?]*\b(?:tasks?|to-?dos?)\b/i.test(text)
+      ? " I cannot verify that this entry is linked to that task."
+      : "";
+    const title = log.title || log.type || "Untitled entry";
+    const date = formatReferenceDate({ type: "log", title, timestamp: log.date || log.createdAt });
+    return `Latest journal entry loaded for this grow: ${title} on ${date}. ${log.notes || "Open the journal to review details."}${linkCaveat}`;
+  }
+
+  if (asksTask) {
+    if (personalGrowId === "") return "Choose a grow to check its tasks.";
+    if (personalGrowId !== null && context.failedSources.includes("tasks")) {
+      return "Task records are unavailable. Check your tasks or try again later.";
+    }
+    const task = nextOpenTask(
+      personalGrowId === null
+        ? context.tasks
+        : context.tasks.filter((row) => row?.growId === personalGrowId)
+    );
+    if (!task && personalGrowId !== null) {
+      return "I couldn't find an open task for this grow in the loaded records. Check your tasks.";
+    }
     if (!task) {
       return `You have no open personal grow tasks. Across this account I see ${context.growCount} grows and ${context.logCount} journal entries.`;
     }
     return `Next open task: ${task.title || "Untitled task"} due ${formatDate(task.dueDate || task.dueAt)}. ${task.description || "Open the grow task list to update or complete it."}`;
   }
 
-  if (lower.includes("log") || lower.includes("journal") || lower.includes("recent")) {
+  if (asksLog) {
     const log = latestLog(context.logs);
     if (!log) {
       return "No journal entries are recorded yet. Start with one observation: date, stage, watering/feed, environment, and plant response.";
@@ -526,6 +542,11 @@ function buildContextReply(text: string, context: ContextData | null, personalGr
 
   if (lower.includes("feed") || lower.includes("water") || lower.includes("nutrient")) {
     return "For feeding or watering, use the feeding schedule, NPK, and watering tools with grow stage, medium, container size, recent runoff, and plant response.";
+  }
+
+  if (personalGrowId !== null &&
+      (context.failedSources.includes("logs") || context.failedSources.includes("tasks"))) {
+    return "Some records are unavailable. Check the loaded records before asking about tasks or Journal entries.";
   }
 
   return `I have context for ${context.growCount} grows, ${context.logCount} journal entries, and ${context.taskCount} tasks. Ask about next task, recent journal, grow status, diagnosis, dew point risk, feeding, watering, or use: vpd 78f 60.`;
@@ -855,8 +876,8 @@ function AiWorkspace({
                 listPersonalPlants(
                   selectedGrowId ? { growId: selectedGrowId } : undefined
                 ),
-                listPersonalLogs(),
-                listPersonalTasks(),
+                listPersonalLogs({ requireCompleteList: workspaceType === "personal" }),
+                listPersonalTasks({ requireCompleteList: workspaceType === "personal" }),
                 listToolRuns(),
                 getDiagnosisHistory(),
                 listNutrientRecipes(selectedGrowId || undefined),
@@ -1569,8 +1590,18 @@ function AiWorkspace({
                     ).length
                   }
                 </Text>
-                <Text style={styles.contextText}>Logs: {context.logCount}</Text>
-                <Text style={styles.contextText}>Tasks: {context.taskCount}</Text>
+                <Text style={styles.contextText}>
+                  Logs:{" "}
+                  {workspaceType === "personal" && context.failedSources.includes("logs")
+                    ? "unavailable"
+                    : context.logCount}
+                </Text>
+                <Text style={styles.contextText}>
+                  Tasks:{" "}
+                  {workspaceType === "personal" && context.failedSources.includes("tasks")
+                    ? "unavailable"
+                    : context.taskCount}
+                </Text>
                 <Text style={styles.contextText}>
                   Tool runs: {context.toolRuns.length}
                 </Text>

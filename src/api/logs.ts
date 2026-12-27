@@ -65,13 +65,31 @@ export async function listPersonalLogs(options?: {
   growId?: string;
   throwOnError?: boolean;
   verifyRecords?: boolean;
+  requireCompleteList?: boolean;
 }): Promise<PersonalLog[]> {
   try {
     const res: any = await apiRequest(`/api/personal/logs`, {
+      ...(options?.requireCompleteList ? { expectedStatus: 200 } : {}),
       cache: "no-store",
       params: withFreshnessParam(options?.growId ? { growId: options.growId } : {})
     });
-    if (options?.verifyRecords) {
+    if (options?.requireCompleteList) {
+      // A partial Journal read cannot establish the latest entry for a grow.
+      for (const part of [res, res?.data, res?.pagination, res?.data?.pagination]) {
+        if (part?.partial || part?.hasMore || part?.nextCursor || part?.truncated ||
+            part?.complete === false) {
+          throw new Error("Incomplete Journal list");
+        }
+      }
+      const lists = [res?.data?.logs, res?.logs, res?.items].filter(
+        (list) => list !== undefined
+      );
+      const canonical = JSON.stringify(lists[0]);
+      if (lists.some((list) => !Array.isArray(list) || JSON.stringify(list) !== canonical)) {
+        throw new Error("Conflicting Journal lists");
+      }
+    }
+    if (options?.verifyRecords || options?.requireCompleteList) {
       return strictRecordCollection<PersonalLog>(
         res,
         [["data", "logs"], ["logs"], ["items"]],
@@ -84,7 +102,8 @@ export async function listPersonalLogs(options?: {
     const logs = res?.data?.logs ?? res?.logs ?? res?.items;
     return Array.isArray(logs) ? (logs as PersonalLog[]) : [];
   } catch (_err) {
-    if (options?.throwOnError || options?.verifyRecords) throw _err;
+    if (options?.throwOnError || options?.verifyRecords || options?.requireCompleteList)
+      throw _err;
     return [];
   }
 }

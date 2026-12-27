@@ -78,7 +78,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 26, 2026",
         dateLabel: "Released",
         summary:
-          "If the Personal Assistant cannot confirm a reply on the website, a Journal question can still show the latest entry loaded for the selected grow. The Assistant flags an uncertain task link and keeps your question without sending it again. Check AI usage before retrying."
+          "If the Personal Assistant cannot confirm a reply on the website, a Journal question can still show the latest entry loaded for the selected grow. The Assistant flags an uncertain task link and keeps your question without sending it again. Check AI usage before retrying. As of December 27, the next task also comes from the selected grow. If task or Journal records are unavailable, the Assistant says so."
       },
       {
         id: "website-facility-plant-move-review",
