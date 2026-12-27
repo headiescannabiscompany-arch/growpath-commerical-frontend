@@ -33,6 +33,41 @@ describe("course Checkout recovery", () => {
     ).toBe("terminal");
   });
 
+  it.each([true, false])(
+    "leaves disagreeing storefront enrollment unresolved when payment says enrolled=%s",
+    async (fromPayment) => {
+      mockApiRequest
+        .mockResolvedValueOnce({ paymentStatus: "paid", enrolled: fromPayment, isEnrolled: fromPayment })
+        .mockResolvedValueOnce({ data: { enrolled: !fromPayment } });
+      const result = await getCourseAccessStatus("course 1");
+      expect(result).toMatchObject({ enrollmentConflict: true, enrolled: false, isEnrolled: false });
+      expect(coursePaymentReconciliationState(result)).toBe("unknown");
+      expect(coursePaymentReconciliationState({ ...result, paymentStatus: "refunded" })).toBe("terminal");
+    }
+  );
+
+  it.each(["payment", "enrollment"])(
+    "keeps single enrollment confirmation when the independent %s read fails",
+    async (unavailable) => {
+      const valid = { enrolled: true };
+      const failure = new Error("Synthetic status unavailable");
+      if (unavailable === "payment") {
+        mockApiRequest.mockRejectedValueOnce(failure).mockResolvedValueOnce(valid);
+      } else {
+        mockApiRequest.mockResolvedValueOnce({ ...valid, isEnrolled: true }).mockRejectedValueOnce(failure);
+      }
+      expect(coursePaymentReconciliationState(await getCourseAccessStatus("course 1"))).toBe("confirmed");
+    }
+  );
+
+  it("rejects contradictory aliases and leaves missing evidence unknown", async () => {
+    expect(coursePaymentReconciliationState({ enrolled: false, isEnrolled: true })).toBe("unknown");
+    expect(coursePaymentReconciliationState({})).toBe("unknown");
+    mockApiRequest.mockRejectedValueOnce(new Error("Payment unavailable"))
+      .mockRejectedValueOnce(new Error("Enrollment unavailable"));
+    await expect(getCourseAccessStatus("course 1")).rejects.toThrow("Payment unavailable");
+  });
+
   it("combines canonical payment and enrollment authority", async () => {
     mockApiRequest
       .mockResolvedValueOnce({ paymentStatus: "paid", checkoutStatus: "completed" })

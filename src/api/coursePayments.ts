@@ -1,5 +1,6 @@
 import { apiRequest } from "./apiRequest";
 import apiRoutes from "./routes.js";
+import { enrollmentDisagrees, mergeCourseEnrollment } from "../utils/courseEnrollment";
 import {
   pollAuthoritativeCheckoutStatus,
   type AuthoritativeCheckoutState,
@@ -28,6 +29,7 @@ export type CoursePaymentStatus = {
 
 export type CourseAccessSnapshot = CoursePaymentStatus & {
   enrollment?: unknown;
+  enrollmentConflict?: boolean;
   status?: string;
 };
 
@@ -125,6 +127,7 @@ export function coursePaymentReconciliationState(
     snapshot?.providerDisputeStatus || snapshot?.disputeStatus || ""
   ).toLowerCase();
   if (["open", "lost"].includes(providerDispute)) return "terminal";
+  if (enrollmentDisagrees(snapshot)) return "unknown";
   if (snapshot?.enrolled === true || snapshot?.isEnrolled === true) return "confirmed";
   if (statuses.some((status) => COURSE_PENDING_STATUSES.has(status))) return "pending";
   if (statuses.some((status) => ["paid", "recorded", "completed"].includes(status))) {
@@ -147,7 +150,7 @@ export async function getCourseAccessStatus(
   const enrollmentResponse =
     enrollmentResult.status === "fulfilled" ? enrollmentResult.value : {};
   const enrollment = enrollmentResponse?.data ?? enrollmentResponse ?? {};
-  return { ...payment, ...enrollment };
+  return mergeCourseEnrollment(payment, enrollment);
 }
 
 export async function pollCourseAccessStatus(

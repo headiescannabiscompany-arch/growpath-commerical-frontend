@@ -31,6 +31,7 @@ import {
   unpublishCourse,
   updateCourse
 } from "../api/courses";
+import { mergeCourseEnrollment } from "../utils/courseEnrollment";
 import { apiRequest } from "../api/apiRequest";
 import {
   getCoursePaymentStatus,
@@ -202,6 +203,9 @@ function CourseDetailSession({
   const courseId = String(rawId || "");
   const checkoutResult = String(route?.params?.checkout || "").toLowerCase();
   const checkoutHandledRef = useRef(false);
+  const [recoveringEnrollment, setRecoveringEnrollment] = useState(false);
+  const paymentGeneration = useRef(0);
+  const checkoutBlockedRef = useRef(false);
 
   const [course, setCourse] = useState(null);
   const mountedRef = useRef(true);
@@ -280,7 +284,8 @@ function CourseDetailSession({
     [enrollment, facilityLearnerState, facilityMode]
   );
   const completedLessonCount = completedLessonIds.size;
-  const enrolled = Boolean(
+  const accessConflict = enrollment?.enrollmentConflict === true;
+  const enrolled = !accessConflict && Boolean(
     enrollment?.enrolled ||
     enrollment?.isEnrolled ||
     course?.isEnrolled ||
@@ -363,11 +368,25 @@ function CourseDetailSession({
       refundRequestStatus !== "none" ||
       disputeStatus !== "none" ||
       disputeReportStatus !== "none");
+  const learnerPreview =
+    !workspaceOwnsCourse &&
+    isPaidCourse &&
+    (accessConflict || recoveringEnrollment || course?._viewerHasAccess === false);
+  const checkoutBlocked =
+    accessConflict ||
+    (isPaidCourse &&
+      (checkoutResult === "success" ||
+        enrolled ||
+        course?._viewerHasAccess === true ||
+        recoveringEnrollment));
+  useEffect(() => {
+    checkoutBlockedRef.current = checkoutBlocked;
+  }, [checkoutBlocked]);
   const canOpenLessons = facilityMode
     ? facilityScopeMatches
-    : !isPaidCourse ||
-      (signedIn &&
-        (workspaceOwnsCourse || enrolled || course?._viewerHasAccess === true));
+    : !learnerPreview &&
+      (!isPaidCourse ||
+        (signedIn && (workspaceOwnsCourse || enrolled || course?._viewerHasAccess === true)));
   const learnerActionsAvailable =
     signedIn &&
     (facilityMode
@@ -488,10 +507,13 @@ function CourseDetailSession({
       if (!isCurrent()) return;
       setCourse(normalizeCourse(courseResponse, null));
       setFacilityLearnerState(null);
-      setEnrollment({
-        ...(paymentResponse || {}),
-        ...(statusResponse?.data || statusResponse || {})
-      });
+      const snapshot = mergeCourseEnrollment(paymentResponse, statusResponse?.data ?? statusResponse);
+      setEnrollment(snapshot);
+      setRecoveringEnrollment(snapshot.enrollmentConflict === true);
+      if (snapshot.enrollmentConflict) {
+        setActiveLesson(null);
+        setFeedback("Course access is unconfirmed. Refresh the status before trying again.");
+      }
       setReviews(normalizeList(reviewsResponse, "reviews"));
       const noteRows = normalizeList(notesResponse, "notes");
       setLearnerNotes(
@@ -538,25 +560,78 @@ function CourseDetailSession({
     };
   }, [signedIn, facilityMode, loadedCourseId]);
 
-  const refreshPaymentStatus = useCallback(async () => {
+  const refreshPaymentStatus = useCallback(async (reportAccess = false) => {
     if (!signedIn || !mountedRef.current || !loadedCourseId || facilityMode) return null;
+    const generation = loadGeneration.current;
+    const request = ++paymentGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      generation === loadGeneration.current &&
+      request === paymentGeneration.current;
+    const unconfirmed = "Course access is unconfirmed. Refresh the status before trying again.";
     try {
       const [payment, status] = await Promise.all([
         getCoursePaymentStatus(loadedCourseId).catch(() => null),
         getEnrollmentStatus(loadedCourseId).catch(() => null)
       ]);
-      const next = {
-        ...(payment || {}),
-        ...(status?.data || status || {})
-      };
-      if (!mountedRef.current) return null;
+      if (!isCurrent()) return null;
+      const next = mergeCourseEnrollment(payment, status?.data ?? status);
+      if (next.enrollmentConflict) {
+        // Do not reopen stale lesson content or offer a second checkout.
+        checkoutBlockedRef.current = true;
+        setRecoveringEnrollment(true);
+        setActiveLesson(null);
+        setEnrollment(next);
+        setFeedback(unconfirmed);
+        return null;
+      }
+      const active = next.enrolled === true || next.isEnrolled === true;
+      // A checkout can settle after the server sent only a title/order preview.
+      // Status alone cannot supply the learner's lesson content or documents.
+      if (active && learnerPreview) {
+        // Close the purchase path immediately, including a saved press handler.
+        // A failed lesson read is retried through status, never a new checkout.
+        checkoutBlockedRef.current = true;
+        setRecoveringEnrollment(true);
+        const [detail, notes] = await Promise.all([
+          getCourse(loadedCourseId).catch(() => null),
+          getCourseLearnerNotes(loadedCourseId).catch(() => null)
+        ]);
+        if (!isCurrent()) return null;
+        const fresh = normalizeCourse(detail, null);
+        if (
+          loadedCourseId !== courseId ||
+          rowId(fresh) !== loadedCourseId ||
+          fresh?._viewerHasAccess !== true
+        ) {
+          setFeedback(unconfirmed);
+          return null;
+        }
+        setCourse(fresh);
+        setRecoveringEnrollment(false);
+        setLearnerNotes(
+          Object.fromEntries(
+            normalizeList(notes, "notes").map((item) => [String(item.lessonId), item.note])
+          )
+        );
+      }
       setEnrollment(next);
+      if (reportAccess) {
+        // Enrollment also covers gift recipients and previously free courses.
+        if (active && next.recordId && next.paymentStatus === "paid") {
+          setFeedback("Payment confirmed. This course is unlocked.");
+        } else if (active) {
+          setFeedback("Course access confirmed. You can open your lessons.");
+        } else {
+          setFeedback(unconfirmed);
+        }
+      }
       return next;
     } catch (error) {
-      setFeedback(error?.message || "Unable to refresh payment status.");
+      if (isCurrent()) setFeedback(error?.message || "Unable to refresh payment status.");
       return null;
     }
-  }, [signedIn, facilityMode, loadedCourseId]);
+  }, [signedIn, facilityMode, loadedCourseId, courseId, learnerPreview]);
 
   useEffect(() => {
     if (
@@ -573,16 +648,7 @@ function CourseDetailSession({
       return;
     }
     if (checkoutResult !== "success") return;
-    void (async () => {
-      const next = await refreshPaymentStatus();
-      if (!mountedRef.current) return;
-      const confirmed = Boolean(next?.enrolled || next?.isEnrolled);
-      setFeedback(
-        confirmed
-          ? "Payment confirmed. This course is unlocked."
-          : "Payment submitted. Stripe confirmation is still processing; refresh status in a moment."
-      );
-    })();
+    void refreshPaymentStatus(true);
   }, [signedIn, checkoutResult, facilityMode, loading, refreshPaymentStatus]);
 
   function signInToCourse() {
@@ -596,6 +662,7 @@ function CourseDetailSession({
   }
 
   async function enroll() {
+    if (checkoutBlocked || checkoutBlockedRef.current) return;
     if (!signedIn || !mountedRef.current || !loadedCourseId || facilityMode) return;
     setSaving(true);
     setFeedback("");
@@ -1495,7 +1562,7 @@ function CourseDetailSession({
             </Text>
           )}
         </View>
-      ) : facilityMode ? null : !workspaceOwnsCourse && !enrolled ? (
+      ) : facilityMode || (checkoutBlocked && !enrolled) ? null : !workspaceOwnsCourse && !enrolled ? (
         <Pressable disabled={saving} onPress={enroll} style={styles.primaryBtn}>
           <Text style={styles.primaryText}>
             {saving ? "Saving..." : isPaidCourse ? "Start Checkout" : "Enroll"}
@@ -1510,19 +1577,19 @@ function CourseDetailSession({
           <Text style={styles.meta}>
             Enrollment: {enrolled ? "confirmed" : "not confirmed"}
           </Text>
-          <Text style={styles.meta}>Payment: {String(paymentStatus)}</Text>
+          <Text style={styles.meta}>Payment: {accessConflict ? "unconfirmed" : String(paymentStatus)}</Text>
           <Text style={styles.meta}>Refund: {refundStatus}</Text>
           <Text style={styles.meta}>
             Payment support: {disputeReportStatus} · provider dispute: {disputeStatus}
           </Text>
-          {!hasPaidPurchase ? (
+          {!hasPaidPurchase && !accessConflict ? (
             <Text style={styles.meta}>
               No completed payment is recorded for this course.
             </Text>
           ) : null}
           <Pressable
             disabled={saving}
-            onPress={refreshPaymentStatus}
+            onPress={() => refreshPaymentStatus(learnerPreview)}
             style={styles.secondaryBtn}
           >
             <Text style={styles.secondaryText}>Refresh Status</Text>
@@ -1611,11 +1678,17 @@ function CourseDetailSession({
                 accessibilityLabel={
                   canOpenLessons
                     ? `Open lesson ${lessonTitle(lesson, index)}`
-                    : `Lesson ${lessonTitle(lesson, index)} locked until payment is confirmed`
+                    : accessConflict || recoveringEnrollment
+                      ? `Lesson ${lessonTitle(lesson, index)} locked until access is confirmed`
+                      : `Lesson ${lessonTitle(lesson, index)} locked until payment is confirmed`
                 }
               >
                 <Text style={styles.secondaryText}>
-                  {canOpenLessons ? "Open Lesson" : "Locked — Payment Required"}
+                  {canOpenLessons
+                    ? "Open Lesson"
+                    : accessConflict || recoveringEnrollment
+                      ? "Refresh to confirm access"
+                      : "Locked — Payment Required"}
                 </Text>
               </Pressable>
               {canManageLessons ? (

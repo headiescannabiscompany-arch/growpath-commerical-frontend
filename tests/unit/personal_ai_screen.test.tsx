@@ -374,6 +374,66 @@ describe("personal AI screen", () => {
     expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe("");
   });
 
+  it("keeps a Journal request about a task in the selected grow on Assistant failure", async () => {
+    mockSearchParams = { growId: "grow-1" };
+    mockListPersonalLogs.mockResolvedValue([
+      { growId: "grow-2", date: "2026-11-06", notes: "FOREIGN_NOTE" },
+      { date: "2026-11-05", notes: "UNLINKED_NOTE" },
+      { growId: "grow-1", date: "2026-11-03", notes: "OLDER_NOTE" },
+      { growId: "grow-1", date: "2026-11-04T00:00:00.000Z", notes: "EAST_NOTE" }
+    ]);
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    const question = "What is my latest journal entry about the next task?";
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), question);
+    fireEvent.press(screen.getByLabelText("Send"));
+    const reply = await screen.findByText(/API fallback:/);
+    expect(reply.props.children).toMatch(/EAST_NOTE/);
+    expect(reply.props.children).toMatch(/cannot verify that this entry is linked to that task/i);
+    expect(reply.props.children).not.toMatch(/FOREIGN_NOTE|UNLINKED_NOTE|OLDER_NOTE|Inspect lowers|Next open task/);
+    expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe(question);
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+    expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+    expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+  });
+
+  it.each(["empty", "unavailable", "unrelated"])(
+    "avoids unrelated tasks and false empty claims when local Journal records are %s",
+    async (kind) => {
+      mockSearchParams = { growId: "grow-1" };
+      if (kind === "unavailable") mockListPersonalLogs.mockRejectedValue(new Error("Unavailable"));
+      else mockListPersonalLogs.mockResolvedValue(
+        kind === "empty" ? [] : [{ growId: "grow-2", notes: "FOREIGN_NOTE" }]
+      );
+      const screen = render(<AiScreen />);
+      await screen.findByText("Context Loaded");
+      const question = "Please show me my latest journal entry about the next task.";
+      fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), question);
+      fireEvent.press(screen.getByLabelText("Send"));
+      const reply = await screen.findByText(/API fallback:/);
+      expect(reply.props.children).toMatch(/couldn't find a Journal entry for this grow in the loaded records/);
+      expect(reply.props.children).not.toMatch(/FOREIGN_NOTE|Next open task|Inspect lowers|No journal entries are recorded/);
+      expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe(question);
+      expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each([
+    ["Journal-only", "What is my latest journal entry?", "Canopy check", "Inspect lowers"],
+    ["task-only", "What is my next task?", "Inspect lowers", "Canopy check"],
+    ["task-first", "What is my next task about the latest journal entry?", "Inspect lowers", "Canopy check"]
+  ])("preserves the %s local reply on Assistant failure", async (_name, question, expected, excluded) => {
+    mockSearchParams = { growId: "grow-1" };
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    fireEvent.changeText(screen.getByLabelText("Ask GrowPath AI"), question);
+    fireEvent.press(screen.getByLabelText("Send"));
+    const reply = await screen.findByText(/API fallback:/);
+    expect(reply.props.children).toContain(expected);
+    expect(reply.props.children).not.toContain(excluded);
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+  });
+
   it("photo failure recovery also retains a failed text draft while labeling its local fallback", async () => {
     const screen = render(<AiScreen />);
     await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());

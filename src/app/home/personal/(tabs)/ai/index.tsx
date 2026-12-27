@@ -448,13 +448,35 @@ function nextOpenTask(tasks: any[]) {
     )[0];
 }
 
-function buildContextReply(text: string, context: ContextData | null) {
+function requestsJournal(text: string) {
+  const request = text.trim().replace(/^(?:(?:please|(?:can|could|would) you)\s+)+/i, "");
+  const journalLead = /^(?:(?:what|which) (?:is|are|was|were)|show|find|list|open|read|retrieve|summarize)(?: me)?\s+/i;
+  const journalSubject = /^(?:(?:my|our|the)\s+)?(?:(?:latest|most recent|recent|last|grow|watering|next)\s+){0,4}(?:journal(?: entr(?:y|ies))?|logs?)\b/i;
+  return journalLead.test(request) && journalSubject.test(request.replace(journalLead, ""));
+}
+
+function buildContextReply(text: string, context: ContextData | null, personalGrowId: string | null) {
   const lower = text.toLowerCase();
   if (!context) {
     return "I am still loading your grows, journal entries, and tasks. Try again in a moment, or use: vpd 78f 60.";
   }
 
   if (lower.includes("task") || lower.includes("todo") || lower.includes("next")) {
+    if (personalGrowId !== null && requestsJournal(text)) {
+      // The local cache may contain several grows. Only use positively linked entries.
+      const log = personalGrowId && latestLog(
+        context.logs.filter((row) => row?.growId === personalGrowId)
+      );
+      if (!log) {
+        return "I couldn't find a Journal entry for this grow in the loaded records. Check your Journal.";
+      }
+      const linkCaveat = /\b(?:about|for|related to|linked to)\b[^.!?]*\b(?:tasks?|to-?dos?)\b/i.test(text)
+        ? " I cannot verify that this entry is linked to that task."
+        : "";
+      const title = log.title || log.type || "Untitled entry";
+      const date = formatReferenceDate({ type: "log", title, timestamp: log.date || log.createdAt });
+      return `Latest journal entry loaded for this grow: ${title} on ${date}. ${log.notes || "Open the journal to review details."}${linkCaveat}`;
+    }
     const task = nextOpenTask(context.tasks);
     if (!task) {
       return `You have no open personal grow tasks. Across this account I see ${context.growCount} grows and ${context.logCount} journal entries.`;
@@ -1338,7 +1360,7 @@ function AiWorkspace({
           role: "assistant",
           text: hadEvidence
             ? `Photo request failed: ${err?.message || "Unable to reach assistant endpoint."}\n\nYour question and selected photos are kept on this screen. No automatic retry was sent. ${creditOutcome}`
-            : `${buildContextReply(text, context)}\n\nAPI fallback: ${err?.message || "Unable to reach assistant endpoint."}\n\nYour question is kept on this screen. No automatic retry was sent. ${creditOutcome}`
+            : `${buildContextReply(text, context, workspaceType === "personal" ? selectedGrowId : null)}\n\nAPI fallback: ${err?.message || "Unable to reach assistant endpoint."}\n\nYour question is kept on this screen. No automatic retry was sent. ${creditOutcome}`
         }
       ]);
     } finally {

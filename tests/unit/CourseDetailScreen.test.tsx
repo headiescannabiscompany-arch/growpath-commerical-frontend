@@ -1150,6 +1150,63 @@ describe("CourseDetailScreen learner player", () => {
     expectNoLearnerMutations();
   });
 
+  it.each([true, false])(
+    "withholds access on conflicting course replies when payment says enrolled=%s",
+    async (fromPayment) => {
+      mockGetCourse.mockResolvedValue(publishedCourse({
+        access: "paid", priceCents: 100, _viewerHasAccess: true
+      }));
+      mockGetCoursePaymentStatus.mockResolvedValue({
+        paymentStatus: "paid", recordId: "507f191e810c19729de86001",
+        enrolled: fromPayment, isEnrolled: fromPayment
+      });
+      mockGetEnrollmentStatus.mockResolvedValue({
+        enrolled: !fromPayment, enrollment: fromPayment ? null : { status: "active" }
+      });
+      const screen = render(<CourseDetailScreen route={{ params: { id: publicCourseId } }} />);
+      await screen.findByText("Enrollment: not confirmed", {}, { timeout: 15000 });
+      expect(screen.getByText("Payment: unconfirmed")).toBeTruthy();
+      expect(screen.queryByText("Enrolled")).toBeNull();
+      expect(screen.queryByLabelText("Open lesson Build the mix")).toBeNull();
+      expect(screen.queryByText("Worksheet")).toBeNull();
+      await act(async () => { fireEvent.press(screen.getByText("Refresh Status")); });
+      expect(mockGetCoursePaymentStatus).toHaveBeenCalledTimes(2);
+      expect(mockGetCourse).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/Payment confirmed|Course access confirmed/)).toBeNull();
+      expect(screen.getByText(/Course access is unconfirmed/)).toBeTruthy();
+      expect(screen.queryByLabelText("Open lesson Build the mix")).toBeNull();
+      expect(screen.queryByText("Start Checkout")).toBeNull();
+      expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+    }
+  );
+
+  it("withdraws a stale lesson on conflict and rereads it after one valid payment reply", async () => {
+    const full = publishedCourse({ access: "paid", priceCents: 100, _viewerHasAccess: true });
+    mockGetCourse.mockResolvedValue(full);
+    mockGetCoursePaymentStatus.mockResolvedValue({
+      paymentStatus: "paid", recordId: "507f191e810c19729de86001",
+      enrolled: true, isEnrolled: true
+    });
+    mockGetEnrollmentStatus.mockResolvedValueOnce({ enrolled: true })
+      .mockResolvedValueOnce({ enrolled: false, enrollment: null })
+      .mockRejectedValueOnce(new Error("Enrollment unavailable"));
+    const screen = render(<CourseDetailScreen route={{ params: { id: publicCourseId } }} />);
+    fireEvent.press(await screen.findByLabelText("Open lesson Build the mix"));
+    await screen.findByText("Mix it.");
+    fireEvent.press(screen.getByText("Refresh Status"));
+    await screen.findByText(/Course access is unconfirmed/);
+    expect(screen.queryByText("Mix it.")).toBeNull();
+    expect(screen.queryByText("Enrolled")).toBeNull();
+    expect(screen.queryByText("Start Checkout")).toBeNull();
+    expect(screen.queryByLabelText("Open lesson Build the mix")).toBeNull();
+    mockGetCourse.mockResolvedValueOnce({ ...full, lessons: [{ title: "Fresh lesson", order: 0 }] });
+    fireEvent.press(screen.getByText("Refresh Status"));
+    await screen.findByText(/Payment confirmed/);
+    expect(screen.getByLabelText("Open lesson Fresh lesson")).toBeTruthy();
+    expect(mockGetCourse).toHaveBeenCalledTimes(2);
+    expect(mockStartCourseCheckout).not.toHaveBeenCalled();
+  });
+
   it("keeps unpaid lessons locked and hides refund or payment-issue forms", async () => {
     mockGetCourse.mockResolvedValue({
       id: "course-paid",
