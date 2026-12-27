@@ -19,6 +19,11 @@ import {
   type IntegrationGrowSpace,
   type IntegrationProvider
 } from "@/api/integrations";
+import {
+  readingChoices,
+  readFirstStoredPoint,
+  type ReadingChoice
+} from "@/api/firstIntegrationReading";
 import { useAuth } from "@/auth/AuthContext";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
@@ -83,6 +88,11 @@ export default function GrowIntegrationBuildPanel({
       ? "The request could not be verified. Refresh the saved records before trying again."
       : errorMessage(error);
   }
+  const [firstReading, setFirstReading] = useState<{
+    sourceId: string;
+    connectionId: string;
+    point?: { timestamp: string; values: string[] };
+  } | null>(null);
   const [status, setStatus] = useState("");
   const [selectedProviderId, setSelectedProviderId] = useState("");
   const selectedProviderRef = useRef(selectedProviderId);
@@ -164,6 +174,7 @@ export default function GrowIntegrationBuildPanel({
       readLockRef.current = read;
       readyContextRef.current = null;
       actionGenerationRef.current += 1;
+      setFirstReading(null);
       setReadState("loading");
       setReadError("");
       setConfirmed(false);
@@ -276,6 +287,10 @@ export default function GrowIntegrationBuildPanel({
   );
   const recordsReady = canRead && hasSnapshot && readState === "ready";
   const hasAdapter = !setupProvider || selectedProvider?.contractStatus === "implemented";
+  const readingOptions = mode === "facility" && facilityId && setupProvider &&
+    selectedProvider?.id === setupProvider && hasAdapter && recordsReady && canConfigure
+      ? visibleConnections.flatMap(row => readingChoices(row, visibleSpaces, facilityId, targetRef))
+      : [];
   const controlsDisabled = busy || !canConfigure || !recordsReady;
   const canAct = () =>
     isCurrent() &&
@@ -288,6 +303,7 @@ export default function GrowIntegrationBuildPanel({
   const beginOperation = () => {
     if (!canAct()) return null;
     const operation = {};
+    setFirstReading(null);
     operationRef.current = operation;
     actionGenerationRef.current += 1;
     setBusy(true);
@@ -515,6 +531,20 @@ export default function GrowIntegrationBuildPanel({
       } else {
         setStatus(requestMessage(error));
       }
+    } finally {
+      finishOperation(operation);
+    }
+  }
+
+  async function viewReading(choice: ReadingChoice) {
+    const operation = beginOperation();
+    if (!operation) return;
+    const current = () => isOperationCurrent(operation);
+    try {
+      const point = await readFirstStoredPoint(choice, current);
+      if (current()) setFirstReading({ connectionId: choice.connectionId, sourceId: choice.sourceId, point });
+    } catch {
+      if (current()) setFirstReading({ connectionId: choice.connectionId, sourceId: choice.sourceId });
     } finally {
       finishOperation(operation);
     }
@@ -794,6 +824,55 @@ export default function GrowIntegrationBuildPanel({
           </Text>
         ) : null}
       </View>
+
+      {readingOptions.length ? (
+        <View style={styles.section}>
+          <Text accessibilityRole="header" aria-level={2} style={styles.subtitle}>
+            Check saved readings
+          </Text>
+          <Text style={styles.body}>
+            View the first saved reading in the last successful import window for a device.
+            This reads saved data without contacting the provider. Compare the time and
+            values with the provider. Check missing units there before using the data.
+          </Text>
+          {readingOptions.map(choice => {
+            const result = firstReading?.sourceId === choice.sourceId &&
+              firstReading.connectionId === choice.connectionId ? firstReading : null;
+            return (
+              <View key={choice.connectionId + "/" + choice.sourceId} style={styles.mappingRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: controlsDisabled }}
+                  disabled={controlsDisabled}
+                  onPress={() => void viewReading(choice)}
+                  style={[styles.secondaryButton, controlsDisabled && styles.disabled]}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    View first saved reading for {choice.label}
+                  </Text>
+                </Pressable>
+                {result ? (
+                  <View accessibilityLiveRegion="polite" style={styles.mappingRow}>
+                    {result.point ? (
+                      <>
+                        <Text style={styles.spaceName}>{result.point.timestamp}</Text>
+                        {result.point.values.map(value => (
+                          <Text key={value} style={styles.body}>{value}</Text>
+                        ))}
+                      </>
+                    ) : (
+                      <Text style={styles.body}>
+                        Could not verify a saved reading for this device and time window.
+                        Refresh integrations and check the selected grow.
+                      </Text>
+                    )}
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
 
       {hasSnapshot && mappings.length ? (
         <View style={styles.section}>

@@ -38,6 +38,7 @@ describe("public Updates page", () => {
     expect(entry?.summary).toContain("On December 27, the Facility Integrations page added separate read-only setup choices for UbiBot and METER / ZENTRA alongside Pulse. Saving a TrolMaster key alone does not confirm device access. Check the device, grow and reading time before relying on imported data.");
     expect(entry?.summary).toContain("On the website, review how devices map to rooms and zones in your selected grow.");
     expect(entry?.summary).toContain("If the mapping changes or no longer matches that grow, you must review it again before creating or updating grow spaces.");
+    expect(entry?.summary).toContain("In Facility Integrations, owners and managers can check the first saved reading from the latest successful Pulse, UbiBot or ZENTRA import for the selected grow. Compare the time and values with your device. Check any missing units with the provider.");
   });
 
   it.each(["personal-more", undefined, "https://example.invalid"])(
