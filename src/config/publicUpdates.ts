@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "website-personal-task-reminders",
+        title: "Set an inbox reminder for a Personal task",
+        date: "December 27, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, choose a local time for an optional reminder on a Personal task in an active grow. With task reminders enabled, it appears in Notification Center. To cancel a pending reminder, choose Edit reminder, then Cancel reminder."
+      },
+      {
         id: "website-facility-course-inbox-access",
         title: "Keep Personal notifications visible when Facility access expires",
         date: "December 27, 2026",
