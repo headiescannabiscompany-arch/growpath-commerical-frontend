@@ -375,7 +375,8 @@ export const PUBLIC_UPDATE_SECTIONS = [
         dateLabel: "Released",
         summary:
           "Home highlights Personal growers with Start here. Facility pages distinguish read-only Pulse telemetry, AC Infinity history imports and Bluelab CSV imports, and explain the provider setup and runtime verification needed for ZENTRA and UbiBot. " +
-          "On December 27, the Facility Integrations page added separate read-only setup choices for UbiBot and METER / ZENTRA alongside Pulse. TrolMaster can store a key only. Check the device, grow and reading time before relying on imported data."
+          "On December 27, the Facility Integrations page added separate read-only setup choices for UbiBot and METER / ZENTRA alongside Pulse. TrolMaster can store a key only. Check the device, grow and reading time before relying on imported data. " +
+          "On the website, review how devices map to rooms and zones in your selected grow. If the mapping changes or no longer matches that grow, you must review it again before creating or updating grow spaces."
       },
       {
         id: "mobile-grow-tools-and-run-comparison",
