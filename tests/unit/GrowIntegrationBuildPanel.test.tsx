@@ -181,6 +181,93 @@ describe("GrowIntegrationBuildPanel", () => {
     });
   });
 
+  const offered = {
+    id: "ubibot", name: "UbiBot", contractStatus: "implemented",
+    readOnly: true, permissionLevel: "read_only"
+  };
+
+  const scoped = { ...connectedPulse, provider: "ubibot", label: "Own monitor",
+    workspaceType: "facility", facilityId: "facility-1", permissionLevel: "read_only", readOnly: true };
+
+  it("limits provider actions to the selected Facility and mapped grow", async () => {
+    mockListProviders.mockResolvedValue([offered]);
+    mockListConnections.mockResolvedValue([scoped,
+      { ...scoped, id: "2", label: "Foreign", facilityId: "facility-2" },
+      { ...scoped, id: "3", label: "Other", provider: "zentra" }]);
+    mockListSpaces.mockResolvedValue([{ ...builtSpace, growId: "other", provider: "ubibot" }]);
+    render(<GrowIntegrationBuildPanel {...integrationProps} setupProvider="ubibot" />);
+    await screen.findByLabelText("Discover devices from Own monitor");
+    expect(screen.queryByText("Foreign")).toBeNull();
+    expect(screen.queryByText("Other")).toBeNull();
+    expect(screen.queryByLabelText(/Import the last/)).toBeNull();
+    expect(mockTestConnection).not.toHaveBeenCalled();
+  });
+
+  it("rejects a mismatched save before testing and keeps provider errors private", async () => {
+    mockListProviders.mockResolvedValue([offered]);
+    mockCreateConnection.mockResolvedValueOnce({ ...scoped, provider: "pulse" })
+      .mockRejectedValueOnce(new Error("private-provider-message"));
+    render(<GrowIntegrationBuildPanel {...integrationProps} setupProvider="ubibot" />);
+    for (const count of [1, 2]) {
+      fireEvent.changeText(await screen.findByLabelText("UbiBot API key or token"), "example");
+      fireEvent.press(screen.getByText("Save and test connection"));
+      await waitFor(() => expect(mockCreateConnection).toHaveBeenCalledTimes(count));
+      await screen.findByText(/The request could not be verified/);
+      expect(screen.queryByText(/private-provider-message/)).toBeNull();
+      expect(mockTestConnection).not.toHaveBeenCalled();
+    }
+  });
+
+  it("drops the previous key and locks an old save handler when switching providers", async () => {
+    mockListProviders.mockResolvedValue([offered, { ...offered, id: "zentra", name: "ZENTRA" }]);
+    const page = render(<GrowIntegrationBuildPanel {...integrationProps} setupProvider="ubibot" />);
+    const input = await page.findByLabelText("UbiBot API key or token");
+    fireEvent.changeText(input, "fixture-value");
+    const saved = pressHandler(page.getByText("Save and test connection"));
+    page.rerender(<GrowIntegrationBuildPanel {...integrationProps} setupProvider="zentra" />);
+    expect((await page.findByLabelText("ZENTRA API key or token")).props.value).toBe("");
+    expect(page.queryByLabelText("UbiBot API key or token")).toBeNull();
+    act(() => { saved(); });
+    expect(mockCreateConnection).not.toHaveBeenCalled();
+    expect(mockTestConnection).not.toHaveBeenCalled();
+    expect(mockFetchStructure).not.toHaveBeenCalled();
+  });
+
+  it.each(["missing", "duplicate", "pending", "writable"])(
+    "withholds the key form for a %s provider without falling back to Pulse", async (kind) => {
+      const pulse = { ...offered, name: "Pulse", id: "pulse" };
+      const rows = kind === "missing" ? [] : kind === "duplicate" ? [offered, offered] :
+        kind === "pending" ? [{ ...offered, contractStatus: "access_required", credentialRequired: true }] :
+          [{ ...offered, readOnly: false }];
+      mockListProviders.mockResolvedValue([pulse, ...rows]);
+      render(<GrowIntegrationBuildPanel {...integrationProps} setupProvider="ubibot" />);
+      await screen.findByText(/Setup is unavailable for the selected provider/);
+      expect(screen.queryByLabelText(/API key or token/)).toBeNull();
+      expect(mockCreateConnection).not.toHaveBeenCalled();
+      expect(mockTestConnection).not.toHaveBeenCalled();
+    }
+  );
+
+  it("distinguishes key storage from a TrolMaster device test", async () => {
+    mockListProviders.mockResolvedValue([{ ...offered, id: "trolmaster", name: "TrolMaster",
+      credentialRequired: true, contractStatus: "access_required" }]);
+    const stored = { ...connectedPulse, label: "TrolMaster", provider: "trolmaster",
+      workspaceType: "facility", facilityId: "facility-1", readOnly: true,
+      permissionLevel: "read_only", status: "configured" };
+    mockListConnections.mockResolvedValue([stored]);
+    mockListSpaces.mockResolvedValue([{ ...builtSpace, provider: "trolmaster", growId: "grow-1" }]);
+    mockCreateConnection.mockResolvedValue(stored);
+    render(<GrowIntegrationBuildPanel {...integrationProps} setupProvider="trolmaster" />);
+    fireEvent.changeText(await screen.findByLabelText("TrolMaster API key or token"), "fixture");
+    fireEvent.press(screen.getByText("Save key only"));
+    await screen.findByText(/TrolMaster key saved/);
+    expect(screen.getByText(/trolmaster · configured/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Discover devices from/)).toBeNull();
+    expect(screen.queryByLabelText(/Import the last/)).toBeNull();
+    expect(mockTestConnection).not.toHaveBeenCalled();
+    expect(mockFetchStructure).not.toHaveBeenCalled();
+  });
+
   it("lets each configurable workspace save and test a customer provider key", async () => {
     mockTestConnection.mockResolvedValue({
       id: "connection-zentra",

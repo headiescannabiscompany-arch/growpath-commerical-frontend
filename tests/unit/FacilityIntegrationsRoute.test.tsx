@@ -249,9 +249,44 @@ describe("FacilityIntegrationsRoute", () => {
     expect(screen.getByText("Key storage only · API access required")).toBeTruthy();
     expect(screen.getByText(/after its read-only adapter is implemented/)).toBeTruthy();
     expect(screen.getByText("Available · review required")).toBeTruthy();
-    expect(screen.queryByText("UbiBot")).toBeNull();
-    expect(screen.queryByText("ZENTRA Cloud")).toBeNull();
+    expect(screen.getByText("UbiBot")).toBeTruthy();
+    expect(screen.getByText("METER / ZENTRA")).toBeTruthy();
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
+  });
+
+  it.each(["ubibot", "zentra"] as const)(
+    "opens the chosen %s setup only after grow selection and locks it while busy",
+    async (id) => {
+      const page = render(<FacilityIntegrationsRoute />);
+      const provider = page.getByLabelText("Select " + id + " integration");
+      fireEvent.press(provider);
+      await page.findByText("Flower Cycle 12");
+      expect(mockBuildPanel).not.toHaveBeenCalled();
+      expect(page.getByText(/Saving a key or testing access/)).toBeTruthy();
+      fireEvent.press(page.getByLabelText("Use Flower Cycle 12 for Facility integrations"));
+      const props = mockBuildPanel.mock.calls.at(-1)[0];
+      expect(props).toMatchObject({
+        setupProvider: id, targetRef: "grow-1", facilityId: "facility-1", canConfigure: true
+      });
+      act(() => props.onBusyChange(true));
+      expect(page.getByLabelText("Select pulse integration")).toBeDisabled();
+      expect(page.getByLabelText("Select trolmaster integration")).toBeDisabled();
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(mockApiRequest).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("keeps planned probes separate from active setup for a viewer", async () => {
+    mockFacilityRole = "VIEWER";
+    const page = render(<FacilityIntegrationsRoute />);
+    fireEvent.press(page.getByLabelText("Select ubibot integration"));
+    expect(page.getByText(/Only Facility owners and managers/)).toBeTruthy();
+    expect(page.getByText(/Bluelab .* Grodan GroSens probe imports/)).toBeTruthy();
+    expect(page.getByText(/Growlink requires customer API access/)).toBeTruthy();
+    await page.findByText("Flower Cycle 12");
+    fireEvent.press(page.getByLabelText("Use Flower Cycle 12 for Facility integrations"));
+    expect(mockBuildPanel.mock.calls.at(-1)[0].canConfigure).toBe(false);
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("never uses a Facility id as the grow target and requires an explicit grow", async () => {

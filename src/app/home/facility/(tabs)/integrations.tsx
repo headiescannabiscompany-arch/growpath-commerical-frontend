@@ -21,7 +21,15 @@ import { useEntitlements } from "@/entitlements";
 import { useFacility } from "@/state/useFacility";
 import { useFacilityRecordScope } from "@/features/facility/useFacilityRecordRead";
 
-const PLANNED = ["Growlink", "AROYA", "SensorPush", "Aranet", "HOBOlink", "Monnit"];
+const SETUP_OPTIONS = [
+  ["pulse", "Pulse", "Read-only setup available"],
+  ["ubibot", "UbiBot", "Read-only setup · account key"],
+  ["zentra", "METER / ZENTRA", "Read-only setup · API token"],
+  ["trolmaster", "TrolMaster", "Key storage only · API access required"]
+] as const;
+type SetupProvider = (typeof SETUP_OPTIONS)[number][0];
+
+const PLANNED = ["AROYA", "SensorPush", "Aranet", "HOBOlink", "Monnit"];
 
 function growRows(response: any) {
   if (response?.success === false || response?.ok === false)
@@ -77,7 +85,7 @@ function FacilityIntegrationsContent() {
     selectedFacilityId || entitlements.selectedFacilityId || entitlements.facilityId || ""
   );
   const canConfigure = role === "OWNER" || role === "MANAGER";
-  const [selected, setSelected] = useState<"pulse" | "trolmaster">("pulse");
+  const [selected, setSelected] = useState<SetupProvider>("pulse");
   const [grows, setGrows] = useState<any[]>([]);
   const [selectedGrowId, setSelectedGrowId] = useState("");
   const [loadingGrows, setLoadingGrows] = useState(!!facilityId);
@@ -165,12 +173,13 @@ function FacilityIntegrationsContent() {
         </View>
 
         <View style={styles.choiceRow}>
-          {(["pulse", "trolmaster"] as const).map((provider) => (
+          {SETUP_OPTIONS.map(([provider, name, detail]) => (
             <Pressable
               key={provider}
               accessibilityRole="button"
               accessibilityLabel={`Select ${provider} integration`}
-              accessibilityState={{ selected: selected === provider }}
+              accessibilityState={{ selected: selected === provider, disabled: panelBusy }}
+              disabled={panelBusy}
               onPress={() => setSelected(provider)}
               style={[
                 styles.providerChoice,
@@ -178,12 +187,10 @@ function FacilityIntegrationsContent() {
               ]}
             >
               <Text style={styles.providerChoiceTitle}>
-                {provider === "pulse" ? "Pulse" : "TrolMaster"}
+                {name}
               </Text>
               <Text style={styles.providerChoiceText}>
-                {provider === "pulse"
-                  ? "Read-only setup available"
-                  : "Key storage only · API access required"}
+                {detail}
               </Text>
             </Pressable>
           ))}
@@ -213,6 +220,21 @@ function FacilityIntegrationsContent() {
                 facility data.
               </Text>
             ) : null}
+          </View>
+        ) : selected === "ubibot" || selected === "zentra" ? (
+          <View style={styles.card}>
+            <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
+              {selected === "ubibot" ? "UbiBot account key" : "METER / ZENTRA API token"}
+            </Text>
+            <Text style={styles.body}>
+              {canConfigure
+                ? "Choose the destination grow below. Check the provider before entering a key or token."
+                : "Only Facility owners and managers can set up this provider."}
+            </Text>
+            <Text style={styles.body}>
+              Saving a key or testing access does not confirm readings. Review the device,
+              grow and timestamp before relying on imported history.
+            </Text>
           </View>
         ) : (
           <View style={styles.card}>
@@ -346,7 +368,8 @@ function FacilityIntegrationsContent() {
               Destination: {selectedGrow ? growName(selectedGrow) : "Selected grow"}
             </Text>
             <GrowIntegrationBuildPanel
-              key={selectedGrowId}
+              key={JSON.stringify([selectedGrowId, selected])}
+              setupProvider={selected}
               mode="facility"
               targetRef={selectedGrowId}
               facilityId={facilityId}
@@ -425,6 +448,20 @@ function FacilityIntegrationsContent() {
             layouts when possible and still lets you map unknown controller exports
             manually. PDF reports can be retained as source evidence once reviewed
             extraction is enabled.
+          </Text>
+        </View>
+
+        <View style={styles.card}>
+          <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
+            Growlink, Bluelab and Grodan
+          </Text>
+          <Text style={styles.body}>
+            Growlink requires customer API access. Controller discovery and a 24-hour
+            history check are still pending for this Facility setup.
+          </Text>
+          <Text style={styles.body}>
+            Bluelab / Edenic and Grodan GroSens probe imports are still in testing.
+            The general CSV importer above is for temperature and humidity.
           </Text>
         </View>
 

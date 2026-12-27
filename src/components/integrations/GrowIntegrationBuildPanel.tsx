@@ -29,8 +29,26 @@ function errorMessage(error: any) {
   );
 }
 
+function availableSetup(rows: IntegrationProvider[], selected?: string) {
+  if (!selected) {
+    return rows.filter(
+      (row) => row.contractStatus === "implemented" || row.credentialRequired
+    );
+  }
+  // Never substitute another provider when a selected service is unavailable.
+  const matches = rows.filter((row) => row.id === selected);
+  if (matches.length !== 1) return [];
+  const [row] = matches;
+  if (row.readOnly !== true || row.permissionLevel !== "read_only") return [];
+  if (selected === "trolmaster") {
+    return row.contractStatus === "access_required" && row.credentialRequired ? matches : [];
+  }
+  return row.contractStatus === "implemented" ? matches : [];
+}
+
 export default function GrowIntegrationBuildPanel({
   mode,
+  setupProvider,
   targetRef,
   facilityId,
   canConfigure = true,
@@ -38,6 +56,7 @@ export default function GrowIntegrationBuildPanel({
   unavailableReason
 }: {
   mode: WorkspaceMode;
+  setupProvider?: "pulse" | "trolmaster" | "ubibot" | "zentra";
   targetRef: string;
   facilityId?: string;
   canConfigure?: boolean;
@@ -56,6 +75,11 @@ export default function GrowIntegrationBuildPanel({
   const [mappings, setMappings] = useState<IntegrationDeviceMapping[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusyState] = useState(false);
+  function requestMessage(error: unknown) {
+    return setupProvider
+      ? "The request could not be verified. Refresh the saved records before trying again."
+      : errorMessage(error);
+  }
   const [status, setStatus] = useState("");
   const [selectedProviderId, setSelectedProviderId] = useState("");
   const selectedProviderRef = useRef(selectedProviderId);
@@ -67,6 +91,7 @@ export default function GrowIntegrationBuildPanel({
   const context = useMemo(
     () => ({
       mode,
+      setupProvider,
       targetRef,
       facilityId,
       canConfigure,
@@ -77,6 +102,7 @@ export default function GrowIntegrationBuildPanel({
     }),
     [
       mode,
+      setupProvider,
       targetRef,
       facilityId,
       canConfigure,
@@ -166,10 +192,7 @@ export default function GrowIntegrationBuildPanel({
           setConnectionId("");
           setMappings([]);
         }
-        const connectable = providerRows.filter(
-          (provider) =>
-            provider.contractStatus === "implemented" || provider.credentialRequired
-        );
+        const connectable = availableSetup(providerRows, setupProvider);
         const nextProviderId = connectable.some(
           (provider) => provider.id === selectedProviderRef.current
         )
@@ -182,7 +205,7 @@ export default function GrowIntegrationBuildPanel({
         setReadState("ready");
       } catch (error) {
         if (!readIsCurrent()) return;
-        setReadError(errorMessage(error));
+        setReadError(requestMessage(error));
         setReadState("error");
       } finally {
         if (readIsCurrent()) {
@@ -191,7 +214,7 @@ export default function GrowIntegrationBuildPanel({
         }
       }
     },
-    [canRead, context, isCurrent, targetRef, workspaceScope]
+    [canRead, context, isCurrent, setupProvider, targetRef, workspaceScope]
   );
 
   useEffect(() => {
@@ -226,15 +249,28 @@ export default function GrowIntegrationBuildPanel({
   }, [load]);
 
   const hasSnapshot = snapshotContext === context;
-  const visibleConnections = hasSnapshot ? connections : [];
-  const visibleSpaces = hasSnapshot ? spaces : [];
-  const connectableProviders = (hasSnapshot ? providers : []).filter(
-    (provider) => provider.contractStatus === "implemented" || provider.credentialRequired
-  );
+  const matchesSetup = (row: IntegrationConnection) =>
+    !setupProvider ||
+    (row?.provider === setupProvider &&
+      row.workspaceType === "facility" &&
+      !!facilityId && row.facilityId === facilityId &&
+      row.readOnly === true && row.permissionLevel === "read_only" &&
+      typeof row.id === "string" && !!row.id.trim());
+  const visibleConnections = hasSnapshot ? connections.filter(matchesSetup) : [];
+  const visibleSpaces = hasSnapshot
+    ? spaces.filter((space) =>
+        !setupProvider ||
+        (space.provider === setupProvider && space.growId === targetRef &&
+          space.permissionLevel === "read_only" &&
+          visibleConnections.some((row) => row.id === space.connectionId))
+      )
+    : [];
+  const connectableProviders = availableSetup(hasSnapshot ? providers : [], setupProvider);
   const selectedProvider = connectableProviders.find(
     (provider) => provider.id === selectedProviderId
   );
   const recordsReady = canRead && hasSnapshot && readState === "ready";
+  const hasAdapter = !setupProvider || selectedProvider?.contractStatus === "implemented";
   const controlsDisabled = busy || !canConfigure || !recordsReady;
   const canAct = () =>
     isCurrent() &&
@@ -274,6 +310,10 @@ export default function GrowIntegrationBuildPanel({
         config: mode === "facility" && facilityId ? { facilityId } : undefined
       });
       if (!isOperationCurrent(operation)) return;
+      if (!matchesSetup(connection)) {
+        setCredential("");
+        throw new Error("The saved connection could not be verified.");
+      }
       saved = true;
       setCredential("");
       setConnections((rows) => [
@@ -283,14 +323,14 @@ export default function GrowIntegrationBuildPanel({
       if (selectedProvider.contractStatus === "implemented") {
         const tested = await testIntegrationConnection(connection.id);
         if (!isOperationCurrent(operation)) return;
-        if (tested.id !== connection.id)
+        if (!matchesSetup(tested) || tested.id !== connection.id)
           throw new Error(
             "Connection test returned an unavailable record. Retry to verify the saved connection."
           );
         setConnections((rows) => [tested, ...rows.filter((row) => row.id !== tested.id)]);
         setStatus(
           tested.status === "connected"
-            ? `${selectedProvider.name} connected. Discover its devices below, then review every space mapping before creating anything.`
+            ? `${selectedProvider.name} access test returned successfully. Confirm devices and dated readings separately.`
             : `${selectedProvider.name} key saved securely, but the connection test did not confirm a connected state. Review its status before discovering devices.`
         );
       } else {
@@ -306,8 +346,8 @@ export default function GrowIntegrationBuildPanel({
       if (!isOperationCurrent(operation)) return;
       setStatus(
         saved
-          ? `Key saved securely, but connection verification failed. ${errorMessage(error)}`
-          : errorMessage(error)
+          ? `Key saved securely, but connection verification failed. ${requestMessage(error)}`
+          : requestMessage(error)
       );
       await load(operation);
     } finally {
@@ -316,7 +356,7 @@ export default function GrowIntegrationBuildPanel({
   }
 
   async function discover(connection: IntegrationConnection) {
-    if (!visibleConnections.some((row) => row.id === connection.id)) return;
+    if (!hasAdapter || !visibleConnections.some((row) => row.id === connection.id)) return;
     const operation = beginOperation();
     if (!operation) return;
     setStatus(`Testing ${connection.label} and discovering its devices...`);
@@ -326,7 +366,7 @@ export default function GrowIntegrationBuildPanel({
     try {
       const tested = await testIntegrationConnection(connection.id);
       if (!isOperationCurrent(operation)) return;
-      if (tested.id !== connection.id)
+      if (!matchesSetup(tested) || tested.id !== connection.id)
         throw new Error(
           "Connection test returned an unavailable record. Retry to verify the saved connection."
         );
@@ -348,7 +388,7 @@ export default function GrowIntegrationBuildPanel({
       );
     } catch (error) {
       if (!isOperationCurrent(operation)) return;
-      setStatus(errorMessage(error));
+      setStatus(requestMessage(error));
     } finally {
       finishOperation(operation);
     }
@@ -388,7 +428,7 @@ export default function GrowIntegrationBuildPanel({
       );
     } catch (error) {
       if (!isOperationCurrent(operation)) return;
-      setStatus(errorMessage(error));
+      setStatus(requestMessage(error));
     } finally {
       finishOperation(operation);
     }
@@ -418,7 +458,7 @@ export default function GrowIntegrationBuildPanel({
       await load(operation);
     } catch (error) {
       if (!isOperationCurrent(operation)) return;
-      setStatus(errorMessage(error));
+      setStatus(requestMessage(error));
     } finally {
       finishOperation(operation);
     }
@@ -427,6 +467,7 @@ export default function GrowIntegrationBuildPanel({
   async function importHistory(connection: IntegrationConnection, days: number) {
     if (
       !visibleConnections.some((row) => row.id === connection.id) ||
+      !hasAdapter ||
       !visibleSpaces.some((space) => space.connectionId === connection.id)
     )
       return;
@@ -453,7 +494,7 @@ export default function GrowIntegrationBuildPanel({
       await load(operation);
     } catch (error) {
       if (!isOperationCurrent(operation)) return;
-      setStatus(errorMessage(error));
+      setStatus(requestMessage(error));
     } finally {
       finishOperation(operation);
     }
@@ -521,6 +562,11 @@ export default function GrowIntegrationBuildPanel({
         </View>
       ) : null}
 
+      {setupProvider && canConfigure && recordsReady && !selectedProvider ? (
+        <Text accessibilityRole="alert" style={styles.body}>
+          Setup is unavailable for the selected provider. Refresh to check availability.
+        </Text>
+      ) : null}
       {canConfigure && targetRef && workspaceScopeReady && connectableProviders.length ? (
         <View style={styles.section}>
           <Text style={styles.subtitle}>Add a controller or monitor</Text>
@@ -583,7 +629,11 @@ export default function GrowIntegrationBuildPanel({
                 (controlsDisabled || !credential.trim()) && styles.disabled
               ]}
             >
-              <Text style={styles.primaryButtonText}>Save and test connection</Text>
+              <Text style={styles.primaryButtonText}>
+                {selectedProvider?.contractStatus === "implemented"
+                  ? "Save and test connection"
+                  : "Save key only"}
+              </Text>
             </Pressable>
             {selectedProvider?.requestUrl ? (
               <Pressable
@@ -600,7 +650,7 @@ export default function GrowIntegrationBuildPanel({
 
       {visibleSpaces.length ? (
         <View style={styles.section}>
-          <Text style={styles.subtitle}>Connected grow spaces</Text>
+          <Text style={styles.subtitle}>{setupProvider ? "Mapped grow spaces" : "Connected grow spaces"}</Text>
           {visibleSpaces.map((space) => (
             <View key={space.id} style={styles.spaceRow}>
               <Text style={styles.spaceName}>
@@ -624,9 +674,12 @@ export default function GrowIntegrationBuildPanel({
               <View style={styles.connectionCopy}>
                 <Text style={styles.spaceName}>{connection.label}</Text>
                 <Text style={styles.body}>
-                  {connection.provider} · {connection.status} · read only
+                  {connection.provider} · {connection.status === "connected"
+                    ? "saved connection"
+                    : connection.status} · read only
                 </Text>
               </View>
+              {hasAdapter ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Discover devices from ${connection.label}`}
@@ -637,7 +690,8 @@ export default function GrowIntegrationBuildPanel({
               >
                 <Text style={styles.secondaryButtonText}>Discover devices</Text>
               </Pressable>
-              {visibleSpaces.some((space) => space.connectionId === connection.id) ? (
+              ) : null}
+              {hasAdapter && visibleSpaces.some((space) => space.connectionId === connection.id) ? (
                 <View style={styles.historyActions}>
                   {[7, 30, 90].map((days) => (
                     <Pressable

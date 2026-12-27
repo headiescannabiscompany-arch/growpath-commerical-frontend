@@ -32,6 +32,12 @@ jest.mock("expo-router", () => ({
 }));
 
 describe("public Updates page", () => {
+  it("distinguishes Facility setup from a verified sensor reading", () => {
+    const entry = PUBLIC_UPDATE_SECTIONS.flatMap((section) => [...section.entries])
+      .find((item) => item.id === "website-grower-start-and-facility-hardware");
+    expect(entry?.summary).toContain("On December 27, the Facility Integrations page added separate read-only setup choices for UbiBot and METER / ZENTRA alongside Pulse. TrolMaster can store a key only. Check the device, grow and reading time before relying on imported data.");
+  });
+
   it.each(["personal-more", undefined, "https://example.invalid"])(
     "only overrides ordinary Back for the Personal More source (%s)",
     (from) => {
