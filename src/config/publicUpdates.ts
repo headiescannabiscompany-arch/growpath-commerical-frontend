@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 26, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 27, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "website-facility-course-inbox-access",
+        title: "Keep Personal notifications visible when Facility access expires",
+        date: "December 27, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, when your access to a Facility workspace expires, Notification Center skips refreshing that workspace’s course events and keeps your Personal notifications visible."
+      },
       {
         id: "website-personal-timeline-pdf-download",
         title: "See the saved Journal date in a Personal Timeline PDF",
