@@ -9,6 +9,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     emptyMessage: "No published releases yet.",
     entries: [
       {
+        id: "website-personal-timeline-pdf-download",
+        title: "See the saved Journal date in a Personal Timeline PDF",
+        date: "December 26, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, your Personal Timeline PDF download waits for the complete file. If you saved a Journal entry with just a date, the PDF shows the day you chose alongside the local date and time. You can see both even when the local time falls on the previous day."
+      },
+      {
         id: "website-journal-text-queue",
         title: "Queue a text entry in Personal Journal",
         date: "December 26, 2026",
@@ -1009,11 +1017,11 @@ export const PUBLIC_UPDATE_SECTIONS = [
       },
       {
         id: "timeline-improvements",
-        title: "Journal dates and sharing from a phone",
+        title: "Other date issues and sharing from a phone",
         date: "December 16, 2026",
         dateLabel: "Progress reviewed",
         summary:
-          "We’re checking other reported date mismatches, how PDFs show a saved Journal date and how sharing works on phones. These checks are separate from the released calendar-date and layout fixes in HTML downloads."
+          "We’re checking other reported date mismatches and how sharing works on phones. These checks are separate from the released fixes for HTML and PDF downloads on the website."
       },
       {
         id: "final-web-acceptance",
