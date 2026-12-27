@@ -32,6 +32,12 @@ jest.mock("expo-router", () => ({
 }));
 
 describe("public Updates page", () => {
+  it("describes the Personal Growlink and Pulse setup safeguards as in testing", () => {
+    const entry = PUBLIC_UPDATE_SECTIONS.flatMap((section) => [...section.entries])
+      .find((item) => item.id === "website-grower-start-and-facility-hardware");
+    expect(entry?.summary).toContain("In testing on the website, Personal growers need to choose a grow in Data Integrations before they can preview Growlink controllers or create a read-only Growlink source. In Dew Point Guard, choose Telemetry Source to see the Pulse API key field. Create Pulse Source is disabled when no device is selected.");
+  });
+
   it("distinguishes Facility setup from a verified sensor reading", () => {
     const entry = PUBLIC_UPDATE_SECTIONS.flatMap((section) => [...section.entries])
       .find((item) => item.id === "website-grower-start-and-facility-hardware");
