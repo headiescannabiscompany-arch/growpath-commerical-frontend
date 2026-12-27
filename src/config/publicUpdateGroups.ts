@@ -258,9 +258,10 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "Facility tools and mobile app review",
     status: "progress",
     scope: "Facility records, exports and checks across roles on Android and iPhone.",
-    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection. Facility Plants on the website supports saving and clearing an external label while keeping the GrowPath tag. Website Soil Mix calculations show ingredient amounts and can be reopened from Saved Runs. The Maryland pilot lets eligible primary Facilities prepare five plant CSV formats for manual review. On the website, eligible owners and managers can open four of those forms directly from a plant.",
+    live: "Nutrient Mix Builder on the website supports pound-based dry batches, ingredient weights and approximate kitchen measures, with rounding comparisons, copied recipes and saved-calculation review. Grow-interest choices expose their checked state and support Space-key selection. Facility Plants on the website supports saving and clearing an external label while keeping the GrowPath tag. Website Soil Mix calculations show ingredient amounts and can be reopened from Saved Runs. The Maryland pilot lets eligible primary Facilities prepare five plant CSV formats for manual review. On the website, eligible owners and managers can open four of those forms directly from a plant. People with permission to edit Facility compliance records can save and reopen waste records on the website.",
     next: "Finish product work first, including more Facility records and manual file exports. Licensed Maryland testers can help verify the five pilot formats. Check sharing and sign-in on Android and iPhone. The website review is complete for the agreed features. Mobile app-store releases follow final acceptance.",
     entryIds: [
+      "website-facility-waste-records",
       "website-facility-plant-move-review",
       "website-maryland-csv-pilot",
       "website-schedule-refresh-workspace",

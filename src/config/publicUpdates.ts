@@ -33,6 +33,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
           "On the website, open an active plant in Personal Grows to record Manicure / partial harvest, Whole-plant harvest or Plant destruction. Manicure records material removed while the plant keeps growing. Whole-plant harvest and destruction end the plant’s active lifecycle after you confirm. Choose View history on the plant to see earlier activities, including any weights and notes you saved. Ordinary Journal entries remain separate."
       },
       {
+        id: "website-facility-waste-records",
+        title: "Save and reopen Facility waste records",
+        date: "December 26, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, open Compliance in your Facility and choose New waste record. Enter wet and dry weights in grams, then choose Save waste record. Use Edit record to reopen it. You need permission to write compliance records. Saving a waste record does not send a report to Metrc."
+      },
+      {
         id: "website-personal-local-task-dates",
         title: "Keep new Personal tasks on the day you choose",
         date: "December 26, 2026",
@@ -981,7 +989,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 21, 2026",
         dateLabel: "Development reviewed",
         summary:
-          "We’re testing additional manual CSV downloads and editable waste records. These changes are not released. Dated movement records remain planned. The five Maryland pilot formats need licensee testing and do not provide direct external-system submission."
+          "We’re testing additional manual CSV downloads. These changes are not released. Dated movement records remain planned. The five Maryland pilot formats need licensee testing and do not provide direct external-system submission."
       },
       {
         id: "offline-journal-drafts",
