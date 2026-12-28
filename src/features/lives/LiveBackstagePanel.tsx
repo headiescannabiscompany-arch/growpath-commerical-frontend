@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useAppTheme } from "@/theme/appTheme";
+import { GuestDeviceStepError, GuestDeviceStartNotSentError, GuestJoinNotSentError, OpenQueueNotSentError } from "./liveBackstageDeviceController";
 
 // R11 local preparation. No app route, network transport or device acquisition.
 // An authenticated adapter must supply server views and enforce media isolation.
@@ -13,6 +14,7 @@ export type BackstageGuest = {
   connection: "unconfirmed" | "off" | "private_preview" | "on_air";
   producerPreviewConsent?: boolean;
   previewOperator?: "producer";
+  canAdmit?: boolean;
   talkbackListening?: boolean;
   hostSpeaking?: boolean;
 };
@@ -111,9 +113,31 @@ export function LiveBackstagePanel({
     setError("");
     try {
       await onCommand({ ...command, expectedRevision: view.revision });
-    } catch {
+    } catch (failure) {
       if (currentScope.current === scope && sequence === operation.current) {
+        if (failure instanceof OpenQueueNotSentError) {
+          setError("Open Queue stopped before it was sent. Check the guest connection and try again.");
+          return;
+        }
+        if (failure instanceof GuestDeviceStartNotSentError) {
+          setError("The guest connection expired before the device could start. Refresh the connection and try again.");
+          return;
+        }
+        if (failure instanceof GuestJoinNotSentError) {
+          setError("The guest connection expired before your request was sent. Refresh the connection and try again.");
+          return;
+        }
         setUncertainRevision(view.revision);
+        if (failure instanceof GuestDeviceStepError) {
+          const step = failure.step === "device" ? "Device access" :
+            failure.step === "access" ? "The guest access check before registration" : "The device command";
+          setError(step + " was not confirmed. Your local devices are stopped. Reload this guest session before trying again.");
+          return;
+        }
+        if (command.action === "join") {
+          setError("Your request to join was not confirmed. Check this guest session before trying again.");
+          return;
+        }
         setError("The action was not confirmed. Reload the guest studio before trying again. Your media state may still be changing; close your camera or microphone in your device controls if needed.");
       }
     } finally {
@@ -123,6 +147,7 @@ export function LiveBackstagePanel({
       }
     }
   };
+  const stageFull = view.guests.filter((guest) => guest.position === "stage").length >= view.stageLimit - 1;
   const disabled = busy || !connectionReady || view.closed || uncertainRevision !== null;
   const button = (label: string, command: Omit<BackstageCommand, "expectedRevision">, blocked = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label}
@@ -179,7 +204,8 @@ export function LiveBackstagePanel({
         <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{connectionLabel(guest)}</Text>
         {["waiting", "preview", "stage"].includes(guest.position) && <View style={styles.actions}>
           {guest.position === "waiting" && button(`Preview ${guest.displayName}`, { action: "preview", targetId: guest.userId })}
-          {guest.position === "preview" && button(`Bring ${guest.displayName} on stage`, { action: "admit", targetId: guest.userId }, view.guests.filter((g) => g.position === "stage").length >= view.stageLimit - 1)}
+          {guest.position === "preview" && button(`Bring ${guest.displayName} on stage`, { action: "admit", targetId: guest.userId },
+            stageFull || (view.role === "producer" && (guest.previewOperator !== "producer" || guest.canAdmit !== true)))}
           {guest.position !== "waiting" && button(`Return ${guest.displayName} backstage`, { action: "backstage", targetId: guest.userId })}
           {button(`Mute ${guest.displayName}`, { action: "mute", targetId: guest.userId })}
           {button(`Remove ${guest.displayName} for this session`, { action: "remove", targetId: guest.userId })}
