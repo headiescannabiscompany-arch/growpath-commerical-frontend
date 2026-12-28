@@ -23,7 +23,7 @@ describe("telemetry Growlink API", () => {
 
   test("verifies Growlink credentials through the telemetry API", async () => {
     mockApiRequest.mockResolvedValueOnce({
-      data: { tokenType: "bearer", expiresIn: 3600 }
+      ok: true, data: { verified: true, tokenType: "bearer", expiresIn: 3600 }
     });
 
     await expect(
@@ -32,10 +32,12 @@ describe("telemetry Growlink API", () => {
         userName: "grower@example.com",
         password: "secret"
       })
-    ).resolves.toEqual({ ok: true, tokenType: "bearer", expiresIn: 3600 });
+    ).resolves.toEqual({ ok: true, verified: true, tokenType: "bearer", expiresIn: 3600 });
 
     expect(mockApiRequest).toHaveBeenCalledWith(TELEMETRY_ROUTES.GROWLINK_VERIFY, {
       method: "POST",
+      expectedStatus: 200,
+      retries: 0,
       body: {
         workspaceType: "personal",
         userName: "grower@example.com",

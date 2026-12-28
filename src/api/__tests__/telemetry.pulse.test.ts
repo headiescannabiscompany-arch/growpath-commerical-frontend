@@ -13,7 +13,7 @@ describe("telemetry Pulse credential API", () => {
   });
 
   test("verifies a key in the canonical Personal workspace", async () => {
-    mockApiRequest.mockResolvedValueOnce({ data: { verified: true } });
+    mockApiRequest.mockResolvedValueOnce({ ok: true, data: { verified: true } });
 
     await expect(
       verifyPulseApiKey({ workspaceType: "personal", apiKey: "pulse-secret" })
@@ -21,6 +21,8 @@ describe("telemetry Pulse credential API", () => {
 
     expect(mockApiRequest).toHaveBeenCalledWith(TELEMETRY_ROUTES.PULSE_VERIFY, {
       method: "POST",
+      expectedStatus: 200,
+      retries: 0,
       body: { workspaceType: "personal", apiKey: "pulse-secret" }
     });
   });

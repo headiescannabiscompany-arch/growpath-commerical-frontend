@@ -316,15 +316,30 @@ export async function getImportedTelemetryToolContext(
   return unwrapData(response)?.context;
 }
 
+function verifiedCredentials(response: unknown) {
+  if (!response || typeof response !== "object" || !("ok" in response) ||
+      response.ok !== true || !("data" in response)) {
+    throw new Error("Provider verification was not confirmed.");
+  }
+  const data = response.data;
+  if (!data || typeof data !== "object" || Array.isArray(data) ||
+      !("verified" in data) || data.verified !== true ||
+      ("ok" in data && data.ok !== true)) {
+    throw new Error("Provider verification was not confirmed.");
+  }
+  return { ...data, ok: true };
+}
+
 export async function verifyPulseApiKey(
   input: TelemetryCredentialWorkspaceScope & { apiKey: string }
 ): Promise<PulseVerifyResult> {
-  const res = await apiRequest(TELEMETRY_ROUTES.PULSE_VERIFY, {
+  const res = await apiRequest<unknown>(TELEMETRY_ROUTES.PULSE_VERIFY, {
     method: "POST",
+    expectedStatus: 200,
+    retries: 0,
     body: input
   });
-  const data = unwrapData(res);
-  return { ok: true, ...(data ?? {}) };
+  return verifiedCredentials(res);
 }
 
 export async function listPulseDevices(
@@ -365,12 +380,13 @@ export async function verifyGrowlinkCredentials(
     password: string;
   }
 ): Promise<GrowlinkVerifyResult> {
-  const res = await apiRequest(TELEMETRY_ROUTES.GROWLINK_VERIFY, {
+  const res = await apiRequest<unknown>(TELEMETRY_ROUTES.GROWLINK_VERIFY, {
     method: "POST",
+    expectedStatus: 200,
+    retries: 0,
     body: input
   });
-  const data = unwrapData(res);
-  return { ok: true, ...(data ?? {}) };
+  return verifiedCredentials(res);
 }
 
 export async function listGrowlinkControllers(

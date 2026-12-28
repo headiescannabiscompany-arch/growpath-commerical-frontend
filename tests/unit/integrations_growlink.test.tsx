@@ -4,6 +4,12 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import DataIntegrationsScreen, { growlinkPreview } from "@/app/home/personal/(tabs)/tools/integrations";
 
+let mockSourceSession = "first";
+jest.mock("@/auth/AuthContext", () => ({
+  ...jest.requireActual("@/auth/AuthContext"),
+  useOptionalAuth: () => ({ user: { id: "fixture" }, token: mockSourceSession })
+}));
+
 let mockSearchParams: { growId?: string } = { growId: "grow-1" };
 
 jest.mock("expo-router", () => ({
@@ -59,6 +65,7 @@ jest.mock("@/api/telemetry", () => ({
 describe("Data Integrations Growlink flow", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    mockSourceSession = "first";
     jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     mockSearchParams = { growId: "grow-1" };
 
@@ -75,6 +82,7 @@ describe("Data Integrations Growlink flow", () => {
       {
         id: "source-existing",
         growId: "grow-1",
+        workspaceType: "personal", targetType: "grow", targetRef: "grow-1",
         type: "growlink",
         name: "Growlink Existing",
         timezone: "America/Denver",
@@ -95,6 +103,7 @@ describe("Data Integrations Growlink flow", () => {
     mockCreateTelemetrySource.mockResolvedValue({
       id: "source-new",
       growId: "grow-1",
+      workspaceType: "personal", targetType: "grow", targetRef: "grow-1",
       type: "growlink",
       name: "Growlink Flower A",
       timezone: "America/Denver",
@@ -465,5 +474,160 @@ describe("Data Integrations Growlink flow", () => {
         targetRef: "grow-1"
       })
     );
+  });
+
+  function savedPress(button: ReturnType<typeof render>["root"]) {
+    let node: typeof button | null = button;
+    while (node && typeof node.props.onPress !== "function") node = node.parent;
+    if (!node || node.props.disabled) throw new Error("Missing enabled button");
+    return node.props.onPress as () => Promise<unknown>;
+  }
+
+  async function startPendingPress(button: Parameters<typeof savedPress>[0]) {
+    const action = savedPress(button);
+    let completion: unknown;
+    await act(async () => { completion = action(); });
+    return { completion };
+  }
+
+  function sourceFor(id: string) {
+    return {
+      id: "source-" + id, name: "Source " + id, type: "growlink", isActive: true,
+      workspaceType: "personal", growId: id, targetType: "grow", targetRef: id,
+      facilityId: null, deletedAt: null, config: { growlink: { controllerId: "mock-" + id } }
+    };
+  }
+
+  function selectTwoGrows() {
+    mockListWorkspaceGrows.mockResolvedValue([
+      { id: "grow-1", name: "North" }, { id: "grow-2", name: "South" }
+    ]);
+    mockListTelemetrySources.mockImplementation(async (id: string) => [sourceFor(id)]);
+  }
+
+  it("keeps the new grow source after the previous list returns late", async () => {
+    selectTwoGrows();
+    let resolve!: (rows: unknown[]) => void;
+    mockListTelemetrySources.mockImplementationOnce(() =>
+      new Promise<unknown[]>((done) => { resolve = done; }));
+    const page = await render(<DataIntegrationsScreen />);
+    await waitFor(() => expect(mockListTelemetrySources).toHaveBeenCalledTimes(1));
+    await fireEvent.press(page.getByText("South"));
+    expect(await page.findByText("Source grow-2")).toBeTruthy();
+    await act(async () => { resolve([sourceFor("grow-1")]); });
+    expect(page.queryByText("Source grow-1")).toBeNull();
+    await fireEvent.press(page.getByText("Pull history"));
+    expect(mockPullGrowlinkHistoricalWindow).toHaveBeenCalledTimes(1);
+    expect(mockPullGrowlinkHistoricalWindow.mock.calls[0][0]).toBe("source-grow-2");
+  });
+
+  it("rejects saved Growlink pull handlers even after returning to the first grow", async () => {
+    selectTwoGrows();
+    const page = await render(<DataIntegrationsScreen />);
+    await page.findByText("Source grow-1");
+    const current = savedPress(page.getByText("Pull now"));
+    const history = savedPress(page.getByText("Pull history"));
+    if (!current || !history) throw new Error("Expected both pull actions.");
+    await fireEvent.press(page.getByText("South"));
+    await page.findByText("Source grow-2");
+    await act(async () => { await current(); await history(); });
+    await fireEvent.press(page.getByText("North"));
+    await page.findByText("Source grow-1");
+    await act(async () => { await history(); });
+    expect(mockPullGrowlinkHistoricalWindow).not.toHaveBeenCalled();
+    expect(mockPullGrowlinkCurrentReadings).not.toHaveBeenCalled();
+    await fireEvent.press(page.getByText("Pull now"));
+    expect(mockPullGrowlinkCurrentReadings).toHaveBeenCalledWith("source-grow-1");
+  });
+
+  it("withholds Growlink rows from another grow or workspace while keeping the verified row", async () => {
+    const valid = sourceFor("grow-1");
+    mockListTelemetrySources.mockResolvedValueOnce([
+      sourceFor("grow-2"),
+      { ...valid, id: "wrong-target", targetRef: "grow-2" },
+      { ...valid, id: "wrong-id", growId: "grow-2" },
+      { ...valid, id: "wrong-facility", facilityId: "foreign" },
+      { ...valid, id: "wrong-mode", workspaceType: "commercial" },
+      { ...valid, id: "inactive", isActive: false }, valid
+    ]);
+    const page = await render(<DataIntegrationsScreen />);
+    await page.findByText("Source grow-1");
+    expect(page.queryByText("Source grow-2")).toBeNull();
+    expect(page.getAllByText("Pull history")).toHaveLength(1);
+    await fireEvent.press(page.getByText("Pull now"));
+    expect(mockPullGrowlinkCurrentReadings).toHaveBeenCalledWith("source-grow-1");
+  });
+
+  it("never offers a pull after a Growlink create returns another grow", async () => {
+    mockListTelemetrySources.mockResolvedValue([]);
+    mockCreateTelemetrySource.mockResolvedValueOnce(sourceFor("grow-2"));
+    const page = await openGrowlinkForm();
+    await act(async () => { await fireEvent.press(page.getByText("Verify + preview controllers")); });
+    await page.findByText("Flower A");
+    await act(async () => { await fireEvent.press(page.getByText("Create read-only source")); });
+    expect(Alert.alert).toHaveBeenCalledWith("Create Growlink source failed", expect.any(String));
+    expect(page.queryByText("Source grow-2")).toBeNull();
+    expect(page.queryByText("Pull history")).toBeNull();
+    expect(mockCreateTelemetrySource).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards a previous session source reply even when the grow ID is unchanged", async () => {
+    let resolve!: (rows: unknown[]) => void;
+    mockListTelemetrySources.mockImplementationOnce(() =>
+      new Promise<unknown[]>((done) => { resolve = done; }));
+    const page = await render(<DataIntegrationsScreen />);
+    await waitFor(() => expect(mockListTelemetrySources).toHaveBeenCalledTimes(1));
+    mockSourceSession = "second";
+    await page.rerender(<DataIntegrationsScreen />);
+    await page.findByText("Growlink Existing");
+    await act(async () => { resolve([sourceFor("grow-1")]); });
+    expect(page.queryByText("Source grow-1")).toBeNull();
+    await fireEvent.press(page.getByText("Pull now"));
+    expect(mockPullGrowlinkCurrentReadings).toHaveBeenCalledWith("source-existing");
+  });
+
+  it("ignores a late Growlink history success when the user changes grows", async () => {
+    selectTwoGrows();
+    let complete!: (value: unknown) => void;
+    mockPullGrowlinkHistoricalWindow.mockImplementationOnce(() =>
+      new Promise((done) => { complete = done; }));
+    const page = await render(<DataIntegrationsScreen />);
+    const pending = await startPendingPress(await page.findByText("Pull history"));
+    expect(mockPullGrowlinkHistoricalWindow).toHaveBeenCalledTimes(1);
+    await fireEvent.press(page.getByText("South"));
+    await page.findByText("Source grow-2");
+    await act(async () => {
+      complete({ sourceId: "source-grow-1", pulled: 1, ingested: 1, updated: 0 });
+      await pending.completion;
+    });
+    expect(Alert.alert).not.toHaveBeenCalledWith("Growlink history pull complete", expect.anything());
+    await fireEvent.press(page.getByText("Pull now"));
+    expect(mockPullGrowlinkCurrentReadings).toHaveBeenCalledWith("source-grow-2");
+  });
+
+  it("stops Growlink discovery on missing or unverified API data", async () => {
+    const api = jest.requireActual<typeof import("@/api/apiRequest")>("@/api/apiRequest");
+    const request = jest.spyOn(api, "apiRequest");
+    try {
+      const real = jest.requireActual<typeof import("@/api/telemetry")>("@/api/telemetry");
+      mockVerifyGrowlinkCredentials.mockImplementation(real.verifyGrowlinkCredentials);
+      const page = await openGrowlinkForm();
+      for (const response of [undefined, { ok: true, data: { verified: false } }]) {
+        request.mockImplementation(async (url) => {
+          if (url === "/api/telemetry/growlink/verify") return response;
+          return undefined;
+        });
+        await act(async () => { await fireEvent.press(page.getByText("Verify + preview controllers")); });
+        expect(mockListGrowlinkControllers).not.toHaveBeenCalled();
+      }
+      const verifications = request.mock.calls.filter(([url]) => url === "/api/telemetry/growlink/verify");
+      expect(verifications).toHaveLength(2);
+      for (const [, options] of verifications) {
+        expect(options).toEqual(expect.objectContaining({ method: "POST", expectedStatus: 200, retries: 0 }));
+      }
+      expect(mockCreateTelemetrySource).not.toHaveBeenCalled();
+    } finally {
+      request.mockRestore();
+    }
   });
 });

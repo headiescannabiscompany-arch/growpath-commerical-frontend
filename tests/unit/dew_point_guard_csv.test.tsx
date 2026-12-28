@@ -963,6 +963,32 @@ describe("Dew Point Guard CSV flow", () => {
       expect(screen.getByTestId("dpg-create-pulse-source")).toBeDisabled();
     });
 
+    it("stops Pulse discovery on missing or unverified API data", async () => {
+      const api = jest.requireActual<typeof import("@/api/apiRequest")>("@/api/apiRequest");
+      const request = jest.spyOn(api, "apiRequest");
+      try {
+        const real = jest.requireActual<typeof import("@/api/telemetry")>("@/api/telemetry");
+        mockVerifyPulseApiKey.mockImplementation(real.verifyPulseApiKey);
+        const { screen, verify } = await setup();
+        for (const response of [undefined, { ok: true, data: { verified: false } }]) {
+          request.mockImplementation(async (url) => {
+            if (url === "/api/telemetry/pulse/verify") return response;
+            return undefined;
+          });
+          await act(async () => { await verify(); });
+          expect(mockListPulseDevices).not.toHaveBeenCalled();
+          expect(screen.getByTestId("dpg-create-pulse-source")).toBeDisabled();
+        }
+        const verifications = request.mock.calls.filter(([url]) => url === "/api/telemetry/pulse/verify");
+        expect(verifications).toHaveLength(2);
+        for (const [, options] of verifications) {
+          expect(options).toEqual(expect.objectContaining({ method: "POST", expectedStatus: 200, retries: 0 }));
+        }
+      } finally {
+        request.mockRestore();
+      }
+    });
+
     it("does not list devices if Pulse verification returns false", async () => {
       mockVerifyPulseApiKey.mockResolvedValueOnce({ ok: false });
       const { screen, verify } = setup();

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useOptionalAuth } from "@/auth/AuthContext";
 import { Link, useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
@@ -331,6 +332,14 @@ function isValidHistoryWindow(startIso: string, endIso: string) {
   return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs;
 }
 
+function belongsToPersonalGrow(source: TelemetrySource, growId: string) {
+  return !!growId && source.type === "growlink" &&
+    typeof source.id === "string" && !!source.id && source.id === source.id.trim() &&
+    source.isActive === true && !source.deletedAt && !source.facilityId &&
+    source.workspaceType === "personal" && source.targetType === "grow" &&
+    source.growId === growId && source.targetRef === growId;
+}
+
 export type DataIntegrationsWorkspace = "personal" | "commercial";
 
 export default function DataIntegrationsScreen({
@@ -352,6 +361,11 @@ export default function DataIntegrationsScreen({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const requestedGrowId = paramString(params.growId).trim();
+  const auth = useOptionalAuth();
+  const accountId = auth?.user?.id || auth?.user?._id || "";
+  const session = auth?.token;
+  const growScope = useMemo(() => ({}), [accountId, session, requestedGrowId, workspaceType]);
+  const [loadedScope, setLoadedScope] = useState<object | null>(null);
   const [grows, setGrows] = useState<PersonalGrow[]>([]);
   const [growsLoading, setGrowsLoading] = useState(true);
   const [growSelectionError, setGrowSelectionError] = useState("");
@@ -389,6 +403,8 @@ export default function DataIntegrationsScreen({
   const preview = useMemo(() => growlinkPreview(growlinkControllers), [growlinkControllers]);
   const growlinkImportPreview = preview.rooms;
   const accessRevision = React.useRef(0);
+  const sourceRead = React.useRef(0);
+  const activeRows = React.useRef<TelemetrySource[] | null>(null);
   const inFlight = React.useRef(false);
   const [verifiedRevision, setVerifiedRevision] = useState<number | null>(null);
 
@@ -403,24 +419,25 @@ export default function DataIntegrationsScreen({
   React.useLayoutEffect(() => {
     clearDiscovery();
     setGrowlinkPassword("");
-    return () => { accessRevision.current += 1; };
-  }, [growId, workspaceType, requestedGrowId]);
+    setGrowlinkSources([]);
+    setLoadingGrowlinkSources(false);
+    return () => {
+      accessRevision.current += 1;
+      sourceRead.current += 1;
+      activeRows.current = null;
+    };
+  }, [growId, workspaceType, requestedGrowId, accountId, session]);
 
-  const loadGrowlinkSources = useCallback(
-    async (nextGrowId = growId.trim(), showError = true) => {
-      if (!nextGrowId || workspaceType === "commercial") return;
-      setLoadingGrowlinkSources(true);
-      try {
-        const sources = await listTelemetrySources(nextGrowId, { workspaceType });
-        setGrowlinkSources(sources.filter((source) => source.type === "growlink"));
-      } catch (error) {
-        if (showError) Alert.alert("Growlink sources unavailable", message(error));
-      } finally {
-        setLoadingGrowlinkSources(false);
-      }
-    },
-    [growId, workspaceType]
-  );
+  // A saved handler must belong to this exact list, even after A -> B -> A.
+  React.useLayoutEffect(() => {
+    activeRows.current = growlinkSources;
+    return () => { activeRows.current = null; };
+  }, [growlinkSources]);
+
+  function currentSource(source: TelemetrySource) {
+    return workspaceType === "personal" && activeRows.current === growlinkSources &&
+      growlinkSources.includes(source) && belongsToPersonalGrow(source, growId);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -452,6 +469,7 @@ export default function DataIntegrationsScreen({
       .then((rows) => {
         if (!active) return;
         setGrows(rows);
+        setLoadedScope(growScope);
         if (requestedGrowId) {
           const requested = rows.find((grow) => entityId(grow) === requestedGrowId);
           setGrowId(requested ? requestedGrowId : "");
@@ -478,13 +496,25 @@ export default function DataIntegrationsScreen({
     return () => {
       active = false;
     };
-  }, [requestedGrowId, workspaceType]);
+  }, [requestedGrowId, workspaceType, growScope]);
 
   useEffect(() => {
-    if (workspaceType === "personal" && growId.trim()) {
-      void loadGrowlinkSources(growId.trim(), false);
-    }
-  }, [growId, loadGrowlinkSources, workspaceType]);
+    if (workspaceType !== "personal" || !growId || growsLoading || loadedScope !== growScope) return;
+    const read = ++sourceRead.current;
+    setLoadingGrowlinkSources(true);
+    void listTelemetrySources(growId, { workspaceType })
+      .then((sources) => {
+        if (read !== sourceRead.current) return;
+        setGrowlinkSources(sources.filter((row) => belongsToPersonalGrow(row, growId)));
+      })
+      .catch(() => {
+        if (read === sourceRead.current) setGrowlinkStatus("Could not load saved Growlink sources.");
+      })
+      .finally(() => {
+        if (read === sourceRead.current) setLoadingGrowlinkSources(false);
+      });
+    return () => { sourceRead.current += 1; };
+  }, [growId, growsLoading, workspaceType, growScope, loadedScope]);
 
   async function saveConnection() {
     if (!selected) return;
@@ -657,6 +687,11 @@ export default function DataIntegrationsScreen({
         }
       });
       if (revision !== accessRevision.current) return;
+      if (!belongsToPersonalGrow(created, nextGrowId)) {
+        throw new Error("Could not confirm this source for the selected grow. Check saved sources before trying again.");
+      }
+      sourceRead.current += 1;
+      setLoadingGrowlinkSources(false);
       clearDiscovery();
       setGrowlinkSources((rows) => [
         created,
@@ -678,18 +713,24 @@ export default function DataIntegrationsScreen({
   }
 
   async function pullGrowlinkNow(source: TelemetrySource) {
+    if (inFlight.current || !currentSource(source)) return;
+    inFlight.current = true;
     setGrowlinkBusy(true);
     try {
       const result = await pullGrowlinkCurrentReadings(source.id);
+      if (!currentSource(source)) return;
       Alert.alert("Growlink pull complete", `Pulled ${result.pulled} current readings.`);
     } catch (error) {
+      if (!currentSource(source)) return;
       Alert.alert("Growlink pull failed", message(error));
     } finally {
+      inFlight.current = false;
       setGrowlinkBusy(false);
     }
   }
 
   async function pullGrowlinkHistory(source: TelemetrySource) {
+    if (inFlight.current || !currentSource(source)) return;
     const startIso = growlinkHistoryStartIso.trim();
     const endIso = growlinkHistoryEndIso.trim();
     if (!isValidHistoryWindow(startIso, endIso)) {
@@ -699,9 +740,11 @@ export default function DataIntegrationsScreen({
       );
     }
 
+    inFlight.current = true;
     setGrowlinkBusy(true);
     try {
       const result = await pullGrowlinkHistoricalWindow(source.id, startIso, endIso);
+      if (!currentSource(source)) return;
       const saved =
         Number(result.ingested === undefined ? 0 : result.ingested) +
         Number(result.updated || 0);
@@ -710,8 +753,10 @@ export default function DataIntegrationsScreen({
         `Pulled ${result.pulled} readings. Saved ${saved} telemetry points.`
       );
     } catch (error) {
+      if (!currentSource(source)) return;
       Alert.alert("Growlink history pull failed", message(error));
     } finally {
+      inFlight.current = false;
       setGrowlinkBusy(false);
     }
   }
@@ -780,9 +825,11 @@ export default function DataIntegrationsScreen({
                 accessibilityState={{ selected: isSelected }}
                 key={id}
                 onPress={() => {
+                  if (id === growId) return;
+                  activeRows.current = null;
+                  sourceRead.current += 1;
                   setGrowId(id);
                   setGrowSelectionError("");
-                  setGrowlinkSources([]);
                 }}
                 style={[styles.growChoice, isSelected ? styles.growChoiceSelected : null]}
               >
