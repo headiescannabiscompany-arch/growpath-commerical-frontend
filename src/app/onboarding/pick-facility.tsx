@@ -16,13 +16,20 @@ import { useFacilities } from "@/hooks/useFacilities";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
 
+import { useFacilityOnboarding, type FacilityVisit } from "@/hooks/useFacilityOnboarding";
+
 export default function PickFacilityScreen() {
+  const visit = useFacilityOnboarding();
+  return <PickFacilityForm key={visit.id} visit={visit} />;
+}
+
+function PickFacilityForm({ visit }: { visit: FacilityVisit }) {
   const auth = useAuth();
   const { palette } = useAppTheme();
   const styles = createPickFacilityStyles(palette);
   const router = useRouter();
   const facilityStore = useFacility();
-  const facilitiesQuery = useFacilities();
+  const facilitiesQuery = useFacilities(visit);
   const [selectingId, setSelectingId] = useState<string | null>(null);
 
   const facilities = useMemo(() => {
@@ -44,15 +51,18 @@ export default function PickFacilityScreen() {
   const handleSelect = async (id: string, name: string) => {
     try {
       setSelectingId(id);
+      await visit.check();
       await facilityStore.selectFacility({ id, name });
+      if (!visit.current()) return;
       router.replace("/home/facility" as any);
     } catch (err: any) {
+      if (!visit.current()) return;
       Alert.alert(
         "Unable to switch facility",
         String(err?.message || err || "Unknown error")
       );
     } finally {
-      setSelectingId(null);
+      if (visit.current()) setSelectingId(null);
     }
   };
 
@@ -100,7 +110,7 @@ export default function PickFacilityScreen() {
         </View>
       ) : null}
 
-      {!loading && facilities.length > 0 ? (
+      {!loading && !facilitiesQuery.isError && facilities.length > 0 ? (
         <View style={styles.list}>
           {facilities.map((fac: any) => {
             const id = String(fac?.id || fac?._id || "");

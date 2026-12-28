@@ -36,8 +36,9 @@ function normalizeFacilitiesResponse(response: any): Facility[] {
 export async function createFacility(data: {
   name: string;
   businessType?: string;
-}): Promise<Facility> {
+}, token?: string): Promise<Facility> {
   const response = await apiRequest("/api/facilities", {
+    headers: boundHeaders(token),
     method: "POST",
     body: data
   });
@@ -46,7 +47,11 @@ export async function createFacility(data: {
   return facility;
 }
 
-export async function getFacilities(): Promise<Facility[]> {
-  const response = await apiRequest("/api/facilities");
+function boundHeaders(token?: string) {
+  return token ? { Authorization: "Bearer " + token.replace(/^Bearer /, "") } : undefined;
+}
+
+export async function getFacilities(token?: string): Promise<Facility[]> {
+  const response = await apiRequest("/api/facilities", { headers: boundHeaders(token) });
   return normalizeFacilitiesResponse(response);
 }

@@ -17,12 +17,19 @@ import { useCreateFacility } from "@/hooks/useCreateFacility";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
 
+import { useFacilityOnboarding, type FacilityVisit } from "@/hooks/useFacilityOnboarding";
+
 export default function CreateFacilityScreen() {
+  const visit = useFacilityOnboarding();
+  return <CreateFacilityForm key={visit.id} visit={visit} />;
+}
+
+function CreateFacilityForm({ visit }: { visit: FacilityVisit }) {
   const [name, setName] = useState("");
   const [businessType, setBusinessType] = useState("indoor cultivation");
   const [touched, setTouched] = useState(false);
   const [createdName, setCreatedName] = useState("");
-  const createFacility = useCreateFacility();
+  const createFacility = useCreateFacility(visit);
   const router = useRouter();
   const auth = useAuth();
   const entitlements = useEntitlements();
@@ -75,7 +82,7 @@ export default function CreateFacilityScreen() {
   }
 
   const trimmedName = name.trim();
-  const canCreate = trimmedName.length > 1 && !createFacility.isPending;
+  const canCreate = visit.active && trimmedName.length > 1 && !createFacility.isPending;
 
   function handleCreate() {
     setTouched(true);
@@ -84,6 +91,7 @@ export default function CreateFacilityScreen() {
       { name: trimmedName, businessType },
       {
         onSuccess: (facility: any) => {
+          if (!visit.current()) return;
           setCreatedName(String(facility?.name || trimmedName));
           router.replace("/onboarding/first-setup");
         }

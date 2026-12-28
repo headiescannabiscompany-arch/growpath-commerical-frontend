@@ -2,20 +2,24 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFacility } from "../api/facilities";
 import { useFacility } from "../facility/FacilityProvider";
 
-export function useCreateFacility() {
+import type { FacilityVisit } from "./useFacilityOnboarding";
+
+export function useCreateFacility(visit: FacilityVisit) {
   const qc = useQueryClient();
   const facilityStore = useFacility();
   return useMutation({
-    mutationFn: createFacility,
+    mutationFn: async (input: Parameters<typeof createFacility>[0]) => {
+      const token = await visit.check();
+      const result = await createFacility(input, token);
+      await visit.check();
+      return result;
+    },
+    retry: false,
+    gcTime: 0,
     onSuccess: (facility) => {
-      facilityStore.selectFacility?.(facility);
-      qc.setQueryData(["facilities"], (existing: any) => {
-        const rows = Array.isArray(existing) ? existing : [];
-        const current = rows.find((row: any) => row?.id === facility.id) || facility;
-        if (current) return [current];
-        return [facility];
-      });
-      qc.invalidateQueries({ queryKey: ["facilities"] });
+      if (!visit.current()) return;
+      facilityStore.selectFacility(facility);
+      void qc.invalidateQueries({ queryKey: ["facilities"] });
     }
   });
 }
