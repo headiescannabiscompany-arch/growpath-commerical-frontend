@@ -126,7 +126,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 27, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 28, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -1622,7 +1622,15 @@ describe("public Updates page", () => {
     expect(live).toMatch(/Facebook preview was verified live/);
     expect(live).toMatch(/published snapshot/);
     expect(live).not.toMatch(/calendar-date|all platforms|identity verified/i);
-    expect(inReview?.summary).toMatch(/other reported date mismatches/);
+    expect(inReview?.dateLabel).toBe("Progress reviewed");
+    expect(inReview?.date).toBe("December 28, 2026");
+    expect(inReview?.summary).toContain(
+      "On the website, the start date for a new Facility grow defaults to today in your time zone."
+    );
+    expect(inReview?.summary).toContain(
+      "Personal Environment Review uses your local date for the Journal entry and the next day for the all-day task."
+    );
+    expect(inReview?.summary).toContain("We still need to check other reported date mismatches and how sharing works on phones.");
     expect(inReview?.summary).toMatch(/separate from the released/);
   });
 

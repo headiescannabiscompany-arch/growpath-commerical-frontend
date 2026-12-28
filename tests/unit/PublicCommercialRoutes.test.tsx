@@ -339,6 +339,119 @@ describe("public commercial routes", () => {
     });
   });
 
+  describe("exact public trial destination", () => {
+    const slug = "living-soil-labs";
+    const first = "6123456789abcdef01234567";
+    const second = "7123456789abcdef01234567";
+    const reply = (id: string, title = "Selected older concept") => ({
+      storefrontSlug: slug,
+      trial: {
+        id,
+        conceptTitle: title,
+        conceptAssetId: "growpathai-hat-circuit-leaf-midnight-purchase-intent-trial",
+        trialType: "purchase_intent_concept",
+        status: "active",
+        candidatePrice: 34,
+        publicTrial: true,
+        itemForSale: false,
+        saleEnabled: false,
+        inventoryAvailable: 0,
+        responseCreatesOrder: false,
+        checkoutEnabled: false
+      }
+    });
+
+    it("opens only the requested trial without a preview list, login or checkout", async () => {
+      mockRouteParams = { slug, trialId: first };
+      mockUseAuth.mockReturnValue({ isAuthed: false, isHydrating: false, user: null });
+      mockCheckoutView.mockResolvedValue(reply(first));
+      const ui = render(<PublicStorefrontRoute />);
+      expect(await ui.findByText("Selected older concept")).toBeTruthy();
+      expect(ui.getByText("Sign in to answer")).toBeTruthy();
+      expect(mockCheckoutView).toHaveBeenCalledTimes(1);
+      expect(mockCheckoutView).toHaveBeenCalledWith(
+        "/api/commercial/storefront/public/" + slug + "/trials/" + first,
+        expect.objectContaining({
+          method: "GET",
+          auth: false,
+          notifyTokenBalance: false,
+          invalidateOn401: false,
+          retries: 0,
+          cache: "no-store"
+        })
+      );
+      expect(mockFetchPublicStorefront).not.toHaveBeenCalled();
+      expect(mockRecordCommercialAnalyticsEvent).not.toHaveBeenCalled();
+      expect(jest.requireMock("@/api/products").checkoutProduct).not.toHaveBeenCalled();
+    });
+
+    it("ignores the earlier trial reply when the requested trial changes", async () => {
+      let finish!: (value: unknown) => void;
+      mockRouteParams = { slug, trialId: first };
+      mockCheckoutView
+        .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+        .mockResolvedValueOnce(reply(second, "Another concept"));
+      const ui = render(<PublicStorefrontRoute />);
+      mockRouteParams = { slug, trialId: second };
+      ui.rerender(<PublicStorefrontRoute />);
+      expect(await ui.findByText("Another concept")).toBeTruthy();
+      await act(async () => { finish(reply(first)); });
+      expect(ui.queryByText("Selected older concept")).toBeNull();
+      expect(ui.getByText("Another concept")).toBeTruthy();
+      expect(mockFetchPublicStorefront).not.toHaveBeenCalled();
+    });
+
+    it("never substitutes a different, unavailable or nonpublic trial", async () => {
+      const good = reply(first);
+      mockRouteParams = { slug, trialId: first };
+      for (const result of [
+        reply(second),
+        { ...good, storefrontSlug: "another-store" },
+        { ...good, trial: { ...good.trial, publicTrial: false } },
+        { ...good, trial: { ...good.trial, checkoutEnabled: true } },
+        { ...good, trial: { ...good.trial, conceptAssetId: "unknown" } },
+        { ...good, trial: { ...good.trial, status: "archived" } }
+      ]) {
+        mockCheckoutView.mockResolvedValueOnce(result);
+        const ui = render(<PublicStorefrontRoute />);
+        expect(await ui.findByText("This trial is no longer available.")).toBeTruthy();
+        expect(ui.queryByText("Selected older concept")).toBeNull();
+        ui.unmount();
+      }
+      mockCheckoutView.mockRejectedValueOnce({ status: 404 });
+      const page = render(<PublicStorefrontRoute />);
+      expect(await page.findByText("This trial is no longer available.")).toBeTruthy();
+      expect(page.queryByText("Retry trial")).toBeNull();
+      expect(mockFetchPublicStorefront).not.toHaveBeenCalled();
+    });
+
+    it("refuses empty, repeated or malformed trial links before any request", async () => {
+      for (const trialId of ["", "not-an-id", [first, second]]) {
+        mockRouteParams = { slug, trialId: trialId as string };
+        const ui = render(<PublicStorefrontRoute />);
+        expect(await ui.findByText("This trial is no longer available.")).toBeTruthy();
+        ui.unmount();
+      }
+      expect(mockCheckoutView).not.toHaveBeenCalled();
+      expect(mockFetchPublicStorefront).not.toHaveBeenCalled();
+    });
+
+    it("retries a failed read against the same trial only on request", async () => {
+      mockRouteParams = { slug, trialId: first };
+      mockCheckoutView.mockRejectedValueOnce(new Error("private diagnostics"))
+        .mockResolvedValueOnce(reply(first));
+      const ui = render(<PublicStorefrontRoute />);
+      expect(await ui.findByText("Unable to load this trial.")).toBeTruthy();
+      expect(ui.queryByText(/private diagnostics/)).toBeNull();
+      expect(mockCheckoutView).toHaveBeenCalledTimes(1);
+      fireEvent.press(ui.getByText("Retry trial"));
+      expect(await ui.findByText("Selected older concept")).toBeTruthy();
+      expect(mockCheckoutView).toHaveBeenCalledTimes(2);
+      expect(mockCheckoutView.mock.calls[1][0]).toBe(mockCheckoutView.mock.calls[0][0]);
+      expect(mockFetchPublicStorefront).not.toHaveBeenCalled();
+    });
+  });
+
   describe("public store read recovery", () => {
     it("offers a read-only retry and directory return after failure without claiming an empty store", async () => {
       mockFetchPublicStorefront.mockRejectedValueOnce(

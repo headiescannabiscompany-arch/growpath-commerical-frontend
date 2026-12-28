@@ -1,5 +1,5 @@
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -19,70 +19,123 @@ import { radius } from "@/theme/theme";
 import { resolveImageUri } from "@/utils/photoUploads";
 
 const SEARCH_LIMIT = 50;
+const PAGE_CURSOR = /^[A-Za-z0-9_-]{1,512}$/;
 
-// Use the separate public lists: the mixed Discover rail deliberately reserves trial slots.
-export function publicCatalogRows(payload: any): any[] {
-  const data = payload?.data || payload;
-  const lists =
-    Array.isArray(data?.products) || Array.isArray(data?.trials)
-      ? [...(data.products || []), ...(data.trials || [])]
-      : Array.isArray(data?.items)
-        ? data.items
-        : [];
-  const seen = new Set<string>();
-  return lists.filter((row: any) => {
-    const key = `${row.discoveryType || "product"}:${row.id || row._id || ""}`;
-    if ((!row.id && !row._id) || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+type CatalogRow = {
+  id: string;
+  storefrontSlug: string;
+  discoveryType: "product" | "trial";
+  [field: string]: any;
+};
+
+type Catalog = {
+  search: string;
+  items: CatalogRow[];
+  nextCursor: string | null;
+  phase: "loading" | "ready" | "more" | "failed" | "restart";
+};
+
+function firstPage(search: string): Catalog {
+  return { search, items: [], nextCursor: null, phase: "loading" };
+}
+
+// The mixed Discover rail deliberately reserves trial slots. Page the separate lists.
+export function publicCatalogRows(payload: any, previous: CatalogRow[] = []): CatalogRow[] {
+  const seen = new Set(previous.map((item) => item.discoveryType + ":" + item.id));
+  const rows = previous.slice();
+  for (const kind of ["product", "trial"] as const) {
+    const list = kind === "product" ? payload?.products : payload?.trials;
+    if (!Array.isArray(list) || list.length > SEARCH_LIMIT) throw new Error("Invalid catalog page");
+    for (const row of list) {
+      if (row?.discoveryType !== kind || typeof row.id !== "string" ||
+          !/^[a-f0-9]{24}$/.test(row.id) || typeof row.storefrontSlug !== "string" ||
+          !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(row.storefrontSlug)) {
+        throw new Error("Invalid catalog entry");
+      }
+      const key = kind + ":" + row.id;
+      if (!seen.has(key)) {
+        seen.add(key);
+        rows.push(row);
+      }
+    }
+  }
+  return rows;
 }
 
 export default function ProductCatalog() {
   const router = useRouter();
   const params = useLocalSearchParams<{ q?: string }>();
-  const initialQuery = typeof params.q === "string" ? params.q : "";
+  const initialQuery = typeof params.q === "string" ? params.q.trim() : "";
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
   const [query, setQuery] = useState(initialQuery);
-  const [search, setSearch] = useState(initialQuery);
-  const [retry, setRetry] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [items, setItems] = useState<any[]>([]);
-  useEffect(() => {
-    setQuery(initialQuery);
-    setSearch(initialQuery);
-  }, [initialQuery]);
-  useEffect(() => {
-    let current = true;
-    setLoading(true);
-    setError("");
-    discoverPublicProductsAndTrials({
-      q: search.trim() || undefined,
-      limit: SEARCH_LIMIT
-    })
-      .then((result) => {
-        if (current) setItems(publicCatalogRows(result));
-      })
-      .catch(() => {
-        if (current) {
-          setItems([]);
-          setError("Products could not load. Please try again.");
-        }
-      })
-      .finally(() => {
-        if (current) setLoading(false);
+  const [page, setPage] = useState(() => firstPage(initialQuery));
+  const current = useRef<Catalog | null>(null);
+  const cursors = useRef(new Set<string>());
+  const { search, items, nextCursor, phase } = page;
+
+  const load = useCallback(async (term: string, previous?: Catalog) => {
+    const cursor = previous?.nextCursor;
+    const pending: Catalog = previous ? { ...previous, phase: "more" } : firstPage(term);
+    if (!previous) cursors.current.clear();
+    // A request owns exactly one snapshot, even if the user searches A, B, then A again.
+    current.current = pending;
+    setPage(pending);
+    let result: Catalog;
+    try {
+      const response = await discoverPublicProductsAndTrials({
+        q: term || undefined,
+        limit: SEARCH_LIMIT,
+        view: "paged",
+        ...(cursor ? { cursor } : {})
       });
-    return () => {
-      current = false;
-    };
-  }, [search, retry]);
-  const submit = () => {
-    const nextQuery = query.trim();
-    router.setParams({ q: nextQuery });
-    setSearch(nextQuery);
-    setRetry((value) => value + 1);
+      if (current.current !== pending) return;
+      if (response?.success !== true) throw new Error("Incomplete catalog response");
+      const rows = publicCatalogRows(response, pending.items);
+      const next = response.nextCursor;
+      if (next !== null && (typeof next !== "string" || !PAGE_CURSOR.test(next) ||
+          (!response.products.length && !response.trials.length))) {
+        throw new Error("Incomplete catalog cursor");
+      }
+      if (next && cursors.current.has(next)) {
+        result = { ...pending, phase: "restart" };
+      } else {
+        if (next) cursors.current.add(next);
+        result = { ...pending, items: rows, nextCursor: next, phase: "ready" };
+      }
+    } catch (error: any) {
+      if (current.current !== pending) return;
+      const invalidCursor = cursor && (error?.code === "CATALOG_CURSOR_INVALID" ||
+        error?.code === "CATALOG_CURSOR_STALE");
+      result = { ...pending, phase: invalidCursor ? "restart" : "failed" };
+    }
+    current.current = result;
+    setPage(result);
+  }, []);
+
+  useEffect(() => () => { current.current = null; }, []);
+  useEffect(() => {
+    if (current.current?.search !== initialQuery) {
+      setQuery(initialQuery);
+      void load(initialQuery);
+    }
+  }, [initialQuery, load]);
+
+  const submitSearch = (term: string) => {
+    const trimmed = term.trim();
+    setQuery(trimmed);
+    void load(trimmed);
+    router.setParams({ q: trimmed });
+  };
+  const submit = () => submitSearch(query);
+  const more = () => {
+    if (current.current !== page || !nextCursor || phase === "more") return;
+    if (phase === "restart") {
+      setQuery(search);
+      void load(search);
+    } else {
+      void load(search, page);
+    }
   };
   return (
     <AppPage
@@ -119,11 +172,7 @@ export default function ProductCatalog() {
           {query || search ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => {
-                setQuery("");
-                setSearch("");
-                router.setParams({ q: "" });
-              }}
+              onPress={() => submitSearch("")}
               style={styles.button}
             >
               <Text style={styles.link}>Clear search</Text>
@@ -136,18 +185,22 @@ export default function ProductCatalog() {
           </Link>
         </View>
         <Text style={styles.muted}>
-          Search shows up to 50 products and 50 trials. Refine your search or open a store
-          for its complete collection.
+          Search public products and trials by name or store. Choose Load more when
+          there are more matches.
         </Text>
       </AppCard>
-      {loading ? (
+      {phase === "loading" ? (
         <ActivityIndicator accessibilityLabel="Loading products" color={palette.accent} />
-      ) : error ? (
+      ) : phase === "failed" && !nextCursor ? (
         <AppCard>
           <Text accessibilityRole="alert" style={{ color: palette.danger }}>
-            {error}
+            Products could not load. Please try again.
           </Text>
-          <Pressable accessibilityRole="button" onPress={submit} style={styles.button}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => { if (current.current === page) void load(search); }}
+            style={styles.button}
+          >
             <Text style={styles.link}>Retry products</Text>
           </Pressable>
         </AppCard>
@@ -155,17 +208,19 @@ export default function ProductCatalog() {
         <>
           <Text accessibilityLiveRegion="polite" style={styles.muted}>
             {items.length} {items.length === 1 ? "result" : "results"}
+            {nextCursor ? " shown" : ""}
             {search ? ` for “${search}”` : ""}
           </Text>
           {!items.length ? (
             <Text style={styles.muted}>
-              No matching products or trials. Try another product or store name.
+              {search
+                ? "No matching products or trials. Try another product or store name."
+                : "There are no public products or trials to show right now."}
             </Text>
           ) : null}
           <View style={styles.grid}>
             {items.map((item) => {
-              const id = String(item.id || item._id);
-              const slug = String(item.storefrontSlug || item.slug || "");
+              const { id, storefrontSlug: slug } = item;
               const trial = item.discoveryType === "trial";
               const title = String(
                 item.name ||
@@ -174,7 +229,7 @@ export default function ProductCatalog() {
                   (trial ? "Concept trial" : "Product")
               );
               const href = trial
-                ? `/store/${encodeURIComponent(slug)}#product-trials`
+                ? `/store/${encodeURIComponent(slug)}?trialId=${encodeURIComponent(id)}`
                 : `/store/${encodeURIComponent(slug)}/products/${encodeURIComponent(id)}`;
               const uri = resolveImageUri(
                 item.imageUrl || item.coverImageUrl || item.thumbnailUrl || ""
@@ -228,6 +283,34 @@ export default function ProductCatalog() {
               );
             })}
           </View>
+          {nextCursor ? (
+            <View style={styles.paging}>
+              {phase === "failed" || phase === "restart" ? (
+                <Text accessibilityRole="alert" style={{ color: palette.danger }}>
+                  {phase === "restart"
+                    ? "The catalog changed. Start again to see the latest results."
+                    : "More results could not load. Your earlier results are still here."}
+                </Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: phase === "more", busy: phase === "more" }}
+                disabled={phase === "more"}
+                onPress={more}
+                style={styles.button}
+              >
+                <Text style={styles.link}>
+                  {phase === "more"
+                    ? "Loading more…"
+                    : phase === "restart"
+                      ? "Start again"
+                      : phase === "failed"
+                        ? "Retry loading more"
+                        : "Load more"}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
         </>
       )}
     </AppPage>
@@ -257,6 +340,7 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "center"
     },
     link: { color: palette.link, fontWeight: "700" },
+    paging: { alignItems: "center", gap: 8, marginVertical: 16 },
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
     card: {
       flexGrow: 1,

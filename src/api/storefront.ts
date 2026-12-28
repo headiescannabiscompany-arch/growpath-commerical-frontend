@@ -144,11 +144,25 @@ export async function searchPublicStorefronts(
 }
 
 export async function discoverPublicProductsAndTrials(
-  options: { q?: string; limit?: number } = {}
+  options: { q?: string; limit?: number; view?: "paged"; cursor?: string } = {}
 ) {
   const params = new URLSearchParams();
   if (options.q) params.set("q", options.q);
   if (options.limit) params.set("limit", String(options.limit));
+  if (options.view === "paged") {
+    params.set("view", "paged");
+    if (options.cursor) params.set("cursor", options.cursor);
+    return apiRequest(`${STOREFRONT_BASE}/public/discover?${params.toString()}`, {
+      method: "GET",
+      auth: false,
+      expectedStatus: 200,
+      retries: 0,
+      cache: "no-store",
+      timeoutMs: 15000,
+      notifyTokenBalance: false,
+      notifyTransport: false
+    });
+  }
   const query = params.toString();
   return apiRequest(`${STOREFRONT_BASE}/public/discover${query ? `?${query}` : ""}`, {
     method: "GET"

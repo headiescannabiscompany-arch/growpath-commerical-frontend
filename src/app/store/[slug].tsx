@@ -12,6 +12,8 @@ import {
 } from "react-native";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 
+import { apiRequest } from "@/api/apiRequest";
+import { purchaseIntentConceptById } from "@/config/commerceConceptTrials";
 import { checkoutProduct } from "@/api/products";
 import { fetchPublicStorefront } from "@/api/storefront";
 import {
@@ -85,6 +87,120 @@ function campaignHref(campaign: any) {
 }
 
 export default function PublicStorefrontRoute() {
+  const params = useLocalSearchParams();
+  if (Object.prototype.hasOwnProperty.call(params, "trialId")) {
+    const slug = typeof params.slug === "string" ? params.slug : "";
+    const trialId = typeof params.trialId === "string" ? params.trialId : "";
+    return (
+      <PublicTrialDestination
+        key={JSON.stringify([slug, trialId])}
+        slug={slug}
+        trialId={trialId}
+      />
+    );
+  }
+  return <StorefrontOverview />;
+}
+
+function PublicTrialDestination({ slug, trialId }: { slug: string; trialId: string }) {
+  const { palette } = useAppTheme();
+  const styles = useMemo(() => createStyles(palette), [palette]);
+  const [retry, setRetry] = useState(0);
+  const [trial, setTrial] = useState<Record<string, unknown> | null>(null);
+  const [status, setStatus] = useState<"loading" | "missing" | "failed">("loading");
+  useEffect(() => {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !/^[a-f0-9]{24}$/.test(trialId)) {
+      setStatus("missing");
+      return;
+    }
+    let current = true;
+    void apiRequest(
+      `/api/commercial/storefront/public/${encodeURIComponent(slug)}/trials/${trialId}`,
+      {
+        method: "GET",
+        auth: false,
+        retries: 0,
+        timeoutMs: 15000,
+        notifyTokenBalance: false,
+        invalidateOn401: false,
+        cache: "no-store"
+      }
+    ).then(
+      (result) => {
+        if (!current) return;
+        const item = result?.trial;
+        const concept = purchaseIntentConceptById(item?.conceptAssetId);
+        if (
+          result?.storefrontSlug !== slug ||
+          item?.id !== trialId ||
+          item?.trialType !== "purchase_intent_concept" ||
+          item.status !== "active" ||
+          item.publicTrial !== true ||
+          item.itemForSale !== false ||
+          item.saleEnabled !== false ||
+          item.checkoutEnabled !== false ||
+          item.responseCreatesOrder !== false ||
+          item.inventoryAvailable !== 0 ||
+          !Number.isFinite(item.candidatePrice) ||
+          item.candidatePrice <= 0 ||
+          typeof item.conceptTitle !== "string" ||
+          !item.conceptTitle.trim() ||
+          !concept ||
+          concept.id !== item.conceptAssetId ||
+          concept.artworkApprovalStatus !== "owner_approved" ||
+          concept.rightsReviewStatus === "pending"
+        ) {
+          setStatus("missing");
+          return;
+        }
+        setTrial(item);
+      },
+      (error) => {
+        if (current) setStatus(error?.status === 404 ? "missing" : "failed");
+      }
+    );
+    return () => {
+      current = false;
+    };
+  }, [slug, trialId, retry]);
+
+  return (
+    <AppPage routeKey="store-public">
+      {trial ? (
+        <PurchaseIntentTrialCard trial={trial} />
+      ) : status === "loading" ? (
+        <ActivityIndicator accessibilityLabel="Loading trial" color={palette.accent} />
+      ) : (
+        <View style={styles.center}>
+          <Text accessibilityRole="alert" style={styles.error}>
+            {status === "missing"
+              ? "This trial is no longer available."
+              : "Unable to load this trial."}
+          </Text>
+          {status === "failed" && (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.secondaryButton}
+              onPress={() => {
+                setStatus("loading");
+                setRetry((n) => n + 1);
+              }}
+            >
+              <Text style={styles.secondaryButtonText}>Retry trial</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      <Link href="/products" asChild>
+        <Pressable accessibilityRole="link" style={styles.secondaryButton}>
+          <Text style={styles.secondaryButtonText}>Browse products and trials</Text>
+        </Pressable>
+      </Link>
+    </AppPage>
+  );
+}
+
+function StorefrontOverview() {
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
   const params = useLocalSearchParams<{
