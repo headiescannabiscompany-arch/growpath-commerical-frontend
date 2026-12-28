@@ -13,11 +13,13 @@ import {
 
 import { type PersonalPlant } from "@/api/plants";
 import { createCropProfile, listCropProfiles } from "@/api/cropKnowledge";
+import { useAuth } from "@/auth/AuthContext";
 import GrowWorkspaceNav from "@/components/personal/GrowWorkspaceNav";
 import { coerceParam, getRowId } from "@/features/grows/routeUtils";
 import PersonalFeedPlacement from "@/components/feed/PersonalFeedPlacement";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
+import PersonalPlantLifecycleActions from "@/features/personal/plants/PersonalPlantLifecycleActions";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import {
@@ -27,7 +29,7 @@ import {
   type GrowWorkspace
 } from "@/features/grows/workspaceData";
 
-function GrowPlantsContent({ workspace }: { workspace: GrowWorkspace }) {
+function GrowPlantsContent({ workspace, accountId }: { workspace: GrowWorkspace; accountId: string }) {
   const { palette } = useAppTheme();
   const styles = useMemo(() => createGrowPlantsStyles(palette), [palette]);
   const entitlements = useEntitlements();
@@ -71,7 +73,9 @@ function GrowPlantsContent({ workspace }: { workspace: GrowWorkspace }) {
     }
     setLoading(true);
     try {
-      setPlants(await listWorkspacePlants(workspace, growId));
+      setPlants(workspace === "personal"
+        ? await listWorkspacePlants(workspace, growId, { verifyRecords: true })
+        : await listWorkspacePlants(workspace, growId));
     } catch {
       setPlants([]);
       setFeedback("Unable to load plants.");
@@ -537,6 +541,19 @@ function GrowPlantsContent({ workspace }: { workspace: GrowWorkspace }) {
                   </Pressable>
                 </Link>
               </View>
+              {workspace === "personal" && accountId && currentPlantId && plant.growId === growId ? (
+                <PersonalPlantLifecycleActions
+                  accountId={accountId}
+                  growId={growId}
+                  plant={plant}
+                  onVerifiedPlant={(saved) => {
+                    if (saved.growId !== growId || getRowId(saved) !== currentPlantId) return;
+                    setPlants((current) => current.map((row) =>
+                      row.growId === growId && getRowId(row) === currentPlantId ? saved : row
+                    ));
+                  }}
+                />
+              ) : null}
             </View>
           );
         })
@@ -556,6 +573,7 @@ export default function GrowPlantsScreen({
 }: {
   workspace?: GrowWorkspace;
 } = {}) {
+  const { user } = useAuth();
   const { growId: rawGrowId } = useLocalSearchParams<{
     growId?: string | string[];
   }>();
@@ -569,7 +587,11 @@ export default function GrowPlantsScreen({
         growId ? `${basePath}/grows/${encodeURIComponent(growId)}` : `${basePath}/grows`
       }
     >
-      <GrowPlantsContent workspace={workspace} />
+      <GrowPlantsContent
+        key={JSON.stringify([user?.id, workspace, growId])}
+        workspace={workspace}
+        accountId={user?.id || ""}
+      />
     </ScreenBoundary>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { View, Text, StyleSheet, TextInput, Pressable, ScrollView } from "react-native";
+import { Platform, View, Text, StyleSheet, TextInput, Pressable, ScrollView } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { runTool } from "@/ai/toolRegistry";
 import { listPersonalGrows } from "@/api/grows";
@@ -36,6 +36,7 @@ import {
 } from "@/features/sops/standardSopLibrary";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
+import { assistantPlantScope } from "@/features/personal/tools/assistantPlantScope";
 
 export const createAiWorkspaceThemeStyles = (palette: ThemePalette) =>
   StyleSheet.create({
@@ -654,7 +655,29 @@ export default function AiScreen({
   const [evidenceAssets, setEvidenceAssets] = useState<EvidenceAsset[]>([]);
   const [providerLabel, setProviderLabel] = useState("");
 
-  const canSend = useMemo(() => draft.trim().length > 0 && !sending, [draft, sending]);
+  const [pendingGrow, setPendingGrow] = useState("");
+  useEffect(() => { setPendingGrow(""); }, [workspaceType, initialGrowId]);
+
+  function changeGrow(id: string) {
+    if (sending || !id || id === selectedGrowId) return;
+    setPendingGrow("");
+    if (workspaceType === "personal") {
+      setContext(null);
+      setConversationId("");
+      setReferences([]);
+      setProposedWrites([]);
+      setSopRecommendations([]);
+      setActions([]);
+      setWriteFeedback("");
+      setProviderLabel("");
+      setEvidenceAssets([]);
+      setMessages([{ role: "assistant", text: defaultAssistantMessage }]);
+    }
+    setSelectedGrowId(id);
+  }
+  const multilineComposer = Platform.OS === "web" && workspaceType === "personal";
+  const preparingGrow = workspaceType === "personal" && Boolean(selectedGrowId) && !context;
+  const canSend = draft.trim().length > 0 && !sending && !preparingGrow && !pendingGrow;
 
   useEffect(() => {
     setDraft(initialPrompt || facilityPreset?.prompt || "");
@@ -675,6 +698,7 @@ export default function AiScreen({
 
   // Fetch context (grows, logs, tasks) on mount
   useEffect(() => {
+    let current = true;
     async function loadContext() {
       try {
         const facilityScoped = workspaceType === "facility" && activeFacilityId;
@@ -748,6 +772,7 @@ export default function AiScreen({
               ? result.value
               : []
           );
+        if (!current) return;
         const activeGrowId =
           selectedGrowId ||
           String(
@@ -788,6 +813,7 @@ export default function AiScreen({
           }
         }
 
+        if (!current) return;
         setContext({
           growCount: grows.length,
           logCount: logs.length,
@@ -809,6 +835,7 @@ export default function AiScreen({
         if (!selectedGrowId && activeGrowId) setSelectedGrowId(activeGrowId);
       } catch (err) {
         console.error("[AI] Failed to load context:", err);
+        if (!current) return;
         setContext({
           growCount: 0,
           logCount: 0,
@@ -840,6 +867,7 @@ export default function AiScreen({
     }
 
     loadContext();
+    return () => { current = false; };
   }, [activeFacilityId, facilityPreset?.key, selectedGrowId, workspaceType]);
 
   const selectedGrow = useMemo(
@@ -861,7 +889,7 @@ export default function AiScreen({
     [context?.plants, selectedGrow, selectedGrowId, workspaceType]
   );
 
-  function assistantContext() {
+  function assistantContext(question: string, hasEvidence: boolean) {
     const growId = selectedGrowId;
     const scoped = (rows: any[]) =>
       growId ? rows.filter((row) => !row?.growId || String(row.growId) === growId) : rows;
@@ -869,7 +897,12 @@ export default function AiScreen({
       selectedGrowId: growId || null,
       selectedGrow: selectedGrow || null,
       grows: context?.grows || [],
-      plants: scoped(context?.plants || []).slice(0, 30),
+      plants: assistantPlantScope(
+        scoped(context?.plants || []),
+        growId,
+        question,
+        workspaceType === "personal" && !hasEvidence
+      ),
       logs: scoped(context?.logs || []).slice(0, 20),
       tasks: scoped(context?.tasks || []).slice(0, 20),
       toolRuns: scoped(context?.toolRuns || []).slice(0, 12),
@@ -924,7 +957,7 @@ export default function AiScreen({
       workspaceType,
       conversationId: conversationId || undefined,
       evidenceAssetIds: evidence.evidenceAssetIds,
-      context: context ? assistantContext() : { grows: [], logs: [], tasks: [] }
+      context: context ? assistantContext(text, evidence.evidenceAssetIds.length > 0) : { grows: [], logs: [], tasks: [] }
     });
 
     if (!res?.success || !res.reply) {
@@ -1058,7 +1091,7 @@ export default function AiScreen({
 
   async function send() {
     const text = draft.trim();
-    if (!text || sending) return;
+    if (!canSend) return;
 
     setDraft("");
     setSending(true);
@@ -1174,6 +1207,27 @@ export default function AiScreen({
         </View>
         {workspaceType !== "facility" ? (
           <PersonalFeedPlacement placement="top" routeKey="personal_ai" longContent />
+        ) : null}
+        {preparingGrow && (
+          <Text accessibilityLiveRegion="polite" style={styles.contextText}>
+            Loading the selected grow...
+          </Text>
+        )}
+        {pendingGrow && workspaceType === "personal" ? (
+          <View style={styles.contextCard}>
+            <Text style={styles.contextText}>
+              Switch to {context?.grows.find(g => String(g.id || g._id) === pendingGrow)?.name || "the selected grow"}?
+              This clears the chat and detaches its evidence. Your typed question stays.
+            </Text>
+            <Pressable accessibilityRole="button" style={styles.actionButton}
+              onPress={() => setPendingGrow("")}>
+              <Text style={styles.actionButtonText}>Keep this chat</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" style={styles.actionButton}
+              onPress={() => changeGrow(pendingGrow)}>
+              <Text style={styles.actionButtonText}>Switch grow</Text>
+            </Pressable>
+          </View>
         ) : null}
         {context && (
           <View style={styles.contextCard}>
@@ -1328,8 +1382,18 @@ export default function AiScreen({
                       key={id || grow.name}
                       accessibilityRole="radio"
                       accessibilityLabel={`Select AI grow ${grow.name || id}`}
-                      accessibilityState={{ checked: active }}
-                      onPress={() => setSelectedGrowId(id)}
+                      accessibilityState={{ checked: active, disabled: sending }}
+                      aria-checked={active}
+                      disabled={sending}
+                      onPress={() => {
+                        if (sending || active) return;
+                        if (workspaceType === "personal" &&
+                            (messages.length > 1 || conversationId || evidenceAssets.length)) {
+                          setPendingGrow(id);
+                          return;
+                        }
+                        changeGrow(id);
+                      }}
                       style={[styles.growChip, active && styles.growChipOn]}
                     >
                       <Text
@@ -1540,6 +1604,7 @@ export default function AiScreen({
           use a credit.
         </Text>
         <MediaEvidencePicker
+          key={workspaceType === "personal" ? selectedGrowId : workspaceType}
           aiUsable
           titleHeadingLevel={2}
           maxPhotos={10}
@@ -1603,7 +1668,8 @@ export default function AiScreen({
           autoComplete="off"
           textContentType="none"
           importantForAutofill="no"
-          onSubmitEditing={send}
+          multiline={multilineComposer}
+          onSubmitEditing={multilineComposer ? undefined : send}
         />
         <Pressable
           style={[styles.send, { opacity: canSend ? 1 : 0.5 }]}

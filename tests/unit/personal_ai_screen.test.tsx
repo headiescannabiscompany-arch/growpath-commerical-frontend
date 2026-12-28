@@ -1,4 +1,5 @@
 import React from "react";
+import { Platform } from "react-native";
 import {
   act,
   cleanup,
@@ -182,6 +183,165 @@ describe("personal AI screen", () => {
       },
       collections: {}
     });
+  });
+
+
+
+  it("keeps pasted report rows and sends them once on explicit Personal web Send", async () => {
+    const platform = jest.replaceProperty(Platform, "OS", "web");
+    try {
+      mockSearchParams = { growId: "grow-1" };
+      const text = [
+        "Compare samples QV-194 and QV-078.",
+        "panel\tsite\tdate\tlab\tmaterial\tdepth\tpH\tmethod\tbasis\tanalyte\tvalue\tunit\tQualifier",
+        "QV-194\tBench Z\t2026-09-19\tMock Meter Lab\ttest signal\t\t\tvoltmeter\tdirect read\tvoltage\t0.035\tV\t=",
+        "QV-183\tBench L\t2026-09-19\tMock Meter Lab\ttest signal\t\t\tvoltmeter\tdirect read\tvoltage\t0.925\tV\tND",
+        "QV-078\tBench Z\t2026-08-17\tMock Meter Lab\ttest signal\t\t\tvoltmeter\tdirect read\tvoltage\t0.022\tV\t="
+      ].join("\n");
+      const endpoint = "/api/ai/assistant/personal";
+      mockAskPersonalAssistant.mockImplementation(
+        jest.requireActual("@/api/personalAssistant").askPersonalAssistant
+      );
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === endpoint ? { success: true, reply: "Table received." } : []
+      );
+      const requests = () => mockApiRequest.mock.calls.filter(([path]) => path === endpoint);
+      const screen = render(<AiScreen />);
+      await screen.findByText("Context Loaded");
+      const input = screen.getByPlaceholderText("Type here...");
+      expect(input.props.multiline).toBe(true);
+      expect(input.props.onSubmitEditing).toBeUndefined();
+      fireEvent.changeText(input, text);
+      expect(input.props.value).toBe(text);
+      expect(requests()).toHaveLength(0);
+      fireEvent.press(screen.getByText("Send"));
+      await screen.findByText("Table received.");
+      expect(requests()).toHaveLength(1);
+      expect(requests()[0][1].body).toEqual(expect.objectContaining({ message: text, growId: "grow-1" }));
+    } finally {
+      platform.restore();
+    }
+  });
+
+  it("remounts the Personal evidence picker when changing the selected grow", async () => {
+    mockSearchParams = { growId: "grow-1" };
+    mockListPersonalGrows.mockResolvedValue([
+      { id: "grow-1", name: "First" }, { id: "grow-2", name: "Second" }
+    ]);
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    const first = screen.getByText("Attach grow evidence");
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Draft");
+    expect(first === screen.getByText("Attach grow evidence")).toBe(true);
+    fireEvent.press(screen.getByLabelText("Select AI grow Second"));
+    await waitFor(() =>
+      expect(mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0].sourceContext.growId).toBe("grow-2")
+    );
+    await screen.findByText("Context Loaded");
+    expect(first === screen.getByText("Attach grow evidence")).toBe(false);
+    expect(screen.getByLabelText("Select AI grow First").props.accessibilityState.checked).toBe(false);
+    expect(screen.getByLabelText("Select AI grow Second").props.accessibilityState.checked).toBe(true);
+    expect(mockMediaEvidencePickerProps.mock.calls.at(-1)?.[0].value).toEqual([]);
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+  });
+
+  it("preserves single line submit outside Personal web", async () => {
+    const platform = jest.replaceProperty(Platform, "OS", "web");
+    try {
+      const screen = render(<AiScreen workspaceType="commercial" />);
+      await waitFor(() => expect(mockFetchCommercialGrows).toHaveBeenCalled());
+      const input = screen.getByPlaceholderText("Type here...");
+      expect(input.props.multiline).toBe(false);
+      expect(input.props.onSubmitEditing).toEqual(expect.any(Function));
+    } finally {
+      platform.restore();
+    }
+  });
+
+  it("waits for the selected grow before sending its plant and sensor records", async () => {
+    mockSearchParams = { growId: "grow-1" };
+    const rows = [
+      { id: "grow-1", name: "First", status: "active" },
+      { id: "grow-2", name: "Second", status: "active" }
+    ];
+    mockListPersonalGrows.mockResolvedValue(rows);
+    mockListPersonalPlants.mockImplementation(async ({ growId }) =>
+      Array.from({ length: 32 }, (_, i) => ({
+        id: growId + "-" + i, name: "Roma " + (i + 1), growId,
+        lifecycleEvents: [
+          { kind: "harvest", occurredAt: "2026-12-15T12:00:00Z", weight: { value: 300, unit: "g" }, notes: "omit" }
+        ]
+      }))
+    );
+    mockListTelemetrySources.mockImplementation(async (id) => [{ id }]);
+    let finish!: (window: any) => void;
+    const held = new Promise(resolve => { finish = resolve; });
+    mockGetTelemetryPoints.mockImplementation(async ({ sourceId }) =>
+      sourceId === "grow-1" ? { points: [{ value: 11 }] } : held
+    );
+    const transport = jest.requireActual("@/api/personalAssistant");
+    mockAskPersonalAssistant.mockImplementation(transport.askPersonalAssistant);
+    const endpoint = "/api/ai/assistant/personal";
+    const assistantRequests = () => mockApiRequest.mock.calls.filter(([path]) => path === endpoint);
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === endpoint ? { success: true, reply: "Checked." } : []
+    );
+    const screen = render(<AiScreen />);
+    const second = await screen.findByLabelText("Select AI grow Second");
+    const question = "What harvest weight was recorded for Roma 32?";
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), question);
+    fireEvent.press(second);
+    await waitFor(() => expect(mockGetTelemetryPoints).toHaveBeenCalledTimes(2));
+    fireEvent.press(screen.getByText("Send"));
+    await act(async () => { await Promise.resolve(); });
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText("Type here...").props.value).toBe(question);
+    expect(assistantRequests()).toHaveLength(0);
+    await act(async () => { finish({ points: [{ value: 22 }] }); await held; });
+    await screen.findByText("Context Loaded");
+    fireEvent.press(screen.getByText("Send"));
+    await screen.findByText("Checked.");
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+    expect(assistantRequests()).toHaveLength(1);
+    const [url, options] = assistantRequests()[0];
+    expect(url).toBe("/api/ai/assistant/personal");
+    expect(options.method).toBe("POST");
+    expect(options.body.growId).toBe("grow-2");
+    expect(options.body.context.environmentHistory).toEqual([{ value: 22 }]);
+    expect(options.body.context.plants).toHaveLength(30);
+    expect(options.body.context.plants[0]).toMatchObject({
+      name: "Roma 32", growId: "grow-2", lifecycleEventCount: 1
+    });
+    expect(options.body.context.plants[0].lifecycleEvents).toEqual([
+      { kind: "harvest", occurredAt: "2026-12-15T12:00:00Z", weight: { value: 300, unit: "g" } }
+    ]);
+  });
+
+
+  it("keeps the previous chat on cancel and excludes its conversation after switching", async () => {
+    mockSearchParams = { growId: "grow-1" };
+    mockListPersonalGrows.mockResolvedValue([
+      { id: "grow-1", name: "First" }, { id: "grow-2", name: "Second" }
+    ]);
+    mockAskPersonalAssistant.mockResolvedValue({ success: true, reply: "First result", conversationId: "original" });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Context Loaded");
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Inspect this grow");
+    fireEvent.press(screen.getByText("Send"));
+    await screen.findByText("First result");
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Next typed question");
+    fireEvent.press(screen.getByLabelText("Select AI grow Second"));
+    fireEvent.press(screen.getByText("Keep this chat"));
+    expect(screen.getByText("First result")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Select AI grow Second"));
+    fireEvent.press(screen.getByText("Switch grow"));
+    await screen.findByText("Context Loaded");
+    expect(screen.queryByText("First result")).toBeNull();
+    expect(screen.getByPlaceholderText("Type here...").props.value).toBe("Next typed question");
+    fireEvent.press(screen.getByText("Send"));
+    await waitFor(() => expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(2));
+    expect(mockAskPersonalAssistant.mock.calls[1][0].conversationId).toBeUndefined();
+    expect(mockAskPersonalAssistant.mock.calls[1][0].growId).toBe("grow-2");
   });
 
   it("answers VPD commands and context-aware task prompts", async () => {
