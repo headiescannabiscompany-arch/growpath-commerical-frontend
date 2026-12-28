@@ -29,6 +29,7 @@ type CatalogRow = {
 };
 
 type Catalog = {
+  depth: number;
   search: string;
   items: CatalogRow[];
   nextCursor: string | null;
@@ -36,7 +37,7 @@ type Catalog = {
 };
 
 function firstPage(search: string): Catalog {
-  return { search, items: [], nextCursor: null, phase: "loading" };
+  return { depth: 0, search, items: [], nextCursor: null, phase: "loading" };
 }
 
 // The mixed Discover rail deliberately reserves trial slots. Page the separate lists.
@@ -62,6 +63,16 @@ export function publicCatalogRows(payload: any, previous: CatalogRow[] = []): Ca
   return rows;
 }
 
+// The web router can remount the list on Back. Remember only how far to
+// re-read, never the listing contents or cursors. A reload starts fresh.
+type ReturnPoint = { depth: number; anchor: string; url: string; entry?: string };
+let returning: ReturnPoint | null = null;
+
+function historyEntry() {
+  const browser = window as Window & { navigation?: { currentEntry?: { key?: string } } };
+  return browser.navigation?.currentEntry?.key;
+}
+
 export default function ProductCatalog() {
   const router = useRouter();
   const params = useLocalSearchParams<{ q?: string }>();
@@ -71,6 +82,7 @@ export default function ProductCatalog() {
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(() => firstPage(initialQuery));
   const current = useRef<Catalog | null>(null);
+  const restore = useRef<ReturnPoint | null>(null);
   const cursors = useRef(new Set<string>());
   const { search, items, nextCursor, phase } = page;
 
@@ -101,7 +113,7 @@ export default function ProductCatalog() {
         result = { ...pending, phase: "restart" };
       } else {
         if (next) cursors.current.add(next);
-        result = { ...pending, items: rows, nextCursor: next, phase: "ready" };
+        result = { ...pending, depth: pending.depth + 1, items: rows, nextCursor: next, phase: "ready" };
       }
     } catch (error: any) {
       if (current.current !== pending) return;
@@ -115,13 +127,48 @@ export default function ProductCatalog() {
 
   useEffect(() => () => { current.current = null; }, []);
   useEffect(() => {
+    if (returning && typeof window !== "undefined" &&
+        returning.url === window.location.href && returning.entry === historyEntry()) {
+      restore.current = returning;
+    }
+    returning = null;
     if (current.current?.search !== initialQuery) {
+      if (current.current) restore.current = null;
       setQuery(initialQuery);
       void load(initialQuery);
     }
   }, [initialQuery, load]);
 
+  useEffect(() => {
+    const point = restore.current;
+    if (!point || current.current !== page || phase === "loading" || phase === "more") return;
+    if (phase === "ready" && page.depth < point.depth && nextCursor) {
+      void load(search, page);
+      return;
+    }
+    restore.current = null;
+    if (typeof document !== "undefined") {
+      document.getElementById(point.anchor)?.scrollIntoView?.({ block: "center" });
+    }
+  }, [page, phase, nextCursor, search, load]);
+
+  // Observe normal browser activation without replacing Expo Link's own press handler.
+  useEffect(() => {
+    if (!page.depth || typeof window === "undefined" || !window.addEventListener) return;
+    const capture = (event: MouseEvent) => {
+      if (event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      const target = event.target as Element | null;
+      const card = target?.closest?.("a")?.closest('[id^="catalog-"]');
+      if (card && /^catalog-(product|trial)-[a-f0-9]{24}$/.test(card.id)) {
+        returning = { depth: page.depth, anchor: card.id, url: window.location.href, entry: historyEntry() };
+      }
+    };
+    window.addEventListener("click", capture, true);
+    return () => window.removeEventListener("click", capture, true);
+  }, [page.depth]);
+
   const submitSearch = (term: string) => {
+    restore.current = null;
     const trimmed = term.trim();
     setQuery(trimmed);
     void load(trimmed);
@@ -228,6 +275,7 @@ export default function ProductCatalog() {
                   item.conceptTitle ||
                   (trial ? "Concept trial" : "Product")
               );
+              const anchor = "catalog-" + item.discoveryType + "-" + id;
               const href = trial
                 ? `/store/${encodeURIComponent(slug)}?trialId=${encodeURIComponent(id)}`
                 : `/store/${encodeURIComponent(slug)}/products/${encodeURIComponent(id)}`;
@@ -238,7 +286,7 @@ export default function ProductCatalog() {
                 ? purchaseIntentConceptById(item.conceptAssetId)?.image
                 : null;
               return (
-                <View key={`${trial ? "trial" : "product"}:${id}`} style={styles.card}>
+                <View key={`${trial ? "trial" : "product"}:${id}`} nativeID={anchor} style={styles.card}>
                   <Link href={href as any} asChild>
                     <Pressable
                       accessibilityRole="link"

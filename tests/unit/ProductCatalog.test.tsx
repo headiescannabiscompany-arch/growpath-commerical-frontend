@@ -335,3 +335,46 @@ it("keeps each stream reachable past the first hundred matches", async () => {
   expect(screen.queryByText("Load more")).toBeNull();
   expect(mockDiscover.mock.calls.map(([o]) => o.cursor)).toEqual([undefined, "cursor_A", "cursor_B"]);
 });
+
+it("reads fresh pages on browser Back after an unmount and stops at the previous depth", async () => {
+  const prior = ["location", "addEventListener", "removeEventListener"].map(
+    (key) => [key, Object.getOwnPropertyDescriptor(window, key)] as const
+  );
+  let activate: ((event: any) => void) | undefined;
+  const listener = (name: string, handler: () => void) => {
+    if (name === "click") activate = handler;
+  };
+  try {
+    Object.defineProperties(window, {
+      location: { configurable: true, value: { href: "/products?q=hat" } },
+      addEventListener: { configurable: true, value: listener },
+      removeEventListener: { configurable: true, value: jest.fn() }
+    });
+    mockParams = { q: "hat" };
+    mockDiscover
+      .mockResolvedValueOnce(catalogPage([hats[0]], "old"))
+      .mockResolvedValueOnce(catalogPage([hats[1]], null))
+      .mockResolvedValueOnce(catalogPage([hats[2]], "fresh"))
+      .mockResolvedValueOnce(catalogPage([hats[1]], "unseen"));
+    const first = render(<ProductCatalog />);
+    fireEvent.press(await first.findByText("Load more"));
+    await first.findByLabelText("Open Published hat 2");
+    const card = { id: "catalog-product-" + hats[1].id };
+    const target = { closest: () => ({ closest: () => card }) };
+    activate!({ button: 0, target });
+    first.unmount();
+    const back = render(<ProductCatalog />);
+    expect(await back.findByText("Published hat 2")).toBeTruthy();
+    expect(back.getByText("Published hat 3")).toBeTruthy();
+    expect(back.queryByText("Published hat 1")).toBeNull();
+    expect(back.getByText("Load more")).toBeTruthy();
+    expect(mockDiscover).toHaveBeenCalledTimes(4);
+    expect(mockDiscover.mock.calls[3][0].cursor).toBe("fresh");
+    back.unmount();
+  } finally {
+    for (const [key, descriptor] of prior) {
+      if (descriptor) Object.defineProperty(window, key, descriptor);
+      else Reflect.deleteProperty(window, key);
+    }
+  }
+});
