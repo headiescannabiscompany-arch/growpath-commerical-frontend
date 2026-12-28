@@ -50,7 +50,13 @@ export function readableFacilityGrowDate(value: unknown): string {
 }
 
 export function facilityGrowDateSummary(grow: RecordValue) {
-  const start = grow.startedAt || grow.startDate;
+  // The wizard submits a calendar day. The API serializes it as UTC midnight.
+  // An explicit startedAt or createdAt still describes a real instant.
+  const savedDay =
+    typeof grow.startDate === "string"
+      ? grow.startDate.replace(/^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.000)?Z$/, "$1")
+      : grow.startDate;
+  const start = grow.startedAt || savedDay;
   return start
     ? { label: "Started", value: readableFacilityGrowDate(start) }
     : grow.createdAt

@@ -17,6 +17,7 @@ import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
 import { useRooms } from "../../rooms/hooks";
 import { useCreateGrow } from "../hooks";
+import { localCalendarDate } from "../routeUtils";
 import { getTier1Options } from "@/utils/growInterests";
 import { findReviewedCropLifecycle } from "@/knowledge/cropLifecycleRegistry";
 
@@ -56,10 +57,6 @@ const START_TYPE_OPTIONS = [
   ["culture_spawn", "Culture / spawn / inoculated block"]
 ] as const;
 
-function todayIsoDate() {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function roomId(room: any) {
   return String(room?.id || room?._id || room?.roomId || "");
 }
@@ -78,7 +75,7 @@ export default function StartGrowWizard() {
     roomName?: string;
   }>();
   const [name, setName] = useState("Batch Cycle 1");
-  const [startDate, setStartDate] = useState(todayIsoDate());
+  const [startDate, setStartDate] = useState(() => localCalendarDate());
   const [selectedRooms, setSelectedRooms] = useState<string[]>([]);
   const [selectedCrops, setSelectedCrops] = useState<string[]>([]);
   const [cropCommonName, setCropCommonName] = useState("");

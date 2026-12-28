@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { analyzeEnvironment } from "@/api/environment";
+import { toolDay } from "@/features/personal/tools/toolCalendar";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
 import {
@@ -261,7 +262,7 @@ export default function EnvironmentAnalysisToolScreen({
       },
       output: result,
       type: "environment",
-      date: new Date().toISOString().slice(0, 10),
+      date: toolDay(0),
       title: `Environment analysis: ${assessment.status || stage}`,
       notes: [
         `Stage: ${stage}`,
@@ -574,7 +575,7 @@ export default function EnvironmentAnalysisToolScreen({
                           riskFlags.length || environmentReview.riskLevel === "high"
                             ? "high"
                             : "medium",
-                        dueDate: dueTomorrow(),
+                        dueDate: workspaceType === "personal" ? toolDay(1) : dueTomorrow(),
                         ...environmentTaskMetadata(
                           riskFlags.length > 0 || environmentReview.riskLevel === "high"
                         )

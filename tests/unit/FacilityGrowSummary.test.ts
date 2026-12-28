@@ -32,6 +32,32 @@ describe("Facility grow summaries", () => {
   ])("keeps unavailable room metadata readable %#", (grow, rooms, expected) => {
     expect(facilityGrowRoomLabel(grow as any, rooms as any)).toBe(expected);
   });
+  it("preserves the Facility day after the API serializes it at UTC midnight", () => {
+    const startDate = JSON.parse(JSON.stringify(new Date("2027-01-01")));
+    const expected = readableFacilityGrowDate("2027-01-01");
+    for (const value of [startDate, "2027-01-01T00:00:00Z"]) {
+      expect(facilityGrowDateSummary({ startDate: value })).toEqual({
+        label: "Started",
+        value: expected
+      });
+      expect(facilityGrowSubtitle({ startDate: value }, [])).toContain(
+        "Started: " + expected
+      );
+    }
+    expect(facilityGrowDateSummary({ startDate: "2026-02-30T00:00:00.000Z" }).value).toBe(
+      "Date unavailable"
+    );
+  });
+  it("keeps timed starts and creation timestamps in the local time zone", () => {
+    const midnight = "2027-01-01T00:00:00.000Z";
+    const timed = "2027-01-01T01:05:00.000Z";
+    expect(facilityGrowDateSummary({ startedAt: midnight, startDate: "2026-11-01" }).value)
+      .toBe(readableFacilityGrowDate(midnight));
+    expect(facilityGrowDateSummary({ createdAt: midnight }).value)
+      .toBe(readableFacilityGrowDate(midnight));
+    expect(facilityGrowDateSummary({ startDate: timed }).value)
+      .toBe(readableFacilityGrowDate(timed));
+  });
   it("does not invent a start date from creation time", () => {
     expect(facilityGrowDateSummary({ createdAt: "2026-07-20" })).toEqual({
       label: "Created",
