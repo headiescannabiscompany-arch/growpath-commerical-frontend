@@ -104,7 +104,11 @@ function ArchiveBrowser({ token, current }: { token: string; current: () => bool
       <FacilityProbeRemoval name={scope.growName} probe="" facilityId={scope.facilityId}
         targetRef={scope.targetRef} styles={styles}
         send={client.removal(scope, selected, () => show({ kind: "denied" }))}
-        backLabel="Back to saved grows" back={() => { if (selected()) show({ kind: "list", page }); }}
+        backLabel="Back to saved grows" back={refresh => {
+          if (!selected()) return;
+          if (refresh) void load();
+          else show({ kind: "list", page });
+        }}
         readingLabel={readingLabel} />
     </View>;
   }

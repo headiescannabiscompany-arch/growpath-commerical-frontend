@@ -71,8 +71,8 @@ function saved(page: Page, text: string): () => void {
   expect(typeof node?.props?.onPress).toBe("function");
   return node.props.onPress;
 }
-async function review() {
-  posts.mockResolvedValueOnce(reply({ scopes: [scope, active], more: false }))
+async function review(scopes = [scope, active]) {
+  posts.mockResolvedValueOnce(reply({ scopes, more: false }))
     .mockResolvedValueOnce(reply({ probes: ["Probe A"] }))
     .mockResolvedValueOnce(reply({ rows: [point] }))
     .mockResolvedValueOnce(reply({ ...point, reviewId }));
@@ -169,12 +169,80 @@ describe("Staging Facility sensor archive", () => {
       expect(options).toMatchObject({ method: "POST", cache: "no-store", redirect: "error",
         headers: { Authorization: "Bearer session", "Content-Type": "application/json" } });
     }
+    posts.mockResolvedValueOnce(reply({ scopes: [active], more: false }));
     fireEvent.press(page.getByText("Back to saved grows"));
-    fireEvent.press(page.getByText("View South / Bed 7 (active)"));
+    fireEvent.press(await page.findByText("View South / Bed 7 (active)"));
+    expect(posts.mock.calls[6][0]).toBe(scopesURL);
+    expect(JSON.parse(posts.mock.calls[6][1].body)).toEqual({});
     posts.mockResolvedValueOnce(reply({ probes: [] }));
     fireEvent.press(page.getByText(probes));
     await page.findByText("No more probe names found.");
-    expect(JSON.parse(posts.mock.calls[6][1].body)).toEqual({ targetRef: active.targetRef, provider: "bluelab" });
+    expect(JSON.parse(posts.mock.calls[7][1].body)).toEqual({ targetRef: active.targetRef, provider: "bluelab" });
+  });
+
+  it("refreshes saved grows once after deleting the final reading", async () => {
+    const page = await review([scope]);
+    posts.mockResolvedValueOnce(reply({ removed: 1, ts: point.ts }))
+      .mockResolvedValueOnce(reply({ rows: [] }))
+      .mockResolvedValueOnce(reply({ scopes: [], more: false }));
+    fireEvent.press(page.getByText(confirm));
+    await page.findByText("One reading deleted.");
+    expect(posts).toHaveBeenCalledTimes(6);
+    const back = saved(page, "Back to saved grows");
+    act(() => { back(); back(); });
+    await page.findByText("No saved grows found on this page.");
+    expect(page.queryByText(/South|Bed 7|Probe A/)).toBeNull();
+    expect(posts.mock.calls.slice(4).map(([url]) => url)).toEqual([
+      origin + root + "remove-confirm", origin + root + "recent", scopesURL
+    ]);
+    expect(JSON.parse(posts.mock.calls[6][1].body)).toEqual({});
+  });
+
+  it("preserves the current grow page after cancelling a deletion review", async () => {
+    const earlier = Array.from({ length: 10 }, (_, n) => ({
+      ...scope, facilityId: id(1), targetRef: id(n + 1), growName: "Earlier " + n
+    }));
+    posts.mockResolvedValueOnce(reply({ scopes: earlier, more: true }))
+      .mockResolvedValueOnce(reply({ scopes: [scope], more: false }))
+      .mockResolvedValueOnce(reply({ probes: ["Probe A"] }))
+      .mockResolvedValueOnce(reply({ rows: [point] }))
+      .mockResolvedValueOnce(reply({ ...point, reviewId }));
+    const page = render(<AccountModePage />);
+    fireEvent.press(await page.findByText(find));
+    fireEvent.press(await page.findByText("Next grows"));
+    fireEvent.press(await page.findByText(select));
+    fireEvent.press(page.getByText(probes));
+    fireEvent.press(await page.findByText("Use saved probe Probe A"));
+    fireEvent.press(await page.findByText("Review deletion for " + point.ts));
+    fireEvent.press(await page.findByText("Cancel deletion"));
+    fireEvent.press(page.getByText("Back to saved grows"));
+    expect(page.getByText(select)).toBeTruthy();
+    expect(page.queryByText(/Earlier|Next grows/)).toBeNull();
+    expect(posts.mock.calls.map(([url]) => url)).toEqual([
+      scopesURL, scopesURL, origin + root + "remove-probes", origin + root + "recent",
+      origin + root + "remove-preview"
+    ]);
+  });
+
+  it("drops a late grow refresh after deletion on account replacement", async () => {
+    const page = await review([scope]);
+    let finish!: (value: unknown) => void;
+    posts.mockResolvedValueOnce(reply({ removed: 1, ts: point.ts }))
+      .mockResolvedValueOnce(reply({ rows: [] }))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    fireEvent.press(page.getByText(confirm));
+    await page.findByText("One reading deleted.");
+    const back = saved(page, "Back to saved grows");
+    act(() => { back(); });
+    expect(posts.mock.calls[6][0]).toBe(scopesURL);
+    mockAuth = { ...fresh(), user: { id: id(11), _id: id(11) }, token: "next-session" };
+    page.rerender(<AccountModePage />);
+    expect(posts.mock.calls[6][1].signal.aborted).toBe(true);
+    await act(async () => { finish(reply({ scopes: [scope], more: false })); });
+    act(() => { back(); });
+    expect(await page.findByText(find)).toBeTruthy();
+    expect(page.queryByText(/South|Bed 7|Probe A|One reading deleted/)).toBeNull();
+    expect(posts).toHaveBeenCalledTimes(7);
   });
 
   it("handles no owned records and withholds denied responses and private details", async () => {
@@ -377,6 +445,22 @@ describe("Staging Facility sensor archive", () => {
       expect(JSON.parse(posts.mock.calls[5][1].body)).toEqual({
         provider: "bluelab", targetRef: scope.targetRef, probe: "Probe A", purpose: "remove"
       });
+    });
+
+    it("rechecks the grow list after a lost reply without repeating the deletion", async () => {
+      const page = await review([scope]);
+      posts.mockRejectedValueOnce(new Error("PRIVATE"))
+        .mockResolvedValueOnce(reply({ rows: [] }))
+        .mockResolvedValueOnce(reply({ scopes: [scope], more: false }));
+      fireEvent.press(page.getByText(confirm));
+      await page.findByText(/Deletion unconfirmed/);
+      expect(page.queryByText(/One reading deleted|PRIVATE/)).toBeNull();
+      fireEvent.press(page.getByText("Back to saved grows"));
+      expect(await page.findByText(select)).toBeTruthy();
+      expect(posts.mock.calls.slice(4).map(([url]) => url)).toEqual([
+        origin + root + "remove-confirm", origin + root + "recent", scopesURL
+      ]);
+      expect(JSON.parse(posts.mock.calls[6][1].body)).toEqual({});
     });
 
     it("clears cached names if ownership is denied while reloading an uncertain deletion", async () => {

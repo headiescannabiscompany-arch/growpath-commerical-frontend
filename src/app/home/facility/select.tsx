@@ -134,6 +134,7 @@ export default function FacilitySelectRoute() {
     }
   }, [auth, loggingOut, resolved, router]);
 
+  const switchingDisabled = loggingOut || Boolean(selectingId);
   return (
     <ScreenBoundary title="Select Facility">
       <View style={styles.container}>
@@ -161,6 +162,21 @@ export default function FacilitySelectRoute() {
             </Pressable>
           </View>
         </View>
+
+        {!loading && auth.isAuthed && auth.user && !auth.isHydrating && auth.meStatus === "ready" && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Switch workspace"
+            accessibilityState={{ disabled: switchingDisabled }}
+            disabled={switchingDisabled}
+            onPress={() => {
+              if (!switchingDisabled) router.push("/account/mode");
+            }}
+            style={[styles.secondaryButton, switchingDisabled && styles.disabledButton]}
+          >
+            <Text style={styles.secondaryText}>Switch workspace</Text>
+          </Pressable>
+        )}
 
         {loading ? (
           <View
@@ -197,18 +213,6 @@ export default function FacilitySelectRoute() {
                   Create a facility, request access with an invite, or switch accounts.
                 </Text>
                 <View style={styles.emptyActions}>
-                  {auth.isAuthed && auth.user && !auth.isHydrating && auth.meStatus === "ready" && (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Switch workspace"
-                      accessibilityState={{ disabled: loggingOut }}
-                      disabled={loggingOut}
-                      onPress={() => router.push("/account/mode")}
-                      style={[styles.secondaryButton, loggingOut && styles.disabledButton]}
-                    >
-                      <Text style={styles.secondaryText}>Switch workspace</Text>
-                    </Pressable>
-                  )}
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Create facility"

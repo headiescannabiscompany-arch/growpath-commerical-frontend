@@ -15,7 +15,7 @@ type Props = {
     secondaryAction: StyleProp<ViewStyle>; secondaryActionText: StyleProp<TextStyle>;
   };
   backLabel?: string;
-  send: RemovalTransport; back: () => void;
+  send: RemovalTransport; back: (refreshScopes: boolean) => void;
   readingLabel: (metric: string, value: number) => string;
 };
 const sourceName = (p: Format) => p === "grodan" ? "Grodan GroSens" : "Bluelab / Edenic";
@@ -32,6 +32,7 @@ export function FacilityProbeRemoval({ name, probe: requestedProbe, facilityId, 
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const epoch = useRef(0);
+  const refreshScopes = useRef(false);
   const request = useRef<AbortController | null>(null);
   const root = "/api/facility/" + facilityId + "/sensor-import/";
   useLayoutEffect(() => {
@@ -133,6 +134,9 @@ export function FacilityProbeRemoval({ name, probe: requestedProbe, facilityId, 
       return;
     }
     const success = result.status === 200 && removedPoint(result.body, point.ts);
+    // A confirmed or uncertain change may have emptied the grow across all probes.
+    // Keep this set even if the owner browses another source before going back.
+    if (result.status !== 409) refreshScopes.current = true;
     // Refresh the same page once. A missing row cannot confirm a lost reply.
     await load(provider, before, success ? "One reading deleted." : result.status === 409 ? changed : uncertain);
   }
@@ -166,7 +170,7 @@ export function FacilityProbeRemoval({ name, probe: requestedProbe, facilityId, 
       </>}
       {action("Find Bluelab / Edenic probes", () => find("bluelab"))}
       {action("Find Grodan GroSens probes", () => find("grodan"))}
-      {action(backLabel, () => { if (consume()) back(); })}
+      {action(backLabel, () => { if (consume()) back(refreshScopes.current); })}
     </>}
   </View>;
 
@@ -194,7 +198,7 @@ export function FacilityProbeRemoval({ name, probe: requestedProbe, facilityId, 
       </>}
       {action("Load latest Bluelab / Edenic readings", () => browse("bluelab"))}
       {action("Load latest Grodan GroSens readings", () => browse("grodan"))}
-      {action(backLabel, () => { if (consume()) back(); })}
+      {action(backLabel, () => { if (consume()) back(refreshScopes.current); })}
     </>)}
   </View>;
 }

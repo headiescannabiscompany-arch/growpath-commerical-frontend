@@ -173,6 +173,92 @@ describe("Staging owner removal route", () => {
       return page;
     }
 
+    function pendingFile(page: ReturnType<typeof render>) {
+      const original = Object.getOwnPropertyDescriptor(globalThis, "document");
+      const picker: any = { click: jest.fn() };
+      let rejectRead!: (error: Error) => void;
+      let done!: Promise<void>;
+      Object.defineProperty(globalThis, "document", {
+        configurable: true, value: { createElement: () => picker }
+      });
+      try {
+        fireEvent.press(page.getByText("Choose Bluelab / Edenic file"));
+        picker.files = [{
+          name: "example.csv", size: 116,
+          arrayBuffer: () => new Promise<ArrayBuffer>((_, reject) => { rejectRead = reject; })
+        }];
+        act(() => { done = picker.onchange(); });
+        expect(typeof rejectRead).toBe("function");
+        expect(page.getByText(/Reading file/)).toBeTruthy();
+      } finally {
+        if (original) Object.defineProperty(globalThis, "document", original);
+        else Reflect.deleteProperty(globalThis, "document");
+      }
+      return async () => {
+        await act(async () => {
+          rejectRead(new Error("PRIVATE FILE FAILURE"));
+          await done;
+        });
+        expect(page.queryByText(/PRIVATE FILE FAILURE/)).toBeNull();
+      };
+    }
+
+    it("keeps the saved reading list when a canceled file fails later", async () => {
+      const page = await start();
+      const fail = pendingFile(page);
+      fireEvent.press(page.getByText("Cancel probe review"));
+      posts.mockResolvedValueOnce(reply(history));
+      fireEvent.press(page.getByText("View saved Grodan GroSens readings"));
+      await page.findByText(item.ts);
+      await fail();
+      expect(page.getByText(item.ts)).toBeTruthy();
+      expect(page.getByText("Hide saved readings")).toBeTruthy();
+      expect(page.queryByText(/read the file|Send file for review|Save new readings/)).toBeNull();
+      expect(posts.mock.calls.map(([url, init]) => [url, JSON.parse(init.body)])).toEqual([
+        [root + "recent", { ...scope, probe: "QA Example" }]
+      ]);
+    });
+
+    it("preserves a pending owner deletion and its receipt when a canceled file fails later", async () => {
+      const page = await start();
+      const fail = pendingFile(page);
+      fireEvent.press(page.getByText("Cancel probe review"));
+      let finish!: (value: unknown) => void;
+      posts.mockResolvedValueOnce(reply(history))
+        .mockResolvedValueOnce(reply({ ...item, reviewId }))
+        .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+        .mockResolvedValueOnce(reply({ rows: history.rows.slice(1) }));
+      fireEvent.press(page.getByText("Manage saved readings"));
+      fireEvent.press(page.getByText("Load latest Grodan GroSens readings"));
+      fireEvent.press(await page.findByText("Review deletion for " + item.ts));
+      const confirm = await page.findByText("Permanently delete this reading");
+      await act(async () => { fireEvent.press(confirm); });
+      expect(posts).toHaveBeenCalledTimes(3);
+      await fail();
+      expect(page.getByText("Deleting one reading...")).toBeTruthy();
+      expect(posts.mock.calls[2][1].signal.aborted).toBe(false);
+      await act(async () => { finish(reply({ removed: 1, ts: item.ts })); });
+      await page.findByText("One reading deleted.");
+      expect(page.queryByText("Review deletion for " + item.ts)).toBeNull();
+      expect(page.getByText("Review deletion for " + history.rows[1].ts)).toBeTruthy();
+      const bound = { ...scope, probe: "QA Example" };
+      const recent = [root + "recent", { ...bound, purpose: "remove" }];
+      expect(posts.mock.calls.map(([url, init]) => [url, JSON.parse(init.body)])).toEqual([
+        recent, [root + "remove-preview", { ...bound, ...item }],
+        [root + "remove-confirm", { ...bound, ...item, reviewId }], recent
+      ]);
+    });
+
+    it("still reports a current file failure and sends nothing", async () => {
+      const page = await start();
+      const fail = pendingFile(page);
+      await fail();
+      expect(page.getByText(/read the file\. Choose a UTF-8 CSV/)).toBeTruthy();
+      expect(page.getByText("Choose Bluelab / Edenic file")).toBeTruthy();
+      expect(page.queryByText(/Send file for review|Save new readings/)).toBeNull();
+      expect(posts).not.toHaveBeenCalled();
+    });
+
     it("uses the exclusive case-sensitive cursor and exact selected name through owner deletion", async () => {
       const page = await lookup();
       posts.mockResolvedValueOnce(reply({ probes: labels }))

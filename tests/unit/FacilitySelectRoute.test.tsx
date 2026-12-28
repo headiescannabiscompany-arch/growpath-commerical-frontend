@@ -96,6 +96,52 @@ describe("FacilitySelectRoute", () => {
     screen.unmount();
   });
 
+  it("opens workspace choice without entering an inactive Facility from a populated list", async () => {
+    mockApiRequest.mockResolvedValueOnce({
+      items: [{ id: "retained", name: "Retained Facility", isActive: false }]
+    });
+    const screen = render(<FacilitySelectRoute />);
+    await screen.findByLabelText("Select facility Retained Facility");
+    const choice = screen.getByLabelText("Switch workspace");
+    expect(choice.props.accessibilityState.disabled).toBe(false);
+    expect(screen.queryByLabelText("Switch account")).toBeNull();
+    fireEvent.press(choice);
+    expect(mockPush.mock.calls).toEqual([["/account/mode"]]);
+    expect(mockApiRequest.mock.calls).toEqual([["/api/facilities", { method: "GET" }]]);
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockSelectFacility).not.toHaveBeenCalled();
+    expect(mockLogout).not.toHaveBeenCalled();
+    expect(mockSession.setMode).not.toHaveBeenCalled();
+    screen.unmount();
+  });
+
+  it("blocks workspace navigation during selection from a populated Facility list", async () => {
+    const screen = render(<FacilitySelectRoute />);
+    fireEvent.press(await screen.findByLabelText("Select facility Next Facility"));
+    const choice = screen.getByLabelText("Switch workspace");
+    expect(choice.props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(choice);
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockReplace.mock.calls).toEqual([["/home/facility/dashboard"]]);
+    expect(mockSelectFacility).toHaveBeenCalledTimes(1);
+    expect(mockLogout).not.toHaveBeenCalled();
+    screen.unmount();
+  });
+
+  it("withholds workspace navigation for a populated Facility list until sign-in is ready", async () => {
+    mockSession.isHydrating = true;
+    try {
+      const screen = render(<FacilitySelectRoute />);
+      await screen.findByLabelText("Select facility Current Facility");
+      expect(screen.queryByLabelText("Switch workspace")).toBeNull();
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(mockSelectFacility).not.toHaveBeenCalled();
+      screen.unmount();
+    } finally {
+      mockSession.isHydrating = false;
+    }
+  });
+
   for (const result of ["empty", "failed"] as const) {
     it("opens workspace choice without changing the signed-in session when the list is " + result, async () => {
       const failure = new Error("Synthetic read unavailable");

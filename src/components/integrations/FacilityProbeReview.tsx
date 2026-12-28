@@ -237,6 +237,7 @@ function ReviewForm({ destination, name, transport, styles, close, removal }: {
           }, 300000);
           setStage("chosen");
         } catch {
+          if (ticket !== revision.current) return;
           reset("Couldn’t read the file. Choose a UTF-8 CSV.");
         }
       };

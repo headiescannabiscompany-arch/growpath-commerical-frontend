@@ -21,8 +21,21 @@ export function useFacilityCourseLiveEvents() {
   );
   const userId = String(auth.user?.id || auth.user?._id || "");
   const facilityId = scope?.facilityId || "";
+  // A shared inbox can show Facility RSVPs in Personal mode. Membership
+  // survives expiry, so honor the workspace billing fields when supplied by /me.
+  const ctx = auth.ctx;
+  const hasWorkspaceBilling =
+    ctx?.facilityPlan !== undefined || ctx?.facilitySubscriptionStatus !== undefined;
+  const canReadCatalog =
+    !hasWorkspaceBilling ||
+    (ctx?.facilityId === entitlements.facilityId &&
+      ctx?.facilityPlan === "facility" &&
+      (ctx?.facilitySubscriptionStatus === "active" ||
+        ctx?.facilitySubscriptionStatus === "trialing"));
   const key =
-    entitlements.ready && userId && scope ? `${userId}:${facilityId}:${scope.role}` : "";
+    entitlements.ready && userId && scope && canReadCatalog
+      ? `${userId}:${facilityId}:${scope.role}`
+      : "";
   const [state, setState] = useState({
     key: "",
     liveEvents: [] as FacilityCourseLiveEvent[],
