@@ -369,6 +369,263 @@ describe("personal AI screen", () => {
     );
   });
 
+  function usePlantReader() {
+    mockSearchParams = { growId: "grow-1" };
+    mockListPersonalPlants.mockImplementation(
+      jest.requireActual("@/api/plants.ts").listPersonalPlants
+    );
+    mockAskPersonalAssistant.mockImplementation(
+      jest.requireActual("@/api/personalAssistant").askPersonalAssistant
+    );
+  }
+
+  it("distinguishes failed plant reads from zero while retaining other selected records", async () => {
+    usePlantReader();
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/personal/plants") throw new Error("private transport detail");
+      return { success: true, reply: "Task checked." };
+    });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Plants: Unavailable");
+    expect(screen.queryByText("Plants: 0")).toBeNull();
+    expect(screen.queryByText(/No plant crop context/)).toBeNull();
+    expect(screen.queryByText(/private transport detail/)).toBeNull();
+    expect(screen.getByText(/Partial context: plants unavailable/)).toBeTruthy();
+    expect(screen.getByText(/Refresh before asking about a plant or harvest/)).toBeTruthy();
+    expect(screen.getByText("Tasks: 1")).toBeTruthy();
+    expect(screen.getByText("Logs: 1")).toBeTruthy();
+    expect(mockApiRequest).toHaveBeenCalledWith("/api/personal/plants", expect.objectContaining({
+      method: "GET", cache: "no-store", expectedStatus: 200,
+      params: expect.objectContaining({ growId: "grow-1" })
+    }));
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "What task is next?");
+    fireEvent.press(screen.getByText("Send"));
+    await screen.findByText("Task checked.");
+    const requests = mockApiRequest.mock.calls.filter(([url]) => url === "/api/ai/assistant/personal");
+    expect(requests).toHaveLength(1);
+    const context = JSON.parse(JSON.stringify(requests[0][1].body.context));
+    expect(context).not.toHaveProperty("plants");
+    expect(context.selectedGrowId).toBe("grow-1");
+    expect(context.tasks[0].title).toBe("Inspect lowers");
+    expect(context.logs[0].title).toBe("Canopy check");
+  });
+
+  it("shows zero only for a verified empty Personal plant list", async () => {
+    usePlantReader();
+    mockApiRequest.mockResolvedValue({ success: true, plants: [] });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Plants: 0");
+    expect(screen.getByText(/No plant crop context loaded/)).toBeTruthy();
+    expect(screen.queryByText(/Partial context/)).toBeNull();
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+  });
+
+  it("rejects failed envelopes and plants outside the selected grow without changing legacy reads", async () => {
+    const { listPersonalPlants } = jest.requireActual("@/api/plants.ts");
+    for (const response of [
+      { success: false, plants: [] },
+      { plants: null, items: [] },
+      { plants: [{ id: "p1", growId: "grow-2" }] },
+      { plants: [{ id: "p1" }] }
+    ]) {
+      mockApiRequest.mockResolvedValueOnce(response);
+      await expect(listPersonalPlants({
+        growId: "grow-1", requireCompleteList: true
+      })).rejects.toThrow(/could not be verified/);
+    }
+    mockApiRequest.mockRejectedValueOnce(new Error("offline"));
+    await expect(listPersonalPlants({ growId: "grow-1" })).resolves.toEqual([]);
+    expect(mockApiRequest).toHaveBeenLastCalledWith("/api/personal/plants", {
+      method: "GET", params: { growId: "grow-1" }
+    });
+  });
+
+  it("sends the recorded weight when the selected grow has only a harvested plant", async () => {
+    usePlantReader();
+    const occurredAt = "2026-12-15T12:00:00Z";
+    const weight = { value: 29, unit: "lb" };
+    const plant = {
+      id: "p1", _id: "p1", growId: "grow-1", name: "Pear Amber",
+      lifecycleStatus: "harvested", isActive: false, terminalAt: occurredAt,
+      lifecycleEventCount: 1,
+      lifecycleEvents: [{ kind: "harvest", occurredAt, weight, notes: "private" }]
+    };
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === "/api/personal/plants"
+        ? { success: true, plants: [plant] }
+        : { success: true, reply: "Harvest checked." }
+    );
+    const screen = render(<AiScreen />);
+    await screen.findByText("Plants: 1");
+    expect(screen.queryByText(/Partial context/)).toBeNull();
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."),
+      "Is the recorded whole-plant harvest weight of Pear Amber fresh or dry?");
+    fireEvent.press(screen.getByText("Send"));
+    await screen.findByText("Harvest checked.");
+    const requests = mockApiRequest.mock.calls.filter(([url]) => url === "/api/ai/assistant/personal");
+    expect(requests).toHaveLength(1);
+    const sent = requests[0][1].body.context.plants;
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      id: "p1", growId: "grow-1", lifecycleStatus: "harvested", isActive: false
+    });
+    expect(sent[0].lifecycleEvents).toEqual([{ kind: "harvest", occurredAt, weight }]);
+  });
+
+  function useRetryPlantReader() {
+    usePlantReader();
+    const plants = jest.fn();
+    mockApiRequest.mockImplementation(async (path: string, options: unknown) => {
+      if (path === "/api/personal/plants") return plants(path, options);
+      if (path === "/api/ai/assistant/personal") return { success: true, reply: "Harvest checked." };
+      return [];
+    });
+    return plants;
+  }
+
+  function plantRetryHandler(screen: ReturnType<typeof render>) {
+    let node = screen.getByLabelText("Retry plants");
+    while (typeof node.props.onPress !== "function" && node.parent) node = node.parent;
+    return node.props.onPress as () => Promise<void>;
+  }
+
+  it("retries only failed plants once and keeps the draft and other grow records", async () => {
+    const plantRequests = useRetryPlantReader();
+    mockListPersonalLogs.mockRejectedValue(new Error("offline"));
+    let resolve!: (response: unknown) => void;
+    const retry = new Promise((done) => { resolve = done; });
+    plantRequests.mockRejectedValueOnce(new Error("offline")).mockReturnValueOnce(retry);
+    const screen = render(<AiScreen />);
+    await screen.findByLabelText("Retry plants");
+    const draft = "What harvest weight was recorded for Pear Amber?";
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), draft);
+    const updated = screen.getByText(/^Updated:/).props.children;
+    const reads = [mockListPersonalGrows, mockListPersonalLogs, mockListPersonalTasks,
+      mockListToolRuns, mockGetDiagnosisHistory, mockListNutrientRecipes, mockListTelemetrySources];
+    const counts = () => reads.map((read) => read.mock.calls.length);
+    const before = counts();
+    const press = plantRetryHandler(screen);
+    let saving!: Promise<void>;
+    act(() => { saving = press(); void press(); });
+    expect(screen.getByLabelText("Retry plants").props.accessibilityState).toMatchObject({
+      busy: true, disabled: true
+    });
+    expect(screen.getByLabelText("Send").props.accessibilityState.disabled).toBe(true);
+    expect(plantRequests).toHaveBeenCalledTimes(2);
+    expect(plantRequests).toHaveBeenLastCalledWith("/api/personal/plants", expect.objectContaining({
+      method: "GET", cache: "no-store", expectedStatus: 200,
+      params: expect.objectContaining({ growId: "grow-1" })
+    }));
+    const weight = { value: 29, unit: "lb" };
+    await act(async () => {
+      resolve({ plants: [{
+        id: "p1", growId: "grow-1", name: "Pear Amber", lifecycleStatus: "harvested",
+        isActive: false, lifecycleEvents: [{ kind: "harvest", occurredAt: "2026-12-15T12:00:00Z", weight }]
+      }] });
+      await saving;
+    });
+    expect(screen.getByText("Plants: 1")).toBeTruthy();
+    expect(screen.getByText(/Partial context: logs unavailable/)).toBeTruthy();
+    expect(screen.getByText(/^Updated:/).props.children).toEqual(updated);
+    expect(screen.queryByLabelText("Retry plants")).toBeNull();
+    expect(screen.getByPlaceholderText("Type here...").props.value).toBe(draft);
+    expect(counts()).toEqual(before);
+    await act(async () => { await press(); });
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+    expect(plantRequests).toHaveBeenCalledTimes(2);
+    fireEvent.press(screen.getByLabelText("Send"));
+    await screen.findByText("Harvest checked.");
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+    const requests = mockApiRequest.mock.calls.filter(([url]) => url === "/api/ai/assistant/personal");
+    expect(requests).toHaveLength(1);
+    const sent = requests[0][1].body;
+    expect(sent.message).toBe(draft);
+    expect(sent.context.plants[0].lifecycleEvents[0].weight).toEqual(weight);
+    expect(sent.context.tasks[0].title).toBe("Inspect lowers");
+  });
+
+  it("keeps the plant warning on failed retry until an explicit verified empty read", async () => {
+    const plantRequests = useRetryPlantReader();
+    plantRequests.mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ plants: [{ id: "p2", growId: "grow-2" }] })
+      .mockResolvedValueOnce({ success: true, plants: [] });
+    const screen = render(<AiScreen />);
+    fireEvent.press(await screen.findByLabelText("Retry plants"));
+    await screen.findByText("Plants are still unavailable. Try again.");
+    expect(screen.getByText(/Partial context: plants unavailable/)).toBeTruthy();
+    expect(screen.getByText("Plants: Unavailable")).toBeTruthy();
+    expect(plantRequests).toHaveBeenCalledTimes(2);
+    fireEvent.press(screen.getByLabelText("Retry plants"));
+    await screen.findByText("Plants: 0");
+    expect(screen.queryByLabelText("Retry plants")).toBeNull();
+    expect(screen.queryByText(/Partial context|still unavailable/)).toBeNull();
+    expect(plantRequests).toHaveBeenCalledTimes(3);
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late plant retry after switching grows and returning to the first", async () => {
+    const plantRequests = useRetryPlantReader();
+    mockListPersonalGrows.mockResolvedValue([
+      { id: "grow-1", name: "First" }, { id: "grow-2", name: "Second" }
+    ]);
+    let resolve!: (response: unknown) => void;
+    plantRequests.mockRejectedValueOnce(new Error("offline"))
+      .mockReturnValueOnce(new Promise((done) => { resolve = done; }))
+      .mockResolvedValueOnce({ plants: [] }).mockRejectedValueOnce(new Error("offline"));
+    const screen = render(<AiScreen />);
+    await screen.findByLabelText("Retry plants");
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Keep my question");
+    const press = plantRetryHandler(screen);
+    let pending!: Promise<void>;
+    act(() => { pending = press(); });
+    fireEvent.press(screen.getByLabelText("Select AI grow Second"));
+    await screen.findByText("Plants: 0");
+    fireEvent.press(screen.getByLabelText("Select AI grow First"));
+    await screen.findByLabelText("Retry plants");
+    await act(async () => {
+      resolve({ plants: [{ id: "old", name: "Late plant", growId: "grow-1" }] });
+      await pending;
+      await press();
+    });
+    expect(screen.queryByText(/Late plant/)).toBeNull();
+    expect(screen.getByText("Plants: Unavailable")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Type here...").props.value).toBe("Keep my question");
+    expect(plantRequests).toHaveBeenCalledTimes(4);
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+  });
+
+  it("ignores a plant retry from a previous visit without sending or refetching on focus", async () => {
+    const plantRequests = useRetryPlantReader();
+    const focus = jest.spyOn(jest.requireMock<{ useIsFocused: () => boolean }>("@react-navigation/native"), "useIsFocused");
+    focus.mockReturnValue(true);
+    try {
+      let resolve!: (response: unknown) => void;
+      plantRequests.mockRejectedValueOnce(new Error("offline"))
+        .mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+      const screen = render(<AiScreen />);
+      await screen.findByLabelText("Retry plants");
+      const press = plantRetryHandler(screen);
+      let pending!: Promise<void>;
+      act(() => { pending = press(); });
+      focus.mockReturnValue(false);
+      screen.rerender(<AiScreen />);
+      await act(async () => { await press(); });
+      focus.mockReturnValue(true);
+      screen.rerender(<AiScreen />);
+      await act(async () => {
+        resolve({ plants: [{ id: "old", name: "Late plant", growId: "grow-1" }] });
+        await pending;
+      });
+      expect(screen.getByText("Plants: Unavailable")).toBeTruthy();
+      expect(screen.getByLabelText("Retry plants").props.accessibilityState.disabled).toBe(false);
+      expect(plantRequests).toHaveBeenCalledTimes(2);
+      expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
   it("keeps useful AI context when one source is unavailable", async () => {
     mockListPersonalLogs.mockRejectedValue(new Error("logs unavailable"));
 

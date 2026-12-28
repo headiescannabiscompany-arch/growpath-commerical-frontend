@@ -219,30 +219,35 @@ export async function listPersonalPlants(options?: {
   growId?: string;
   throwOnError?: boolean;
   verifyRecords?: boolean;
+  requireCompleteList?: boolean;
 }): Promise<PersonalPlant[]> {
+  const verify = options?.verifyRecords || options?.requireCompleteList;
   try {
     const response = await apiRequest("/api/personal/plants", {
       method: "GET",
-      ...(options?.verifyRecords ? { cache: "no-store" as const } : {}),
-      params: options?.verifyRecords
-        ? withFreshnessParam(options.growId ? { growId: options.growId } : {})
+      ...(verify ? { cache: "no-store" as const } : {}),
+      ...(options?.requireCompleteList ? { expectedStatus: 200 } : {}),
+      params: verify
+        ? withFreshnessParam(options?.growId ? { growId: options.growId } : {})
         : options?.growId
           ? { growId: options.growId }
           : undefined
     });
-    if (options?.verifyRecords) {
+    if (verify) {
       return strictRecordCollection<PersonalPlant>(
         response,
         [["plants"], ["items"], ["data", "plants"], ["data", "items"]],
         "Plant records",
         {
-          stringFields: ["name", "growId", "createdAt", "updatedAt"]
+          stringFields: ["name", "growId", "createdAt", "updatedAt"],
+          validate: (row) =>
+            !options?.requireCompleteList || !options.growId || row.growId === options.growId
         }
       );
     }
     return normalizePersonalPlants(response);
   } catch (_error) {
-    if (options?.throwOnError || options?.verifyRecords) throw _error;
+    if (options?.throwOnError || verify) throw _error;
     return [];
   }
 }

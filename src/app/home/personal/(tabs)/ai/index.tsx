@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from "react";
 import { Platform, View, Text, StyleSheet, TextInput, Pressable, ScrollView } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
 import { runTool } from "@/ai/toolRegistry";
 import { listPersonalGrows } from "@/api/grows";
 import { createPersonalLog, listPersonalLogs } from "@/api/logs";
@@ -677,7 +678,49 @@ export default function AiScreen({
   }
   const multilineComposer = Platform.OS === "web" && workspaceType === "personal";
   const preparingGrow = workspaceType === "personal" && Boolean(selectedGrowId) && !context;
-  const canSend = draft.trim().length > 0 && !sending && !preparingGrow && !pendingGrow;
+  const plantsUnavailable =
+    workspaceType === "personal" && context?.failedSources.includes("plants");
+  const focused = useIsFocused();
+  const [plantRetry, setPlantRetry] = useState<"idle" | "busy" | "failed">("idle");
+  const retryView = React.useRef<{
+    context: ContextData;
+    growId: string;
+    busy: boolean;
+  } | null>(null);
+  const canRetryPlants = Boolean(
+    focused && plantsUnavailable && selectedGrowId && !pendingGrow && !sending
+  );
+  const canSend = draft.trim().length > 0 && !sending && !preparingGrow &&
+    !pendingGrow && plantRetry !== "busy";
+
+  // A response belongs to the failed read on this visit, even if a later visit
+  // selects the same grow again. Never restart a request on focus.
+  React.useLayoutEffect(() => {
+    setPlantRetry("idle");
+    if (!canRetryPlants || !context) return;
+    retryView.current = { context, growId: selectedGrowId, busy: false };
+    return () => { retryView.current = null; };
+  }, [canRetryPlants, context, selectedGrowId, initialGrowId]);
+
+  async function retryPlants() {
+    const view = retryView.current;
+    if (!view || view.busy || view.context !== context || view.growId !== selectedGrowId) return;
+    view.busy = true;
+    setPlantRetry("busy");
+    try {
+      const plants = await listPersonalPlants({ growId: view.growId, requireCompleteList: true });
+      if (retryView.current !== view) return;
+      setContext((current) => current === view.context ? {
+        ...current,
+        plants,
+        failedSources: current.failedSources.filter((name) => name !== "plants")
+      } : current);
+    } catch {
+      if (retryView.current !== view) return;
+      view.busy = false;
+      setPlantRetry("failed");
+    }
+  }
 
   useEffect(() => {
     setDraft(initialPrompt || facilityPreset?.prompt || "");
@@ -752,9 +795,10 @@ export default function AiScreen({
               ]
             : [
                 listPersonalGrows(),
-                listPersonalPlants(
-                  selectedGrowId ? { growId: selectedGrowId } : undefined
-                ),
+                listPersonalPlants({
+                  ...(selectedGrowId ? { growId: selectedGrowId } : {}),
+                  requireCompleteList: true
+                }),
                 listPersonalLogs(),
                 listPersonalTasks(),
                 listToolRuns(),
@@ -897,12 +941,14 @@ export default function AiScreen({
       selectedGrowId: growId || null,
       selectedGrow: selectedGrow || null,
       grows: context?.grows || [],
-      plants: assistantPlantScope(
-        scoped(context?.plants || []),
-        growId,
-        question,
-        workspaceType === "personal" && !hasEvidence
-      ),
+      plants: workspaceType === "personal" && context?.failedSources?.includes("plants")
+        ? undefined
+        : assistantPlantScope(
+            scoped(context?.plants || []),
+            growId,
+            question,
+            workspaceType === "personal" && !hasEvidence
+          ),
       logs: scoped(context?.logs || []).slice(0, 20),
       tasks: scoped(context?.tasks || []).slice(0, 20),
       toolRuns: scoped(context?.toolRuns || []).slice(0, 12),
@@ -1091,7 +1137,7 @@ export default function AiScreen({
 
   async function send() {
     const text = draft.trim();
-    if (!canSend) return;
+    if (!canSend || retryView.current?.busy) return;
 
     setDraft("");
     setSending(true);
@@ -1328,7 +1374,7 @@ export default function AiScreen({
                 <Text style={styles.contextText}>Grows: {context.growCount}</Text>
                 <Text style={styles.contextText}>
                   Plants:{" "}
-                  {
+                  {plantsUnavailable ? "Unavailable" : (
                     (selectedGrowId
                       ? context.plants.filter(
                           (plant) =>
@@ -1336,7 +1382,7 @@ export default function AiScreen({
                         )
                       : context.plants
                     ).length
-                  }
+                  )}
                 </Text>
                 <Text style={styles.contextText}>Logs: {context.logCount}</Text>
                 <Text style={styles.contextText}>Tasks: {context.taskCount}</Text>
@@ -1348,7 +1394,7 @@ export default function AiScreen({
                 </Text>
                 <Text style={styles.contextText}>
                   Crop context:{" "}
-                  {cropContextSummary(
+                  {plantsUnavailable ? "Refresh before asking about a plant or harvest." : cropContextSummary(
                     selectedGrowId
                       ? context.plants.filter(
                           (plant) =>
@@ -1357,6 +1403,30 @@ export default function AiScreen({
                       : context.plants
                   )}
                 </Text>
+                {plantsUnavailable && selectedGrowId ? (
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Retry plants"
+                      accessibilityState={{
+                        busy: plantRetry === "busy",
+                        disabled: !canRetryPlants || plantRetry === "busy"
+                      }}
+                      disabled={!canRetryPlants || plantRetry === "busy"}
+                      style={styles.actionButton}
+                      onPress={retryPlants}
+                    >
+                      <Text style={styles.actionButtonText}>
+                        {plantRetry === "busy" ? "Loading plants..." : "Retry plants"}
+                      </Text>
+                    </Pressable>
+                    {plantRetry === "failed" ? (
+                      <Text accessibilityRole="alert" style={[styles.contextText, { color: palette.warning }]}>
+                        Plants are still unavailable. Try again.
+                      </Text>
+                    ) : null}
+                  </>
+                ) : null}
                 <Text style={styles.contextText}>Updated: {context.loadedAt}</Text>
                 {context.failedSources.length ? (
                   <Text style={[styles.contextText, { color: palette.warning }]}>
