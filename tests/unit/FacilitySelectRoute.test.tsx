@@ -6,6 +6,15 @@ import FacilitySelectRoute from "@/app/home/facility/select";
 const mockApiRequest = jest.fn();
 const mockHandleApiError = jest.fn();
 const mockLogout = jest.fn();
+const mockSession = {
+  isAuthed: true,
+  isHydrating: false,
+  meStatus: "ready",
+  token: "synthetic-session",
+  user: { id: "synthetic-owner" },
+  logout: mockLogout,
+  setMode: jest.fn()
+};
 const mockReplace = jest.fn();
 const mockPush = jest.fn();
 const mockSelectFacility = jest.fn();
@@ -38,7 +47,7 @@ jest.mock("@/api/apiRequest", () => ({
 }));
 
 jest.mock("@/auth/AuthContext", () => ({
-  useAuth: () => ({ logout: (...args: any[]) => mockLogout(...args) })
+  useAuth: () => mockSession
 }));
 
 jest.mock("@/hooks/useApiErrorHandler", () => ({
@@ -84,6 +93,53 @@ describe("FacilitySelectRoute", () => {
     expect(
       screen.getByLabelText("Select facility Current Facility").props.accessibilityState
     ).toMatchObject({ disabled: true, selected: true });
+    screen.unmount();
+  });
+
+  for (const result of ["empty", "failed"] as const) {
+    it("opens workspace choice without changing the signed-in session when the list is " + result, async () => {
+      const failure = new Error("Synthetic read unavailable");
+      if (result === "failed") mockApiRequest.mockRejectedValueOnce(failure);
+      else mockApiRequest.mockResolvedValueOnce({ facilities: [] });
+      const screen = render(<FacilitySelectRoute />);
+      expect(screen.queryByLabelText("Switch workspace")).toBeNull();
+      const choice = await screen.findByLabelText("Switch workspace");
+      expect(screen.getByLabelText("Switch account")).toBeTruthy();
+      if (result === "failed") {
+        expect(mockHandleApiError).toHaveBeenCalledWith(failure);
+        expect(screen.getByText("Couldn’t load your facilities.")).toBeTruthy();
+        expect(screen.queryByText("No facility found.")).toBeNull();
+      } else {
+        expect(mockHandleApiError).not.toHaveBeenCalled();
+        expect(screen.getByText("No facility found.")).toBeTruthy();
+      }
+      fireEvent.press(choice);
+      expect(mockPush.mock.calls).toEqual([["/account/mode"]]);
+      expect(mockReplace).not.toHaveBeenCalled();
+      expect(mockLogout).not.toHaveBeenCalled();
+      expect(mockSession.setMode).not.toHaveBeenCalled();
+      expect(mockSession.token).toBe("synthetic-session");
+      expect(mockSession.user.id).toBe("synthetic-owner");
+      expect(mockSelectFacility).not.toHaveBeenCalled();
+      expect(mockApiRequest.mock.calls).toEqual([["/api/facilities", { method: "GET" }]]);
+      screen.unmount();
+    });
+  }
+
+  it("disables workspace navigation during sign-out from an empty list", async () => {
+    mockApiRequest.mockResolvedValueOnce([]);
+    let finishLogout!: () => void;
+    mockLogout.mockImplementationOnce(() => new Promise<void>(resolve => { finishLogout = resolve; }));
+    const screen = render(<FacilitySelectRoute />);
+    await screen.findByLabelText("Switch workspace");
+    fireEvent.press(screen.getByLabelText("Switch account"));
+    const choice = screen.getByLabelText("Switch workspace");
+    expect(choice.props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(choice);
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockLogout).toHaveBeenCalledTimes(1);
+    finishLogout();
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/login"));
     screen.unmount();
   });
 

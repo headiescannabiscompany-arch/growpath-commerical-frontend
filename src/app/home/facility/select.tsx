@@ -62,6 +62,7 @@ export default function FacilitySelectRoute() {
 
   const [items, setItems] = useState<AnyRec[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listFailed, setListFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [selectingId, setSelectingId] = useState("");
@@ -98,7 +99,9 @@ export default function FacilitySelectRoute() {
         if (nextItems.length === 0 && lastError) throw lastError;
 
         setItems(nextItems);
+        setListFailed(false);
       } catch (e) {
+        setListFailed(true);
         resolved.handleApiError(e);
       } finally {
         setLoading(false);
@@ -187,11 +190,25 @@ export default function FacilitySelectRoute() {
           ListEmptyComponent={
             !loading ? (
               <View style={styles.empty}>
-                <Text style={styles.emptyTitle}>No facility found.</Text>
+                <Text style={styles.emptyTitle}>
+                  {listFailed ? "Couldn’t load your facilities." : "No facility found."}
+                </Text>
                 <Text style={styles.muted}>
                   Create a facility, request access with an invite, or switch accounts.
                 </Text>
                 <View style={styles.emptyActions}>
+                  {auth.isAuthed && auth.user && !auth.isHydrating && auth.meStatus === "ready" && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Switch workspace"
+                      accessibilityState={{ disabled: loggingOut }}
+                      disabled={loggingOut}
+                      onPress={() => router.push("/account/mode")}
+                      style={[styles.secondaryButton, loggingOut && styles.disabledButton]}
+                    >
+                      <Text style={styles.secondaryText}>Switch workspace</Text>
+                    </Pressable>
+                  )}
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Create facility"

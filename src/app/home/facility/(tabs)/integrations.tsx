@@ -13,6 +13,9 @@ import { useRouter } from "expo-router";
 
 import { apiRequest } from "@/api/apiRequest";
 import { endpoints } from "@/api/endpoints";
+import { facilityProbeStage } from "@/api/facilityProbeStage";
+import { previewSensorCsv, type ProbeFormat } from "@/utils/previewSensorCsv";
+import { FacilityProbeReview } from "@/components/integrations/FacilityProbeReview";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import GrowIntegrationBuildPanel from "@/components/integrations/GrowIntegrationBuildPanel";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
@@ -56,6 +59,88 @@ function growName(row: any) {
   return String(row?.name || row?.title || row?.strain || "Facility grow");
 }
 
+function ProbeCsvPreview({ styles, onChange }: {
+  styles: ReturnType<typeof createFacilityIntegrationsStyles>;
+  onChange?: () => void;
+}) {
+  const [lines, setLines] = useState<string[]>([]);
+  const version = useRef(0);
+  React.useLayoutEffect(() => {
+    version.current = 0;
+    return () => { version.current = -1; };
+  }, []);
+
+  function choose(format: ProbeFormat) {
+    if (version.current < 0) return;
+    onChange?.();
+    const ticket = ++version.current;
+    setLines([]);
+    try {
+      const picker = document.createElement("input");
+      picker.type = "file";
+      picker.accept = ".csv";
+      picker.onchange = async () => {
+        if (ticket !== version.current) return;
+        const file = picker.files?.[0];
+        picker.value = "";
+        if (!file) return;
+        setLines(["Checking file…"]);
+        const next = await previewSensorCsv(format, file);
+        if (ticket === version.current) setLines(next);
+      };
+      picker.click();
+    } catch {
+      setLines(["Couldn’t open the file picker. Try again in your browser."]);
+    }
+  }
+
+  return (
+    <View style={styles.card}>
+      <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
+        In testing · Local probe CSV preview
+      </Text>
+      <Text style={styles.body}>
+        Preview up to three readings in this browser. No upload, import or cloud connection.
+        Use a normalized file from one probe. Raw vendor exports haven’t been verified.
+      </Text>
+      <Text style={styles.body}>
+        Use plain UTF-8 CSV without quotes. Start with timestamp, then include at least one
+        measurement below. Use an ISO time with Z or a UTC offset, and a number in every
+        measurement cell. Limit the file to 500 readings and 64,000 characters.
+      </Text>
+      <Text style={styles.body}>
+        Check the time zone and units first. Use °C for temperature, mS/cm for EC and
+        percent for water. GrowPath does not convert the measurements.
+      </Text>
+      <Text selectable style={styles.body}>timestamp,ph,ecMsCm,solutionTempC</Text>
+      <Pressable accessibilityRole="button" style={[styles.secondaryAction, { maxWidth: "100%" }]} onPress={() => choose("bluelab")}>
+        <Text style={styles.secondaryActionText}>Preview Bluelab / Edenic CSV</Text>
+      </Pressable>
+      <Text selectable style={styles.body}>timestamp,waterPct,ecMsCm,rootTempC</Text>
+      <Pressable accessibilityRole="button" style={[styles.secondaryAction, { maxWidth: "100%" }]} onPress={() => choose("grodan")}>
+        <Text style={styles.secondaryActionText}>Preview Grodan GroSens CSV</Text>
+      </Pressable>
+      {lines.length ? (
+        <View style={styles.growChoices} accessibilityLiveRegion="polite">
+          {lines.map((line, index) => <Text key={index} style={styles.body}>{line}</Text>)}
+          <Pressable
+            accessibilityRole="button"
+            style={styles.secondaryAction}
+            onPress={() => {
+              if (version.current < 0) return;
+              onChange?.();
+              version.current++;
+              setLines([]);
+            }}
+          >
+            <Text style={styles.secondaryActionText}>Clear probe preview</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export default function FacilityIntegrationsRoute() {
   const ent = useEntitlements();
   const scope = useFacilityRecordScope([
@@ -77,6 +162,8 @@ function FacilityIntegrationsContent() {
     selectedFacilityId || entitlements.selectedFacilityId || entitlements.facilityId || ""
   );
   const canConfigure = role === "OWNER" || role === "MANAGER";
+  const offerProbes = !!facilityProbeStage();
+  const [previewRevision, setPreviewRevision] = useState(0);
   const [selected, setSelected] = useState<"pulse" | "trolmaster">("pulse");
   const [grows, setGrows] = useState<any[]>([]);
   const [selectedGrowId, setSelectedGrowId] = useState("");
@@ -96,7 +183,8 @@ function FacilityIntegrationsContent() {
     try {
       const response = await apiRequest(endpoints.grows(facilityId), {
         method: "GET",
-        cache: "no-store"
+        cache: "no-store",
+        ...(offerProbes ? { expectedStatus: 200, redirect: "error" as const } : {})
       });
       const rows = growRows(response);
       if (generation.current !== request) return;
@@ -114,7 +202,7 @@ function FacilityIntegrationsContent() {
         setLoadingGrows(false);
       }
     }
-  }, [facilityId]);
+  }, [facilityId, offerProbes]);
 
   const cancelRead = useCallback(() => {
     generation.current++;
@@ -427,6 +515,31 @@ function FacilityIntegrationsContent() {
             extraction is enabled.
           </Text>
         </View>
+
+        {offerProbes && !!facilityId ? (
+            <FacilityProbeReview
+              key={JSON.stringify(["review", selectedGrowId, selected])}
+              previewRevision={previewRevision}
+              localPreview={<ProbeCsvPreview key={selectedGrowId} styles={styles}
+                onChange={() => setPreviewRevision(v => v + 1)} />}
+              transport={null}
+              styles={styles}
+              facilityId={facilityId}
+              role={role}
+              grow={selectedGrow}
+              ready={
+                canConfigure && choicesReady && !panelBusy &&
+                entitlements.ready === true && !entitlements.bootstrapError &&
+                entitlements.mode === "facility" &&
+                entitlements.facilityRole === role &&
+                entitlements.facilityId === facilityId &&
+                entitlements.selectedFacilityId === facilityId &&
+                selectedFacilityId === facilityId &&
+                !!selectedGrow && selectedGrowId === selectedGrow._id &&
+                grows.filter(row => row._id === selectedGrowId).length === 1
+              }
+            />
+        ) : null}
 
         <View style={styles.card}>
           <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>

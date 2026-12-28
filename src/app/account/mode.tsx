@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import RequireAuthGate from "@/auth/RequireAuthGate";
 import { ModeSwitcher } from "@/components/ModeSwitcher";
 import AppPage from "@/components/layout/AppPage";
+import { FacilityProbeArchive } from "@/components/integrations/FacilityProbeArchive";
 import ThemeModeSelector from "@/components/ThemeModeSelector";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
@@ -31,6 +32,7 @@ function AccountModePageContent() {
     >
       <ModeSwitcher />
       <ThemeModeSelector />
+      <FacilityProbeArchive />
       <View style={styles.noteCard}>
         <Text style={styles.noteTitle}>Mode boundaries</Text>
         <Text style={styles.noteText}>
