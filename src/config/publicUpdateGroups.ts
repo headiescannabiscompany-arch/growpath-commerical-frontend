@@ -128,7 +128,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     status: "partial",
     scope:
       "Finding products, returning to stores and using the existing Commercial tools.",
-    live: "Browsing, product editing and checkout recovery are live. Verified signup retains the product across browsers. Campaign owners can unpublish while retaining records and analytics, and scheduling follows the displayed timezone. The reviewed campaign copy now matches its saved trial prices. On the website, cleared product-label details stay blank after you save and reopen a product. Marketing Planner lets you choose a product line by name. Open Feed goes to Feed and Campaigns. If a fulfillment update loses its connection, check the saved order status before making another change.",
+    live: "Browsing, product editing and checkout recovery are live. On the website, choose Load more in Products, Offers & Trials to see more matches. Each trial link in the catalog opens that trial in its store. Verified signup retains the product across browsers. Campaign owners can unpublish while retaining records and analytics, and scheduling follows the displayed timezone. The reviewed campaign copy now matches its saved trial prices. On the website, cleared product-label details stay blank after you save and reopen a product. Marketing Planner lets you choose a product line by name. Open Feed goes to Feed and Campaigns. If a fulfillment update loses its connection, check the saved order status before making another change.",
     next: "Check the remaining seller and shopper journeys on mobile, including order handoffs. A larger storefront redesign is a separate proposal.",
     entryIds: [
       "shared-product-link-matching",

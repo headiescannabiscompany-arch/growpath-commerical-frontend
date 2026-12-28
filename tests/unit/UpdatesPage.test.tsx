@@ -412,6 +412,12 @@ describe("public Updates page", () => {
     expect(notes[0].summary).not.toMatch(/qa\.invalid|acceptance-c|6ac4531e/i);
     const group = PUBLIC_UPDATE_GROUPS.find((entry) => entry.id === "shopping");
     expect(group?.status).toBe("partial");
+    expect(group?.live).toContain(
+      "On the website, choose Load more in Products, Offers & Trials to see more matches. " +
+        "Each trial link in the catalog opens that trial in its store."
+    );
+    expect(group?.next).toContain("remaining seller and shopper journeys on mobile, including order handoffs");
+    expect(group?.next).toContain("A larger storefront redesign is a separate proposal.");
     expect(group?.entryIds.filter((id) => id === "product-line-safety")).toHaveLength(1);
   });
 
