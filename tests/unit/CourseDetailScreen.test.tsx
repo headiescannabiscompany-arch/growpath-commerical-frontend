@@ -764,6 +764,42 @@ describe("CourseDetailScreen learner player", () => {
     expect(mockPush).toHaveBeenCalledWith(expect.stringContaining("courseId=course-1"));
   });
 
+  it("keeps the newer lesson selected when the earlier view finishes last", async () => {
+    const first = deferred();
+    mockTrackLessonView.mockImplementationOnce(() => first.promise);
+    mockGetCourse.mockResolvedValue({
+      ...freeCourse,
+      lessons: [
+        { id: "lesson-a", title: "First sheet", content: "Earlier content" },
+        { id: "lesson-b", title: "Next sheet", content: "Selected content" }
+      ]
+    });
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    fireEvent.press(await screen.findByLabelText("Open lesson First sheet", {}, { timeout: 15000 }));
+    expect(mockTrackLessonView).toHaveBeenCalledWith("lesson-a");
+    await fireEvent.press(await screen.findByLabelText("Open lesson Next sheet"));
+    expect(await screen.findByText("Selected content")).toBeTruthy();
+    await act(async () => { first.resolve({}); await first.promise; });
+    expect(screen.queryByText("Earlier content")).toBeNull();
+    expect(screen.getByText("Selected content")).toBeTruthy();
+    expect(mockTrackLessonView).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not reopen a closed lesson when a previous view finishes", async () => {
+    const first = deferred();
+    mockTrackLessonView.mockImplementationOnce(() => first.promise);
+    mockGetCourse.mockResolvedValue(freeCourse);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const button = await screen.findByLabelText("Open lesson Build the mix", {}, { timeout: 15000 });
+    fireEvent.press(button);
+    await fireEvent.press(button);
+    await fireEvent.press(await screen.findByText("Close Lesson"));
+    expect(screen.queryByText("Mix it.")).toBeNull();
+    await act(async () => { first.resolve({}); await first.promise; });
+    expect(screen.queryByText("Close Lesson")).toBeNull();
+    expect(screen.queryByText("Mix it.")).toBeNull();
+  });
+
   it("lists lesson documents and opens every unique canonical document", async () => {
     const firstDocument = "https://example.com/lesson-one.pdf";
     const secondDocument = "https://example.com/lesson-two.pdf";

@@ -745,11 +745,11 @@ function CourseDetailSession({
     }
   }
 
-  async function openLesson(lesson) {
+  function openLesson(lesson) {
     if (!canOpenLessons || !mountedRef.current) return;
     const id = rowId(lesson);
-    if (id) await trackLessonView(id).catch(() => null);
-    if (!mountedRef.current) return;
+    // Recording a view must never reopen a lesson after a later selection or close.
+    if (id) trackLessonView(id).catch(() => null);
     if (navigation?.navigate) {
       navigation.navigate("Lesson", {
         lesson,
