@@ -198,6 +198,42 @@ describe("Staging Facility sensor archive", () => {
     expect(JSON.parse(posts.mock.calls[6][1].body)).toEqual({});
   });
 
+  for (const conflict of ["remove-preview", "remove-confirm"] as const) {
+    it("refreshes saved grows once after another view deletes the final reading before " + conflict, async () => {
+      const probe = "QA Example";
+      const target = { targetRef: scope.targetRef, provider: "bluelab", probe, purpose: "remove" };
+      posts.mockResolvedValueOnce(reply({ scopes: [scope], more: false }))
+        .mockResolvedValueOnce(reply({ probes: [probe] }))
+        .mockResolvedValueOnce(reply({ rows: [point] }));
+      if (conflict === "remove-confirm") posts.mockResolvedValueOnce(reply({ ...point, reviewId }));
+      posts.mockResolvedValueOnce(reply({ code: "SENSOR_PREVIEW_CHANGED" }, 409))
+        .mockResolvedValueOnce(reply({ rows: [] }))
+        .mockResolvedValueOnce(reply({ scopes: [], more: false }));
+      const page = render(<AccountModePage />);
+      fireEvent.press(await page.findByText(find));
+      fireEvent.press(await page.findByText(select));
+      fireEvent.press(page.getByText(probes));
+      fireEvent.press(await page.findByText("Use saved probe " + probe));
+      fireEvent.press(await page.findByText("Review deletion for " + point.ts));
+      if (conflict === "remove-confirm") fireEvent.press(await page.findByText(confirm));
+      await page.findByText("No saved readings found for this probe.");
+      expect(page.getByText(/The review is no longer valid/)).toBeTruthy();
+      expect(page.queryByText(/One reading deleted|Deletion unconfirmed|Permanently delete|5\.85/)).toBeNull();
+      const back = saved(page, "Back to saved grows");
+      act(() => { back(); back(); });
+      await page.findByText("No saved grows found on this page.");
+      expect(page.queryByText(/South|Bed 7|QA Example/)).toBeNull();
+      const ops = ["remove-probes", "recent", "remove-preview"];
+      if (conflict === "remove-confirm") ops.push("remove-confirm");
+      ops.push("recent");
+      expect(posts.mock.calls.map(([url]) => url)).toEqual([
+        scopesURL, ...ops.map(op => origin + root + op), scopesURL
+      ]);
+      expect(JSON.parse(posts.mock.calls[ops.length][1].body)).toEqual(target);
+      expect(JSON.parse(posts.mock.calls[ops.length + 1][1].body)).toEqual({});
+    });
+  }
+
   it("preserves the current grow page after cancelling a deletion review", async () => {
     const earlier = Array.from({ length: 10 }, (_, n) => ({
       ...scope, facilityId: id(1), targetRef: id(n + 1), growName: "Earlier " + n

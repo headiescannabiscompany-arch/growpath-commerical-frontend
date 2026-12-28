@@ -109,8 +109,11 @@ export function FacilityProbeRemoval({ name, probe: requestedProbe, facilityId, 
     const reviewId = result.status === 200 && reviewedPoint(result.body, point);
     if (!reviewId || Date.now() >= expires) {
       setPage(null);
-      if (result.status === 409) await load(provider, before, changed);
-      else setMessage("This reading could not be verified. Reload the saved readings to review again.");
+      if (result.status === 409) {
+        // Another view may have deleted the last reading before this review.
+        refreshScopes.current = true;
+        await load(provider, before, changed);
+      } else setMessage("This reading could not be verified. Reload the saved readings to review again.");
       return;
     }
     setReview({ point, reviewId, expires });
@@ -134,9 +137,9 @@ export function FacilityProbeRemoval({ name, probe: requestedProbe, facilityId, 
       return;
     }
     const success = result.status === 200 && removedPoint(result.body, point.ts);
-    // A confirmed or uncertain change may have emptied the grow across all probes.
+    // A conflict can mean another view already deleted the last reading.
     // Keep this set even if the owner browses another source before going back.
-    if (result.status !== 409) refreshScopes.current = true;
+    refreshScopes.current = true;
     // Refresh the same page once. A missing row cannot confirm a lost reply.
     await load(provider, before, success ? "One reading deleted." : result.status === 409 ? changed : uncertain);
   }
