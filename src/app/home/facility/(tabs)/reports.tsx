@@ -10,6 +10,7 @@ import {
   View
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
 
 import { getFacilityComplianceExport } from "@/api/complianceExport";
 import { getFacilityReport } from "@/api/reports";
@@ -189,17 +190,58 @@ export function facilityComplianceExportFilenameFromSources(
 
 export default function FacilityReportsTab() {
   const ent = useEntitlements();
+  const { selectedId, selected } = useFacility();
+  const focused = useIsFocused();
+  const router = useRouter();
+  const { manualCsv } = useLocalSearchParams<{ manualCsv?: string | string[] }>();
+  const request = plantReviewFromQuery(manualCsv);
+  const canonicalId = typeof selected?.canonicalFacilityId === "string"
+    ? selected.canonicalFacilityId
+    : undefined;
   const scope = useFacilityRecordScope([
     "reports",
     ent.facilityId,
+    canonicalId,
     Boolean(ent.can?.(CAPABILITY_KEYS.EXPORT_COMPLIANCE))
   ]);
-  return <FacilityReportsContent key={scope} />;
+
+  // A blocked plant shortcut can remain in the route after switching workspaces.
+  // Withhold it immediately, even if the router has not cleared the query yet.
+  const previous = useRef({ scope, request, expired: false });
+  const expired = Boolean(
+    request && request === previous.current.request &&
+    (previous.current.scope !== scope || previous.current.expired)
+  );
+  React.useLayoutEffect(() => {
+    previous.current = { scope, request, expired };
+  }, [scope, request, expired]);
+  useEffect(() => {
+    if (focused && expired) router.setParams({ manualCsv: "" });
+  }, [focused, expired, router]);
+
+  // The primary role can stay unchanged after a secondary membership is withdrawn.
+  // Leave the file picker alone when only the browser window loses focus.
+  const primary = Boolean(
+    ent.facilityId && (ent.facilityId === selectedId || ent.facilityId === canonicalId)
+  );
+  if (Platform.OS === "web" && !primary && !focused) return null;
+  return (
+    <FacilityReportsContent
+      key={scope}
+      requestedReview={expired ? undefined : request}
+      matchesEntitlementFacility={primary}
+    />
+  );
 }
 
-function FacilityReportsContent() {
+function FacilityReportsContent({
+  requestedReview,
+  matchesEntitlementFacility
+}: {
+  requestedReview?: ReturnType<typeof plantReviewFromQuery>;
+  matchesEntitlementFacility: boolean;
+}) {
   const router = useRouter();
-  const { manualCsv } = useLocalSearchParams<{ manualCsv?: string | string[] }>();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
   const entitlements = useEntitlements();
@@ -207,12 +249,6 @@ function FacilityReportsContent() {
     entitlements.can?.(CAPABILITY_KEYS.EXPORT_COMPLIANCE)
   );
   const { selectedId: facilityId, selected: selectedFacility } = useFacility();
-  const entitlementFacilityId = entitlements.facilityId;
-  const matchesEntitlementFacility = Boolean(
-    entitlementFacilityId &&
-      (entitlementFacilityId === facilityId ||
-        entitlementFacilityId === selectedFacility?.canonicalFacilityId)
-  );
   const hasBoundCsvEntitlement =
     matchesEntitlementFacility &&
     canExportCompliance &&
@@ -241,7 +277,6 @@ function FacilityReportsContent() {
         !readFailed &&
         hasCurrentCsvAuthority
     );
-  const requestedReview = plantReviewFromQuery(manualCsv);
   const allowedReview =
     canPrepareMarylandCsv &&
     hasBoundCsvEntitlement &&
@@ -396,6 +431,18 @@ function FacilityReportsContent() {
     }
   }
 
+  const externalReportingToggle = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: showExternalReporting }}
+      aria-expanded={showExternalReporting}
+      style={styles.secondaryButton}
+      onPress={() => setShowExternalReporting(value => !value)}
+    >
+      <Text style={styles.secondaryButtonText}>External reporting options</Text>
+    </Pressable>
+  );
+
   return (
     <ScreenBoundary title="Reports" showBack backFallbackHref="/home/facility/dashboard">
       <ScrollView
@@ -478,15 +525,7 @@ function FacilityReportsContent() {
               >
                 <Text style={styles.secondaryButtonText}>Review compliance records</Text>
               </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: showExternalReporting }}
-                aria-expanded={showExternalReporting}
-                style={styles.secondaryButton}
-                onPress={() => setShowExternalReporting(value => !value)}
-              >
-                <Text style={styles.secondaryButtonText}>External reporting options</Text>
-              </Pressable>
+              {externalReportingToggle}
             </View>
             {showExternalReporting ? (
               <Text style={styles.muted}>
@@ -500,6 +539,15 @@ function FacilityReportsContent() {
         {requestedReview && !loading && !refreshing && !allowedReview ? (
           <Text accessibilityLiveRegion="polite" style={styles.muted}>
             The plant CSV review is unavailable with the current Facility access.
+          </Text>
+        ) : null}
+        {/* A selected Facility can allow manual CSV even when the primary role lacks JSON export. */}
+        {canPrepareMarylandCsv && !canExportCompliance ? (
+          <View style={styles.nextActions}>{externalReportingToggle}</View>
+        ) : null}
+        {canPrepareMarylandCsv && !matchesEntitlementFacility ? (
+          <Text style={styles.muted}>
+            Leaving Reports clears this manual CSV. Download it before switching screens.
           </Text>
         ) : null}
         {canPrepareMarylandCsv ? (

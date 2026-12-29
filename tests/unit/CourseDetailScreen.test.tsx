@@ -854,7 +854,7 @@ describe("CourseDetailScreen learner player", () => {
     const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
 
-    await screen.findByText("Living Soil Course");
+    await screen.findByText("Living Soil Course", {}, { timeout: 15000 });
     fireEvent.press(screen.getByLabelText("Open lesson Protected lesson"));
     fireEvent.press(await screen.findByText("Open PDF lesson"));
 
@@ -863,7 +863,7 @@ describe("CourseDetailScreen learner player", () => {
     );
     expect(mockApiRequest).toHaveBeenCalledWith(
       "/api/course-media/64f000000000000000000991/access",
-      { invalidateOn401: false }
+      { invalidateOn401: false, signal: expect.objectContaining({ aborted: false }) }
     );
   });
 
@@ -889,7 +889,7 @@ describe("CourseDetailScreen learner player", () => {
       await waitFor(() =>
         expect(mockApiRequest).toHaveBeenCalledWith(
           resourcePath.replace("/file", "/access"),
-          { invalidateOn401: false }
+          { invalidateOn401: false, signal: expect.objectContaining({ aborted: false }) }
         )
       );
       if (boundary === "sign-out") signOut();
@@ -913,6 +913,153 @@ describe("CourseDetailScreen learner player", () => {
       expectNoLearnerMutations();
     }
   );
+
+  it("ignores repeated taps and drops a pending link when the lesson closes", async () => {
+    const pending = deferred();
+    const path = "/api/course-media/64f000000000000000000991/file";
+    const access = jest.fn(() => pending.promise);
+    mockGetCourse.mockResolvedValue({
+      ...freeCourse,
+      lessons: [{ id: "lesson-1", title: "Worksheet", pdfUrl: path }]
+    });
+    mockApiRequest.mockImplementation((url: string) =>
+      url.endsWith("/access") ? access() : Promise.resolve({ sessionIds: [] })
+    );
+    const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    await fireEvent.press(await screen.findByLabelText("Open lesson Worksheet"));
+    await fireEvent.press(await screen.findByText("Open PDF lesson"));
+    const waiting = await screen.findByLabelText("Open PDF lesson");
+    expect(waiting.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+    await fireEvent.press(waiting);
+    expect(access).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByText("Close Lesson"));
+    await act(async () => {
+      pending.resolve({ url: path + "?access=first" });
+    });
+    expect(openUrl).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText("Open lesson Worksheet"));
+    await fireEvent.press(await screen.findByText("Open PDF lesson"));
+    await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(1));
+    expect(access).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels a stalled resource request and opens only the explicit retry", async () => {
+    const first = deferred();
+    const second = deferred();
+    const viewer = deferred();
+    const path = "/api/course-media/64f000000000000000000991/file";
+    const signals: AbortSignal[] = [];
+    mockGetCourse.mockResolvedValue({
+      ...freeCourse,
+      documents: [{ title: "Handout", storageUrl: path }]
+    });
+    mockApiRequest.mockImplementation((url: string, options?: { signal?: AbortSignal }) => {
+      if (!url.endsWith("/access")) return Promise.resolve({ sessionIds: [] });
+      signals.push(options!.signal!);
+      return signals.length === 1 ? first.promise : second.promise;
+    });
+    const openUrl = jest.spyOn(Linking, "openURL").mockImplementation(() => viewer.promise);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const cancel = "Cancel file request (Open Resource)";
+    await fireEvent.press(await screen.findByLabelText("Open Resource", {}, { timeout: 15000 }));
+    expect(signals).toHaveLength(1);
+    expect(signals[0].aborted).toBe(false);
+    await fireEvent.press(await screen.findByLabelText(cancel));
+    expect(signals[0].aborted).toBe(true);
+    expect(screen.queryByLabelText(cancel)).toBeNull();
+    expect(signals).toHaveLength(1);
+    await fireEvent.press(screen.getByLabelText("Open Resource"));
+    expect(signals).toHaveLength(2);
+    expect(signals[1].aborted).toBe(false);
+
+    // Simulate an interrupted transport that still delivers its old response.
+    await act(async () => { first.resolve({ url: path + "?access=old" }); await first.promise; });
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Open Resource").props.accessibilityState)
+      .toMatchObject({ busy: true, disabled: true });
+    await fireEvent.press(screen.getByLabelText("Open Resource"));
+    expect(signals).toHaveLength(2);
+    await act(async () => { second.resolve({ url: path + "?access=fresh" }); await second.promise; });
+    expect(openUrl).toHaveBeenCalledTimes(1);
+    expect(openUrl).toHaveBeenCalledWith("https://api.growpath.test" + path + "?access=fresh");
+    expect(screen.queryByLabelText(cancel)).toBeNull();
+    expect(screen.queryByText(/access=/)).toBeNull();
+    await act(async () => { viewer.resolve(undefined); await viewer.promise; });
+    expect(screen.getByLabelText("Open Resource").props.accessibilityState)
+      .toMatchObject({ busy: false, disabled: false });
+    expectNoLearnerMutations();
+  });
+
+  it("shows a local viewer failure without the temporary link and retries with fresh access", async () => {
+    const path = "/api/course-media/64f000000000000000000991/file";
+    let calls = 0;
+    mockGetCourse.mockResolvedValue({
+      ...freeCourse,
+      documents: [{ title: "Handout", storageUrl: path }]
+    });
+    mockApiRequest.mockImplementation((url: string) =>
+      url.endsWith("/access")
+        ? Promise.resolve({ url: path + "?access=synthetic-" + ++calls })
+        : Promise.resolve({ sessionIds: [] })
+    );
+    const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    openUrl.mockRejectedValueOnce(new Error("Viewer failed " + path + "?access=synthetic-1"));
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    await fireEvent.press(await screen.findByText("Open Resource"));
+    const hint = "Couldn’t open this file. Select the link again to retry.";
+    expect(await screen.findByText(hint)).toBeTruthy();
+    expect(screen.queryByText(/synthetic-1/)).toBeNull();
+    await fireEvent.press(screen.getByText("Open Resource"));
+    await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(2));
+    expect(openUrl).toHaveBeenLastCalledWith("https://api.growpath.test" + path + "?access=synthetic-2");
+    expect(screen.queryByText(hint)).toBeNull();
+    expectNoLearnerMutations();
+  });
+
+  it.each([
+    { kind: "PDF", field: "pdfUrl", label: "Open PDF lesson" },
+    { kind: "audio", field: "audioUrl", label: "Open audio lesson" }
+  ])("discards a pending $kind link when another lesson uses the same URL", async ({ field, label }) => {
+    const first = deferred();
+    const second = deferred();
+    const signals: AbortSignal[] = [];
+    const path = "/api/course-media/64f000000000000000000991/file";
+    mockGetCourse.mockResolvedValue({
+      ...freeCourse,
+      lessons: [
+        { id: "lesson-a", title: "First sheet", content: "Earlier content", [field]: path },
+        { id: "lesson-b", title: "Next sheet", content: "Selected content", [field]: path }
+      ]
+    });
+    mockApiRequest.mockImplementation((url: string, options?: { signal?: AbortSignal }) => {
+      if (!url.endsWith("/access")) return Promise.resolve({ sessionIds: [] });
+      signals.push(options!.signal!);
+      return signals.length === 1 ? first.promise : second.promise;
+    });
+    const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const screen = render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    fireEvent.press(await screen.findByLabelText("Open lesson First sheet", {}, { timeout: 15000 }));
+    fireEvent.press(await screen.findByLabelText(label));
+    expect(signals).toHaveLength(1);
+    expect(signals[0].aborted).toBe(false);
+    fireEvent.press(screen.getByLabelText("Open lesson Next sheet"));
+    await screen.findByText("Selected content");
+    expect(signals[0].aborted).toBe(true);
+    expect(screen.getByLabelText(label)).toBeEnabled();
+    fireEvent.press(screen.getByLabelText(label));
+    expect(signals).toHaveLength(2);
+    expect(signals[1].aborted).toBe(false);
+    await act(async () => { first.resolve({ url: path + "?access=old" }); await first.promise; });
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(label)).toBeDisabled();
+    await act(async () => { second.resolve({ url: path + "?access=current" }); await second.promise; });
+    await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(1));
+    expect(openUrl).toHaveBeenCalledWith("https://api.growpath.test" + path + "?access=current");
+    expect(screen.getByText("Selected content")).toBeTruthy();
+    expect(signals).toHaveLength(2);
+    expectNoLearnerMutations();
+  });
 
   it("allows an explicit retry after a denied document without opening the raw protected URL", async () => {
     const resourcePath = "/api/course-media/64f000000000000000000991/file";

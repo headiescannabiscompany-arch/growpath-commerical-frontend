@@ -140,6 +140,100 @@ async function openCheckoutUrl(url) {
   await Linking.openURL(url);
 }
 
+// Scope each request to its visible link. Closing the lesson or replacing the
+// signed-in course unmounts the link before a late access reply can open it.
+function CourseResourceLink({ url, label, styles, courseButton = false }) {
+  const current = useRef(false);
+  const pending = useRef(null);
+  const [cancelable, setCancelable] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+
+  React.useLayoutEffect(() => {
+    current.current = true;
+    return () => {
+      current.current = false;
+      const request = pending.current;
+      pending.current = null;
+      request?.controller.abort();
+    };
+  }, []);
+
+  function cancel() {
+    const request = pending.current;
+    if (!request || request.controller !== cancelable || request.opening) return;
+    // Retire this attempt before aborting. A late reply must not open the file
+    // or reset a newer attempt, even if the transport ignores cancellation.
+    pending.current = null;
+    request.controller.abort();
+    setCancelable(null);
+    setBusy(false);
+  }
+
+  async function open() {
+    if (!current.current || pending.current) return;
+    const request = { controller: new AbortController(), opening: false };
+    pending.current = request;
+    setCancelable(request.controller);
+    setBusy(true);
+    setFailure("");
+    try {
+      const authorizedUrl = await getCourseMediaAccessUrl(url, request.controller.signal);
+      if (pending.current !== request) return;
+      request.opening = true;
+      setCancelable(null);
+      await Linking.openURL(authorizedUrl);
+    } catch (error) {
+      // An external viewer's error can contain the temporary URL.
+      if (pending.current !== request) return;
+      setFailure(
+        (!request.opening && error?.message) ||
+          "Couldn’t open this file. Select the link again to retry."
+      );
+    } finally {
+      if (pending.current === request) {
+        pending.current = null;
+        setCancelable(null);
+        setBusy(false);
+      }
+    }
+  }
+
+  return (
+    <View>
+      <Pressable
+        accessibilityRole={courseButton ? "button" : "link"}
+        accessibilityLabel={label}
+        accessibilityState={{ busy, disabled: busy }}
+        disabled={busy}
+        onPress={() => {
+          void open();
+        }}
+        style={courseButton ? styles.secondaryBtn : undefined}
+      >
+        <Text style={courseButton ? styles.secondaryText : styles.link}>
+          {busy ? "Opening…" : label}
+        </Text>
+      </Pressable>
+      {cancelable ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Cancel file request (${label})`}
+          onPress={cancel}
+          style={styles.secondaryBtn}
+        >
+          <Text style={styles.secondaryText}>Cancel file request</Text>
+        </Pressable>
+      ) : null}
+      {failure ? (
+        <Text accessibilityRole="alert" style={styles.feedback}>
+          {failure}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 /**
  * @param {{ route: any; navigation?: any; facilityWorkspace?: any; onArchived?: () => void }} props
  */
@@ -1124,21 +1218,6 @@ function CourseDetailSession({
     }
   }
 
-  async function openCourseResource(url) {
-    if (!canOpenLessons || !mountedRef.current) return;
-    setFeedback("");
-    try {
-      const authorizedUrl = await getCourseMediaAccessUrl(url);
-      // The session/course wrapper unmounts on every identity boundary. A delayed
-      // access response must not open private media in the replacement context.
-      if (!mountedRef.current) return;
-      await Linking.openURL(authorizedUrl);
-    } catch (error) {
-      if (!mountedRef.current) return;
-      setFeedback(error?.message || "Unable to open this course resource.");
-    }
-  }
-
   async function addLiveReminder(session, index) {
     if (!learnerActionsAvailable || !mountedRef.current) return;
     const sessionKey = rowId(session) || `${session?.scheduledStart || "live"}-${index}`;
@@ -1765,18 +1844,13 @@ function CourseDetailSession({
                   <Text style={styles.body}>{resource.description}</Text>
                 ) : null}
                 {url ? (
-                  <Pressable
-                    onPress={() =>
-                      openCourseResource(url, {
-                        filename:
-                          resource?.fileName || resource?.title || "course-resource",
-                        mimeType: resource?.fileType || resource?.mimeType || ""
-                      })
-                    }
-                    style={styles.secondaryBtn}
-                  >
-                    <Text style={styles.secondaryText}>Open Resource</Text>
-                  </Pressable>
+                  <CourseResourceLink
+                    key={url}
+                    url={url}
+                    styles={styles}
+                    label="Open Resource"
+                    courseButton
+                  />
                 ) : (
                   <Text style={styles.meta}>
                     Resource is planned but not uploaded yet.
@@ -1977,34 +2051,21 @@ function CourseDetailSession({
                 ? "Open lesson document"
                 : `Open lesson document ${index + 1} of ${activeLessonDocuments.length}`;
             return (
-              <Pressable
-                key={url}
-                accessibilityRole="link"
-                accessibilityLabel={label}
-                onPress={() =>
-                  openCourseResource(url, {
-                    filename: legacySinglePdf
-                      ? "lesson.pdf"
-                      : `lesson-document-${index + 1}`,
-                    mimeType: legacySinglePdf ? "application/pdf" : ""
-                  })
-                }
-              >
-                <Text style={styles.link}>{label}</Text>
-              </Pressable>
+              <CourseResourceLink
+                key={JSON.stringify([rowId(activeLesson), url])}
+                url={url}
+                styles={styles}
+                label={label}
+              />
             );
           })}
           {activeLesson.audioUrl ? (
-            <Pressable
-              onPress={() =>
-                openCourseResource(activeLesson.audioUrl, {
-                  filename: "lesson-audio",
-                  mimeType: "audio/mpeg"
-                })
-              }
-            >
-              <Text style={styles.link}>Open audio lesson</Text>
-            </Pressable>
+            <CourseResourceLink
+              key={JSON.stringify([rowId(activeLesson), activeLesson.audioUrl])}
+              url={activeLesson.audioUrl}
+              styles={styles}
+              label="Open audio lesson"
+            />
           ) : null}
           {activeLesson.content ? (
             <Text style={styles.body}>{activeLesson.content}</Text>

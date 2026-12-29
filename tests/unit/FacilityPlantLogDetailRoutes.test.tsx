@@ -87,6 +87,373 @@ describe("facility plant and journal detail routes", () => {
     mockRouter.push.mockClear();
   });
 
+  describe("Facility dated room move", () => {
+    const plant = {
+      _id: "record-1", facilityId: "facility-1", roomId: "room-a", name: "Maple",
+      tag: "Tag-12", externalPlantLabel: "Official-13", lifecycleStatus: "active"
+    };
+    const rooms = [
+      { _id: "room-a", name: "North" }, { _id: "room-b", name: "South" },
+      { _id: "room-c", name: "Other", facilityId: "other-facility" },
+      { _id: "room-d", name: "Former", deletedAt: "2025-02-10T15:00:00Z" }
+    ];
+    const detail = "/api/facility/facility-1/plants/record-1";
+    const path = detail + "/room-moves";
+    const requestId = "507dffa1-4ed3-487b-a59c-f704d69daa9f";
+    const move = {
+      requestId, fromRoomId: "room-a", toRoomId: "room-b",
+      fromRoomName: "North", toRoomName: "South", movedOn: "2025-02-14", revision: 0
+    };
+    const initial = {
+      facilityId: plant.facilityId, plantId: plant._id, roomId: plant.roomId,
+      revision: 0, moves: []
+    };
+    const saved = { ...move, recordedAt: "2025-02-15T00:00:00.000Z" };
+    const history = { ...initial, roomId: "room-b", revision: 1, moves: [saved] };
+    const writes = () => mockApiRequest.mock.calls.filter(([, opts]) => opts?.method === "POST");
+    const open = "Record room move";
+    const confirm = "Confirm room move";
+    let restore: () => void;
+    let getHistory: () => object;
+    let postMove: () => Promise<unknown>;
+    let currentPlant: object;
+    let currentRooms: object[];
+
+    beforeEach(() => {
+      const previous = Object.getOwnPropertyDescriptor(Platform, "OS");
+      const crypto = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+      Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
+      Object.defineProperty(globalThis, "crypto", {
+        configurable: true, value: { randomUUID: jest.fn(() => requestId) }
+      });
+      restore = () => {
+        if (previous) Object.defineProperty(Platform, "OS", previous);
+        else Reflect.deleteProperty(Platform, "OS");
+        if (crypto) Object.defineProperty(globalThis, "crypto", crypto);
+        else Reflect.deleteProperty(globalThis, "crypto");
+      };
+      mockRole = "MANAGER";
+      mockCanWrite = true;
+      currentPlant = plant;
+      currentRooms = rooms;
+      getHistory = () => initial;
+      postMove = async () => {
+        currentPlant = { ...plant, roomId: history.roomId };
+        getHistory = () => history;
+        return { facilityId: plant.facilityId, plantId: plant._id, move: saved };
+      };
+      mockApiRequest.mockImplementation(async (url, options) => {
+        if (url === path && options?.method === "POST") return postMove();
+        if (url === path) return getHistory();
+        if (url === detail) return { plant: currentPlant };
+        if (url === "/api/facility/facility-1/rooms") return { rooms: currentRooms };
+        throw new Error("Unexpected endpoint");
+      });
+    });
+    afterEach(() => restore());
+
+    async function ready() {
+      const screen = render(<FacilityPlantDetailRoute />);
+      fireEvent.press(await screen.findByLabelText(open));
+      fireEvent.press(await screen.findByLabelText("Move to South"));
+      fireEvent.changeText(screen.getByLabelText("Actual move date"), move.movedOn);
+      fireEvent.press(screen.getByLabelText("Review room move"));
+      return screen;
+    }
+
+    it("reviews one scoped move, reloads the plant and reopens its dated history without a CSV", async () => {
+      mockEntitlementFacilityId = "other-primary";
+      const screen = render(<FacilityPlantDetailRoute />);
+      await screen.findByLabelText(open);
+      expect(mockApiRequest).toHaveBeenCalledTimes(1);
+      const label = screen.getByLabelText("External plant label");
+      fireEvent.changeText(label, "unsaved");
+      expect(screen.queryByLabelText(open)).toBeNull();
+      fireEvent.changeText(label, plant.externalPlantLabel);
+      fireEvent.press(screen.getByLabelText(open));
+      await screen.findByLabelText("Move to South");
+      expect(screen.queryByLabelText("Move to North")).toBeNull();
+      expect(screen.queryByLabelText("Move to Other")).toBeNull();
+      expect(screen.queryByLabelText("Move to Former")).toBeNull();
+      const date = screen.getByLabelText("Actual move date");
+      expect(date.props.value).toBe("");
+      fireEvent.press(screen.getByLabelText("Move to South"));
+      for (const bad of ["2025-02-29", "02/14/2025", "9999-12-31"]) {
+        fireEvent.changeText(date, bad);
+        expect(screen.getByLabelText("Review room move")).toBeDisabled();
+      }
+      fireEvent.changeText(date, move.movedOn);
+      fireEvent.press(screen.getByLabelText("Review room move"));
+      expect(screen.getByText(/Plant: Maple.*Tag-12.*Official-13/)).toBeTruthy();
+      expect(screen.getByText("From: North")).toBeTruthy();
+      expect(screen.getByText("To: South")).toBeTruthy();
+      expect(screen.getByText("Actual move date: 2025-02-14")).toBeTruthy();
+      expect(writes()).toHaveLength(0);
+      fireEvent.press(screen.getByLabelText(confirm));
+      await screen.findByText("Room move recorded.");
+      expect(writes()).toEqual([[path, { method: "POST", body: move, retries: 0 }]]);
+      expect(mockApiRequest).toHaveBeenLastCalledWith(detail, { cache: "no-store" });
+      expect(screen.getByText("room-b")).toBeTruthy();
+      fireEvent.press(screen.getByLabelText(open));
+      await screen.findByText("Last move: North → South on 2025-02-14");
+      fireEvent.press(screen.getByLabelText("Move to North"));
+      fireEvent.changeText(screen.getByLabelText("Actual move date"), "2025-02-13");
+      expect(screen.getByLabelText("Review room move")).toBeDisabled();
+      fireEvent.changeText(screen.getByLabelText("Actual move date"), move.movedOn);
+      expect(screen.getByLabelText("Review room move")).toBeEnabled();
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      expect(writes()).toHaveLength(1);
+    });
+
+    it("recovers a lost reply by GET after one confirmation and blocks duplicate sends", async () => {
+      let finish!: () => void;
+      postMove = () => new Promise((_, reject) => {
+        finish = () => {
+          currentPlant = { ...plant, roomId: history.roomId };
+          getHistory = () => history;
+          reject(new Error("lost reply"));
+        };
+      });
+      const screen = await ready();
+      const control = screen.getByLabelText(confirm);
+      act(() => { fireEvent.press(control); fireEvent.press(control); });
+      expect(writes()).toHaveLength(1);
+      await act(async () => { finish(); });
+      await screen.findByText("Room move recorded.");
+      expect(mockApiRequest.mock.calls.filter(([url]) => url === path)).toEqual([
+        [path, { cache: "no-store" }], [path, { method: "POST", body: move, retries: 0 }],
+        [path, { cache: "no-store" }]
+      ]);
+      expect(mockRouter.push).not.toHaveBeenCalled();
+    });
+
+    it("keeps an unverified move read-only until an exact receipt is found", async () => {
+      const screen = await ready();
+      postMove = async () => {
+        getHistory = () => ({ ...history, moves: [{ ...saved, movedOn: "2025-02-12" }] });
+        return { facilityId: plant.facilityId, plantId: plant._id, move: saved };
+      };
+      fireEvent.press(screen.getByLabelText(confirm));
+      await screen.findByText(/Couldn’t confirm the move/);
+      expect(screen.queryByLabelText(confirm)).toBeNull();
+      expect(screen.queryByText("Room move recorded.")).toBeNull();
+      getHistory = () => history;
+      currentPlant = { ...plant, roomId: history.roomId };
+      fireEvent.press(screen.getByLabelText("Check saved moves"));
+      await screen.findByText("Room move recorded.");
+      expect(writes()).toHaveLength(1);
+    });
+
+    it("withholds a stale history and a missing origin before editing", async () => {
+      const screen = render(<FacilityPlantDetailRoute />);
+      getHistory = () => ({ ...initial, facilityId: "other-facility" });
+      fireEvent.press(await screen.findByLabelText(open));
+      await screen.findByText(/Couldn’t verify the plant/);
+      expect(screen.queryByLabelText("Move to South")).toBeNull();
+      getHistory = () => initial;
+      currentRooms = [rooms[1]];
+      fireEvent.press(screen.getByLabelText(open));
+      await screen.findByText(/current room is unavailable/);
+      expect(screen.queryByLabelText("Move to South")).toBeNull();
+      expect(writes()).toHaveLength(0);
+    });
+
+    it("leaves a removed origin only with its exact server name and distinguishes duplicate destinations", async () => {
+      getHistory = () => ({ ...initial, originName: "Former north" });
+      currentRooms = [
+        rooms[1], { id: "room-e", name: "South" }, { id: "room-f", name: "Closed", isActive: false }
+      ];
+      const screen = render(<FacilityPlantDetailRoute />);
+      fireEvent.press(await screen.findByLabelText(open));
+      await screen.findByText("From: Former north");
+      expect(screen.queryByLabelText("Move to Closed")).toBeNull();
+      expect(screen.getByLabelText("Move to South (room-e)")).toBeTruthy();
+      fireEvent.press(screen.getByLabelText("Move to South (room-b)"));
+      fireEvent.changeText(screen.getByLabelText("Actual move date"), move.movedOn);
+      fireEvent.press(screen.getByLabelText("Review room move"));
+      expect(screen.getByText("To: South (room-b)")).toBeTruthy();
+      const recovered = { ...saved, fromRoomName: "Former north" };
+      postMove = async () => {
+        getHistory = () => ({ ...history, moves: [recovered] });
+        currentPlant = { ...plant, roomId: history.roomId };
+        throw new Error("lost reply");
+      };
+      fireEvent.press(screen.getByLabelText(confirm));
+      await screen.findByText("Room move recorded.");
+      expect(writes()[0][1].body).toEqual({ ...move, fromRoomName: "Former north" });
+    });
+
+    it("permits leaving an inactive origin and blocks CSV during a pending check", async () => {
+      mockCanExport = true;
+      mockEntitlementFacilityId = mockCanonicalFacilityId = "primary-alias";
+      currentRooms = [{ ...rooms[0], isActive: false }, rooms[1]];
+      const screen = await ready();
+      let finish!: () => void;
+      postMove = () => new Promise((resolve) => {
+        finish = () => resolve(null);
+      });
+      fireEvent.press(screen.getByLabelText(confirm));
+      const csv = screen.getByRole("button", { name: "Review plant move CSV" });
+      expect(csv).toBeDisabled();
+      fireEvent.press(csv);
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      await act(async () => { finish(); });
+      await screen.findByText(/Couldn’t confirm the move/);
+      expect(writes()).toHaveLength(1);
+    });
+
+    it("keeps the move and blocks label edits, CSV and refresh after an uncertain reply", async () => {
+      mockCanExport = true;
+      const screen = await ready();
+      postMove = async () => { throw new Error("lost reply"); };
+      fireEvent.press(screen.getByLabelText(confirm));
+      await screen.findByText(/Couldn’t confirm the move/);
+      const label = screen.getByLabelText("External plant label");
+      expect(label.props.editable).toBe(false);
+      fireEvent.changeText(label, "discarded");
+      expect(screen.getByLabelText("External plant label").props.value).toBe(plant.externalPlantLabel);
+      expect(screen.getByLabelText("Save external plant label")).toBeDisabled();
+      const csv = screen.getByRole("button", { name: "Review plant move CSV" });
+      expect(csv).toBeDisabled();
+      fireEvent.press(csv);
+      const calls = mockApiRequest.mock.calls.length;
+      const refresh = screen.UNSAFE_getByType(ScrollView).props.refreshControl;
+      await act(async () => { refresh.props.onRefresh(); });
+      expect(mockApiRequest).toHaveBeenCalledTimes(calls);
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText("Reload plant")).toBeNull();
+      expect(screen.queryByLabelText(confirm)).toBeNull();
+      currentPlant = { ...plant, roomId: history.roomId };
+      getHistory = () => history;
+      fireEvent.press(screen.getByLabelText("Check saved moves"));
+      await screen.findByText("Room move recorded.");
+      expect(screen.getByLabelText("External plant label").props.editable).toBe(true);
+      expect(screen.getByRole("button", { name: "Review plant move CSV" })).toBeEnabled();
+      expect(writes()).toHaveLength(1);
+    });
+
+    it("reloads an authoritative room conflict and requires a new selection and review", async () => {
+      const screen = await ready();
+      postMove = async () => {
+        throw Object.assign(new Error("rejected"), {
+          name: "ApiError", status: 409, code: "ROOM_MOVE_CONFLICT",
+          data: { error: { code: "ROOM_MOVE_CONFLICT" } }
+        });
+      };
+      fireEvent.press(screen.getByLabelText(confirm));
+      await screen.findByText(/The plant or room changed/);
+      expect(screen.queryByLabelText("Check saved moves")).toBeNull();
+      expect(screen.queryByLabelText(confirm)).toBeNull();
+      currentPlant = { ...plant, roomId: history.roomId };
+      getHistory = () => ({ ...history, moves: [{ ...saved, requestId: "another-operators-move" }] });
+      fireEvent.press(screen.getByLabelText("Reload plant"));
+      await screen.findByLabelText(open);
+      expect(mockApiRequest).toHaveBeenLastCalledWith(detail, { cache: "no-store" });
+      expect(screen.queryByText("Room move recorded.")).toBeNull();
+      fireEvent.press(screen.getByLabelText(open));
+      const destination = await screen.findByRole("button", { name: "Move to North" });
+      expect(destination.props["aria-pressed"]).toBe(false);
+      expect(screen.getByLabelText("Actual move date").props.value).toBe("");
+      expect(screen.getByLabelText("Review room move")).toBeDisabled();
+      expect(screen.queryByLabelText(confirm)).toBeNull();
+      fireEvent.press(destination);
+      expect(screen.getByLabelText("Move to North").props["aria-pressed"]).toBe(true);
+      fireEvent.changeText(screen.getByLabelText("Actual move date"), "2025-02-15");
+      fireEvent.press(screen.getByLabelText("Review room move"));
+      expect(screen.getByText("From: South")).toBeTruthy();
+      expect(screen.getByText("To: North")).toBeTruthy();
+      expect(screen.getByLabelText(confirm)).toBeEnabled();
+      expect(writes()).toHaveLength(1);
+    });
+
+    it.each([
+      { status: 400, code: "INVALID_ROOM_MOVE" },
+      { status: 404, code: "NOT_FOUND" },
+      { status: 409, code: "ROOM_MOVE_HISTORY_LIMIT" }
+    ])("offers reload without resend for a refused $code request", async ({ status, code }) => {
+      const screen = await ready();
+      postMove = async () => {
+        throw Object.assign(new Error("rejected"), {
+          name: "ApiError", status, code, data: { error: { code } }
+        });
+      };
+      fireEvent.press(screen.getByLabelText(confirm));
+      await screen.findByLabelText("Reload plant");
+      expect(screen.queryByLabelText(confirm)).toBeNull();
+      expect(screen.queryByLabelText("Check saved moves")).toBeNull();
+      expect(writes()).toHaveLength(1);
+    });
+
+    it.each([
+      { status: 503, code: "ROOM_MOVE_CONFLICT", nested: "ROOM_MOVE_CONFLICT" },
+      { status: 409, code: "ROOM_MOVE_CONFLICT", nested: "UNKNOWN" },
+      { status: 409, code: "UNKNOWN", nested: "UNKNOWN" }
+    ])("keeps uncertain $status $code $nested read-only", async ({ status, code, nested }) => {
+      const screen = await ready();
+      postMove = async () => {
+        throw Object.assign(new Error("uncertain"), {
+          name: "ApiError", status, code, data: { error: { code: nested } }
+        });
+      };
+      fireEvent.press(screen.getByLabelText(confirm));
+      await screen.findByText(/Couldn’t confirm the move/);
+      expect(screen.getByLabelText("Check saved moves")).toBeEnabled();
+      expect(screen.queryByLabelText("Reload plant")).toBeNull();
+      expect(screen.queryByLabelText(confirm)).toBeNull();
+      expect(writes()).toHaveLength(1);
+    });
+
+    it("offers plant reload for a changed origin before reading room choices", async () => {
+      getHistory = () => history;
+      const screen = render(<FacilityPlantDetailRoute />);
+      fireEvent.press(await screen.findByLabelText(open));
+      await screen.findByLabelText("Reload plant");
+      expect(mockApiRequest.mock.calls.map(([url]) => url)).toEqual([detail, path]);
+      expect(screen.queryByLabelText("Actual move date")).toBeNull();
+      expect(writes()).toHaveLength(0);
+    });
+
+    it("drops an in-flight confirmation after a Facility and plant change", async () => {
+      let finish!: () => void;
+      postMove = () => new Promise((resolve) => {
+        finish = () => resolve({ facilityId: plant.facilityId, plantId: plant._id, move: saved });
+      });
+      const screen = await ready();
+      fireEvent.press(screen.getByLabelText(confirm));
+      mockFacilityId = "facility-2";
+      mockSelectedFacilityId = mockFacilityId;
+      mockPlantId = "record-2";
+      mockApiRequest.mockResolvedValue({ plant: {
+        ...plant, _id: mockPlantId, facilityId: mockFacilityId, name: "New plant", tag: "New tag"
+      } });
+      screen.rerender(<FacilityPlantDetailRoute />);
+      await screen.findByText("New tag");
+      const count = mockApiRequest.mock.calls.length;
+      await act(async () => { finish(); });
+      expect(mockApiRequest).toHaveBeenCalledTimes(count);
+      expect(screen.queryByText("Room move recorded.")).toBeNull();
+      expect(screen.queryByLabelText(confirm)).toBeNull();
+    });
+
+    it.each([
+      { reason: "unassigned", changes: { roomId: null } },
+      { reason: "inactive", changes: { isActive: false } },
+      { reason: "closed", changes: { lifecycleStatus: "harvested" } },
+      { reason: "deleted", changes: { deletedAt: "2025-02-13T00:00:00.000Z" } },
+      { reason: "unscoped", changes: { facilityId: undefined } },
+      { reason: "staff", changes: {} },
+      { reason: "no permission", changes: {} }
+    ])("hides the action for $reason plants or access", async ({ reason, changes }) => {
+      currentPlant = { ...plant, ...changes };
+      if (reason === "staff") mockRole = "STAFF";
+      if (reason === "no permission") mockCanWrite = false;
+      const screen = render(<FacilityPlantDetailRoute />);
+      await screen.findByText("Tag-12");
+      expect(screen.queryByLabelText(open)).toBeNull();
+      expect(mockApiRequest).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("primary Facility plant move review", () => {
     const button = "Review plant move CSV";
     const plant = {

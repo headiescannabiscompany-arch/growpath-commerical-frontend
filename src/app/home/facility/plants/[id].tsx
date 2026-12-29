@@ -24,6 +24,7 @@ import {
   useFacilityRecordRead,
   useFacilityRecordScope
 } from "@/features/facility/useFacilityRecordRead";
+import FacilityPlantRoomMove from "@/features/facility/FacilityPlantRoomMove";
 import { plantReviews } from "@/features/facility/marylandPlantReviews";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
@@ -74,10 +75,15 @@ export default function FacilityPlantDetail() {
         (entitlements.facilityId === facilityId ||
           entitlements.facilityId === facility?.canonicalFacilityId)
     );
-  const scope = useFacilityRecordScope(["plant-detail", plantId, canWritePlant]);
+  const canonicalFacilityId =
+    typeof facility?.canonicalFacilityId === "string" ? facility.canonicalFacilityId : undefined;
+  const scope = useFacilityRecordScope([
+    "plant-detail", plantId, canWritePlant, canonicalFacilityId, entitlements.facilityId
+  ]);
   return (
     <FacilityPlantDetailContent
       key={scope}
+      canonicalFacilityId={canonicalFacilityId}
       facilityId={facilityId}
       id={plantId}
       canWritePlant={canWritePlant}
@@ -87,11 +93,13 @@ export default function FacilityPlantDetail() {
 }
 
 function FacilityPlantDetailContent({
+  canonicalFacilityId,
   facilityId,
   id,
   canWritePlant,
   canReviewPlantCsv
 }: {
+  canonicalFacilityId?: string;
   facilityId: string | null;
   id: string;
   canWritePlant: boolean;
@@ -110,6 +118,8 @@ function FacilityPlantDetailContent({
   const [feedback, setFeedback] = useState("");
   const [inputError, setInputError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [moveEpoch, setMoveEpoch] = useState(0);
+  const [checkingMove, setCheckingMove] = useState(false);
   const loadInFlightRef = useRef(false);
   const saveInFlightRef = useRef(false);
 
@@ -208,6 +218,27 @@ function FacilityPlantDetailContent({
   const inputEnabled = editLabel && !loading && !refreshing && !readFailed && !saving;
   const canSave = inputEnabled && draft !== null && draft !== savedLabel;
 
+  const canOpenMove =
+    Platform.OS === "web" && inputEnabled && !canSave &&
+    item?.isActive !== false && !item?.deletedAt &&
+    (item?.lifecycleStatus == null || item.lifecycleStatus === "active") &&
+    typeof item?.roomId === "string" && item.roomId.trim() !== "";
+
+  async function reloadMovedPlant(currentRoomId?: string) {
+    setMoveEpoch((value) => value + 1);
+    setCheckingMove(false);
+    setDraft(null);
+    setFeedback("");
+    const current = await load({ refresh: true });
+    if (!mounted.current || currentRoomId === undefined) return;
+    if (!current || current.facilityId !== facilityId || rowId(current) !== id || current?.roomId !== currentRoomId) {
+      setReadFailed(true);
+      setFeedback("Room move recorded. Refresh to verify the latest plant details.");
+      return;
+    }
+    setFeedback("Room move recorded.");
+  }
+
   async function saveLabel() {
     if (
       !facilityId ||
@@ -296,7 +327,7 @@ function FacilityPlantDetailContent({
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => load({ refresh: true })}
+            onRefresh={() => !checkingMove && load({ refresh: true })}
             tintColor={palette.accent}
             colors={[palette.accent]}
             progressBackgroundColor={palette.surface}
@@ -376,10 +407,11 @@ function FacilityPlantDetailContent({
                     accessibilityLabel="External plant label"
                     autoCapitalize="none"
                     autoCorrect={false}
-                    editable={inputEnabled}
+                    editable={inputEnabled && !checkingMove}
                     multiline
                     numberOfLines={1}
                     onChangeText={(value) => {
+                      if (checkingMove) return;
                       setDraft(value);
                       setInputError("");
                       setFeedback("");
@@ -407,6 +439,25 @@ function FacilityPlantDetailContent({
                   </Pressable>
                 </View>
               ) : null}
+              {canOpenMove && facilityId ? (
+                <FacilityPlantRoomMove
+                  key={moveEpoch}
+                  canonicalFacilityId={canonicalFacilityId}
+                  facilityId={facilityId}
+                  plantId={id}
+                  plantName={title}
+                  plantTag={typeof item.tag === "string" ? item.tag : ""}
+                  plantLabel={savedLabel}
+                  roomId={item.roomId}
+                  styles={styles}
+                  onChecking={(locked) => {
+                    setCheckingMove(locked);
+                    if (locked) setFeedback("");
+                  }}
+                  onRecorded={reloadMovedPlant}
+                  onReload={() => reloadMovedPlant()}
+                />
+              ) : null}
               {canReviewPlantCsv && inputEnabled ? (
                 <View style={styles.labelEditor}>
                   <Text accessibilityRole="header" aria-level={2} style={styles.h1}>
@@ -430,11 +481,11 @@ function FacilityPlantDetailContent({
                     <Pressable
                       key={action}
                       accessibilityRole="button"
-                      accessibilityState={{ disabled: canSave }}
-                      disabled={canSave}
-                      style={[styles.secondaryButton, canSave && styles.disabled]}
+                      accessibilityState={{ disabled: canSave || checkingMove }}
+                      disabled={canSave || checkingMove}
+                      style={[styles.secondaryButton, (canSave || checkingMove) && styles.disabled]}
                       onPress={() => {
-                        if (canSave) return;
+                        if (canSave || checkingMove) return;
                         router.push({
                           pathname: "/home/facility/reports",
                           params: { manualCsv: action }

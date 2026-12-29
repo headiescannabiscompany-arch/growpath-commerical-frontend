@@ -260,12 +260,14 @@ export function courseMediaAccessPath(value) {
 
 /**
  * Exchanges an authenticated/anonymous course entitlement check for a five-minute
- * resource URL, then opens that URL without exposing the account bearer token.
+ * resource URL without exposing the account bearer token.
+ * @param {string} url
+ * @param {AbortSignal} [signal]
  */
-export async function getCourseMediaAccessUrl(url) {
+export async function getCourseMediaAccessUrl(url, signal) {
   const accessPath = courseMediaAccessPath(url);
   if (!accessPath) return String(url || "");
-  const result = await apiRequest(accessPath, { invalidateOn401: false });
+  const result = await apiRequest(accessPath, { invalidateOn401: false, ...(signal ? { signal } : {}) });
   const accessUrl = String(result?.url || "");
   if (!accessUrl) throw new Error("Course media access could not be verified.");
   return new URL(accessUrl, `${API_URL}/`).href;

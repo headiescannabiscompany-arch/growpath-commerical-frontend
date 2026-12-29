@@ -17,6 +17,11 @@ const mockApiErrorState = {
   toInlineError: (error: any) => ({ message: error.message || "Unavailable" })
 };
 const mockRouter = { push: jest.fn(), replace: jest.fn(), setParams: jest.fn() };
+let mockReportsFocused = true;
+jest.mock("@react-navigation/native", () => ({
+  ...jest.requireActual("@react-navigation/native"),
+  useIsFocused: () => mockReportsFocused
+}));
 let mockCanExport = false;
 let mockCanWrite = false;
 let mockManualCsv: string | string[] | undefined;
@@ -118,6 +123,7 @@ jest.mock("@/components/ScreenBoundary", () => {
 
 describe("FacilityReportsTab viewer access", () => {
   beforeEach(() => {
+    mockReportsFocused = true;
     jest.clearAllMocks();
     mockCanExport = false;
     mockCanWrite = false;
@@ -870,7 +876,7 @@ describe("FacilityReportsTab viewer access", () => {
       press("Move tagged plants");
       enterFirstRow(screen);
       press("Preview CSV");
-      fireEvent.press(screen.getByRole("checkbox", { name: /correct Maryland license/ }));
+      fireEvent.press(screen.getByRole("checkbox", { name: "I reviewed the Facility, Maryland template and rows in this file." }));
       press("Prepare a manual CSV");
       press("Record a harvest");
       expect(screen.getByText("Discard the current rows and switch to Harvest Plants?")).toBeTruthy();
@@ -1019,7 +1025,7 @@ describe("FacilityReportsTab viewer access", () => {
         press("Preview CSV");
         expect(view.getByText("Maryland Metrc " + fixture.name)).toBeTruthy();
         expect(view.getByRole("button", { name: "Download CSV" })).toBeDisabled();
-        const confirm = () => fireEvent.press(view.getByRole("checkbox", { name: /correct Maryland license/ }));
+        const confirm = () => fireEvent.press(view.getByRole("checkbox", { name: "I reviewed the Facility, Maryland template and rows in this file." }));
         confirm();
         press("Edit rows");
         press("Preview CSV");
@@ -1161,7 +1167,7 @@ describe("FacilityReportsTab viewer access", () => {
         }
       }
       press("Preview CSV");
-      fireEvent.press(screen.getByRole("checkbox", { name: /correct Maryland license/ }));
+      fireEvent.press(screen.getByRole("checkbox", { name: "I reviewed the Facility, Maryland template and rows in this file." }));
       expect(button("Download CSV")).toBeEnabled();
       press("Correct rejected rows");
       expect(button("Edit only selected rows")).toBeDisabled();
@@ -1230,7 +1236,7 @@ describe("FacilityReportsTab viewer access", () => {
         expect(screen.getByText("Actual date: 2026-12-05")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Download CSV" })).toBeDisabled();
         fireEvent.press(
-          screen.getByRole("checkbox", { name: /correct Maryland license/ })
+          screen.getByRole("checkbox", { name: "I reviewed the Facility, Maryland template and rows in this file." })
         );
         fireEvent.press(screen.getByRole("button", { name: "Download CSV" }));
         expect(screen.getByText(/Check your browser’s downloads/)).toBeTruthy();
@@ -1249,7 +1255,7 @@ describe("FacilityReportsTab viewer access", () => {
         fireEvent.press(screen.getByRole("button", { name: "Preview CSV" }));
         expect(screen.getByRole("button", { name: "Download CSV" })).toBeDisabled();
         fireEvent.press(
-          screen.getByRole("checkbox", { name: /correct Maryland license/ })
+          screen.getByRole("checkbox", { name: "I reviewed the Facility, Maryland template and rows in this file." })
         );
         node.click.mockImplementationOnce(() => {
           throw new Error("Browser download unavailable");
@@ -1284,7 +1290,7 @@ describe("FacilityReportsTab viewer access", () => {
       openForm(screen);
       enterFirstRow(screen);
       fireEvent.press(screen.getByRole("button", { name: "Preview CSV" }));
-      fireEvent.press(screen.getByRole("checkbox", { name: /correct Maryland license/ }));
+      fireEvent.press(screen.getByRole("checkbox", { name: "I reviewed the Facility, Maryland template and rows in this file." }));
       expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
 
       mockFacilityId = "facility-2";
@@ -1316,6 +1322,182 @@ describe("FacilityReportsTab viewer access", () => {
       enterFirstRow(screen);
       fireEvent.press(screen.getByRole("button", { name: "Preview CSV" }));
       expect(screen.getByRole("button", { name: "Download CSV" })).toBeDisabled();
+    });
+
+    it("checks the secondary role again on return and ignores the earlier file picker", async () => {
+      mockCanExport = false;
+      mockRole = "VIEWER";
+      mockFacilityId = "facility-2";
+      const reports = jest.mocked(getFacilityReport);
+      const withRole = (allowed: boolean) => ({
+        ...reportFixture(mockFacilityId), viewerAccess: { canPrepareMarylandCsv: allowed }
+      });
+      let reply!: (report: ReturnType<typeof withRole>) => void;
+      reports.mockResolvedValueOnce(withRole(true))
+        .mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+      const screen = render(<FacilityReportsTab />);
+      const options = { name: "External reporting options" };
+      fireEvent.press(await screen.findByRole("button", options));
+      const file = syntheticFile(moveHeader + "\n" + moveData);
+      const picker = chooseLocationFile(screen, file);
+
+      mockReportsFocused = false;
+      screen.rerender(<FacilityReportsTab />);
+      mockReportsFocused = true;
+      screen.rerender(<FacilityReportsTab />);
+      await act(async () => { await picker.onchange!(); });
+      expect(file.arrayBuffer).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", options)).toBeNull();
+      expect(reports.mock.calls).toEqual([["facility-2"], ["facility-2"]]);
+      await act(async () => reply(withRole(false)));
+      await screen.findByText("Tasks");
+      expect(screen.queryByRole("button", { name: "Prepare a manual CSV" })).toBeNull();
+      expect(screen.queryByRole("button", { name: fileAction })).toBeNull();
+      expect(screen.queryByText(/passed GrowPath/)).toBeNull();
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("does not carry a blocked plant shortcut to a different Facility", async () => {
+      mockCanExport = false;
+      mockCanWrite = false;
+      mockRole = "VIEWER";
+      mockFacilityId = "facility-2";
+      mockManualCsv = "move";
+      const reports = jest.mocked(getFacilityReport);
+      reports.mockResolvedValueOnce({
+        ...reportFixture(mockFacilityId), viewerAccess: { canPrepareMarylandCsv: true }
+      });
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("The plant CSV review is unavailable with the current Facility access.");
+      expect(mockRouter.setParams).not.toHaveBeenCalled();
+      mockFacilityId = "facility-1";
+      mockCanExport = mockCanWrite = true;
+      mockRole = "OWNER";
+      reports.mockResolvedValueOnce(reportFixture(mockFacilityId));
+      screen.rerender(<FacilityReportsTab />);
+      await screen.findByRole("button", { name: "Prepare a manual CSV" });
+      expect(screen.queryByText("Maryland Metrc Plants Location")).toBeNull();
+      expect(screen.queryByText("The plant CSV review is unavailable with the current Facility access.")).toBeNull();
+      expect(mockRouter.setParams.mock.calls).toEqual([[{ manualCsv: "" }]]);
+      mockManualCsv = "";
+      screen.rerender(<FacilityReportsTab />);
+      mockManualCsv = "move";
+      screen.rerender(<FacilityReportsTab />);
+      await screen.findByText("Maryland Metrc Plants Location");
+      expect(screen.getByLabelText("Row 1 Plant label").props.value).toBe("");
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("resets secondary approval and a confirmed file when the Facility alias changes", async () => {
+      mockRole = "VIEWER";
+      mockCanExport = false;
+      mockFacilityId = "facility-2";
+      mockFacilityCanonicalId = "canonical-a";
+      const reports = jest.mocked(getFacilityReport);
+      const granted = { ...reportFixture(mockFacilityId), viewerAccess: { canPrepareMarylandCsv: true } };
+      reports.mockResolvedValueOnce(granted).mockResolvedValueOnce(granted);
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByRole("button", { name: "Prepare a manual CSV" });
+      openForm(screen);
+      enterFirstRow(screen);
+      fireEvent.press(screen.getByRole("button", { name: "Preview CSV" }));
+      fireEvent.press(screen.getByRole("checkbox", { name: "I reviewed the Facility, Maryland template and rows in this file." }));
+      expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+      mockFacilityCanonicalId = "canonical-b";
+      screen.rerender(<FacilityReportsTab />);
+      await screen.findByRole("button", { name: "Prepare a manual CSV" });
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      expect(reports).toHaveBeenCalledTimes(2);
+      openForm(screen);
+      expect(screen.getByLabelText("Row 1 Plant label").props.value).toBe("");
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("opens the selected secondary Facility file check and task shortcuts without JSON export", async () => {
+      mockCanExport = false;
+      mockRole = "VIEWER";
+      mockFacilityId = "facility-2";
+      mockManualCsv = "move";
+      jest.mocked(getFacilityReport).mockResolvedValueOnce({
+        ...reportFixture(mockFacilityId), viewerAccess: { canPrepareMarylandCsv: true }
+      });
+      const screen = render(<FacilityReportsTab />);
+      const options = await screen.findByRole("button", { name: "External reporting options" });
+      expect(options.props.accessibilityState.expanded).toBe(false);
+      expect(screen.queryByLabelText("Export compliance packet")).toBeNull();
+      expect(screen.queryByText("Review records before exporting")).toBeNull();
+      expect(screen.queryByText("Maryland Metrc Plants Location")).toBeNull();
+      expect(mockRouter.setParams).not.toHaveBeenCalled();
+      fireEvent.press(options);
+      expect(screen.getByRole("button", { name: "External reporting options" }).props.accessibilityState.expanded).toBe(true);
+      for (const name of ["Move tagged plants", "Change a tagged plant’s growth phase",
+        "Change an immature batch’s growth phase", "Record a manicure", "Record a harvest"]) {
+        expect(screen.getByRole("button", { name })).toBeEnabled();
+      }
+      const file = syntheticFile(moveHeader + "\n" + moveData);
+      const picker = chooseLocationFile(screen, file);
+      await act(async () => { await picker.onchange!(); });
+      expect(screen.getByText("1 row passed GrowPath’s file checks.")).toBeTruthy();
+      fireEvent.press(screen.getByRole("button", { name: "Move tagged plants" }));
+      expect(screen.getByLabelText("Row 1 Plant label").props.value).toBe("");
+      expect(screen.queryByText(/private-filename|000125/)).toBeNull();
+      expect(getFacilityReport).toHaveBeenCalledTimes(1);
+      expect(getFacilityReport).toHaveBeenCalledWith("facility-2");
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("requires a fresh secondary report after a failed refresh before checking files", async () => {
+      mockRole = "VIEWER";
+      mockCanExport = false;
+      mockFacilityId = "facility-2";
+      const yes = { ...reportFixture(mockFacilityId), viewerAccess: { canPrepareMarylandCsv: true } };
+      const reports = jest.mocked(getFacilityReport);
+      reports.mockResolvedValueOnce(yes).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(yes);
+      const screen = render(<FacilityReportsTab />);
+      const button = { name: "External reporting options" };
+      fireEvent.press(await screen.findByRole("button", button));
+      const file = syntheticFile(moveHeader + "\n" + moveData);
+      const picker = chooseLocationFile(screen, file);
+      fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      expect(screen.queryByRole("button", button)).toBeNull();
+      await screen.findByText("Retry");
+      expect(screen.queryByRole("button", { name: fileAction })).toBeNull();
+      expect(screen.queryByRole("button", button)).toBeNull();
+      fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      await screen.findByRole("button", { name: fileAction });
+      await act(async () => { await picker.onchange!(); });
+      expect(file.arrayBuffer).not.toHaveBeenCalled();
+      expect(screen.queryByText(/passed GrowPath/)).toBeNull();
+      expect(reports.mock.calls).toEqual([["facility-2"], ["facility-2"], ["facility-2"]]);
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("withholds secondary file options on absent, revoked or wrong Facility authority", async () => {
+      mockRole = "VIEWER";
+      mockCanExport = false;
+      mockFacilityId = "facility-2";
+      const reports = jest.mocked(getFacilityReport);
+      reports.mockResolvedValueOnce(reportFixture(mockFacilityId))
+        .mockResolvedValueOnce({ ...reportFixture(mockFacilityId), viewerAccess: { canPrepareMarylandCsv: true } })
+        .mockResolvedValueOnce({ ...reportFixture(mockFacilityId), viewerAccess: { canPrepareMarylandCsv: false } })
+        .mockResolvedValueOnce({ ...reportFixture("other"), viewerAccess: { canPrepareMarylandCsv: true } });
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      const button = { name: "External reporting options" };
+      expect(screen.queryByRole("button", button)).toBeNull();
+      const refresh = () => fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      refresh();
+      fireEvent.press(await screen.findByRole("button", button));
+      expect(screen.getByRole("button", { name: fileAction })).toBeEnabled();
+      refresh();
+      await waitFor(() => expect(screen.getByLabelText("Refresh facility reports")).toBeEnabled());
+      expect(screen.queryByRole("button", button)).toBeNull();
+      expect(screen.queryByRole("button", { name: fileAction })).toBeNull();
+      refresh();
+      await screen.findByText("Retry");
+      expect(screen.queryByRole("button", button)).toBeNull();
+      expect(screen.queryByRole("button", { name: fileAction })).toBeNull();
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
     });
 
     it("uses current secondary Facility authority and discards late or withdrawn access", async () => {
@@ -1351,7 +1533,7 @@ describe("FacilityReportsTab viewer access", () => {
       openForm(screen);
       enterFirstRow(screen);
       fireEvent.press(screen.getByRole("button", { name: "Preview CSV" }));
-      fireEvent.press(screen.getByRole("checkbox", { name: /correct Maryland license/ }));
+      fireEvent.press(screen.getByRole("checkbox", { name: "I reviewed the Facility, Maryland template and rows in this file." }));
       expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
 
       getReport.mockImplementationOnce(

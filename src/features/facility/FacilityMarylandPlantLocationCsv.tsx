@@ -315,7 +315,7 @@ export default function FacilityMarylandPlantLocationCsv({
             </View>
           ) : null}
           <Text style={styles.note}>
-            {format.guidance} Check the current Maryland template for your license.
+            {format.guidance} Before submitting in Metrc, check the intended license and the current Maryland template.
             You upload the file separately in Metrc’s Data Import Queue.
           </Text>
           {columns.some(({ heading }) => heading === "PatientLicenseNumber") ? (
@@ -413,7 +413,7 @@ export default function FacilityMarylandPlantLocationCsv({
                 <>
                   <Pressable
                     accessibilityRole="checkbox"
-                    accessibilityLabel="I checked these rows against the correct Maryland license in Metrc."
+                    accessibilityLabel="I reviewed the Facility, Maryland template and rows in this file."
                     accessibilityState={{ checked: confirmed }}
                     aria-checked={confirmed}
                     style={styles.confirmation}
@@ -425,7 +425,7 @@ export default function FacilityMarylandPlantLocationCsv({
                       </Text>
                     </View>
                     <Text style={styles.confirmationText}>
-                      I checked these rows against the correct Maryland license in Metrc.
+                      I reviewed the Facility, Maryland template and rows in this file.
                     </Text>
                   </Pressable>
                   <View style={styles.actions}>
