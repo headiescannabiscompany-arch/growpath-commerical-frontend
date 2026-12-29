@@ -56,7 +56,11 @@ jest.mock("@/components/nav/BackButton", () => (props: any) => {
   mockBackButton(props);
   return null;
 });
-jest.mock("@/components/schedule/SchedulePicker", () => () => null);
+const mockLiveSchedule = jest.fn();
+jest.mock("@/components/schedule/SchedulePicker", () => (props: any) => {
+  mockLiveSchedule(props);
+  return null;
+});
 
 describe("LiveStudioRoute", () => {
   beforeEach(() => {
@@ -406,6 +410,73 @@ describe("LiveStudioRoute", () => {
     expect(
       await screen.findByText("The reviewed scheduled session is published.")
     ).toBeTruthy();
+  });
+
+  const show = {
+    _id: "65a11234567890abcdef1234", owner: { id: "host-1" }, title: "Demo",
+    sessionType: "live", broadcastMode: "external", isPublished: true,
+    status: "ended", replayUrl: ""
+  };
+
+  async function openCommercialSchedule(published: boolean) {
+    const record = {
+      ...show,
+      title: "Scheduled demo",
+      status: published ? "scheduled" : "draft",
+      isPublished: published,
+      streamPlatform: "twitch",
+      twitchChannel: "growpath",
+      startsAt: null,
+      scheduledStart: "2027-01-19T19:15",
+      timezone: "Asia/Kathmandu"
+    };
+    mockSearchParams = { editSessionId: record._id };
+    mockGetLive.mockResolvedValue(record);
+    mockUpdateLive.mockImplementationOnce(async (_id, body) => ({ ...record, ...body }));
+    render(<LiveStudioRoute />);
+    await screen.findByDisplayValue(record.title);
+    const picker = mockLiveSchedule.mock.calls[mockLiveSchedule.mock.calls.length - 1][0];
+    expect(picker).toMatchObject({
+      dueDate: record.scheduledStart,
+      timezone: record.timezone,
+      calendarTimeZoneLabel: record.timezone
+    });
+    return picker;
+  }
+
+  it("leaves the saved Commercial clock untouched on a published title edit", async () => {
+    await openCommercialSchedule(true);
+    fireEvent.changeText(screen.getByLabelText("Live session title"), "Updated demo");
+    fireEvent.press(screen.getByRole("button", { name: "Save published session changes" }));
+    await waitFor(() => expect(mockUpdateLive).toHaveBeenCalledTimes(1));
+    const [id, body] = mockUpdateLive.mock.calls[0];
+    expect(id).toBe(show._id);
+    expect(body.title).toBe("Updated demo");
+    for (const key of ["startsAt", "scheduledStart", "timezone"]) {
+      expect(body).not.toHaveProperty(key);
+    }
+  });
+
+  it("keeps the Commercial zone on a deliberate draft time change", async () => {
+    const picker = await openCommercialSchedule(false);
+    act(() => { picker.onDueDateChange("2027-01-20T09:30"); });
+    fireEvent.press(screen.getByRole("button", { name: "Save private draft changes" }));
+    await waitFor(() => expect(mockUpdateLive).toHaveBeenCalledWith(show._id,
+      expect.objectContaining({
+        startsAt: null,
+        scheduledStart: "2027-01-20T09:30",
+        timezone: "Asia/Kathmandu"
+      })
+    ));
+    expect(mockPublishLive).not.toHaveBeenCalled();
+  });
+
+  it("requires a time after a date-only shortcut on a saved Commercial schedule", async () => {
+    const picker = await openCommercialSchedule(true);
+    act(() => { picker.onDueDateChange("2027-01-20"); });
+    fireEvent.press(screen.getByRole("button", { name: "Save published session changes" }));
+    expect(screen.getByText(/Choose both a date and a time/)).toBeTruthy();
+    expect(mockUpdateLive).not.toHaveBeenCalled();
   });
 
   it("loads a private draft into the shared editor and saves without publishing", async () => {

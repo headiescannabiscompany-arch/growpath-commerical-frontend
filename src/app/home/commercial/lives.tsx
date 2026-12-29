@@ -28,7 +28,7 @@ import AppPage from "@/components/layout/AppPage";
 import SchedulePicker from "@/components/schedule/SchedulePicker";
 import { type ThemePalette, useAppTheme } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
-import { isUnpublishedLive, livePublishIntent } from "@/features/lives/liveLifecycle";
+import { isUnpublishedLive, livePublishIntent, liveWallTimeLabel } from "@/features/lives/liveLifecycle";
 import { persistImageUri, resolveImageUri } from "@/utils/photoUploads";
 import {
   beginTwitchConnection,
@@ -751,7 +751,8 @@ export default function CommercialLivesRoute() {
               reminder={form.scheduleReminder}
               recurrence={form.scheduleRecurrence}
               allDay={form.allDay}
-              timezone={form.timezone}
+              timezone={form.timezone.trim() || "America/New_York"}
+              calendarTimeZoneLabel={form.timezone.trim() || "America/New_York"}
               onDueDateChange={(scheduledStart) =>
                 setForm((prev) => ({ ...prev, scheduledStart }))
               }
@@ -774,6 +775,7 @@ export default function CommercialLivesRoute() {
           <CalendarDateField
             mode="datetime"
             label="Scheduled end"
+            timeZoneLabel={form.timezone.trim() || "America/New_York"}
             value={form.scheduledEnd}
             onChange={(scheduledEnd) => setForm((prev) => ({ ...prev, scheduledEnd }))}
             accessibilityLabel="Commercial live scheduled end"
@@ -1112,7 +1114,7 @@ export default function CommercialLivesRoute() {
                       {[
                         formatLiveLabel(live.status || "scheduled"),
                         formatLiveLabel(live.visibility || "public"),
-                        live.scheduledStart,
+                        liveWallTimeLabel(live) || live.scheduledStart,
                         live.twitchChannelName && `Twitch: ${live.twitchChannelName}`,
                         live.twitchChannelId && `Channel ID ${live.twitchChannelId}`,
                         live.eventSubStatus &&

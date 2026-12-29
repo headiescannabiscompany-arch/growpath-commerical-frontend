@@ -6,7 +6,24 @@ export type LiveLifecycleRecord = {
   isPublished?: boolean;
   startsAt?: string | null;
   scheduledStart?: string | null;
+  timezone?: string | null;
 };
+
+// Commercial stores an offset-free clock reading and its zone separately.
+// Do not parse it in the viewer's zone or send it back as a canonical instant.
+export function liveWallTimeZone(session?: LiveLifecycleRecord | null) {
+  if (session?.startsAt != null || typeof session?.timezone !== "string") return "";
+  return /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?$/.test(
+    session.scheduledStart || ""
+  )
+    ? session.timezone.trim()
+    : "";
+}
+
+export function liveWallTimeLabel(session: LiveLifecycleRecord) {
+  const zone = liveWallTimeZone(session);
+  return zone ? `${session.scheduledStart?.replace("T", " ")} (${zone})` : "";
+}
 
 export function liveSessionId(session: LiveLifecycleRecord) {
   return String(session?.id || session?._id || "").trim();

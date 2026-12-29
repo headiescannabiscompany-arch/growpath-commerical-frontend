@@ -171,6 +171,9 @@ export type PersonalPlant = Plant & {
   lifecycleStatus?: "active" | "harvested" | "destroyed" | "inactive";
   lifecycleEvents?: PersonalPlantLifecycleEvent[];
   terminalAt?: string | null;
+  tentName?: string;
+  tentVersion?: number;
+  tentMoves?: { operationId: string; from: string; to: string; recordedAt: string }[];
   updatedAt?: string;
 };
 

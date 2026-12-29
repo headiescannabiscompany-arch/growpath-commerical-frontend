@@ -39,7 +39,8 @@ import {
   isUnpublishedLive,
   isUnpublishedLiveDraft,
   livePublishIntent,
-  liveSessionId
+  liveSessionId,
+  liveWallTimeZone
 } from "@/features/lives/liveLifecycle";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
@@ -129,6 +130,10 @@ export default function LiveStudioRoute() {
   const [deletingSessionId, setDeletingSessionId] = useState("");
   const [publishingSessionId, setPublishingSessionId] = useState("");
   const [editingSession, setEditingSession] = useState<any>(null);
+  const editingWallZone =
+    editSessionId && liveSessionId(editingSession) === editSessionId
+      ? liveWallTimeZone(editingSession)
+      : "";
   const [editingLoading, setEditingLoading] = useState(false);
   const [notice, setNotice] = useState("");
   const [hostedChannelLabel, setHostedChannelLabel] = useState("My OBS channel");
@@ -380,6 +385,16 @@ export default function LiveStudioRoute() {
   }
 
   async function save() {
+    if (editSessionId && (editingLoading || liveSessionId(editingSession) !== editSessionId)) {
+      setError("Reload this session before saving changes.");
+      return;
+    }
+    if (editingWallZone && startsAt && !liveWallTimeZone({
+      scheduledStart: startsAt, timezone: editingWallZone
+    })) {
+      setError("Choose both a date and a time in the session's time zone.");
+      return;
+    }
     if (hostedSaveBlocked) {
       setError(
         hostedReadReady
@@ -444,8 +459,11 @@ export default function LiveStudioRoute() {
             ? externalPlatformLabel.trim()
             : "",
         sourceVideoId: sessionType === "premiere" ? sourceVideoId : null,
-        startsAt: startsAt || null,
-        scheduledStart: startsAt,
+        ...(editingWallZone
+          ? startsAt === editingSession.scheduledStart
+            ? {}
+            : { startsAt: null, scheduledStart: startsAt, timezone: editingWallZone }
+          : { startsAt: startsAt || null, scheduledStart: startsAt }),
         reminderPreference: reminder,
         status: "draft",
         isPublished: false,
@@ -1004,7 +1022,8 @@ export default function LiveStudioRoute() {
           onReminderChange={setReminder}
           recurrence=""
           reminder={reminder}
-          timezone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+          timezone={editingWallZone || Intl.DateTimeFormat().resolvedOptions().timeZone}
+          calendarTimeZoneLabel={editingWallZone || undefined}
         />
 
         <View style={styles.settingRow}>

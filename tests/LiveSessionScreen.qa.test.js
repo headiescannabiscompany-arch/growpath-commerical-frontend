@@ -343,6 +343,18 @@ describe("LiveSessionScreen QA", () => {
     expect(queryByText("No video destination is attached to this live yet.")).toBeNull();
   });
 
+  it("shows the saved Commercial clock on the recipient session", async () => {
+    mockUseAuth.mockReturnValue({ user: { _id: "user1" } });
+    mockUseEntitlements.mockReturnValue({ can: () => false });
+    mockApiRequest.mockResolvedValueOnce({
+      _id: "live-1", title: "Scheduled demo", status: "scheduled",
+      isPublished: true, startsAt: null,
+      scheduledStart: "2027-01-19T19:15", timezone: "Asia/Kathmandu"
+    });
+    const view = renderWithNav({ sessionId: "live-1" });
+    expect(await view.findByText("Starts 2027-01-19 19:15 (Asia/Kathmandu)")).toBeTruthy();
+  });
+
   it("creates a personal task at the configured live-stream date", async () => {
     mockUseAuth.mockReturnValue({ user: { _id: "user1" } });
     mockUseEntitlements.mockReturnValue({ can: () => false });

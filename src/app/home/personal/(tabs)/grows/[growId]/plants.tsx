@@ -21,6 +21,7 @@ import { coerceParam, getRowId } from "@/features/grows/routeUtils";
 import PersonalFeedPlacement from "@/components/feed/PersonalFeedPlacement";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
+import PersonalTentMoves, { PlantTentHistory } from "@/features/personal/plants/PersonalTentMoves";
 import PersonalPlantLifecycleActions from "@/features/personal/plants/PersonalPlantLifecycleActions";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
@@ -377,6 +378,11 @@ function GrowPlantsContent({
       />
       <GrowWorkspaceNav growId={growId} active="plants" />
 
+      {workspace === "personal" && Platform.OS === "web" && read.status === "ready" && accountId && growId ? (
+        <PersonalTentMoves accountId={accountId} growId={growId} rows={read.plants} styles={styles}
+          onReload={(plants) => setRead(current => current === read ? { status: "ready", plants } : current)} />
+      ) : null}
+
       {canWritePlants || (showForm && saveReview === "checked") ? (
         <Pressable
           style={styles.primaryButton}
@@ -581,6 +587,9 @@ function GrowPlantsContent({
               style={[styles.card, isSelected ? styles.cardFocused : null]}
             >
               <Text style={styles.cardTitle}>{plant.name || "Untitled plant"}</Text>
+              {workspace === "personal" && accountId && currentPlantId && plant.growId === growId ? (
+                <PlantTentHistory plant={plant} growId={growId} styles={styles} />
+              ) : null}
               <Text style={styles.subtitle}>
                 {plant.cultivar || plant.strain || "Unknown cultivar"} -{" "}
                 {plant.stage || plant.status || "stage not set"}

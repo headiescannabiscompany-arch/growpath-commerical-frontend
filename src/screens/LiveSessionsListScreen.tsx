@@ -1,3 +1,4 @@
+import { liveWallTimeLabel } from "../features/lives/liveLifecycle";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -125,7 +126,9 @@ function sessionMeta(item: LiveSession) {
   const visibility = visibilityLabel(item);
   if (visibility) parts.push(visibility);
   const start = startsAt(item);
-  if (start) {
+  const wallTime = liveWallTimeLabel(item);
+  if (wallTime) parts.push(wallTime);
+  else if (start) {
     const date = new Date(start);
     if (!Number.isNaN(date.getTime())) parts.push(date.toLocaleString());
     else parts.push(start);

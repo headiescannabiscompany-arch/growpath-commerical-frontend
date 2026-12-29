@@ -1,3 +1,4 @@
+import { liveWallTimeLabel } from "../features/lives/liveLifecycle";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as ImagePicker from "expo-image-picker";
 import {
@@ -781,7 +782,7 @@ export default function LiveSessionScreen({ route }) {
               <Text style={styles.badge}>{String(session.status)}</Text>
             ) : null}
             {startsAt ? (
-              <Text style={styles.badge}>Starts {String(startsAt)}</Text>
+              <Text style={styles.badge}>Starts {liveWallTimeLabel(session) || String(startsAt)}</Text>
             ) : null}
             {session.isPublished !== false && session.visibility ? (
               <Text style={styles.badge}>{String(session.visibility)}</Text>
