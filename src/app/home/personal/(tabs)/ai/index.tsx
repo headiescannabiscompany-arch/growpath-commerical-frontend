@@ -234,6 +234,7 @@ interface ContextData {
   logCount: number;
   taskCount: number;
   loadedAt: string;
+  plantsRefreshedAt?: string;
   grows: any[];
   plants: any[];
   logs: any[];
@@ -677,7 +678,7 @@ export default function AiScreen({
     setSelectedGrowId(id);
   }
   const multilineComposer = Platform.OS === "web" && workspaceType === "personal";
-  const preparingGrow = workspaceType === "personal" && Boolean(selectedGrowId) && !context;
+  const preparingGrow = workspaceType === "personal" && !context;
   const plantsUnavailable =
     workspaceType === "personal" && context?.failedSources.includes("plants");
   const focused = useIsFocused();
@@ -687,13 +688,15 @@ export default function AiScreen({
     growId: string;
     busy: boolean;
   } | null>(null);
+  const sendingNow = React.useRef(false);
+  const plantButton = plantsUnavailable ? "Retry plants" : "Refresh plants";
   const canRetryPlants = Boolean(
-    focused && plantsUnavailable && selectedGrowId && !pendingGrow && !sending
+    focused && workspaceType === "personal" && context && selectedGrowId && !pendingGrow && !sending
   );
   const canSend = draft.trim().length > 0 && !sending && !preparingGrow &&
     !pendingGrow && plantRetry !== "busy";
 
-  // A response belongs to the failed read on this visit, even if a later visit
+  // A response belongs to the current plant list on this visit, even if a later visit
   // selects the same grow again. Never restart a request on focus.
   React.useLayoutEffect(() => {
     setPlantRetry("idle");
@@ -704,21 +707,31 @@ export default function AiScreen({
 
   async function retryPlants() {
     const view = retryView.current;
-    if (!view || view.busy || view.context !== context || view.growId !== selectedGrowId) return;
+    if (sendingNow.current || !view || view.busy || view.context !== context || view.growId !== selectedGrowId) return;
     view.busy = true;
     setPlantRetry("busy");
     try {
       const plants = await listPersonalPlants({ growId: view.growId, requireCompleteList: true });
       if (retryView.current !== view) return;
+      const plantsRefreshedAt = new Date().toLocaleTimeString();
       setContext((current) => current === view.context ? {
         ...current,
         plants,
+        plantsRefreshedAt,
         failedSources: current.failedSources.filter((name) => name !== "plants")
       } : current);
     } catch {
       if (retryView.current !== view) return;
-      view.busy = false;
-      setPlantRetry("failed");
+      if (view.context.failedSources.includes("plants")) {
+        view.busy = false;
+        setPlantRetry("failed");
+        return;
+      }
+      // Don't send the old list after an attempted refresh failed.
+      setContext((current) => current === view.context ? {
+        ...current, plants: [], plantsRefreshedAt: undefined,
+        failedSources: [...current.failedSources, "plants"]
+      } : current);
     }
   }
 
@@ -822,6 +835,11 @@ export default function AiScreen({
           String(
             grows.find((grow) => grow.status !== "harvested")?.id || grows[0]?.id || ""
           );
+        // An account-wide response is not the selected grow's plant list.
+        if (workspaceType === "personal" && !selectedGrowId && activeGrowId) {
+          setSelectedGrowId(activeGrowId);
+          return;
+        }
         const photosMetadata = logs.flatMap((log: any) =>
           Array.isArray(log.photoMetadata) ? log.photoMetadata : []
         );
@@ -1137,7 +1155,8 @@ export default function AiScreen({
 
   async function send() {
     const text = draft.trim();
-    if (!canSend || retryView.current?.busy) return;
+    if (!canSend || sendingNow.current || retryView.current?.busy) return;
+    if (workspaceType === "personal" && selectedGrowId && retryView.current?.context !== context) return;
 
     setDraft("");
     setSending(true);
@@ -1165,6 +1184,7 @@ export default function AiScreen({
       return;
     }
 
+    sendingNow.current = true;
     try {
       setReferences([]);
       setProposedWrites([]);
@@ -1185,6 +1205,7 @@ export default function AiScreen({
         }
       ]);
     } finally {
+      sendingNow.current = false;
       setSending(false);
     }
   }
@@ -1403,11 +1424,11 @@ export default function AiScreen({
                       : context.plants
                   )}
                 </Text>
-                {plantsUnavailable && selectedGrowId ? (
+                {workspaceType === "personal" && selectedGrowId ? (
                   <>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Retry plants"
+                      accessibilityLabel={plantButton}
                       accessibilityState={{
                         busy: plantRetry === "busy",
                         disabled: !canRetryPlants || plantRetry === "busy"
@@ -1417,9 +1438,14 @@ export default function AiScreen({
                       onPress={retryPlants}
                     >
                       <Text style={styles.actionButtonText}>
-                        {plantRetry === "busy" ? "Loading plants..." : "Retry plants"}
+                        {plantRetry === "busy" ? "Loading plants..." : plantButton}
                       </Text>
                     </Pressable>
+                    {context.plantsRefreshedAt && plantRetry === "idle" ? (
+                      <Text accessibilityLiveRegion="polite" style={styles.contextText}>
+                        Plants refreshed at {context.plantsRefreshedAt} for your next question.
+                      </Text>
+                    ) : null}
                     {plantRetry === "failed" ? (
                       <Text accessibilityRole="alert" style={[styles.contextText, { color: palette.warning }]}>
                         Plants are still unavailable. Try again.
