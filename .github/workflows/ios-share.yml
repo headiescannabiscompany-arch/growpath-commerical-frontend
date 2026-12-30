@@ -6,7 +6,7 @@ permissions: {}
 jobs:
   share:
     if: github.repository == 'headiescannabiscompany-arch/growpath-commerical-frontend' && github.event.repository.private == false
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 40
     env:
       EXPO_NO_TELEMETRY: '1'
