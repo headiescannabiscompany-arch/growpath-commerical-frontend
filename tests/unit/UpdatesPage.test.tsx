@@ -70,6 +70,7 @@ describe("public Updates page", () => {
   );
   it("keeps released histories reachable and excludes private release data", () => {
     const ids = [
+      "assistant-plant-harvest-lab-progress",
       "website-personal-task-reminders",
       "website-facility-course-inbox-access",
       "website-personal-timeline-pdf-download",
@@ -126,7 +127,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 28, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 30, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -795,8 +796,8 @@ describe("public Updates page", () => {
     expect(UPDATE_COUNTS.map(({ title, count }) => [title, count])).toEqual([
       ["Not started", 3],
       ["On pause", 0],
-      ["Working on it", 10],
-      ["Done", 123]
+      ["Working on it", 9],
+      ["Done", 124]
     ]);
     const history = PUBLIC_UPDATE_GROUPS.flatMap(updateGroupSections);
     const ids = (id: string) =>
@@ -806,7 +807,7 @@ describe("public Updates page", () => {
     expect(ids("planned")).toEqual(["live-creator-growth", "live-creator-tips", "store-discovery-review"]);
     expect(ids("paused")).toEqual([]);
     expect(ids("working")).toEqual([
-      "account-deletion-follow-up", "assistant-plant-harvest-lab-progress",
+      "account-deletion-follow-up",
       "course-gifting", "facility-records-manual-exports",
       "final-web-acceptance", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
       "recovery-release", "timeline-improvements"
@@ -830,9 +831,9 @@ describe("public Updates page", () => {
     choose("On pause, 0 updates");
     expect(screen.getByText("No updates are on pause.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Support a Live host" })).toBeNull();
-    choose("Working on it, 10 updates");
-    choose("Plant harvest answers and lab comparisons");
-    expect(screen.getByText(/How much did I harvest from one particular plant/)).toBeTruthy();
+    choose("Working on it, 9 updates");
+    const answers = () => screen.queryAllByRole("button", { name: "Plant harvest answers and lab comparisons" });
+    const beforeAnswers = answers().length;
     expect(plantCards()).toHaveLength(recentPlants);
     expect(wasteCards()).toHaveLength(recentWaste);
     choose("Keep journal drafts when you are offline");
@@ -842,7 +843,10 @@ describe("public Updates page", () => {
     const beforeDone = checkoutNotes().length;
     const composerNotes = () => screen.queryAllByRole("button", { name: "Keep report rows when pasting into Personal Assistant" });
     const beforeComposer = composerNotes().length;
-    choose("Done, 123 updates");
+    choose("Done, 124 updates");
+    expect(answers()).toHaveLength(beforeAnswers + 1);
+    fireEvent.press(answers()[beforeAnswers]);
+    expect(screen.getByText(/recorded whole-harvest weight/)).toBeTruthy();
     expect(plantCards()).toHaveLength(recentPlants + 1);
     expect(wasteCards()).toHaveLength(recentWaste + 1);
     fireEvent.press(plantCards()[recentPlants]);
@@ -881,19 +885,19 @@ describe("public Updates page", () => {
     expect(screen.getByText("A milestone can have several updates. Plans carry no promise of a release date.")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Individual updates by status" })).toBeTruthy();
     const choose = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
-    choose("Working on it, 10 updates");
-    expect(screen.getByText("10 updates across 6 milestones")).toBeTruthy();
-    expect(screen.getByRole("header", { name: "4 other milestones in progress" })).toBeTruthy();
+    choose("Working on it, 9 updates");
+    expect(screen.getByText("9 updates across 5 milestones")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "5 other milestones in progress" })).toBeTruthy();
     expect(screen.getByText(/no individual updates marked “Working on it”/)).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /^View .+ milestone$/ })).toHaveLength(10);
-    for (const tab of ["Website & plans", "Courses", "Plant ID", "Stores & shopping"]) {
+    for (const tab of ["Website & plans", "Courses", "AI Assistant", "Plant ID", "Stores & shopping"]) {
       expect(screen.getByRole("button", { name: `View ${tab} milestone` })).toBeTruthy();
     }
     expect(screen.queryByRole("button", { name: "View Inventory milestone" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Further storefront experience improvements" })).toBeNull();
     choose("Not started, 3 updates");
     expect(screen.getByText("3 updates across 2 milestones")).toBeTruthy();
-    expect(screen.queryByText("4 other milestones in progress")).toBeNull();
+    expect(screen.queryByText("5 other milestones in progress")).toBeNull();
     expect(screen.queryByRole("button", { name: "View Courses milestone" })).toBeNull();
     expect(screen.getByRole("button", { name: "Further storefront experience improvements" })).toBeTruthy();
     choose("Show all");
@@ -904,15 +908,15 @@ describe("public Updates page", () => {
   it("opens an active milestone without a Working note and resets its filter on return", () => {
     const screen = render(<UpdatesPage />);
     const courses = PUBLIC_UPDATE_GROUPS.find((item) => item.id === "courses")!;
-    fireEvent.press(screen.getByRole("button", { name: "Working on it, 10 updates" }));
+    fireEvent.press(screen.getByRole("button", { name: "Working on it, 9 updates" }));
     fireEvent.press(screen.getByRole("button", { name: "View Courses milestone" }));
     expect(screen.getByRole("tab", { name: "Courses" }).props.accessibilityState.selected).toBe(true);
     expect(screen.getByText(courses.next)).toBeTruthy();
     expect(screen.getByText("Working on it")).toBeTruthy();
     fireEvent.press(screen.getByRole("tab", { name: "Overview" }));
-    expect(screen.queryByText("4 other milestones in progress")).toBeNull();
+    expect(screen.queryByText("5 other milestones in progress")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Working on it, 10 updates" }).props.accessibilityState.selected).toBe(false);
+    expect(screen.getByRole("button", { name: "Working on it, 9 updates" }).props.accessibilityState.selected).toBe(false);
   });
 
   it("collapses history when switching groups and supports overview shortcuts", () => {
@@ -1140,7 +1144,7 @@ describe("public Updates page", () => {
     expect(recent[0].summary).toContain("does not send records to Metrc");
     expect(recent[0].summary).toContain("licensee sandbox");
     expect(recent[0].summary).toContain("In testing on the website, choose Check a Plants Location CSV to find missing fields, duplicate labels and invalid dates. Your file stays in your browser. Passing this check does not mean Metrc has accepted your file.");
-    expect(PUBLIC_UPDATE_SECTIONS[0].entries[15].id).toBe("website-personal-grows-sign-in");
+    expect(PUBLIC_UPDATE_SECTIONS[0].entries[16].id).toBe("website-personal-grows-sign-in");
   });
 
   it("describes Schedule refresh on the website and keeps prior releases", () => {
@@ -1153,14 +1157,14 @@ describe("public Updates page", () => {
     expect(recent[1].summary).toContain("earlier response from replacing newer tasks");
     expect(recent[1].summary).toContain("Refresh becomes available again when loading finishes");
     expect(recent[1].summary).not.toMatch(/changes access|grants access|restores your session/i);
-    expect(PUBLIC_UPDATE_SECTIONS[0].entries[16].id).toBe("website-personal-plant-activities");
-    expect(PUBLIC_UPDATE_SECTIONS[0].entries[17].id).toBe("website-dew-point-history");
-    expect(PUBLIC_UPDATE_SECTIONS[0].entries[16].date).toBe("December 20, 2026");
+    expect(PUBLIC_UPDATE_SECTIONS[0].entries[17].id).toBe("website-personal-plant-activities");
+    expect(PUBLIC_UPDATE_SECTIONS[0].entries[18].id).toBe("website-dew-point-history");
+    expect(PUBLIC_UPDATE_SECTIONS[0].entries[17].date).toBe("December 20, 2026");
   });
 
   it("dates Schedule calendar corrections as website changes", () => {
     const dated = PUBLIC_UPDATE_SECTIONS[0].entries;
-    const note = dated[14];
+    const note = dated[15];
     expect(note.id).toBe("website-schedule-calendar");
     expect(note.summary).toContain("On the website");
     expect(note.summary).toContain("last day of February");
@@ -1171,18 +1175,18 @@ describe("public Updates page", () => {
 
   it("documents the Personal Grows sign-in link on its website release date", () => {
     const dated = PUBLIC_UPDATE_SECTIONS[0].entries;
-    expect(dated[15].id).toBe("website-personal-grows-sign-in");
-    expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === dated[15].id)).toBe(false);
-    expect(dated[15].summary).toContain("Personal Grows on the website");
-    expect(dated[15].summary).toContain("Sign in again");
-    expect(dated[15].summary).toContain("Try again");
+    expect(dated[16].id).toBe("website-personal-grows-sign-in");
+    expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === dated[16].id)).toBe(false);
+    expect(dated[16].summary).toContain("Personal Grows on the website");
+    expect(dated[16].summary).toContain("Sign in again");
+    expect(dated[16].summary).toContain("Try again");
   });
 
   it("dates Personal grow activities as website Journal changes only", () => {
     const dated = PUBLIC_UPDATE_SECTIONS[0].entries;
-    expect(dated[16].id).toBe("website-personal-plant-activities");
-    expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === dated[16].id)).toBe(false);
-    const dew = PUBLIC_UPDATE_SECTIONS[0].entries[17];
+    expect(dated[17].id).toBe("website-personal-plant-activities");
+    expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === dated[17].id)).toBe(false);
+    const dew = PUBLIC_UPDATE_SECTIONS[0].entries[18];
     expect(dew.id).toBe("website-dew-point-history");
     const journals = PUBLIC_UPDATE_GROUPS.find(g => g.id === "journals")!;
     const onlyDew = { ...journals, entryIds: [dew.id] };
@@ -1191,8 +1195,8 @@ describe("public Updates page", () => {
     expect(dew.summary).toContain("remaining readings");
     expect(dew.summary).toContain("temperature and humidity");
     expect(recentPublicReleases(new Date(2026, 11, 19, 12)).some(entry => entry.id === dew.id)).toBe(false);
-    expect(dated[16].summary).toContain("Record a grow activity");
-    expect(dated[16].summary).toContain("plant and inventory records stay unchanged");
+    expect(dated[17].summary).toContain("Record a grow activity");
+    expect(dated[17].summary).toContain("plant and inventory records stay unchanged");
   });
 
   it("shows the website grow draft in Done only after release and keeps Assistant partial", () => {
@@ -1214,7 +1218,8 @@ describe("public Updates page", () => {
     expect(PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(note.id))).toEqual([assistant]);
     const done = updateGroupSections(assistant).find(section => section.id === "live")!;
     expect(done.title).toBe("Done");
-    expect(done.entries.slice(0, 3)).toEqual([
+    expect(done.entries.slice(0, 4)).toEqual([
+      expect.objectContaining({ id: "assistant-plant-harvest-lab-progress" }),
       expect.objectContaining({ id: "website-assistant-grow-journal-fallback" }), note, earlier
     ]);
     expect(latestGroupRelease(assistant, today)).toBe(note.date);
@@ -1309,18 +1314,18 @@ describe("public Updates page", () => {
     expect(latestGroupRelease(shopping, new Date(2026, 11, 15, 12))).toBe(seller.date);
     const releaseDay = new Date(2026, 11, 16, 12);
     expect(latestGroupRelease(shopping, releaseDay)).toBe(order.date);
-    expect(updateGroupSections(shopping)[0].entries.slice(0, 3)).toEqual([PUBLIC_UPDATE_SECTIONS[0].entries[10], order, seller]);
+    expect(updateGroupSections(shopping)[0].entries.slice(0, 3)).toEqual([PUBLIC_UPDATE_SECTIONS[0].entries[11], order, seller]);
     const journals = PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")!;
     expect(latestGroupRelease(journals, releaseDay)).toBe(timeline.date);
     const activity = recent.find(entry => entry.id === "website-personal-plant-activities")!;
     const dew = recent.find(entry => entry.id === "website-dew-point-history")!;
     const schedule = recent.find(entry => entry.id === "website-schedule-calendar")!;
     expect(updateGroupSections(journals)[0].entries.slice(0, 9)).toEqual([
-      PUBLIC_UPDATE_SECTIONS[0].entries[2],
       PUBLIC_UPDATE_SECTIONS[0].entries[3],
       PUBLIC_UPDATE_SECTIONS[0].entries[4],
-      PUBLIC_UPDATE_SECTIONS[0].entries[6],
-      PUBLIC_UPDATE_SECTIONS[0].entries[11],
+      PUBLIC_UPDATE_SECTIONS[0].entries[5],
+      PUBLIC_UPDATE_SECTIONS[0].entries[7],
+      PUBLIC_UPDATE_SECTIONS[0].entries[12],
       schedule, activity, dew, timeline
     ]);
     expect(latestGroupRelease(journals, new Date(2026, 11, 20, 12))).toBe(activity.date);
@@ -1333,7 +1338,6 @@ describe("public Updates page", () => {
       "store-discovery-review"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[1].entries.map((entry) => entry.id)).toEqual([
-      "assistant-plant-harvest-lab-progress",
       "facility-records-manual-exports",
       "offline-journal-drafts",
       "account-deletion-follow-up",
@@ -1343,6 +1347,7 @@ describe("public Updates page", () => {
       "final-web-acceptance"
     ]);
     expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((entry) => entry.id)).toEqual([
+      "assistant-plant-harvest-lab-progress",
       "website-personal-task-reminders",
       "website-facility-course-inbox-access",
       "website-personal-timeline-pdf-download",
@@ -1796,18 +1801,33 @@ describe("public Updates page", () => {
       /@|qa\.invalid|cs_live_|cs_test_|acct_|cus_|whsec_|sk_live_|srv-|mongodb|vault|audit record|Erick|jcind|DPAPI|registryId|\b[a-f0-9]{24}\b/i
     );
   });
-  it("documents the plant harvest and lab comparison work in progress", () => {
-    const note = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "testing")!.entries.find(entry => entry.id === "assistant-plant-harvest-lab-progress")!;
-    expect(note.date).toBe("December 22, 2026");
-    expect(note.summary).toContain("harvests for a named plant");
-    expect(note.summary).toContain("pasted spreadsheet table");
+  it("records the verified website harvest and lab answers while keeping Assistant partial", () => {
+    const note = PUBLIC_UPDATE_SECTIONS[0].entries[0];
+    expect(note).toMatchObject({
+      id: "assistant-plant-harvest-lab-progress",
+      title: "Plant harvest answers and lab comparisons",
+      date: "December 30, 2026",
+      dateLabel: "Released"
+    });
+    expect(note.summary).toContain("On the website, choose a grow in Personal Assistant");
+    expect(note.summary).toContain("recorded whole-harvest weight");
+    expect(note.summary).toContain("paste a lab table");
+    expect(note.summary).toContain("“less than” limits visible");
+    expect(note.summary).toContain("skips the exact difference when units don’t match");
+    expect(note.summary).not.toMatch(/phone|Android|iOS|photo|staging/i);
     const assistant = PUBLIC_UPDATE_GROUPS.find(group => group.id === "assistant")!;
     expect(assistant.status).toBe("partial");
     expect(assistant.entryIds.filter(id => id === note.id)).toHaveLength(1);
+    expect(assistant.live).toContain("compare two samples in a pasted lab table");
+    expect(updateGroupSections(assistant)[0].entries[0]).toBe(note);
+    const day = new Date(note.date);
+    expect(recentPublicReleases(day)[0]).toBe(note);
+    expect(latestGroupRelease(assistant, day)).toBe(note.date);
+    expect(PUBLIC_UPDATE_SECTIONS[1].entries.some(entry => entry.id === note.id)).toBe(false);
   });
 
   it("records linked names in Personal Journal History Links", () => {
-    const note = PUBLIC_UPDATE_SECTIONS[0].entries[11];
+    const note = PUBLIC_UPDATE_SECTIONS[0].entries[12];
     expect(note.id).toBe("personal-journal-history-linked-names");
     expect(note.date).toBe("December 22, 2026");
     expect(note.summary).toContain("name of the linked grow");
@@ -1819,7 +1839,7 @@ describe("public Updates page", () => {
   });
 
   it("shows the saved Journal day and local time in website Personal Timeline PDFs while phone sharing remains pending", () => {
-    const note = PUBLIC_UPDATE_SECTIONS[0].entries[2];
+    const note = PUBLIC_UPDATE_SECTIONS[0].entries[3];
     expect(note.id).toBe("website-personal-timeline-pdf-download");
     expect(note.title).toBe("See the saved Journal date in a Personal Timeline PDF");
     expect(note.dateLabel).toBe("Released");
@@ -1849,7 +1869,7 @@ describe("public Updates page", () => {
 
   it("records the website Journal text queue while keeping Android and iPhone drafts pending", () => {
     const journals = PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")!;
-    const note = PUBLIC_UPDATE_SECTIONS[0].entries[3];
+    const note = PUBLIC_UPDATE_SECTIONS[0].entries[4];
     expect(note.id).toBe("website-journal-text-queue");
     expect(note.date).toBe("December 26, 2026");
     expect(note.dateLabel).toBe("Released");
@@ -1866,6 +1886,25 @@ describe("public Updates page", () => {
     expect(pending.some(entry => entry.id === note.id)).toBe(false);
   });
 
+  it("describes website Personal space moves without redating the plant lifecycle release", () => {
+    const note = PUBLIC_UPDATE_SECTIONS[0].entries.find(entry => entry.id === "website-personal-plant-lifecycle")!;
+    expect(note.date).toBe("December 26, 2026");
+    expect(note.dateLabel).toBe("Released");
+    const [original, added] = note.summary.split(" Verified on ");
+    expect(original).toContain("Ordinary Journal entries remain separate.");
+    expect(added.startsWith("December 30, 2026. ")).toBe(true);
+    expect(added).toContain("On the website, open Plants in a Personal grow and choose Spaces and batches.");
+    expect(added).toContain("rooms, flowerbeds, tents and other spaces in that grow");
+    expect(added).toContain("Moving one plant keeps it in the batch.");
+    expect(added).toContain("Reuse the batch to move the remaining plants, then view each plant’s move history.");
+    expect(added).not.toMatch(/Android|iPhone|mobile|phone|Metrc|cross-grow/i);
+    const owners = PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(note.id));
+    expect(owners.map(group => group.id)).toEqual(["journals"]);
+    expect(owners[0].status).toBe("partial");
+    expect(owners[0].live).toContain("a saved batch between spaces in one Personal grow without changing batch membership");
+    expect(updateGroupSections(owners[0])[0].entries).toContain(note);
+  });
+
   it("records Personal lifecycle and Facility waste releases separately", () => {
     const notes = PUBLIC_UPDATE_SECTIONS[0].entries;
     const personal = notes.find(entry => entry.id === "website-personal-plant-lifecycle")!;
@@ -1877,7 +1916,8 @@ describe("public Updates page", () => {
     expect(waste.date).toBe("December 26, 2026");
     expect(personal.dateLabel).toBe("Released");
     expect(waste.dateLabel).toBe("Released");
-    expect(notes.slice(0, 11)).toEqual([
+    expect(notes.slice(0, 12)).toEqual([
+      expect.objectContaining({ id: "assistant-plant-harvest-lab-progress" }),
       expect.objectContaining({ id: "website-personal-task-reminders" }),
       expect.objectContaining({ id: "website-facility-course-inbox-access" }),
       expect.objectContaining({ id: "website-personal-timeline-pdf-download" }),
@@ -1899,7 +1939,7 @@ describe("public Updates page", () => {
   });
 
   it("records the four Facility plant CSV shortcuts without filing", () => {
-    const note = PUBLIC_UPDATE_SECTIONS[0].entries[9];
+    const note = PUBLIC_UPDATE_SECTIONS[0].entries[10];
     expect(note.id).toBe("website-facility-plant-move-review");
     expect(note.date).toBe("December 22, 2026");
     expect(note.summary).toContain("move, tagged plant growth phase, manicure or whole-plant harvest");
@@ -1947,7 +1987,7 @@ describe("public Updates page", () => {
   });
 
   it("keeps the website Notification Center correction limited to expired Facility course access", () => {
-    const entry = PUBLIC_UPDATE_SECTIONS[0].entries[1];
+    const entry = PUBLIC_UPDATE_SECTIONS[0].entries[2];
     expect(entry).toEqual({
       id: "website-facility-course-inbox-access",
       title: "Keep Personal notifications visible when Facility access expires",
@@ -1967,7 +2007,7 @@ describe("public Updates page", () => {
   });
 
   it("records optional Personal inbox reminders and cancellation on the website only", () => {
-    const entry = PUBLIC_UPDATE_SECTIONS[0].entries[0];
+    const entry = PUBLIC_UPDATE_SECTIONS[0].entries[1];
     expect(entry).toEqual({
       id: "website-personal-task-reminders",
       title: "Set an inbox reminder for a Personal task",
@@ -1988,21 +2028,21 @@ describe("public Updates page", () => {
 
   it("records the verified shared product release without broadening scheduled alert claims", () => {
     const notes = PUBLIC_UPDATE_SECTIONS[0].entries;
-    expect(notes[9].id).toBe("website-facility-plant-move-review");
+    expect(notes[10].id).toBe("website-facility-plant-move-review");
     const product = notes.find(entry => entry.id === "shared-product-link-matching")!;
     expect(notes.some(entry => entry.id === "scheduled-inbox-labels")).toBe(false);
     expect(product.summary).toContain("Product not found");
-    expect(notes[10]).toEqual(product);
+    expect(notes[11]).toEqual(product);
     expect(PUBLIC_UPDATE_GROUPS.find(group => group.id === "shopping")?.entryIds).toContain(product.id);
     expect(product.dateLabel).toBe("Released");
-    expect(UPDATE_COUNTS.find(item => item.title === "Done")?.count).toBe(123);
+    expect(UPDATE_COUNTS.find(item => item.title === "Done")?.count).toBe(124);
   });
 
   it("keeps the selected website releases in order and preserves pending checks", () => {
     const journals = PUBLIC_UPDATE_GROUPS.find(group => group.id === "journals")!;
     expect(journals.status).toBe("partial");
     const sections = updateGroupSections(journals);
-    const calendarNote = PUBLIC_UPDATE_SECTIONS[0].entries[6];
+    const calendarNote = PUBLIC_UPDATE_SECTIONS[0].entries[7];
     expect(calendarNote.id).toBe("website-personal-local-task-dates");
     expect(calendarNote.date).toBe("December 26, 2026");
     expect(calendarNote.dateLabel).toBe("Released");
@@ -2018,8 +2058,8 @@ describe("public Updates page", () => {
     const prior = new Date(2026, 11, 25, 12);
     expect(latestGroupRelease(journals, today)).toBe(calendarNote.date);
     expect(latestGroupRelease(journals, prior)).toBe("December 22, 2026");
-    expect(recentPublicReleases(today)).toEqual(PUBLIC_UPDATE_SECTIONS[0].entries.slice(2, 5));
-    expect(recentPublicReleases(prior)).toEqual(PUBLIC_UPDATE_SECTIONS[0].entries.slice(9, 12));
+    expect(recentPublicReleases(today)).toEqual(PUBLIC_UPDATE_SECTIONS[0].entries.slice(3, 6));
+    expect(recentPublicReleases(prior)).toEqual(PUBLIC_UPDATE_SECTIONS[0].entries.slice(10, 13));
   });
 
 });

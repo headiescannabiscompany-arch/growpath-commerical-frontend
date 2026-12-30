@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 28, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 30, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -8,6 +8,14 @@ export const PUBLIC_UPDATE_SECTIONS = [
     description: "Released changes and completed checks. Each note states its scope.",
     emptyMessage: "No published releases yet.",
     entries: [
+      {
+        id: "assistant-plant-harvest-lab-progress",
+        title: "Plant harvest answers and lab comparisons",
+        date: "December 30, 2026",
+        dateLabel: "Released",
+        summary:
+          "On the website, choose a grow in Personal Assistant and refresh its plants after recording a harvest. Ask about a plant by name to see its recorded whole-harvest weight. You can also paste a lab table and ask how a result changed between two samples. Assistant keeps “less than” limits visible and skips the exact difference when units don’t match."
+      },
       {
         id: "website-personal-task-reminders",
         title: "Set an inbox reminder for a Personal task",
@@ -46,7 +54,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 26, 2026",
         dateLabel: "Released",
         summary:
-          "On the website, open an active plant in Personal Grows to record Manicure / partial harvest, Whole-plant harvest or Plant destruction. Manicure records material removed while the plant keeps growing. Whole-plant harvest and destruction end the plant’s active lifecycle after you confirm. Choose View history on the plant to see earlier activities, including any weights and notes you saved. Ordinary Journal entries remain separate."
+          "On the website, open an active plant in Personal Grows to record Manicure / partial harvest, Whole-plant harvest or Plant destruction. Manicure records material removed while the plant keeps growing. Whole-plant harvest and destruction end the plant’s active lifecycle after you confirm. Choose View history on the plant to see earlier activities, including any weights and notes you saved. Ordinary Journal entries remain separate. Verified on December 30, 2026. On the website, open Plants in a Personal grow and choose Spaces and batches. Move individual plants or a saved batch between rooms, flowerbeds, tents and other spaces in that grow. Moving one plant keeps it in the batch. Reuse the batch to move the remaining plants, then view each plant’s move history."
       },
       {
         id: "website-facility-waste-records",
@@ -1011,14 +1019,6 @@ export const PUBLIC_UPDATE_SECTIONS = [
       "Work already underway. Existing features may be live; the improvements and checks below are not yet complete.",
     emptyMessage: "No additional updates are currently listed as in testing.",
     entries: [
-      {
-        id: "assistant-plant-harvest-lab-progress",
-        title: "Plant harvest answers and lab comparisons",
-        date: "December 22, 2026",
-        dateLabel: "Development reviewed",
-        summary:
-          "We’re testing two questions in Personal Assistant. How much did I harvest from one particular plant? How did a measurement change between two lab samples? The first uses harvests for a named plant. The second uses a pasted spreadsheet table and flags values reported as “less than” when the exact change is unknown."
-      },
       {
         id: "facility-records-manual-exports",
         title: "Facility records and manual file exports",
