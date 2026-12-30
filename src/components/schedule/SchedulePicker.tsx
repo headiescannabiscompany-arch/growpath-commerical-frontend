@@ -15,6 +15,7 @@ type SchedulePickerProps = {
   localDateTimeQuickDates?: boolean;
   localDateToday?: string;
   timezone?: string;
+  calendarTimeZoneLabel?: string;
   lightsOnTime?: string;
   lightsOffTime?: string;
   onDueDateChange: (value: string) => void;
@@ -75,6 +76,7 @@ export default function SchedulePicker({
   localDateTimeQuickDates = false,
   localDateToday,
   timezone,
+  calendarTimeZoneLabel,
   lightsOnTime,
   lightsOffTime,
   onDueDateChange,
@@ -178,6 +180,7 @@ export default function SchedulePicker({
         <View style={styles.dateField}>
           <CalendarDateField
             value={dueDate}
+            timeZoneLabel={calendarTimeZoneLabel}
             onChange={onDueDateChange}
             mode={dateTime && !allDay ? "datetime" : "date"}
             placeholder={dueDatePlaceholder}

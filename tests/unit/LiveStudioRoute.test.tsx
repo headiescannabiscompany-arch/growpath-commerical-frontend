@@ -9,6 +9,11 @@ const mockListVideoLibrary = jest.fn();
 const mockGetDiscordLiveConnection = jest.fn();
 const mockGetHostedLiveStatus = jest.fn();
 const mockListHostedLiveChannels = jest.fn();
+const mockReplayRequest = jest.fn();
+jest.mock("@/api/apiRequest", () => ({
+  ...jest.requireActual("@/api/apiRequest"),
+  apiRequest: (...args: unknown[]) => mockReplayRequest(...args)
+}));
 const mockListLives = jest.fn();
 const mockDeleteLive = jest.fn();
 const mockGetLive = jest.fn();
@@ -24,7 +29,7 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("@/auth/AuthContext", () => ({
-  useAuth: () => ({ isAuthed: true, user: { id: mockHostId } })
+  useAuth: () => ({ isAuthed: true, token: "fixture-token", user: { id: mockHostId } })
 }));
 
 jest.mock("@/entitlements", () => ({
@@ -56,11 +61,16 @@ jest.mock("@/components/nav/BackButton", () => (props: any) => {
   mockBackButton(props);
   return null;
 });
-jest.mock("@/components/schedule/SchedulePicker", () => () => null);
+const mockLiveSchedule = jest.fn();
+jest.mock("@/components/schedule/SchedulePicker", () => (props: any) => {
+  mockLiveSchedule(props);
+  return null;
+});
 
 describe("LiveStudioRoute", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockReplayRequest.mockReset();
     mockSearchParams = {};
     mockHostId = "host-1";
     mockListVideoLibrary.mockResolvedValue({ videos: [] });
@@ -85,6 +95,122 @@ describe("LiveStudioRoute", () => {
       status: "draft",
       isPublished: false
     });
+  });
+
+  const show = {
+    _id: "65a11234567890abcdef1234", owner: { id: "host-1" }, title: "Demo",
+    sessionType: "live", broadcastMode: "external", isPublished: true,
+    status: "ended", replayUrl: ""
+  };
+  const url = "https://video.example.org/replay/demo";
+  const saved = { ...show, status: "replay_available", replayUrl: url };
+  const success = "Replay published. Open Preview to watch it.";
+  const path = "/api/lives/" + show._id;
+  async function openReplay() {
+    mockListLives.mockResolvedValue([show]);
+    const view = render(<LiveStudioRoute />);
+    fireEvent.press(await screen.findByLabelText("Add replay link for Demo"));
+    fireEvent.changeText(screen.getByLabelText("Replay link for Demo"), url);
+    return view;
+  }
+
+  it("replay link is offered only for my ended published external show without a link", async () => {
+    const other = [
+      { owner: { id: "other" } }, { status: "scheduled" }, { isPublished: false },
+      { sessionType: "premiere" }, { broadcastMode: "growpath" }, { replayUrl: url },
+      { id: "different" }
+    ];
+    mockListLives.mockResolvedValue([show, ...other.map((change, i) => ({
+      ...show, _id: show._id.slice(0, -2) + "0" + i, title: "Other " + i, ...change
+    }))]);
+    render(<LiveStudioRoute />);
+    expect(await screen.findByLabelText("Add replay link for Demo")).toBeTruthy();
+    expect(screen.getAllByText("Add replay link")).toHaveLength(1);
+    expect(mockReplayRequest).not.toHaveBeenCalled();
+  });
+
+  it("replay link rejects invalid input and cancels without sending", async () => {
+    await openReplay();
+    for (const bad of ["http://example.org", "https://me@video.example.org", "https:///missing", "https://example.org/" + "x".repeat(2000)]) {
+      fireEvent.changeText(screen.getByLabelText("Replay link for Demo"), bad);
+      fireEvent.press(screen.getByText("Publish replay"));
+      expect(screen.getByText(/Enter a public HTTPS link/)).toBeTruthy();
+    }
+    fireEvent.press(screen.getByText("Cancel"));
+    expect(screen.queryByLabelText("Replay link for Demo")).toBeNull();
+    expect(mockReplayRequest).not.toHaveBeenCalled();
+  });
+
+  it("replay link publishes once with the exact show and the signed in host", async () => {
+    const { _id, ...receipt } = saved;
+    mockReplayRequest.mockResolvedValueOnce({ ...receipt, id: _id });
+    await openReplay();
+    fireEvent.press(screen.getByText("Publish replay"));
+    expect(await screen.findByText(success)).toBeTruthy();
+    expect(mockReplayRequest).toHaveBeenCalledTimes(1);
+    expect(mockReplayRequest).toHaveBeenCalledWith(path + "/replay-link", expect.objectContaining({
+      method: "PUT", retries: 0, cache: "no-store", expectedStatus: 200,
+      headers: { Authorization: "Bearer fixture-token" }, body: { replayUrl: url }
+    }));
+    expect(screen.queryByText("Publish replay")).toBeNull();
+  });
+
+  it("replay link recovers a lost save reply from one fresh read", async () => {
+    mockReplayRequest.mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce(saved);
+    await openReplay();
+    fireEvent.press(screen.getByText("Publish replay"));
+    expect(await screen.findByText(success)).toBeTruthy();
+    expect(mockReplayRequest).toHaveBeenCalledTimes(2);
+    expect(mockReplayRequest.mock.calls[1][0]).toBe(path);
+    expect(mockReplayRequest.mock.calls[1][1]).toMatchObject({ retries: 0, cache: "no-store", expectedStatus: 200 });
+    expect(mockReplayRequest.mock.calls[1][1].method).toBeUndefined();
+  });
+
+  it("replay link never resends when readback cannot identify the show or the owner", async () => {
+    mockReplayRequest.mockResolvedValueOnce({ ...saved, _id: "another" })
+      .mockResolvedValueOnce({ ...saved, owner: { id: "other" } }).mockResolvedValueOnce(saved);
+    await openReplay();
+    fireEvent.press(screen.getByText("Publish replay"));
+    fireEvent.press(await screen.findByText("Check saved link"));
+    expect(await screen.findByText(success)).toBeTruthy();
+    expect(mockReplayRequest.mock.calls.map(c => c[0])).toEqual([path + "/replay-link", path, path]);
+  });
+
+  it("replay link retains the input and waits for an explicit retry after an empty read", async () => {
+    mockReplayRequest.mockResolvedValueOnce({}).mockResolvedValueOnce(show).mockResolvedValueOnce(saved);
+    await openReplay();
+    fireEvent.press(screen.getByText("Publish replay"));
+    await screen.findByText(/No replay link was saved/);
+    expect(screen.getByLabelText("Replay link for Demo").props.value).toBe(url);
+    expect(mockReplayRequest).toHaveBeenCalledTimes(2);
+    fireEvent.press(screen.getByText("Publish replay"));
+    expect(await screen.findByText(success)).toBeTruthy();
+    expect(mockReplayRequest).toHaveBeenCalledTimes(3);
+  });
+
+  it("replay link leaves a different saved replay alone", async () => {
+    mockReplayRequest.mockRejectedValueOnce(new Error("conflict")).mockResolvedValueOnce({ ...saved, replayUrl: url + "2" });
+    await openReplay();
+    fireEvent.press(screen.getByText("Publish replay"));
+    await screen.findByText(/A different replay was saved/);
+    expect(screen.queryByText("Publish replay")).toBeNull();
+    expect(mockReplayRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("replay link ignores an old host reply after switching account", async () => {
+    let finish!: (x: unknown) => void;
+    mockReplayRequest.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const view = await openReplay();
+    fireEvent.press(screen.getByText("Publish replay"));
+    expect(screen.queryByText("Publish replay")).toBeNull();
+    mockListLives.mockResolvedValue([]);
+    mockHostId = "host-2";
+    view.rerender(<LiveStudioRoute />);
+    await act(async () => { finish({}); });
+    expect(mockReplayRequest.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(mockReplayRequest).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Demo")).toBeNull();
+    expect(screen.queryByText(success)).toBeNull();
   });
 
   it.each(["day", "night"] as const)(
@@ -406,6 +532,67 @@ describe("LiveStudioRoute", () => {
     expect(
       await screen.findByText("The reviewed scheduled session is published.")
     ).toBeTruthy();
+  });
+
+  async function openCommercialSchedule(published: boolean) {
+    const record = {
+      ...show,
+      title: "Scheduled demo",
+      status: published ? "scheduled" : "draft",
+      isPublished: published,
+      streamPlatform: "twitch",
+      twitchChannel: "growpath",
+      startsAt: null,
+      scheduledStart: "2027-01-19T19:15",
+      timezone: "Asia/Kathmandu"
+    };
+    mockSearchParams = { editSessionId: record._id };
+    mockGetLive.mockResolvedValue(record);
+    mockUpdateLive.mockImplementationOnce(async (_id, body) => ({ ...record, ...body }));
+    render(<LiveStudioRoute />);
+    await screen.findByDisplayValue(record.title);
+    const picker = mockLiveSchedule.mock.calls[mockLiveSchedule.mock.calls.length - 1][0];
+    expect(picker).toMatchObject({
+      dueDate: record.scheduledStart,
+      timezone: record.timezone,
+      calendarTimeZoneLabel: record.timezone
+    });
+    return picker;
+  }
+
+  it("leaves the saved Commercial clock untouched on a published title edit", async () => {
+    await openCommercialSchedule(true);
+    fireEvent.changeText(screen.getByLabelText("Live session title"), "Updated demo");
+    fireEvent.press(screen.getByRole("button", { name: "Save published session changes" }));
+    await waitFor(() => expect(mockUpdateLive).toHaveBeenCalledTimes(1));
+    const [id, body] = mockUpdateLive.mock.calls[0];
+    expect(id).toBe(show._id);
+    expect(body.title).toBe("Updated demo");
+    for (const key of ["startsAt", "scheduledStart", "timezone"]) {
+      expect(body).not.toHaveProperty(key);
+    }
+  });
+
+  it("keeps the Commercial zone on a deliberate draft time change", async () => {
+    const picker = await openCommercialSchedule(false);
+    act(() => { picker.onDueDateChange("2027-01-20T09:30"); });
+    fireEvent.press(screen.getByRole("button", { name: "Save private draft changes" }));
+    await waitFor(() => expect(mockUpdateLive).toHaveBeenCalledWith(show._id,
+      expect.objectContaining({
+        startsAt: null,
+        scheduledStart: "2027-01-20T09:30",
+        timezone: "Asia/Kathmandu"
+      })
+    ));
+    expect(mockPublishLive).not.toHaveBeenCalled();
+  });
+
+  it("requires a time after a date-only shortcut on a saved Commercial schedule", async () => {
+    const picker = await openCommercialSchedule(true);
+    act(() => { picker.onDueDateChange("2027-01-20"); });
+    fireEvent.press(screen.getByRole("button", { name: "Save published session changes" }));
+    expect(screen.getByText(/Choose both a date and a time/)).toBeTruthy();
+    expect(mockUpdateLive).not.toHaveBeenCalled();
   });
 
   it("loads a private draft into the shared editor and saves without publishing", async () => {

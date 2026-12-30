@@ -3,6 +3,15 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { Alert, Linking, Platform } from "react-native";
 
+import NotificationCenterRoute from "@/app/home/notifications";
+
+jest.mock("@/hooks/useFacilityCourseLiveEvents", () => ({
+  useFacilityCourseLiveEvents: () => ({ liveEvents: [] })
+}));
+jest.mock("@/components/ScreenBoundary", () => ({
+  ScreenBoundary: ({ children }) => children
+}));
+
 // Mocks
 const mockUseAuth = jest.fn();
 const mockUseEntitlements = jest.fn();
@@ -92,13 +101,16 @@ function renderWithNav(params = { sessionId: "session-1" }) {
       mutations: { retry: false }
     }
   });
-  return render(
+  const screen = (current) => (
     <QueryClientProvider client={queryClient}>
       <NavigationContainer>
-        <LiveSessionScreen route={{ params }} />
+        <LiveSessionScreen route={{ params: current }} />
       </NavigationContainer>
     </QueryClientProvider>
   );
+  const view = render(screen(params));
+  view.showLive = (next) => view.rerender(screen(next));
+  return view;
 }
 
 describe("LiveSessionScreen QA", () => {
@@ -175,6 +187,72 @@ describe("LiveSessionScreen QA", () => {
     );
     expect(styles.secondaryBtn.backgroundColor).toBe(palette.surfaceMuted);
     expect(styles.cardTitle.color).toBe(palette.text);
+  });
+
+  it.each([
+    ["former Twitch channel", { twitchChannel: "original", streamPlatform: "twitch" }],
+    ["previous stream link", { externalWatchUrl: "https://example.invalid/live" }],
+    ["missing watch link", {}]
+  ])("opens the saved external replay instead of the %s", async (_, prior) => {
+    mockUseAuth.mockReturnValue({ isAuthed: true, user: { id: "viewer-1" } });
+    mockUseEntitlements.mockReturnValue({ can: () => false });
+    const id = "000000000000000000000081";
+    const replayUrl = "https://replay.example.invalid/show" +
+      (prior.twitchChannel || prior.externalWatchUrl ? "?time=12" : "?from=twitch.tv/videos/123");
+    mockApiRequest.mockResolvedValueOnce({
+      _id: id,
+      owner: { id: "host-1" },
+      title: "Recorded visit",
+      isPublished: true,
+      sessionType: "live",
+      broadcastMode: "external",
+      status: "replay_available",
+      chatEnabled: false,
+      ...prior,
+      replayUrl
+    });
+
+    const view = renderWithNav({ sessionId: id });
+    const action = await view.findByText("Open Replay");
+    expect(view.UNSAFE_queryByType("LiveSessionTwitchEmbed")).toBeNull();
+    expect(view.queryByText(/^Watch on /)).toBeNull();
+    expect(view.queryByText(/^Streaming on /)).toBeNull();
+    expect(view.queryByText(/No video destination|watch button below/)).toBeNull();
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    fireEvent.press(action);
+    expect(Linking.openURL).toHaveBeenCalledTimes(1);
+    expect(Linking.openURL).toHaveBeenCalledWith(replayUrl);
+  });
+
+  it("keeps the Twitch recording and its exact replay link instead of the live channel", async () => {
+    mockUseAuth.mockReturnValue({ isAuthed: true, user: { id: "viewer-1" } });
+    mockUseEntitlements.mockReturnValue({ can: () => false });
+    const id = "000000000000000000000082";
+    const replayUrl = "https://www.twitch.tv/videos/456?t=2m";
+    mockApiRequest.mockResolvedValueOnce({
+      _id: id,
+      owner: { id: "host-1" },
+      title: "Recorded visit",
+      isPublished: true,
+      sessionType: "live",
+      broadcastMode: "external",
+      status: "replay_available",
+      twitchChannel: "original",
+      streamPlatform: "twitch",
+      chatEnabled: false,
+      replayUrl
+    });
+    const view = renderWithNav({ sessionId: id });
+    const action = await view.findByText("Open Replay");
+    expect(view.UNSAFE_getByType("LiveSessionTwitchEmbed").props).toMatchObject({
+      twitchChannel: "456",
+      embedType: "vod",
+      chatEnabled: false
+    });
+    expect(view.queryByText(/^Watch on /)).toBeNull();
+    fireEvent.press(action);
+    expect(Linking.openURL).toHaveBeenCalledTimes(1);
+    expect(Linking.openURL).toHaveBeenCalledWith(replayUrl);
   });
 
   it("renders moderation UI for admin", async () => {
@@ -343,6 +421,18 @@ describe("LiveSessionScreen QA", () => {
     expect(queryByText("No video destination is attached to this live yet.")).toBeNull();
   });
 
+  it("shows the saved Commercial clock on the recipient session", async () => {
+    mockUseAuth.mockReturnValue({ user: { _id: "user1" } });
+    mockUseEntitlements.mockReturnValue({ can: () => false });
+    mockApiRequest.mockResolvedValueOnce({
+      _id: "live-1", title: "Scheduled demo", status: "scheduled",
+      isPublished: true, startsAt: null,
+      scheduledStart: "2027-01-19T19:15", timezone: "Asia/Kathmandu"
+    });
+    const view = renderWithNav({ sessionId: "live-1" });
+    expect(await view.findByText("Starts 2027-01-19 19:15 (Asia/Kathmandu)")).toBeTruthy();
+  });
+
   it("creates a personal task at the configured live-stream date", async () => {
     mockUseAuth.mockReturnValue({ user: { _id: "user1" } });
     mockUseEntitlements.mockReturnValue({ can: () => false });
@@ -375,6 +465,157 @@ describe("LiveSessionScreen QA", () => {
     });
   });
 
+  it("resolves simultaneous inbox links and recovers a lost cancellation by reading only that Live", async () => {
+    mockUseEntitlements.mockReturnValue({ can: () => false, mode: "personal" });
+    mockUseAuth.mockReturnValue({ user: { id: "viewer-a" }, token: "session-a" });
+    const reminder = "000000000000000000000091";
+    const replay = "000000000000000000000092";
+    const scheduledStart = "2026-12-30T16:00:00Z";
+    const alerts = [reminder, replay].map((id, index) => ({
+      id: "inbox-" + id,
+      type: index ? "replay_available" : "live_reminder",
+      title: index ? "Second replay" : "First reminder",
+      sourceType: "live",
+      sourceId: id,
+      linkedLiveId: id,
+      scheduledFor: scheduledStart,
+      channel: "in_app",
+      workspaceType: "personal",
+      createdFromIntent: true,
+      actionUrl: "/live-session?sessionId=" + (index ? reminder : replay)
+    }));
+    const first = "/api/lives/" + reminder;
+    const second = "/api/lives/" + replay;
+    let resolveStatus;
+    let canceled = false;
+    const writes = [];
+    const replayUrl = "https://replay.example.invalid/second";
+    mockApiRequest.mockImplementation(async (url, { method }) => {
+      if (method !== "GET") writes.push([method, url]);
+      if (url === "/api/notifications") return { items: alerts };
+      if (url === "/api/courses/mine/live-events") return [];
+      if (url === first) return { _id: reminder, title: "First Live", scheduledStart };
+      if (url === second) return {
+        _id: replay, title: "Second Live", scheduledStart, replayUrl,
+        isPublished: true, status: "replay_available", broadcastMode: "external"
+      };
+      if (url === first + "/rsvp" && method === "GET") {
+        if (canceled) return { rsvped: false };
+        return new Promise((resolve) => { resolveStatus = resolve; });
+      }
+      if (url === first + "/rsvp" && method === "DELETE") {
+        canceled = true;
+        throw new Error("Reply lost");
+      }
+      if (url === second + "/rsvp" && method === "GET") return { rsvped: true };
+      throw new Error("Unexpected request");
+    });
+
+    const inbox = render(<NotificationCenterRoute />);
+    await inbox.findByText("First reminder");
+    const links = inbox.getAllByTestId(/^live-link-\/live-session\?/);
+    const params = links.map((link) => ({
+      sessionId: link.props.href.split("?sessionId=")[1]
+    }));
+    expect(params).toEqual([{ sessionId: reminder }, { sessionId: replay }]);
+    inbox.unmount();
+
+    const detail = renderWithNav(params[0]);
+    await detail.findByText("First Live");
+    expect(detail.queryByLabelText("RSVP to live")).toBeNull();
+    expect(detail.getByText("Checking RSVP...")).toBeTruthy();
+    await act(async () => resolveStatus({ rsvped: true }));
+    fireEvent.press(await detail.findByLabelText("Cancel live RSVP"));
+    const check = await detail.findByText("Check RSVP again");
+    expect(detail.queryByLabelText("Cancel live RSVP")).toBeNull();
+    fireEvent.press(check);
+    await detail.findByLabelText("RSVP to live");
+    detail.showLive(params[1]);
+    fireEvent.press(await detail.findByText("Open Replay"));
+    expect(Linking.openURL).toHaveBeenCalledWith(replayUrl);
+    expect(detail.getByLabelText("Cancel live RSVP")).toBeTruthy();
+    expect(writes).toEqual([["DELETE", first + "/rsvp"]]);
+  });
+
+  it("keeps a failed or incomplete RSVP lookup read-only until a valid reply", async () => {
+    mockUseEntitlements.mockReturnValue({ can: () => false });
+    mockUseAuth.mockReturnValue({ user: { id: "viewer-a" }, token: "session-a" });
+    mockApiRequest
+      .mockResolvedValueOnce({ _id: "episode", title: "Episode" })
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce({ rsvped: "false" })
+      .mockResolvedValueOnce({ rsvped: true });
+    const detail = renderWithNav({ sessionId: "episode" });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const check = await detail.findByText("Check RSVP again");
+      expect(detail.queryByLabelText("RSVP to live")).toBeNull();
+      expect(detail.queryByLabelText("Cancel live RSVP")).toBeNull();
+      fireEvent.press(check);
+    }
+    await detail.findByLabelText("Cancel live RSVP");
+    expect(mockApiRequest.mock.calls.map(([url, options]) => [url, options.method])).toEqual([
+      ["/api/lives/episode", "GET"],
+      ...Array(3).fill(["/api/lives/episode/rsvp", "GET"])
+    ]);
+  });
+
+  it("ignores a retained cancellation after another viewer opens the same episode", async () => {
+    mockUseEntitlements.mockReturnValue({ can: () => false });
+    mockUseAuth.mockReturnValue({ user: { id: "viewer-a" }, token: "session-a" });
+    mockApiRequest
+      .mockResolvedValueOnce({ _id: "episode", title: "First viewer" })
+      .mockResolvedValueOnce({ rsvped: true })
+      .mockResolvedValueOnce({ _id: "episode", title: "Second viewer" })
+      .mockResolvedValueOnce({ rsvped: false });
+    const detail = renderWithNav({ sessionId: "episode" });
+    let oldAction = await detail.findByLabelText("Cancel live RSVP");
+    while (oldAction && typeof oldAction.props.onPress !== "function") oldAction = oldAction.parent;
+    const cancel = oldAction.props.onPress;
+    expect(typeof cancel).toBe("function");
+    mockUseAuth.mockReturnValue({ user: { id: "viewer-b" }, token: "session-b" });
+    detail.showLive({ sessionId: "episode" });
+    await detail.findByText("Second viewer");
+    await act(async () => cancel());
+    expect(mockApiRequest.mock.calls.map(([, options]) => options.method)).toEqual([
+      "GET", "GET", "GET", "GET"
+    ]);
+    expect(detail.getByLabelText("RSVP to live")).toBeTruthy();
+  });
+
+  it("does not request an RSVP for an anonymous replay viewer", async () => {
+    mockUseEntitlements.mockReturnValue({ can: () => false });
+    mockUseAuth.mockReturnValue({ user: null, token: null });
+    mockApiRequest.mockResolvedValueOnce({
+      _id: "episode", title: "Replay", isPublished: true,
+      status: "replay_available", broadcastMode: "external",
+      replayUrl: "https://replay.example.invalid/public"
+    });
+    const detail = renderWithNav({ sessionId: "episode" });
+    await detail.findByText("Open Replay");
+    expect(detail.getByText("Sign in to RSVP.")).toBeTruthy();
+    expect(mockApiRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks a double cancellation and verifies an inconsistent response before another change", async () => {
+    mockUseEntitlements.mockReturnValue({ can: () => false });
+    mockUseAuth.mockReturnValue({ user: { id: "viewer-a" }, token: "session-a" });
+    mockApiRequest
+      .mockResolvedValueOnce({ _id: "episode", title: "Episode" })
+      .mockResolvedValueOnce({ rsvped: true })
+      .mockResolvedValueOnce({ rsvped: true })
+      .mockResolvedValueOnce({ rsvped: false });
+    const detail = renderWithNav({ sessionId: "episode" });
+    let action = await detail.findByLabelText("Cancel live RSVP");
+    while (action && typeof action.props.onPress !== "function") action = action.parent;
+    const cancel = action.props.onPress;
+    await act(async () => { await Promise.all([cancel(), cancel()]); });
+    fireEvent.press(await detail.findByText("Check RSVP again"));
+    await detail.findByLabelText("RSVP to live");
+    expect(mockApiRequest.mock.calls.map(([, options]) => options.method)).toEqual([
+      "GET", "GET", "DELETE", "GET"
+    ]);
+  });
+
   it("persists an RSVP and exposes the reminder-backed going state", async () => {
     mockUseAuth.mockReturnValue({ user: { _id: "user1" } });
     mockUseEntitlements.mockReturnValue({ can: () => false });
@@ -396,6 +637,76 @@ describe("LiveSessionScreen QA", () => {
       method: "POST",
       body: {}
     });
+  });
+
+  it("ignores late detail and RSVP reads after another viewer opens the same Live", async () => {
+    mockUseEntitlements.mockReturnValue({ can: () => false });
+    mockUseAuth.mockReturnValue({ user: { id: "viewer-a" } });
+    const params = { sessionId: "same-live" };
+    let detail, status;
+    mockApiRequest
+      .mockImplementationOnce(() => new Promise((resolve) => { detail = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { status = resolve; }))
+      .mockResolvedValueOnce({ _id: "same-live", title: "Current details" })
+      .mockResolvedValueOnce({ rsvped: false });
+    const view = renderWithNav(params);
+    await waitFor(() => expect(mockApiRequest).toHaveBeenCalledTimes(2));
+    mockUseAuth.mockReturnValue({ user: { id: "viewer-b" } });
+    view.showLive(params);
+    await waitFor(() => expect(view.getByText("Current details")).toBeTruthy());
+    await act(async () => {
+      status({ rsvped: true });
+      detail({ _id: "same-live", title: "Earlier details" });
+    });
+    expect(view.queryByText("Earlier details")).toBeNull();
+    expect(view.getByText("Current details")).toBeTruthy();
+    expect(view.getByText("RSVP / Remind Me")).toBeTruthy();
+    expect(mockApiRequest).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    ["account", "viewer-b", "session-a", "live-a"],
+    ["sign-in", "viewer-a", "session-b", "live-a"],
+    ["episode", "viewer-a", "session-a", "live-b"]
+  ])("stops old Live reminder and RSVP follow-ups after a change of %s", async (_, id, token, sessionId) => {
+    mockUseEntitlements.mockReturnValue({ can: () => false });
+    mockUseAuth.mockReturnValue({ user: { id: "viewer-a" }, token: "session-a" });
+    const scheduledStart = "2026-08-02T18:00:00Z";
+    let grows, rsvp;
+    mockListPersonalGrows.mockImplementationOnce(() => new Promise((resolve) => { grows = resolve; }));
+    mockCreatePersonalTask.mockResolvedValue({ _id: "current-task" });
+    mockApiRequest
+      .mockResolvedValueOnce({ _id: "live-a", title: "Earlier", scheduledStart, storefrontSlug: "garden" })
+      .mockResolvedValueOnce({ rsvped: false })
+      .mockImplementationOnce(() => new Promise((resolve) => { rsvp = resolve; }))
+      .mockResolvedValueOnce({ _id: sessionId, title: "Current", scheduledStart })
+      .mockResolvedValueOnce({ rsvped: false });
+    const view = renderWithNav({ sessionId: "live-a" });
+    await waitFor(() => expect(view.getByText("Earlier")).toBeTruthy());
+    fireEvent.press(view.getByText("Add live reminder to My Tasks"));
+    fireEvent.press(view.getByText("RSVP / Remind Me"));
+    expect(mockListPersonalGrows).toHaveBeenCalledTimes(1);
+    expect(mockApiRequest).toHaveBeenCalledWith("/api/lives/live-a/rsvp", { method: "POST", body: {} });
+    mockUseAuth.mockReturnValue({ user: { id }, token });
+    view.showLive({ sessionId });
+    await waitFor(() => expect(view.getByText("Current")).toBeTruthy());
+    await act(async () => {
+      grows([{ id: "old-grow", status: "active" }]);
+      rsvp({ rsvped: true });
+    });
+    expect(mockApiRequest).toHaveBeenCalledTimes(5);
+    expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+    expect(mockRecordCommercialAnalyticsEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: "live_rsvp" })
+    );
+    expect(view.getByText("RSVP / Remind Me")).toBeTruthy();
+    mockListPersonalGrows.mockResolvedValueOnce([{ id: "current-grow", status: "active" }]);
+    fireEvent.press(view.getByText("Add live reminder to My Tasks"));
+    await waitFor(() => expect(view.getByText("Reminder task created")).toBeTruthy());
+    expect(mockCreatePersonalTask).toHaveBeenCalledTimes(1);
+    expect(mockCreatePersonalTask).toHaveBeenCalledWith(
+      expect.objectContaining({ growId: "current-grow", linkedLiveId: sessionId })
+    );
   });
 
   it("keeps public campaign links on the public feed placement route", async () => {

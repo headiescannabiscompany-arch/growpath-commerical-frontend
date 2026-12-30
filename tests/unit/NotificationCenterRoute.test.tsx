@@ -1,5 +1,5 @@
 import React from "react";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import {
   act,
   fireEvent,
@@ -384,6 +384,24 @@ describe("NotificationCenterRoute", () => {
     expect(screen.getByText(/Category Task reminders \| Delivery push eligible/)).toBeTruthy();
   });
 
+  it("labels an upcoming Personal course reminder as inbox only", async () => {
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") return { items: [], nextCursor: null };
+      if (path !== "/api/courses/mine/live-events") throw new Error("Unexpected request");
+      return [{
+        courseId: "course",
+        sessionId: "session",
+        title: "Office hours",
+        rsvped: true,
+        status: "scheduled",
+        scheduledStart: "2099-01-01T10:00:00Z"
+      }];
+    });
+    const screen = render(<NotificationCenterRoute />);
+    await waitFor(() => expect(screen.getByText("Upcoming live: Office hours")).toBeTruthy());
+    expect(screen.getByText(/Category Courses and lives \| Delivery in-app only/)).toBeTruthy();
+    expect(screen.queryByText(/Delivery push eligible/)).toBeNull();
+  });
   it("uses the active app palette for night surfaces and text", () => {
     const palette = getThemePalette("night", "dark");
     const styles = createNotificationCenterStyles(palette);
@@ -1168,5 +1186,171 @@ describe("NotificationCenterRoute", () => {
       })
     );
     expect(screen.getByText("All notifications marked read.")).toBeTruthy();
+  });
+  it("opens Live and replay alerts in GrowPath without a duplicate streaming action", async () => {
+    const sessionId = "507f191e810c19729de86604";
+    const actionUrl = `/live-session?sessionId=${sessionId}`;
+    const items = [
+      { id: "one", title: "Live reminder: Community Q and A", type: "live_reminder" },
+      { id: "two", title: "Replay available: Community Q and A", type: "replay_available" }
+    ].map((row) => ({ ...row, actionUrl, sourceId: sessionId, sourceType: "live", read: false }));
+    const responses = [{ items }];
+    for (const response of responses) {
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/notifications" ? response : []
+      );
+      const screen = await render(<NotificationCenterRoute />);
+      const unread = response.items.filter((row) => !row.read);
+      await waitFor(() => {
+        expect(screen.getAllByLabelText(`Notification link ${actionUrl}`)).toHaveLength(unread.length);
+      });
+      for (const row of response.items) {
+        expect(Boolean(screen.queryByText(row.title))).toBe(!row.read);
+      }
+      expect(screen.queryByText("Watch on Twitch")).toBeNull();
+      expect(screen.queryByText("Open session link")).toBeNull();
+      expect(screen.queryByLabelText("Open live stream from reminder")).toBeNull();
+      await screen.unmount();
+    }
+  });
+
+  it("keeps a separate link for valid course meetings and labels only Twitch as Twitch", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    try {
+      const watchUrl = "https://www.twitch.tv/example";
+      const meetingUrl = "https://meeting.example.invalid/room";
+      const sessions = [watchUrl, meetingUrl, "/live-session?sessionId=local"].map((url, i) => ({
+        sessionId: "meeting-" + i,
+        title: "Meeting " + i,
+        courseId: "course-" + i,
+        rsvped: true,
+        scheduledStart: new Date(Date.now() + 3600000).toISOString(),
+        ...(i ? { meetingUrl: url } : { watchUrl: url })
+      }));
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/notifications" ? { items: [] } : sessions
+      );
+      const screen = await render(<NotificationCenterRoute />);
+      await waitFor(() => expect(screen.getByText("Upcoming live: Meeting 2")).toBeTruthy());
+      await fireEventAsync.press(screen.getByText("Watch on Twitch"));
+      await fireEventAsync.press(screen.getByText("Open session link"));
+      expect(open.mock.calls).toEqual([[watchUrl], [meetingUrl]]);
+      expect(screen.getByLabelText("Notification link /courses?courseId=course-2")).toBeTruthy();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it("rejects invalid meeting links and keeps the course available if opening a meeting fails", async () => {
+    const meeting = "https://twitch.tv.example.invalid/room";
+    const urls = [
+      "http://www.twitch.tv/example",
+      "https://test:example@twitch.tv/example",
+      "https://",
+      "javascript:void(0)",
+      meeting
+    ];
+    const sessions = urls.map((meetingUrl, i) => ({
+      sessionId: "course-session-" + i,
+      title: "Link test " + i,
+      courseId: "class-" + i,
+      rsvped: true,
+      scheduledStart: new Date(Date.now() + 3600000).toISOString(),
+      meetingUrl
+    }));
+    const open = jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("offline"));
+    try {
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === "/api/notifications" ? { items: [] } : sessions
+      );
+      const screen = await render(<NotificationCenterRoute />);
+      await waitFor(() => expect(screen.getByText("Upcoming live: Link test 4")).toBeTruthy());
+      expect(screen.queryByText("Watch on Twitch")).toBeNull();
+      expect(screen.getAllByText("Open session link")).toHaveLength(1);
+      await fireEventAsync.press(screen.getByText("Open session link"));
+      await waitFor(() =>
+        expect(screen.getByText("Could not open the session link. Try View Source.")).toBeTruthy()
+      );
+      expect(open.mock.calls).toEqual([[meeting]]);
+      for (let i = 0; i < sessions.length; i++) {
+        expect(screen.getByLabelText("Notification link /courses?courseId=class-" + i)).toBeTruthy();
+      }
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it("keeps both simultaneous Live destinations in the inbox without a device or meeting action", async () => {
+    const ids = ["507f191e810c19729de86604", "507f191e810c19729de86605"];
+    const items = ids.flatMap((id, i) =>
+      ["live_reminder", "replay_available"].map((type, j) => ({
+        id: "notice-" + i + "-" + j,
+        title: type + " " + i,
+        type,
+        workspaceType: "personal",
+        channel: "in_app",
+        createdFromIntent: "intent-" + i + "-" + j,
+        read: false,
+        sourceType: "live",
+        sourceId: id,
+        linkedLiveId: id,
+        actionUrl: "/live-session?sessionId=" + id
+      }))
+    );
+    // Neither an extra flag nor a URL from the inbox makes a course reminder.
+    const spoof = {
+      ...items[0],
+      id: "untrusted",
+      title: "Untrusted link",
+      _courseLive: true,
+      actionUrl: "https://www.twitch.tv/example"
+    };
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === "/api/notifications" ? { items: [...items, spoof] } : []
+    );
+    const screen = render(<NotificationCenterRoute />);
+    await screen.findByText("Untrusted link");
+    for (const id of ids) {
+      const links = screen.getAllByLabelText("Notification link /live-session?sessionId=" + id);
+      expect(links).toHaveLength(id === ids[0] ? 3 : 2);
+    }
+    expect(screen.getAllByText(/Category Courses and lives \| Delivery in-app only/)).toHaveLength(5);
+    expect(screen.queryByText(/Delivery push eligible/)).toBeNull();
+    expect(screen.queryByText("Watch on Twitch")).toBeNull();
+    expect(screen.queryByText("Open session link")).toBeNull();
+    expect(screen.queryByLabelText("Open live stream from reminder")).toBeNull();
+    expect(mockApiRequest.mock.calls.map(([path]) => path)).toEqual([
+      "/api/notifications",
+      "/api/courses/mine/live-events"
+    ]);
+    screen.unmount();
+  });
+
+  it("keeps Commercial Live destinations and ignores conflicting or invalid session identifiers", async () => {
+    const id = "507f191e810c19729de86604";
+    const base = {
+      type: "replay_available",
+      sourceType: "live",
+      title: "Replay alert",
+      read: false,
+      sourceId: id,
+      actionUrl: "https://example.invalid/old"
+    };
+    const items = [
+      { ...base, id: "store", title: "Store replay", workspaceType: "commercial" },
+      { ...base, id: "conflict", linkedLiveId: "507f191e810c19729de86605" },
+      { ...base, id: "invalid", sourceId: "invalid" },
+      { ...base, id: "linked", sourceId: undefined, linkedLiveId: id }
+    ];
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === "/api/notifications" ? { items } : []
+    );
+    const screen = await render(<NotificationCenterRoute />);
+    await screen.findByText("Store replay");
+    expect(screen.getByLabelText("Notification link /home/commercial/lives?liveId=" + id)).toBeTruthy();
+    expect(screen.getByLabelText("Notification link /live-session?sessionId=" + id)).toBeTruthy();
+    expect(screen.getAllByLabelText("Notification link /home/schedule")).toHaveLength(2);
+    expect(screen.queryByLabelText("Notification link " + base.actionUrl)).toBeNull();
+    await screen.unmount();
   });
 });
