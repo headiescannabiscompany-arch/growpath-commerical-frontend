@@ -3,12 +3,7 @@ set -euo pipefail
 runtime=$(xcrun simctl list runtimes available -j | python3 -c 'import json,sys; print(max((r for r in json.load(sys.stdin)["runtimes"] if r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-") and r["isAvailable"]),key=lambda r:tuple(map(int,r["version"].split("."))))["identifier"])')
 sim=$(xcrun simctl create "CSV trial" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$runtime")
 [[ "$sim" =~ ^[A-Fa-f0-9-]{36}$ ]]
-cleanup() {
-  xcrun simctl shutdown "$sim" || true
-  xcrun simctl delete "$sim"
-  echo "F08 removed trial simulator"
-}
-trap cleanup EXIT
+printf '%s\n' "$sim" > "$RUNNER_TEMP/CSVTrial.id"
 xcrun simctl boot "$sim"
 xcrun simctl bootstatus "$sim" -b
 log="$RUNNER_TEMP/CSVCheck.log"
@@ -17,7 +12,7 @@ if ! xcodebuild -workspace ios/CSVTrial.xcworkspace -scheme CSVCheck -configurat
   -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
   -only-testing:CSVUITests/ShareTest/testCSV -jobs 3 CODE_SIGNING_ALLOWED=NO \
   ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO test 2>&1 | tee "$log" | \
-  awk '/^Test (Case|Suite)|^F08 PASS/ || /^\*\* TEST/ { print; fflush() }
+  awk '/^Test (Case|Suite)|^F08 |error:|XCTAssert|[Ee]xception|^\*\* TEST/ { print substr($0,1,550); fflush() }
        /^(SwiftCompile|CompileC|Ld |PhaseScriptExecution)/ && ++commands % 50 == 1 {
          print "F08 build progress", $1, "at log line", NR; fflush()
        }'; then

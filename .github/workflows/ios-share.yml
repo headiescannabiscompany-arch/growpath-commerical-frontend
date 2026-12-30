@@ -6,8 +6,8 @@ permissions: {}
 jobs:
   share:
     if: github.repository == 'headiescannabiscompany-arch/growpath-commerical-frontend' && github.event.repository.private == false
-    runs-on: macos-26-intel
-    timeout-minutes: 40
+    runs-on: macos-26
+    timeout-minutes: 65
     env:
       EXPO_NO_TELEMETRY: '1'
       EXPO_NO_DOTENV: '1'
@@ -39,5 +39,19 @@ jobs:
           fi
           ruby targets.rb
       - name: Verify cancellation, delayed handoff and restart cleanup
+        timeout-minutes: 48
         shell: bash
         run: bash run.sh
+      - name: Remove the disposable test simulator
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          marker="$RUNNER_TEMP/CSVTrial.id"
+          if [[ ! -f "$marker" ]]; then exit 0; fi
+          sim=$(cat "$marker")
+          [[ "$sim" =~ ^[A-Fa-f0-9-]{36}$ ]]
+          xcrun simctl shutdown "$sim" || true
+          xcrun simctl delete "$sim"
+          xcrun simctl list devices -j | python3 -c 'import sys,json; assert all(d["udid"]!=sys.argv[1] for devices in json.load(sys.stdin)["devices"].values() for d in devices)' "$sim"
+          echo "F08 removed trial simulator"
