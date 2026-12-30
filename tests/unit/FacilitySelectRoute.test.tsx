@@ -62,6 +62,19 @@ describe("FacilitySelectRoute", () => {
     mockLogout.mockResolvedValue(undefined);
   });
 
+  it("distinguishes equal site names even when the last six characters match", async () => {
+    const second = { id: "site-B123456", name: "Orchard" };
+    mockApiRequest.mockResolvedValueOnce([
+      { id: "site-A123456", name: "ORCHARD" }, second
+    ]);
+    const screen = render(<FacilitySelectRoute />);
+    expect(await screen.findByText("ORCHARD (workspace A123456)")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Select facility Orchard (workspace B123456)"));
+    const selection = mockSelectFacility.mock.calls[0][0];
+    expect(JSON.parse(JSON.stringify(selection))).toEqual(second);
+    expect(mockReplace).toHaveBeenCalledWith("/home/facility/dashboard");
+  });
+
   it("opens billing for the workspace explicitly selected from a billing review", async () => {
     mockParams = { reviewBilling: "1" };
     const screen = render(<FacilitySelectRoute />);

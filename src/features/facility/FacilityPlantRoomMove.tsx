@@ -62,6 +62,19 @@ function nonempty(value: unknown): value is string {
   return typeof value === "string" && Boolean(value.trim());
 }
 
+function roomNameKey(name: string) {
+  return name.trim().normalize("NFC").toLowerCase();
+}
+
+function lastMoveRooms(move: SavedMove) {
+  const { fromRoomName, toRoomName, fromRoomId, toRoomId } = move;
+  // Use the saved labels even if one room has since been renamed or retired.
+  if (roomNameKey(fromRoomName) === roomNameKey(toRoomName)) {
+    return fromRoomName + " (" + fromRoomId + ") → " + toRoomName + " (" + toRoomId + ")";
+  }
+  return fromRoomName + " → " + toRoomName;
+}
+
 function latestDay() {
   return new Date(Date.now() + 14 * 3600000).toISOString().slice(0, 10);
 }
@@ -153,7 +166,7 @@ export default function FacilityPlantRoomMove({
         ...valid.filter((row) => row.id !== roomId && row.isActive !== false)
       ];
       const counts = new Map<string, number>();
-      const key = (name: string) => name.trim().toLowerCase();
+      const key = roomNameKey;
       for (const { name } of choices) counts.set(key(name), (counts.get(key(name)) ?? 0) + 1);
       const [origin, ...destinations] = choices.map(({ id, name }) => ({
         id, name, label: counts.get(key(name)) === 1 ? name : name + " (" + id + ")"
@@ -262,7 +275,7 @@ export default function FacilityPlantRoomMove({
           <Text style={styles.v}>From: {selection.origin.label}</Text>
           {selection.history.originName ? <Text style={styles.hint}>The previous room is no longer active.</Text> : null}
           {latest ? (
-            <Text style={styles.hint}>Last move: {latest.fromRoomName} → {latest.toRoomName} on {latest.movedOn}</Text>
+            <Text style={styles.hint}>Last move: {lastMoveRooms(latest)} on {latest.movedOn}</Text>
           ) : null}
           {review ? (
             <>

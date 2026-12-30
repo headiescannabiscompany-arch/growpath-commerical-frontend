@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { checkMarylandLocationFile } from "@/utils/checkMarylandLocationFile";
+import { checkMarylandLocationFile, planLocationCheck } from "@/utils/checkMarylandLocationFile";
 import CalendarDateField from "@/components/forms/CalendarDateField";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { type PlantReview } from "@/features/facility/marylandPlantReviews";
@@ -97,11 +97,13 @@ function LocationFileCheck({ styles }: { styles: ReturnType<typeof createStyles>
 export default function FacilityMarylandPlantLocationCsv({
   facilityName,
   showTasks = false,
+  onDraftChange,
   plantReview,
   onPlantReviewOpened
 }: {
   facilityName: string;
   showTasks?: boolean;
+  onDraftChange?: (populated: boolean) => void;
   plantReview?: PlantReview;
   onPlantReviewOpened?: () => void;
 }) {
@@ -115,9 +117,31 @@ export default function FacilityMarylandPlantLocationCsv({
   const format = marylandFormats[action];
   const columns = marylandColumns(action);
   const [rows, setRows] = useState(() => [newRow(0)]);
+  const populated = rows.some((row) => Object.values(row.values).some(Boolean));
+  // Report only the presence of edits. Keep every value inside this Facility's form.
+  React.useLayoutEffect(() => {
+    onDraftChange?.(populated);
+    return () => { onDraftChange?.(false); };
+  }, [onDraftChange, populated]);
+  useEffect(() => {
+    if (!populated || typeof window === "undefined" || !window.addEventListener) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [populated]);
+
   const [issues, setIssues] = useState<MarylandCsvIssue[]>([]);
   const [preview, setPreview] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [requestedParts, setRequestedParts] = useState<number[]>([]);
+  const locationPlan = useMemo(() => (
+    preview && !rejected && action === "move" ? planLocationCheck(rows.map((row) => row.values)) : null
+  ), [action, preview, rejected, rows]);
+  const parts = locationPlan?.parts ?? [];
+  const largeLocationFile = Boolean(locationPlan?.oversizedRow) || parts.length > 1;
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const nextId = useRef(1);
   const downloadUrl = useRef<string | null>(null);
@@ -136,6 +160,7 @@ export default function FacilityMarylandPlantLocationCsv({
   const editRows = useCallback(() => {
     setRejected(null);
     setPreview(false);
+    setRequestedParts([]);
     setConfirmed(false);
     setFeedback(null);
   }, []);
@@ -151,12 +176,12 @@ export default function FacilityMarylandPlantLocationCsv({
 
   const selectAction = useCallback((next: MarylandAction) => {
     if (next === action) return;
-    if (rows.some((row) => Object.values(row.values).some(Boolean))) {
+    if (populated) {
       setPending(next);
     } else {
       startAction(next);
     }
-  }, [action, rows, startAction]);
+  }, [action, populated, startAction]);
 
   useEffect(() => {
     if (!plantReview) {
@@ -217,11 +242,14 @@ export default function FacilityMarylandPlantLocationCsv({
     editRows();
   }
 
-  function downloadCsv() {
+  function downloadCsv(partIndex?: number) {
     if (!expanded || !preview || pending || rejected || !confirmed) return;
+    const part = partIndex === undefined ? undefined : parts[partIndex];
+    if (partIndex !== undefined && (!part || parts.length < 2)) return;
     releaseDownload();
     try {
-      const csv = buildMarylandCsv(action, rows.map((row) => row.values));
+      const selected = part ? rows.slice(part.start, part.end) : rows;
+      const csv = buildMarylandCsv(action, selected.map((row) => row.values));
       if (typeof document === "undefined") throw new Error("Browser unavailable");
       const url = URL.createObjectURL(
         new Blob([csv], { type: "text/csv;charset=utf-8" })
@@ -230,15 +258,22 @@ export default function FacilityMarylandPlantLocationCsv({
       const link = document.createElement("a");
       try {
         link.href = url;
-        link.download = format.filename;
+        link.download = partIndex === undefined
+          ? format.filename
+          : `maryland-plants-location-part-${partIndex + 1}-of-${parts.length}.csv`;
         document.body.appendChild(link);
         link.click();
       } finally {
         link.remove();
       }
+      if (partIndex !== undefined) {
+        setRequestedParts((current) => current.includes(partIndex) ? current : [...current, partIndex]);
+      }
       setFeedback({
         ok: true,
-        message: "Download requested. Check your browser’s downloads."
+        message: partIndex === undefined
+          ? "Download requested. Check your browser’s downloads."
+          : `Part ${partIndex + 1} requested. Check your browser’s downloads.`
       });
     } catch {
       releaseDownload();
@@ -411,6 +446,14 @@ export default function FacilityMarylandPlantLocationCsv({
                 </>
               ) : (
                 <>
+                  {largeLocationFile ? (
+                    <Text accessibilityLiveRegion="polite" style={styles.note}>
+                      The full CSV exceeds GrowPath’s file check limit of 1,000 rows or 256 KB.{" "}
+                      {locationPlan?.oversizedRow
+                        ? `Row ${locationPlan.oversizedRow} and the header alone exceed 256 KB. Edit that row to use the checker. The full download keeps all rows.`
+                        : "Download the numbered parts to check each file separately. Each includes the header. Avoid submitting the same rows twice."}
+                    </Text>
+                  ) : null}
                   <Pressable
                     accessibilityRole="checkbox"
                     accessibilityLabel="I reviewed the Facility, Maryland template and rows in this file."
@@ -432,7 +475,10 @@ export default function FacilityMarylandPlantLocationCsv({
                     <Pressable
                       accessibilityRole="button"
                       style={styles.button}
-                      onPress={editRows}
+                      onPress={() => {
+                        if (action === "move") releaseDownload();
+                        editRows();
+                      }}
                     >
                       <Text style={styles.buttonText}>Edit rows</Text>
                     </Pressable>
@@ -441,11 +487,34 @@ export default function FacilityMarylandPlantLocationCsv({
                       accessibilityState={{ disabled: !confirmed }}
                       disabled={!confirmed}
                       style={[styles.primaryButton, !confirmed && styles.disabled]}
-                      onPress={downloadCsv}
+                      onPress={() => downloadCsv()}
                     >
-                      <Text style={styles.primaryText}>Download CSV</Text>
+                      <Text style={styles.primaryText}>
+                        {largeLocationFile ? "Download full CSV" : "Download CSV"}
+                      </Text>
                     </Pressable>
                   </View>
+                  {parts.length > 1 ? parts.map((part, index) => (
+                    <View key={part.start} style={styles.actions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: !confirmed }}
+                        disabled={!confirmed}
+                        style={[styles.button, !confirmed && styles.disabled]}
+                        onPress={() => downloadCsv(index)}
+                      >
+                        <Text style={styles.buttonText}>
+                          {`Download part ${index + 1} of ${parts.length} `}
+                          {part.end === part.start + 1
+                            ? `(row ${part.end})`
+                            : `(rows ${part.start + 1}–${part.end})`}
+                        </Text>
+                      </Pressable>
+                      {requestedParts.includes(index) ? (
+                        <Text style={styles.note}>Download requested</Text>
+                      ) : null}
+                    </View>
+                  )) : null}
                   {feedback ? (
                     <Text
                       accessibilityRole={feedback.ok ? undefined : "alert"}

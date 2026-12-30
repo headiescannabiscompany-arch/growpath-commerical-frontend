@@ -944,6 +944,58 @@ describe("CourseDetailScreen learner player", () => {
     expect(access).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps a delayed link out of the viewer and retries only on request after a busy reply", async () => {
+    const path = "/api/course-media/64f000000000000000000991/file";
+    mockGetCourse.mockResolvedValue({
+      ...freeCourse,
+      documents: [{ title: "Handout", storageUrl: path }]
+    });
+    const first = deferred();
+    let accesses = 0;
+    mockApiRequest.mockImplementation((url: string) => {
+      if (!url.endsWith("/access")) return Promise.resolve({ sessionIds: [] });
+      accesses += 1;
+      if (accesses === 1) return first.promise;
+      if (accesses === 2) {
+        return Promise.reject(Object.assign(new Error("Course media is busy. Try again."), {
+          status: 503, code: "COURSE_MEDIA_BUSY"
+        }));
+      }
+      return Promise.resolve({ url: path + "?access=fresh", expiresInSeconds: 300 });
+    });
+    const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const screen = await render(<CourseDetailScreen route={{ params: { id: "course-1" } }} />);
+    const link = await screen.findByLabelText("Open Resource", {}, { timeout: 15000 });
+    const now = Date.now();
+    const clock = jest.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      await fireEvent.press(link);
+      expect(accesses).toBe(1);
+      // Tab suspended after the server issued a link. No fresh request yet.
+      clock.mockReturnValue(now + 300000);
+      await act(async () => {
+        first.resolve({ url: path + "?access=expired", expiresInSeconds: 300 });
+        await first.promise;
+      });
+    } finally {
+      clock.mockRestore();
+    }
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(accesses).toBe(1);
+    expect(screen.getByText("This file link may have expired. Select it again for a new link.")).toBeTruthy();
+    expect(screen.queryByText(/access=/)).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Open Resource"));
+    expect(await screen.findByText("Course media is busy. Try again.")).toBeTruthy();
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(accesses).toBe(2);
+    await fireEvent.press(screen.getByLabelText("Open Resource"));
+    await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(1));
+    expect(openUrl).toHaveBeenCalledWith("https://api.growpath.test" + path + "?access=fresh");
+    expect(accesses).toBe(3);
+    expect(screen.queryByText("Course media is busy. Try again.")).toBeNull();
+    expectNoLearnerMutations();
+  });
+
   it("cancels a stalled resource request and opens only the explicit retry", async () => {
     const first = deferred();
     const second = deferred();

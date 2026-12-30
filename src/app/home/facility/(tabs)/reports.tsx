@@ -1,3 +1,4 @@
+import { facilityChoiceLabel } from "@/features/facility/facilityChoiceLabel";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -257,6 +258,11 @@ function FacilityReportsContent({
   const { mounted, error, handleApiError, clearError, readFailed, setReadFailed } =
     useFacilityRecordRead();
 
+  const [draft, setDraft] = useState<"empty" | "editing" | "confirmRefresh">("empty");
+  const draftChanged = useCallback((populated: boolean) => {
+    setDraft(populated ? "editing" : "empty");
+  }, []);
+  const [formVersion, setFormVersion] = useState(0);
   const [report, setReport] = useState<FacilityReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -306,8 +312,11 @@ function FacilityReportsContent({
     async (opts?: { refresh?: boolean }) => {
       if (!mounted.current || !facilityId || loadInFlightRef.current) return;
       loadInFlightRef.current = true;
-      if (opts?.refresh) setRefreshing(true);
-      else setLoading(true);
+      if (opts?.refresh) {
+        // A fast response may batch both refreshing updates. Never reuse approval.
+        setFormVersion((version) => version + 1);
+        setRefreshing(true);
+      } else setLoading(true);
       try {
         clearError();
         const next = await getFacilityReport(facilityId);
@@ -331,6 +340,11 @@ function FacilityReportsContent({
     },
     [clearError, facilityId, handleApiError, mounted, setReadFailed]
   );
+
+  const requestRefresh = () => {
+    if (draft !== "empty") setDraft("confirmRefresh");
+    else void load({ refresh: true });
+  };
 
   useEffect(() => {
     if (!facilityId) {
@@ -450,7 +464,7 @@ function FacilityReportsContent({
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => load({ refresh: true })}
+            onRefresh={requestRefresh}
             tintColor={palette.accent}
             colors={[palette.accent]}
             progressBackgroundColor={palette.surface}
@@ -480,7 +494,7 @@ function FacilityReportsContent({
               }}
               disabled={loading || refreshing}
               style={[styles.button, (loading || refreshing) && styles.buttonDisabled]}
-              onPress={() => load({ refresh: true })}
+              onPress={requestRefresh}
             >
               <Text style={styles.buttonText}>
                 {loading || refreshing
@@ -506,6 +520,29 @@ function FacilityReportsContent({
             ) : null}
           </View>
         </View>
+        {canPrepareMarylandCsv && draft === "confirmRefresh" ? (
+          <View style={styles.card}>
+            <Text accessibilityLiveRegion="polite" style={styles.muted}>
+              Refreshing clears all rows and approval for this manual CSV.
+            </Text>
+            <View style={styles.nextActions}>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() => setDraft("editing")}
+              >
+                <Text style={styles.secondaryButtonText}>Keep CSV draft</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() => void load({ refresh: true })}
+              >
+                <Text style={styles.secondaryButtonText}>Clear CSV and refresh</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
         {facilityId && canExportCompliance && !readFailed ? (
           <View style={styles.card}>
             <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>Review records before exporting</Text>
@@ -548,16 +585,19 @@ function FacilityReportsContent({
         {canPrepareMarylandCsv && !matchesEntitlementFacility ? (
           <Text style={styles.muted}>
             Leaving Reports clears this manual CSV. Download it before switching screens.
+            Reloading can open your primary Facility. Check the workspace before entering rows.
           </Text>
         ) : null}
         {canPrepareMarylandCsv ? (
           <FacilityMarylandPlantLocationCsv
+            key={formVersion}
+            onDraftChange={draftChanged}
             showTasks={showExternalReporting}
             plantReview={allowedReview}
             onPlantReviewOpened={consumePlantReview}
             facilityName={
-              selectedFacilityName && selectedFacilityName !== facilityId
-                ? selectedFacilityName
+              selectedFacility && selectedFacilityName && selectedFacilityName !== facilityId
+                ? facilityChoiceLabel(selectedFacility)
                 : "Selected Facility"
             }
           />

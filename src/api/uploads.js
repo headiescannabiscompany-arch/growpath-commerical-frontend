@@ -267,7 +267,15 @@ export function courseMediaAccessPath(value) {
 export async function getCourseMediaAccessUrl(url, signal) {
   const accessPath = courseMediaAccessPath(url);
   if (!accessPath) return String(url || "");
+  const requestedAt = Date.now();
   const result = await apiRequest(accessPath, { invalidateOn401: false, ...(signal ? { signal } : {}) });
+  // A tab may resume with a reply issued before it went to sleep. Use the
+  // request start as the earliest issuance time. Only a new tap should retry.
+  const lifetimeSeconds = result?.expiresInSeconds ?? 300;
+  const elapsedMs = Date.now() - requestedAt;
+  if (!Number.isFinite(lifetimeSeconds) || elapsedMs < 0 || elapsedMs >= lifetimeSeconds * 1000) {
+    throw new Error("This file link may have expired. Select it again for a new link.");
+  }
   const accessUrl = String(result?.url || "");
   if (!accessUrl) throw new Error("Course media access could not be verified.");
   return new URL(accessUrl, `${API_URL}/`).href;

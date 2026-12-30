@@ -161,6 +161,31 @@ describe("facility plant and journal detail routes", () => {
       return screen;
     }
 
+    it("keeps identical historical room names distinct after a rename or retirement", async () => {
+      currentPlant = { ...plant, roomId: "room-b" };
+      currentRooms = [{ _id: "room-b", name: "Annex" }];
+      getHistory = () => ({ ...history, moves: [{ ...saved, toRoomName: "North" }] });
+      const screen = render(<FacilityPlantDetailRoute />);
+      fireEvent.press(await screen.findByLabelText(open));
+      await screen.findByText("Last move: North (room-a) → North (room-b) on 2025-02-14");
+      expect(screen.queryByText("Last move: North → North on 2025-02-14")).toBeNull();
+      expect(writes()).toHaveLength(0);
+      expect(mockRouter.push).not.toHaveBeenCalled();
+    });
+
+    it("distinguishes equivalent room labels in the picker and the saved move", async () => {
+      const first = "Caf\u00e9";
+      const next = "Cafe\u0301";
+      currentPlant = { ...plant, roomId: "room-b" };
+      currentRooms = [{ _id: "room-a", name: first }, { _id: "room-b", name: next }];
+      getHistory = () => ({ ...history, moves: [{ ...saved, fromRoomName: first, toRoomName: next }] });
+      const screen = render(<FacilityPlantDetailRoute />);
+      fireEvent.press(await screen.findByLabelText(open));
+      await screen.findByText("Last move: " + first + " (room-a) → " + next + " (room-b) on 2025-02-14");
+      expect(screen.getByLabelText("Move to " + first + " (room-a)")).toBeTruthy();
+      expect(writes()).toHaveLength(0);
+    });
+
     it("reviews one scoped move, reloads the plant and reopens its dated history without a CSV", async () => {
       mockEntitlementFacilityId = "other-primary";
       const screen = render(<FacilityPlantDetailRoute />);

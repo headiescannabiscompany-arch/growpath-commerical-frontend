@@ -2,7 +2,7 @@ import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Platform } from "react-native";
 
-import { checkMarylandLocationFile } from "@/utils/checkMarylandLocationFile";
+import { checkMarylandLocationFile, planLocationCheck } from "@/utils/checkMarylandLocationFile";
 import { buildMarylandCsv } from "@/utils/metrcMarylandCsv";
 import FacilityReportsTab from "@/app/home/facility/(tabs)/reports";
 import { getFacilityComplianceExport } from "@/api/complianceExport";
@@ -27,6 +27,7 @@ let mockCanWrite = false;
 let mockManualCsv: string | string[] | undefined;
 let mockScreenBoundaryProps: any = null;
 let mockAuth = { user: { id: "qa-owner" }, token: "test-token" };
+let mockDuplicateName = false;
 let mockFacilityId = "facility-1";
 let mockFacilityCanonicalId: string | undefined;
 let mockEntitlementFacilityId = "facility-1";
@@ -59,7 +60,10 @@ jest.mock("expo-router", () => ({
 jest.mock("@/state/useFacility", () => ({
   useFacility: () => ({
     selectedId: mockFacilityId,
-    selected: {
+    selected: mockDuplicateName ? jest.requireActual("@/features/facility/facilityChoiceLabel").labelFacilityChoices([
+      { id: mockFacilityId, name: "Viewer Facility" },
+      { id: "site-other", name: "viewer facility" }
+    ])[0] : {
       id: mockFacilityId,
       canonicalFacilityId: mockFacilityCanonicalId,
       name: "Viewer Facility"
@@ -130,6 +134,7 @@ describe("FacilityReportsTab viewer access", () => {
     mockManualCsv = undefined;
     mockScreenBoundaryProps = null;
     mockAuth = { user: { id: "qa-owner" }, token: "test-token" };
+    mockDuplicateName = false;
     mockFacilityId = "facility-1";
     mockFacilityCanonicalId = undefined;
     mockEntitlementFacilityId = "facility-1";
@@ -654,6 +659,7 @@ describe("FacilityReportsTab viewer access", () => {
       mockManualCsv = "";
       screen.rerender(<FacilityReportsTab />);
       fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      fireEvent.press(screen.getByRole("button", { name: "Clear CSV and refresh" }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Prepare a manual CSV" })).toBeTruthy());
       expect(screen.queryByText("Maryland Metrc Plants Location")).toBeNull();
       mockFacilityId = "facility-2";
@@ -758,6 +764,145 @@ describe("FacilityReportsTab viewer access", () => {
         arrayBuffer: jest.fn(async () => bytes.buffer)
       } as unknown as File;
     }
+
+    function locationRow(Label: string, Location = 'Room "A", East') {
+      return { Label, Location, Sublocation: "B1", ActualDate: "2026-12-05" };
+    }
+
+    async function checkParts(rows: ReturnType<typeof locationRow>[]) {
+      const { parts, oversizedRow } = planLocationCheck(rows);
+      expect(oversizedRow).toBeUndefined();
+      const lines = [moveHeader];
+      for (const part of parts) {
+        const csv = buildMarylandCsv("move", rows.slice(part.start, part.end));
+        const file = syntheticFile(csv);
+        expect(file.size).toBeLessThanOrEqual(256 * 1024);
+        expect(part.end - part.start).toBeLessThanOrEqual(1000);
+        expect(await checkMarylandLocationFile(file)).toMatch(/passed GrowPath/);
+        lines.push(...csv.split("\r\n").slice(1));
+      }
+      expect(lines.join("\r\n")).toBe(buildMarylandCsv("move", rows));
+    }
+
+    it("round trips exactly 1000 rows and the next row without dropping a label", async () => {
+      const rows = Array.from({ length: 1000 }, (_, i) => locationRow(String(i).padStart(6, "0")));
+      expect(planLocationCheck(rows).parts).toEqual([{ start: 0, end: 1000 }]);
+      await checkParts(rows);
+      rows.push(locationRow("001000"));
+      expect(planLocationCheck(rows).parts).toEqual([{ start: 0, end: 1000 }, { start: 1000, end: 1001 }]);
+      expect(await checkMarylandLocationFile(syntheticFile(buildMarylandCsv("move", rows)))).toMatch(/1,000/);
+      await checkParts(rows);
+      rows[1000] = rows[0];
+      expect(() => planLocationCheck(rows)).toThrow(/Row 1001: Label must be unique/);
+    });
+
+    it("round trips 256 KiB and one byte over including escaping and UTF-8", async () => {
+      const rows = [locationRow("00001"), locationRow("00002", 'Étage "B", 南')];
+      const limit = 256 * 1024;
+      rows[1].Location += "x".repeat(limit - syntheticFile(buildMarylandCsv("move", rows)).size);
+      expect(syntheticFile(buildMarylandCsv("move", rows)).size).toBe(limit);
+      expect(planLocationCheck(rows).parts).toHaveLength(1);
+      await checkParts(rows);
+      rows[1].Location += "x";
+      const over = syntheticFile(buildMarylandCsv("move", rows));
+      expect(over.size).toBe(limit + 1);
+      expect(await checkMarylandLocationFile(over)).toMatch(/256 KB/);
+      expect(planLocationCheck(rows).parts).toEqual([{ start: 0, end: 1 }, { start: 1, end: 2 }]);
+      await checkParts(rows);
+    });
+
+    it("withholds every part when a single location row exceeds the byte limit", () => {
+      const rows = [locationRow("1"), locationRow("2", "é".repeat(131072)), locationRow("3")];
+      expect(planLocationCheck(rows)).toEqual({ parts: [], oversizedRow: 2 });
+      expect(buildMarylandCsv("move", rows).split("\r\n")).toHaveLength(4);
+    });
+
+    it("keeps the full location draft and requires fresh approval when part boundaries change", async () => {
+      const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+      const previousCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+      const previousRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+      const revoke = jest.fn();
+      const node = { href: "", download: "", click: jest.fn(), remove: jest.fn() };
+      const makeUrl = jest.fn().mockReturnValue("blob:location");
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: { createElement: () => node, body: { appendChild: jest.fn() } }
+      });
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        value: makeUrl
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        configurable: true,
+        value: revoke
+      });
+      let screen: ReturnType<typeof render> | undefined;
+      try {
+        screen = render(<FacilityReportsTab />);
+        await screen.findByText("Tasks");
+        const view = screen;
+        const button = (name: string) => view.getByRole("button", { name });
+        const press = (name: string) => fireEvent.press(button(name));
+        const confirm = () => fireEvent.press(view.getByRole("checkbox", {
+          name: "I reviewed the Facility, Maryland template and rows in this file."
+        }));
+        const enter = (key: string, value: string) => fireEvent.changeText(view.getByLabelText(key), value);
+        openForm(view);
+        enterFirstRow(view);
+        const first = "東".repeat(44000);
+        const second = "西".repeat(44000);
+        enter("Row 1 Location", first);
+        press("Add row");
+        enter("Row 2 Plant label", "00000124");
+        enter("Row 2 Location", second);
+        enter("Row 2 Actual move date", "2026-12-06");
+        press("Preview CSV");
+        const p1 = "Download part 1 of 2 (row 1)";
+        const p2 = "Download part 2 of 2 (row 2)";
+        expect(button("Download full CSV")).toBeDisabled();
+        expect(button(p1)).toBeDisabled();
+        expect(button(p2)).toBeDisabled();
+        expect(makeUrl).not.toHaveBeenCalled();
+        confirm();
+        press(p1);
+        expect(node.download).toBe("maryland-plants-location-part-1-of-2.csv");
+        const a = await makeUrl.mock.calls[0][0].text();
+        press(p2);
+        expect(node.download).toBe("maryland-plants-location-part-2-of-2.csv");
+        const b = await makeUrl.mock.calls[1][0].text();
+        for (const part of [a, b]) {
+          expect(await checkMarylandLocationFile(syntheticFile(part))).toMatch(/^1 row passed/);
+        }
+        expect(view.getAllByText("Download requested")).toHaveLength(2);
+        press("Download full CSV");
+        expect(node.download).toBe("maryland-plants-location.csv");
+        await expect(makeUrl.mock.calls[2][0].text()).resolves.toBe(a + b.slice(moveHeader.length));
+        press("Edit rows");
+        expect(view.getByLabelText("Row 1 Location").props.value).toBe(first);
+        expect(view.getByLabelText("Row 2 Location").props.value).toBe(second);
+        enter("Row 1 Location", "East");
+        press("Preview CSV");
+        expect(view.queryByText("Download requested")).toBeNull();
+        expect(view.queryByRole("button", { name: p1 })).toBeNull();
+        expect(button("Download CSV")).toBeDisabled();
+        confirm();
+        press("Download CSV");
+        const revised = await makeUrl.mock.calls[3][0].text();
+        expect(await checkMarylandLocationFile(syntheticFile(revised))).toMatch(/^2 rows passed/);
+        expect(revised).toBe(moveHeader + "\r\n00000123,East,,2026-12-05\r\n00000124," + second + ",,2026-12-06");
+        expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+      } finally {
+        screen?.unmount();
+        for (const [target, key, descriptor] of [
+          [globalThis, "document", previousDocument],
+          [URL, "createObjectURL", previousCreate],
+          [URL, "revokeObjectURL", previousRevoke]
+        ] as const) {
+          if (descriptor) Object.defineProperty(target, key, descriptor);
+          else Reflect.deleteProperty(target, key);
+        }
+      }
+    });
 
     function chooseLocationFile(screen: ReturnType<typeof render>, file: File) {
       const original = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -1201,7 +1346,8 @@ describe("FacilityReportsTab viewer access", () => {
       expect(getFacilityComplianceExport).not.toHaveBeenCalled();
     });
 
-    it("downloads exact reviewed CSV separately from the existing JSON packet", async () => {
+    it("keeps a duplicate workspace reference in review and outside the CSV and JSON", async () => {
+      mockDuplicateName = true;
       const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
       const previousCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
       const previousRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
@@ -1231,6 +1377,7 @@ describe("FacilityReportsTab viewer access", () => {
         openForm(screen);
         enterFirstRow(screen);
         fireEvent.press(screen.getByRole("button", { name: "Preview CSV" }));
+        expect(screen.getByText("Workspace: Viewer Facility (workspace lity-1)")).toBeTruthy();
         expect(screen.getByText("Plant label: 00000123")).toBeTruthy();
         expect(screen.getByText("Sublocation: Blank")).toBeTruthy();
         expect(screen.getByText("Actual date: 2026-12-05")).toBeTruthy();
@@ -1268,6 +1415,7 @@ describe("FacilityReportsTab viewer access", () => {
         await screen.findByText(/Download requested:/);
         expect(node.download).toBe("viewer-facility-compliance-export.json");
         expect(makeUrl.mock.calls[2][0].type).toBe("application/json");
+        expect(await makeUrl.mock.calls[2][0].text()).not.toContain("workspace lity-1");
         expect(getFacilityComplianceExport).toHaveBeenCalledWith("facility-1");
       } finally {
         screen?.unmount();
@@ -1279,6 +1427,108 @@ describe("FacilityReportsTab viewer access", () => {
           if (descriptor) Object.defineProperty(target, key, descriptor);
           else Reflect.deleteProperty(target, key);
         }
+      }
+    });
+
+    it("keeps dirty secondary edits until an explicit decision to clear and refresh", async () => {
+      mockFacilityId = "facility-2";
+      mockCanExport = false;
+      mockRole = "VIEWER";
+      const granted = { ...reportFixture(mockFacilityId), viewerAccess: { canPrepareMarylandCsv: true } };
+      const reports = jest.mocked(getFacilityReport).mockResolvedValue(granted);
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      openForm(screen);
+      enterFirstRow(screen);
+      fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      expect(screen.getByLabelText("Row 1 Plant label").props.value).toBe("00000123");
+      expect(reports).toHaveBeenCalledTimes(1);
+      fireEvent.press(screen.getByRole("button", { name: "Keep CSV draft" }));
+      expect(screen.getByLabelText("Row 1 Location").props.value).toBe('Room "A", North');
+      expect(screen.queryByRole("button", { name: "Clear CSV and refresh" })).toBeNull();
+      fireEvent.press(screen.getByRole("button", { name: "Preview CSV" }));
+      fireEvent.press(screen.getByRole("checkbox", { name: "I reviewed the Facility, Maryland template and rows in this file." }));
+      expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+      fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      fireEvent.press(screen.getByRole("button", { name: "Clear CSV and refresh" }));
+      await screen.findByRole("button", { name: "Prepare a manual CSV" });
+      openForm(screen);
+      expect(screen.getByLabelText("Row 1 Plant label").props.value).toBe("");
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      expect(reports.mock.calls).toEqual([["facility-2"], ["facility-2"]]);
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("drops pending refresh consent after changing sites and ignores late replies", async () => {
+      mockFacilityId = "facility-2";
+      const granted = (id: string) => ({ ...reportFixture(id), viewerAccess: { canPrepareMarylandCsv: true } });
+      let resolvePrevious!: (value: ReturnType<typeof granted>) => void;
+      const reports = jest.mocked(getFacilityReport)
+        .mockResolvedValueOnce(granted("facility-2"))
+        .mockResolvedValueOnce(granted("facility-3"))
+        .mockImplementationOnce(() => new Promise((resolve) => { resolvePrevious = resolve; }))
+        .mockResolvedValueOnce(granted("facility-2"));
+      const screen = render(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      openForm(screen);
+      enterFirstRow(screen);
+      fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      expect(screen.getByRole("button", { name: "Keep CSV draft" })).toBeEnabled();
+      mockFacilityId = "facility-3";
+      screen.rerender(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      expect(screen.queryByRole("button", { name: "Clear CSV and refresh" })).toBeNull();
+      openForm(screen);
+      expect(screen.getByLabelText("Row 1 Plant label").props.value).toBe("");
+      enterFirstRow(screen);
+      fireEvent.press(screen.getByRole("button", { name: "Preview CSV" }));
+      fireEvent.press(screen.getByRole("checkbox", { name: "I reviewed the Facility, Maryland template and rows in this file." }));
+      fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      fireEvent.press(screen.getByRole("button", { name: "Clear CSV and refresh" }));
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      mockFacilityId = "facility-2";
+      screen.rerender(<FacilityReportsTab />);
+      await screen.findByText("Tasks");
+      openForm(screen);
+      fireEvent.changeText(screen.getByLabelText("Row 1 Plant label"), "new-draft");
+      await act(async () => resolvePrevious(granted("facility-3")));
+      expect(screen.getByLabelText("Row 1 Plant label").props.value).toBe("new-draft");
+      expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      expect(reports.mock.calls).toEqual([["facility-2"], ["facility-3"], ["facility-3"], ["facility-2"]]);
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("protects unsaved manual rows on browser reload and removes the warning on clear", async () => {
+      const previousAdd = Object.getOwnPropertyDescriptor(window, "addEventListener");
+      const previousRemove = Object.getOwnPropertyDescriptor(window, "removeEventListener");
+      const listeners = new Set<(event: BeforeUnloadEvent) => void>();
+      const dispatch = () => {
+        const event = { preventDefault: jest.fn(), returnValue: true };
+        listeners.forEach((listener) => listener(event as unknown as BeforeUnloadEvent));
+        return event.preventDefault.mock.calls.length;
+      };
+      try {
+        Object.defineProperty(window, "addEventListener", { configurable: true, value:
+          (name: string, fn: (event: BeforeUnloadEvent) => void) => { if (name === "beforeunload") listeners.add(fn); } });
+        Object.defineProperty(window, "removeEventListener", { configurable: true, value:
+          (name: string, fn: (event: BeforeUnloadEvent) => void) => { if (name === "beforeunload") listeners.delete(fn); } });
+        const screen = render(<FacilityReportsTab />);
+        await screen.findByText("Tasks");
+        openForm(screen);
+        expect(dispatch()).toBe(0);
+        fireEvent.changeText(screen.getByLabelText("Row 1 Plant label"), "unsaved");
+        expect(dispatch()).toBe(1);
+        fireEvent.changeText(screen.getByLabelText("Row 1 Plant label"), "");
+        expect(dispatch()).toBe(0);
+        enterFirstRow(screen);
+        expect(dispatch()).toBe(1);
+        screen.unmount();
+        expect(dispatch()).toBe(0);
+      } finally {
+        if (previousAdd) Object.defineProperty(window, "addEventListener", previousAdd);
+        else Reflect.deleteProperty(window, "addEventListener");
+        if (previousRemove) Object.defineProperty(window, "removeEventListener", previousRemove);
+        else Reflect.deleteProperty(window, "removeEventListener");
       }
     });
 
@@ -1540,6 +1790,7 @@ describe("FacilityReportsTab viewer access", () => {
         () => new Promise((resolve) => { finishRefresh = resolve; })
       );
       fireEvent.press(screen.getByLabelText("Refresh facility reports"));
+      fireEvent.press(screen.getByRole("button", { name: "Clear CSV and refresh" }));
       expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
       expect(screen.queryByRole("button", prepareButton)).toBeNull();
       await act(async () => finishRefresh(reportWithAccess("facility-2", false)));

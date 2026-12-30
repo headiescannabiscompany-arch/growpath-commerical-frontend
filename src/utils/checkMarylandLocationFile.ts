@@ -1,8 +1,41 @@
-import { marylandColumns, validateMarylandCsv } from "./metrcMarylandCsv";
+import {
+  buildMarylandCsv,
+  marylandColumns,
+  validateMarylandCsv,
+  type MarylandCsvValues
+} from "./metrcMarylandCsv";
 
 const maxBytes = 256 * 1024;
 const maxRows = 1000;
 const headings = marylandColumns("move").map((column) => column.heading);
+
+// Ranges use zero-based inclusive start and exclusive end, as in Array.slice.
+type Part = { start: number; end: number };
+export type LocationCheckPlan = { parts: Part[]; oversizedRow?: number };
+
+export function planLocationCheck(rows: readonly MarylandCsvValues[]): LocationCheckPlan {
+  // Validate the entire draft first, including duplicate labels across part boundaries.
+  // The move writer forbids embedded newlines, so each CRLF starts a whole row.
+  const [header, ...lines] = buildMarylandCsv("move", rows).split("\r\n");
+  const parts: Part[] = [];
+  const encoder = new TextEncoder();
+  const headerBytes = encoder.encode(header).byteLength;
+  let bytes = headerBytes;
+  let start = 0;
+  for (const [index, line] of lines.entries()) {
+    // Each part repeats the header and has a CRLF before each quoted data row.
+    const added = 2 + (line.length > maxBytes ? maxBytes : encoder.encode(line).byteLength);
+    if (headerBytes + added > maxBytes) return { parts: [], oversizedRow: index + 1 };
+    if (index - start === maxRows || bytes + added > maxBytes) {
+      parts.push({ start, end: index });
+      start = index;
+      bytes = headerBytes;
+    }
+    bytes += added;
+  }
+  parts.push({ start, end: lines.length });
+  return { parts };
+}
 
 // The existing Plants Location validator rejects line breaks inside a field.
 // Keep commas, doubled quotes, spaces and leading zeroes intact.
