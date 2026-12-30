@@ -27,10 +27,10 @@ export function assistantPlantScope<T extends { growId?: unknown; name?: unknown
   const first = rows.slice(0, MAX_PLANTS);
   if (!allowHarvestRecords || !growId || rows.length <= MAX_PLANTS) return first;
   const text = normalized(question);
-  if (
-    !/\b(?:harvest\w*|manicure|picked|picking|yield|lifecycle)\b/i.test(text) ||
-    !/\b(?:record\w*|weight\w*|weigh\w*|grams?|g|kg|oz|lbs?|quantity|count\w*|partial|whole|lifecycle|sav\w*|fresh|dry|dried|active)\b/i.test(text)
-  ) return first;
+  const direct = /^how much did (?:i|we) harvest from [^?!]+\??$/i.test(text);
+  const recorded = /\b(?:harvest\w*|manicure|picked|picking|yield|lifecycle)\b/i.test(text) &&
+    /\b(?:record\w*|weight\w*|weigh\w*|grams?|g|kg|oz|lbs?|quantity|count\w*|partial|whole|lifecycle|sav\w*|fresh|dry|dried|active)\b/i.test(text);
+  if (!direct && !recorded) return first;
 
   const named: T[] = [];
   const other: T[] = [];

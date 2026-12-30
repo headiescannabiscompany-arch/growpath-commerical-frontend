@@ -9,6 +9,14 @@ const rows = Array.from({ length: 32 }, (_, i) => ({
 const ask = (message: string) => assistantPlantScope(rows, growId, message, true);
 
 describe("Personal Assistant harvest context", () => {
+  it("keeps the named plant for the Updates harvest question without changing advice or photo scope", () => {
+    const direct = "How much did I harvest from Roma 31?";
+    expect(ask(direct)[0]).toBe(rows[30]);
+    expect(ask("How much did we harvest from ROMA   31?")[0]).toBe(rows[30]);
+    expect(ask("How much should I harvest from Roma 31?")).toEqual(rows.slice(0, 30));
+    expect(assistantPlantScope(rows, growId, direct, false)).toEqual(rows.slice(0, 30));
+  });
+
   it("includes the named plant past the first 30 without raising the limit", () => {
     const result = ask("What harvest weight was recorded for ROMA   31?");
     expect(result).toHaveLength(30);
