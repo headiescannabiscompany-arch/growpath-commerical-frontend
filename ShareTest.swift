@@ -24,8 +24,7 @@ final class ShareTest: XCTestCase {
       ["Close", "Cancel", "Close Share Sheet", "Dismiss"] as NSArray, "Close")).firstMatch
   }
   var activities: XCUIElement {
-    app.descendants(matching: .any).matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR label IN %@",
-      "ActivityList", ["CSV Check", "Save to Files", "AirDrop", "Copy", "More", "Share Actions"] as NSArray)).firstMatch
+    app.otherElements["ActivityListView"].firstMatch
   }
   func present() {
     let control = app.buttons["Share trial"]
@@ -38,7 +37,6 @@ final class ShareTest: XCTestCase {
     app.launch()
     expect("Fresh")
     present()
-    describeSheet()
     if closeSheet.exists && closeSheet.isHittable {
       closeSheet.tap()
     } else {
@@ -51,19 +49,8 @@ final class ShareTest: XCTestCase {
     expect("Returned 1")
     print("F08 PASS cancel and cleanup")
     present()
-    let receiver = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "CSV Check")).firstMatch
-    if !receiver.waitForExistence(timeout: 3) || !receiver.isHittable {
-      let more = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "More")).firstMatch
-      for _ in 0..<4 {
-        if receiver.exists && receiver.isHittable { break }
-        if more.exists && more.isHittable { more.tap(); break }
-        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["AirDrop", "Messages", "Mail"] as NSArray)).firstMatch
-        let y = row.exists ? row.frame.midY / app.frame.height : 0.5
-        let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: y))
-        origin.press(forDuration: 0.08, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: y)))
-      }
-    }
-    require(receiver, "CSV Check", within: 12)
+    let receiver = app.cells.matching(NSPredicate(format: "identifier == %@ AND label == %@", "shareCell", "CSVTrial")).firstMatch
+    require(receiver, "CSVTrial share receiver", within: 20)
     receiver.tap()
     let badge = app.buttons["Verified 46 bytes"]
     require(badge, "Verified 46 bytes", within: 35)

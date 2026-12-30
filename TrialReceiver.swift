@@ -17,13 +17,22 @@ final class TrialReceiver: UIViewController {
     guard let items = extensionContext?.inputItems as? [NSExtensionItem],
           items.count == 1, let providers = items.first?.attachments,
           providers.count == 1, let file = providers.first,
-          let type = file.registeredTypeIdentifiers.first else { return }
+          let type = file.registeredTypeIdentifiers.first else {
+      done.setTitle("Unexpected attachment or type", for: .normal)
+      return
+    }
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
       file.loadFileRepresentation(forTypeIdentifier: type) { [weak self] url, error in
-        guard error == nil, let url = url, let data = try? Data(contentsOf: url),
-              data.count == 46,
+        guard error == nil, let url = url, let data = try? Data(contentsOf: url) else {
+          DispatchQueue.main.async { self?.done.setTitle("Receiver could not read file", for: .normal) }
+          return
+        }
+        guard data.count == 46,
               SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() ==
-              "81042ea0629e0cd099e94e5633a8b2187e05955f313996bfbe4959b8d6a6b126" else { return }
+              "81042ea0629e0cd099e94e5633a8b2187e05955f313996bfbe4959b8d6a6b126" else {
+          DispatchQueue.main.async { self?.done.setTitle("CSV bytes did not match", for: .normal) }
+          return
+        }
         DispatchQueue.main.async {
           self?.done.setTitle("Verified 46 bytes", for: .normal)
           self?.done.isEnabled = true
