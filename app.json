@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "CSVTrial",
+    "slug": "csv-trial",
+    "version": "1.0.0",
+    "ios": {
+      "bundleIdentifier": "com.growpath.csvtrial",
+      "supportsTablet": false
+    }
+  }
+}

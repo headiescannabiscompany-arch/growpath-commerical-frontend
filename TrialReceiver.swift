@@ -1,0 +1,37 @@
+import UIKit
+import CryptoKit
+
+@objc(TrialReceiver)
+final class TrialReceiver: UIViewController {
+  private let done = UIButton(type: .system)
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = .systemBackground
+    done.setTitle("Reading CSV", for: .normal)
+    done.isEnabled = false
+    done.addTarget(self, action: #selector(finish), for: .touchUpInside)
+    done.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(done)
+    NSLayoutConstraint.activate([done.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                                done.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
+    guard let items = extensionContext?.inputItems as? [NSExtensionItem],
+          items.count == 1, let providers = items.first?.attachments,
+          providers.count == 1, let file = providers.first,
+          let type = file.registeredTypeIdentifiers.first else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+      file.loadFileRepresentation(forTypeIdentifier: type) { [weak self] url, error in
+        guard error == nil, let url = url, let data = try? Data(contentsOf: url),
+              data.count == 46,
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() ==
+              "81042ea0629e0cd099e94e5633a8b2187e05955f313996bfbe4959b8d6a6b126" else { return }
+        DispatchQueue.main.async {
+          self?.done.setTitle("Verified 46 bytes", for: .normal)
+          self?.done.isEnabled = true
+        }
+      }
+    }
+  }
+  @objc private func finish() {
+    extensionContext?.completeRequest(returningItems: nil)
+  }
+}

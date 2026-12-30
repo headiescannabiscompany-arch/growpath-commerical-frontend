@@ -1,0 +1,43 @@
+name: iPhone CSV simulator
+on:
+  push:
+    branches: [codex/ios-csv-simulator-20261230]
+permissions: {}
+jobs:
+  share:
+    if: github.repository == 'headiescannabiscompany-arch/growpath-commerical-frontend' && github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      COCOAPODS_DISABLE_STATS: 'true'
+    steps:
+      - name: Load public test files and matching vendor dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin https://github.com/headiescannabiscompany-arch/growpath-commerical-frontend.git
+          git fetch --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          git fetch --depth=1 --no-tags --filter=blob:none origin fb4532b251ff43edf6b6f79f8c939d9de968c56a
+          git restore --source=fb4532b251ff43edf6b6f79f8c939d9de968c56a --worktree -- vendor
+          echo '74aa20bebb15d4e09d85345e5671537c06bf08481b7c502dcc7ed83c3ec1d731  src/utils/exportToCsv.ts' | shasum -a 256 -c
+          echo 'be431d42e057dc2d16064aabf746efca200d925f7d174407f85f1499bc3c5aa2  package-lock.json' | shasum -a 256 -c
+      - name: Prepare iPhone app, receiver and UI test
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          node --version
+          npm ci --ignore-scripts --no-fund --no-audit
+          EXPO_OFFLINE=1 node node_modules/expo/bin/cli prebuild --no-install --platform ios
+          (cd ios && pod install)
+          if ! ruby -rxcodeproj -e 'puts Xcodeproj::VERSION'; then
+            gem install --user-install xcodeproj -v 1.27.0 --no-document
+          fi
+          ruby targets.rb
+      - name: Verify cancellation, delayed handoff and restart cleanup
+        shell: bash
+        run: bash run.sh
