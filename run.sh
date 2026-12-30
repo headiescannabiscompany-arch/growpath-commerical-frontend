@@ -16,7 +16,11 @@ if ! xcodebuild -workspace ios/CSVTrial.xcworkspace -scheme CSVCheck -configurat
   -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$RUNNER_TEMP/CSVBuild" \
   -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
   -only-testing:CSVUITests/ShareTest/testCSV -jobs 3 CODE_SIGNING_ALLOWED=NO \
-  COMPILER_INDEX_STORE_ENABLE=NO test > "$log" 2>&1; then
+  ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO test 2>&1 | tee "$log" | \
+  awk '/^Test (Case|Suite)|^F08 PASS/ || /^\*\* TEST/ { print; fflush() }
+       /^(SwiftCompile|CompileC|Ld |PhaseScriptExecution)/ && ++commands % 50 == 1 {
+         print "F08 build progress", $1, "at log line", NR; fflush()
+       }'; then
   grep -E 'error:|F08 PASS|[Ff]ailed|[Ee]xception|Test Case' "$log" | tail -45 | cut -c1-450 || true
   tail -35 "$log" | cut -c1-450
   exit 1
