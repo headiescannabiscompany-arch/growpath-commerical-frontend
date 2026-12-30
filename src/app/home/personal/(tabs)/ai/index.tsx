@@ -9,6 +9,8 @@ import {
   ScrollView
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
+import { assistantPlantScope } from "@/features/personal/tools/assistantPlantScope";
 import { runTool } from "@/ai/toolRegistry";
 import { listPersonalGrows } from "@/api/grows";
 import { createPersonalLog, listPersonalLogs } from "@/api/logs";
@@ -251,6 +253,7 @@ interface ContextData {
   logCount: number;
   taskCount: number;
   loadedAt: string;
+  plantsRefreshedAt?: string;
   grows: any[];
   plants: any[];
   logs: any[];
@@ -756,9 +759,62 @@ function AiWorkspace({
   );
 
   const multilineComposer = Platform.OS === "web" && workspaceType === "personal";
-  const preparingGrow = workspaceType === "personal" && Boolean(selectedGrowId) && !context;
-  const canSend = draft.trim().length > 0 && !sending && !pendingGrowDraft &&
-    linkedDraft === handledLink && !preparingGrow;
+  const preparingGrow = workspaceType === "personal" && !context;
+  const plantsUnavailable =
+    workspaceType === "personal" && context?.failedSources.includes("plants");
+  const focused = useIsFocused();
+  const [plantRetry, setPlantRetry] = useState<"idle" | "busy" | "failed">("idle");
+  const retryView = useRef<{
+    context: ContextData;
+    growId: string;
+    busy: boolean;
+  } | null>(null);
+  const sendingNow = useRef(false);
+  const plantButton = plantsUnavailable ? "Retry plants" : "Refresh plants";
+  const canRetryPlants = Boolean(
+    focused && workspaceType === "personal" && context && selectedGrowId && !pendingGrowDraft && linkedDraft === handledLink && !sending
+  );
+  const canSend = draft.trim().length > 0 && !sending && !preparingGrow &&
+    !pendingGrowDraft && linkedDraft === handledLink && plantRetry !== "busy";
+
+  // A response belongs to the current plant list on this visit, even if a later visit
+  // selects the same grow again. Never restart a request on focus.
+  useLayoutEffect(() => {
+    setPlantRetry("idle");
+    if (!canRetryPlants || !context) return;
+    retryView.current = { context, growId: selectedGrowId, busy: false };
+    return () => { retryView.current = null; };
+  }, [canRetryPlants, context, selectedGrowId, linkedDraft, reviewView]);
+
+  async function retryPlants() {
+    const view = retryView.current;
+    if (!reviewView.active || sendingNow.current || !view || view.busy || view.context !== context || view.growId !== selectedGrowId) return;
+    view.busy = true;
+    setPlantRetry("busy");
+    try {
+      const plants = await listPersonalPlants({ growId: view.growId, requireCompleteList: true });
+      if (!reviewView.active || retryView.current !== view) return;
+      const plantsRefreshedAt = new Date().toLocaleTimeString();
+      setContext((current) => current === view.context ? {
+        ...current,
+        plants,
+        plantsRefreshedAt,
+        failedSources: current.failedSources.filter((name) => name !== "plants")
+      } : current);
+    } catch {
+      if (!reviewView.active || retryView.current !== view) return;
+      if (view.context.failedSources.includes("plants")) {
+        view.busy = false;
+        setPlantRetry("failed");
+        return;
+      }
+      // Don't send the old list after an attempted refresh failed.
+      setContext((current) => current === view.context ? {
+        ...current, plants: [], plantsRefreshedAt: undefined,
+        failedSources: [...current.failedSources, "plants"]
+      } : current);
+    }
+  }
 
   const resetConversation = useCallback(() => {
     setMessages([
@@ -873,9 +929,10 @@ function AiWorkspace({
               ]
             : [
                 listPersonalGrows(),
-                listPersonalPlants(
-                  selectedGrowId ? { growId: selectedGrowId } : undefined
-                ),
+                listPersonalPlants({
+                  ...(selectedGrowId ? { growId: selectedGrowId } : {}),
+                  requireCompleteList: true
+                }),
                 listPersonalLogs({ requireCompleteList: workspaceType === "personal" }),
                 listPersonalTasks({ requireCompleteList: workspaceType === "personal" }),
                 listToolRuns(),
@@ -899,6 +956,11 @@ function AiWorkspace({
           String(
             grows.find((grow) => grow.status !== "harvested")?.id || grows[0]?.id || ""
           );
+        // An account-wide response is not the selected grow's plant list.
+        if (workspaceType === "personal" && !selectedGrowId && activeGrowId) {
+          setSelectedGrowId(activeGrowId);
+          return;
+        }
         const photosMetadata = logs.flatMap((log: any) =>
           Array.isArray(log.photoMetadata) ? log.photoMetadata : []
         );
@@ -1012,7 +1074,7 @@ function AiWorkspace({
     [context?.plants, selectedGrow, selectedGrowId, workspaceType]
   );
 
-  function assistantContext() {
+  function assistantContext(question: string, hasEvidence: boolean) {
     const growId = selectedGrowId;
     const scoped = (rows: any[]) =>
       growId ? rows.filter((row) => !row?.growId || String(row.growId) === growId) : rows;
@@ -1020,7 +1082,14 @@ function AiWorkspace({
       selectedGrowId: growId || null,
       selectedGrow: selectedGrow || null,
       grows: context?.grows || [],
-      plants: scoped(context?.plants || []).slice(0, 30),
+      plants: workspaceType === "personal" && context?.failedSources?.includes("plants")
+        ? undefined
+        : assistantPlantScope(
+            scoped(context?.plants || []),
+            growId,
+            question,
+            workspaceType === "personal" && !hasEvidence
+          ),
       logs: scoped(context?.logs || []).slice(0, 20),
       tasks: scoped(context?.tasks || []).slice(0, 20),
       toolRuns: scoped(context?.toolRuns || []).slice(0, 12),
@@ -1075,7 +1144,7 @@ function AiWorkspace({
       workspaceType,
       conversationId: conversationId || undefined,
       evidenceAssetIds: evidence.evidenceAssetIds,
-      context: context ? assistantContext() : { grows: [], logs: [], tasks: [] }
+      context: context ? assistantContext(text, evidence.evidenceAssetIds.length > 0) : { grows: [], logs: [], tasks: [] }
     });
 
     if (!reviewView.active) return "";
@@ -1316,7 +1385,8 @@ function AiWorkspace({
 
   async function send() {
     const text = draft.trim();
-    if (!canSend) return;
+    if (!canSend || sendingNow.current || retryView.current?.busy) return;
+    if (workspaceType === "personal" && selectedGrowId && retryView.current?.context !== context) return;
 
     setDraft("");
     setSending(true);
@@ -1344,6 +1414,7 @@ function AiWorkspace({
       return;
     }
 
+    sendingNow.current = true;
     try {
       setReferences([]);
       setProposedWrites([]);
@@ -1385,6 +1456,7 @@ function AiWorkspace({
         }
       ]);
     } finally {
+      sendingNow.current = false;
       setSending(false);
     }
   }
@@ -1580,7 +1652,7 @@ function AiWorkspace({
                 <Text style={styles.contextText}>Grows: {context.growCount}</Text>
                 <Text style={styles.contextText}>
                   Plants:{" "}
-                  {
+                  {plantsUnavailable ? "Unavailable" : (
                     (selectedGrowId
                       ? context.plants.filter(
                           (plant) =>
@@ -1588,7 +1660,7 @@ function AiWorkspace({
                         )
                       : context.plants
                     ).length
-                  }
+                  )}
                 </Text>
                 <Text style={styles.contextText}>
                   Logs:{" "}
@@ -1610,7 +1682,7 @@ function AiWorkspace({
                 </Text>
                 <Text style={styles.contextText}>
                   Crop context:{" "}
-                  {cropContextSummary(
+                  {plantsUnavailable ? "Refresh before asking about a plant or harvest." : cropContextSummary(
                     selectedGrowId
                       ? context.plants.filter(
                           (plant) =>
@@ -1619,6 +1691,35 @@ function AiWorkspace({
                       : context.plants
                   )}
                 </Text>
+                {workspaceType === "personal" && selectedGrowId ? (
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={plantButton}
+                      accessibilityState={{
+                        busy: plantRetry === "busy",
+                        disabled: !canRetryPlants || plantRetry === "busy"
+                      }}
+                      disabled={!canRetryPlants || plantRetry === "busy"}
+                      style={styles.actionButton}
+                      onPress={retryPlants}
+                    >
+                      <Text style={styles.actionButtonText}>
+                        {plantRetry === "busy" ? "Loading plants..." : plantButton}
+                      </Text>
+                    </Pressable>
+                    {context.plantsRefreshedAt && plantRetry === "idle" ? (
+                      <Text accessibilityLiveRegion="polite" style={styles.contextText}>
+                        Plants refreshed at {context.plantsRefreshedAt} for your next question.
+                      </Text>
+                    ) : null}
+                    {plantRetry === "failed" ? (
+                      <Text accessibilityRole="alert" style={[styles.contextText, { color: palette.warning }]}>
+                        Plants are still unavailable. Try again.
+                      </Text>
+                    ) : null}
+                  </>
+                ) : null}
                 <Text style={styles.contextText}>Updated: {context.loadedAt}</Text>
                 {context.failedSources.length ? (
                   <Text style={[styles.contextText, { color: palette.warning }]}>

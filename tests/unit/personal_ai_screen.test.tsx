@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import {
   act,
   cleanup,
@@ -28,6 +28,7 @@ const mockAskPersonalAssistant = jest.fn();
 const mockListNutrientRecipes = jest.fn();
 const mockListTelemetrySources = jest.fn();
 const mockGetTelemetryPoints = jest.fn();
+let mockTaskSession: string | null = null;
 const mockApiRequest = jest.fn();
 const mockGetFacilityTasks = jest.fn();
 const mockCreateFacilityTask = jest.fn();
@@ -37,7 +38,7 @@ const mockRouterPush = jest.fn();
 const mockMediaEvidencePickerProps = jest.fn();
 let mockSearchParams: Record<string, string> = {};
 jest.mock("@/auth/AuthContext", () => ({
-  useOptionalAuth: () => ({ user: { id: "account" } })
+  useOptionalAuth: () => ({ user: { id: "account" }, token: mockTaskSession })
 }));
 
 jest.mock("expo-router", () => ({
@@ -126,6 +127,7 @@ jest.mock("@/api/complianceExport", () => ({
 describe("personal AI screen", () => {
   afterEach(cleanup);
   beforeEach(() => {
+    mockTaskSession = null;
     jest.resetAllMocks();
     mockSearchParams = {};
     mockListPersonalGrows.mockResolvedValue([
@@ -287,7 +289,7 @@ describe("personal AI screen", () => {
       fireEvent.press(screen.getByLabelText("Send"));
       await waitFor(() =>
         expect(
-          screen.getByText("Photo request failed — no AI answer received")
+          screen.getByText("Photo request failed â€” no AI answer received")
         ).toBeTruthy()
       );
       expect(screen.getByLabelText("Ask GrowPath AI").props.value).toBe(question);
@@ -631,6 +633,410 @@ describe("personal AI screen", () => {
     expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
     expect(mockCreatePersonalTask).not.toHaveBeenCalled();
   });
+
+  it("keeps pasted report rows and sends them once on explicit Personal web Send", async () => {
+    const platform = jest.replaceProperty(Platform, "OS", "web");
+    try {
+      mockSearchParams = { growId: "grow-1" };
+      const text = [
+        "Compare samples QV-194 and QV-078.",
+        "panel\tsite\tdate\tlab\tmaterial\tdepth\tpH\tmethod\tbasis\tanalyte\tvalue\tunit\tQualifier",
+        "QV-194\tBench Z\t2026-09-19\tMock Meter Lab\ttest signal\t\t\tvoltmeter\tdirect read\tvoltage\t0.035\tV\t=",
+        "QV-183\tBench L\t2026-09-19\tMock Meter Lab\ttest signal\t\t\tvoltmeter\tdirect read\tvoltage\t0.925\tV\tND",
+        "QV-078\tBench Z\t2026-08-17\tMock Meter Lab\ttest signal\t\t\tvoltmeter\tdirect read\tvoltage\t0.022\tV\t="
+      ].join("\n");
+      const endpoint = "/api/ai/assistant/personal";
+      mockAskPersonalAssistant.mockImplementation(
+        jest.requireActual("@/api/personalAssistant").askPersonalAssistant
+      );
+      mockApiRequest.mockImplementation(async (path: string) =>
+        path === endpoint ? { success: true, reply: "Table received." } : []
+      );
+      const requests = () => mockApiRequest.mock.calls.filter(([path]) => path === endpoint);
+      const screen = render(<AiScreen />);
+      await screen.findByText("Context Loaded");
+      const input = screen.getByPlaceholderText("Type here...");
+      expect(input.props.multiline).toBe(true);
+      expect(input.props.onSubmitEditing).toBeUndefined();
+      fireEvent.changeText(input, text);
+      expect(input.props.value).toBe(text);
+      expect(requests()).toHaveLength(0);
+      fireEvent.press(screen.getByText("Send"));
+      await screen.findByText("Table received.");
+      expect(requests()).toHaveLength(1);
+      expect(requests()[0][1].body).toEqual(expect.objectContaining({ message: text, growId: "grow-1" }));
+    } finally {
+      platform.restore();
+    }
+  });
+
+  function usePlantReader() {
+    mockSearchParams = { growId: "grow-1" };
+    mockListPersonalPlants.mockImplementation(
+      jest.requireActual("@/api/plants.ts").listPersonalPlants
+    );
+    mockAskPersonalAssistant.mockImplementation(
+      jest.requireActual("@/api/personalAssistant").askPersonalAssistant
+    );
+  }
+
+  it("distinguishes failed plant reads from zero while retaining other selected records", async () => {
+    usePlantReader();
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === "/api/personal/plants") throw new Error("private transport detail");
+      return { success: true, reply: "Task checked." };
+    });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Plants: Unavailable");
+    expect(screen.queryByText("Plants: 0")).toBeNull();
+    expect(screen.queryByText(/No plant crop context/)).toBeNull();
+    expect(screen.queryByText(/private transport detail/)).toBeNull();
+    expect(screen.getByText(/Partial context: plants unavailable/)).toBeTruthy();
+    expect(screen.getByText(/Refresh before asking about a plant or harvest/)).toBeTruthy();
+    expect(screen.getByText("Tasks: 1")).toBeTruthy();
+    expect(screen.getByText("Logs: 1")).toBeTruthy();
+    expect(mockApiRequest).toHaveBeenCalledWith("/api/personal/plants", expect.objectContaining({
+      method: "GET", cache: "no-store", expectedStatus: 200,
+      params: expect.objectContaining({ growId: "grow-1" })
+    }));
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "What task is next?");
+    fireEvent.press(screen.getByText("Send"));
+    await screen.findByText("Task checked.");
+    const requests = mockApiRequest.mock.calls.filter(([url]) => url === "/api/ai/assistant/personal");
+    expect(requests).toHaveLength(1);
+    const context = JSON.parse(JSON.stringify(requests[0][1].body.context));
+    expect(context).not.toHaveProperty("plants");
+    expect(context.selectedGrowId).toBe("grow-1");
+    expect(context.tasks[0].title).toBe("Inspect lowers");
+    expect(context.logs[0].title).toBe("Canopy check");
+  });
+
+  it("shows zero only for a verified empty Personal plant list", async () => {
+    usePlantReader();
+    mockApiRequest.mockResolvedValue({ success: true, plants: [] });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Plants: 0");
+    expect(screen.getByText(/No plant crop context loaded/)).toBeTruthy();
+    expect(screen.queryByText(/Partial context/)).toBeNull();
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+  });
+
+  it("rejects failed envelopes and plants outside the selected grow without changing legacy reads", async () => {
+    const { listPersonalPlants } = jest.requireActual("@/api/plants.ts");
+    for (const response of [
+      { success: false, plants: [] },
+      { plants: null, items: [] },
+      { plants: [{ id: "p1", growId: "grow-2" }] },
+      { plants: [{ id: "p1" }] }
+    ]) {
+      mockApiRequest.mockResolvedValueOnce(response);
+      await expect(listPersonalPlants({
+        growId: "grow-1", requireCompleteList: true
+      })).rejects.toThrow(/could not be verified/);
+    }
+    mockApiRequest.mockRejectedValueOnce(new Error("offline"));
+    await expect(listPersonalPlants({ growId: "grow-1" })).resolves.toEqual([]);
+    expect(mockApiRequest).toHaveBeenLastCalledWith("/api/personal/plants", {
+      method: "GET", params: { growId: "grow-1" }
+    });
+  });
+
+  it("sends the recorded weight when the selected grow has only a harvested plant", async () => {
+    usePlantReader();
+    const occurredAt = "2026-12-15T12:00:00Z";
+    const weight = { value: 29, unit: "lb" };
+    const plant = {
+      id: "p1", _id: "p1", growId: "grow-1", name: "Pear Amber",
+      tentName: "Private room", tentVersion: 1,
+      tentMoves: [{ operationId: "private-move", from: "", to: "Private room", recordedAt: occurredAt }],
+      lifecycleStatus: "harvested", isActive: false, terminalAt: occurredAt,
+      lifecycleEventCount: 1,
+      lifecycleEvents: [{ kind: "harvest", occurredAt, weight, notes: "private" }]
+    };
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === "/api/personal/plants"
+        ? { success: true, plants: [plant] }
+        : { success: true, reply: "Harvest checked." }
+    );
+    const screen = render(<AiScreen />);
+    await screen.findByText("Plants: 1");
+    expect(screen.queryByText(/Partial context/)).toBeNull();
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."),
+      "Is the recorded whole-plant harvest weight of Pear Amber fresh or dry?");
+    fireEvent.press(screen.getByText("Send"));
+    await screen.findByText("Harvest checked.");
+    const requests = mockApiRequest.mock.calls.filter(([url]) => url === "/api/ai/assistant/personal");
+    expect(requests).toHaveLength(1);
+    const sent = requests[0][1].body.context.plants;
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      id: "p1", growId: "grow-1", lifecycleStatus: "harvested", isActive: false
+    });
+    expect(sent[0]).not.toHaveProperty("tentName");
+    expect(sent[0]).not.toHaveProperty("tentVersion");
+    expect(sent[0]).not.toHaveProperty("tentMoves");
+    expect(sent[0].lifecycleEvents).toEqual([{ kind: "harvest", occurredAt, weight }]);
+  });
+
+  function useRetryPlantReader() {
+    usePlantReader();
+    const plants = jest.fn();
+    mockApiRequest.mockImplementation(async (path: string, options: unknown) => {
+      if (path === "/api/personal/plants") return plants(path, options);
+      if (path === "/api/ai/assistant/personal") return { success: true, reply: "Harvest checked." };
+      return [];
+    });
+    return plants;
+  }
+
+  function plantRetryHandler(screen: ReturnType<typeof render>, label = "Retry plants") {
+    let node = screen.getByLabelText(label);
+    while (typeof node.props.onPress !== "function" && node.parent) node = node.parent;
+    return node.props.onPress as () => Promise<void>;
+  }
+
+  it("retries only failed plants once and keeps the draft and other grow records", async () => {
+    const plantRequests = useRetryPlantReader();
+    mockListPersonalLogs.mockRejectedValue(new Error("offline"));
+    let resolve!: (response: unknown) => void;
+    const retry = new Promise((done) => { resolve = done; });
+    plantRequests.mockRejectedValueOnce(new Error("offline")).mockReturnValueOnce(retry);
+    const screen = render(<AiScreen />);
+    await screen.findByLabelText("Retry plants");
+    const draft = "What harvest weight was recorded for Pear Amber?";
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), draft);
+    const updated = screen.getByText(/^Updated:/).props.children;
+    const reads = [mockListPersonalGrows, mockListPersonalLogs, mockListPersonalTasks,
+      mockListToolRuns, mockGetDiagnosisHistory, mockListNutrientRecipes, mockListTelemetrySources];
+    const counts = () => reads.map((read) => read.mock.calls.length);
+    const before = counts();
+    const press = plantRetryHandler(screen);
+    let saving!: Promise<void>;
+    act(() => { saving = press(); void press(); });
+    expect(screen.getByLabelText("Retry plants").props.accessibilityState).toMatchObject({
+      busy: true, disabled: true
+    });
+    expect(screen.getByLabelText("Send").props.accessibilityState.disabled).toBe(true);
+    expect(plantRequests).toHaveBeenCalledTimes(2);
+    expect(plantRequests).toHaveBeenLastCalledWith("/api/personal/plants", expect.objectContaining({
+      method: "GET", cache: "no-store", expectedStatus: 200,
+      params: expect.objectContaining({ growId: "grow-1" })
+    }));
+    const weight = { value: 29, unit: "lb" };
+    await act(async () => {
+      resolve({ plants: [{
+        id: "p1", growId: "grow-1", name: "Pear Amber", lifecycleStatus: "harvested",
+        isActive: false, lifecycleEvents: [{ kind: "harvest", occurredAt: "2026-12-15T12:00:00Z", weight }]
+      }] });
+      await saving;
+    });
+    expect(screen.getByText("Plants: 1")).toBeTruthy();
+    expect(screen.getByText(/Partial context: logs unavailable/)).toBeTruthy();
+    expect(screen.getByText(/^Updated:/).props.children).toEqual(updated);
+    expect(screen.queryByLabelText("Retry plants")).toBeNull();
+    expect(screen.getByPlaceholderText("Type here...").props.value).toBe(draft);
+    expect(counts()).toEqual(before);
+    await act(async () => { await press(); });
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+    expect(plantRequests).toHaveBeenCalledTimes(2);
+    fireEvent.press(screen.getByLabelText("Send"));
+    await screen.findByText("Harvest checked.");
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+    const requests = mockApiRequest.mock.calls.filter(([url]) => url === "/api/ai/assistant/personal");
+    expect(requests).toHaveLength(1);
+    const sent = requests[0][1].body;
+    expect(sent.message).toBe(draft);
+    expect(sent.context.plants[0].lifecycleEvents[0].weight).toEqual(weight);
+    expect(sent.context.tasks[0].title).toBe("Inspect lowers");
+  });
+
+  it("keeps the plant warning on failed retry until an explicit verified empty read", async () => {
+    const plantRequests = useRetryPlantReader();
+    plantRequests.mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ plants: [{ id: "p2", growId: "grow-2" }] })
+      .mockResolvedValueOnce({ success: true, plants: [] });
+    const screen = render(<AiScreen />);
+    fireEvent.press(await screen.findByLabelText("Retry plants"));
+    await screen.findByText("Plants are still unavailable. Try again.");
+    expect(screen.getByText(/Partial context: plants unavailable/)).toBeTruthy();
+    expect(screen.getByText("Plants: Unavailable")).toBeTruthy();
+    expect(plantRequests).toHaveBeenCalledTimes(2);
+    fireEvent.press(screen.getByLabelText("Retry plants"));
+    await screen.findByText("Plants: 0");
+    expect(screen.queryByLabelText("Retry plants")).toBeNull();
+    expect(screen.queryByText(/Partial context|still unavailable/)).toBeNull();
+    expect(plantRequests).toHaveBeenCalledTimes(3);
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late plant retry after switching grows and returning to the first", async () => {
+    const plantRequests = useRetryPlantReader();
+    mockListPersonalGrows.mockResolvedValue([
+      { id: "grow-1", name: "First" }, { id: "grow-2", name: "Second" }
+    ]);
+    let resolve!: (response: unknown) => void;
+    plantRequests.mockRejectedValueOnce(new Error("offline"))
+      .mockReturnValueOnce(new Promise((done) => { resolve = done; }))
+      .mockResolvedValueOnce({ plants: [] }).mockRejectedValueOnce(new Error("offline"));
+    const screen = render(<AiScreen />);
+    await screen.findByLabelText("Retry plants");
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Keep my question");
+    const press = plantRetryHandler(screen);
+    let pending!: Promise<void>;
+    act(() => { pending = press(); });
+    fireEvent.press(screen.getByLabelText("Select AI grow Second"));
+    await screen.findByText("Plants: 0");
+    fireEvent.press(screen.getByLabelText("Select AI grow First"));
+    await screen.findByLabelText("Retry plants");
+    await act(async () => {
+      resolve({ plants: [{ id: "old", name: "Late plant", growId: "grow-1" }] });
+      await pending;
+      await press();
+    });
+    expect(screen.queryByText(/Late plant/)).toBeNull();
+    expect(screen.getByText("Plants: Unavailable")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Type here...").props.value).toBe("Keep my question");
+    expect(plantRequests).toHaveBeenCalledTimes(4);
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+  });
+
+  it("ignores a plant retry from a previous visit without sending or refetching on focus", async () => {
+    const plantRequests = useRetryPlantReader();
+    const focus = jest.spyOn(jest.requireMock<{ useIsFocused: () => boolean }>("@react-navigation/native"), "useIsFocused");
+    focus.mockReturnValue(true);
+    try {
+      let resolve!: (response: unknown) => void;
+      plantRequests.mockRejectedValueOnce(new Error("offline"))
+        .mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+      const screen = render(<AiScreen />);
+      await screen.findByLabelText("Retry plants");
+      const press = plantRetryHandler(screen);
+      let pending!: Promise<void>;
+      act(() => { pending = press(); });
+      focus.mockReturnValue(false);
+      screen.rerender(<AiScreen />);
+      await act(async () => { await press(); });
+      focus.mockReturnValue(true);
+      screen.rerender(<AiScreen />);
+      await act(async () => {
+        resolve({ plants: [{ id: "old", name: "Late plant", growId: "grow-1" }] });
+        await pending;
+      });
+      expect(screen.getByText("Plants: Unavailable")).toBeTruthy();
+      expect(screen.getByLabelText("Retry plants").props.accessibilityState.disabled).toBe(false);
+      expect(plantRequests).toHaveBeenCalledTimes(2);
+      expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it("refreshes a previously active plant before sending its later harvest once", async () => {
+    const plants = useRetryPlantReader();
+    const focus = jest.spyOn(jest.requireMock<{ useIsFocused: () => boolean }>("@react-navigation/native"), "useIsFocused");
+    focus.mockReturnValue(true);
+    try {
+      const plant = { id: "p1", name: "Pear Amber", growId: "grow-1" };
+      let release!: (response: unknown) => void;
+      plants.mockResolvedValueOnce({ plants: [{ ...plant, isActive: true }] })
+        .mockReturnValueOnce(new Promise((ready) => { release = ready; }));
+      const screen = render(<AiScreen />);
+      await screen.findByText("Plants: 1");
+      const draft = "Was the whole-plant harvest weight for Pear Amber fresh or dry?";
+      fireEvent.changeText(screen.getByPlaceholderText("Type here..."), draft);
+      focus.mockReturnValue(false);
+      screen.rerender(<AiScreen />);
+      focus.mockReturnValue(true);
+      screen.rerender(<AiScreen />);
+      expect(plants).toHaveBeenCalledTimes(1);
+      const refresh = plantRetryHandler(screen, "Refresh plants");
+      const send = plantRetryHandler(screen, "Send");
+      let pending!: Promise<void>;
+      act(() => { pending = refresh(); void refresh(); void send(); });
+      expect(plants).toHaveBeenCalledTimes(2);
+      expect(plants).toHaveBeenLastCalledWith("/api/personal/plants", expect.objectContaining({
+        method: "GET", cache: "no-store", params: expect.objectContaining({ growId: "grow-1" })
+      }));
+      expect(screen.getByLabelText("Send").props.accessibilityState.disabled).toBe(true);
+      const weight = { value: 29, unit: "lb" };
+      await act(async () => {
+        release({ plants: [{ ...plant, isActive: false, lifecycleStatus: "harvested",
+          lifecycleEvents: [{ kind: "harvest", occurredAt: "2026-12-15T12:00:00Z", weight }]
+        }] });
+        await pending;
+      });
+      expect(screen.getByText(/^Plants refreshed at/)).toBeTruthy();
+      expect(screen.getByPlaceholderText("Type here...").props.value).toBe(draft);
+      expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByLabelText("Send"));
+      await screen.findByText("Harvest checked.");
+      const posts = mockApiRequest.mock.calls.filter(([path]) => path === "/api/ai/assistant/personal");
+      expect(posts).toHaveLength(1);
+      expect(posts[0][1].body.message).toBe(draft);
+      expect(posts[0][1].body.context.plants[0].lifecycleEvents[0].weight).toEqual(weight);
+      expect(posts[0][1].body.context.tasks[0].title).toBe("Inspect lowers");
+      expect(plants).toHaveBeenCalledTimes(2);
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it("drops the previous list when a manual refresh returns another grow", async () => {
+    const plants = useRetryPlantReader();
+    plants.mockResolvedValueOnce({ plants: [{ id: "p1", growId: "grow-1", name: "Pear Amber" }] })
+      .mockResolvedValueOnce({ plants: [{ id: "p2", growId: "grow-2", name: "Other plant" }] });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Plants: 1");
+    fireEvent.press(screen.getByLabelText("Refresh plants"));
+    await screen.findByText("Plants: Unavailable");
+    expect(screen.getByLabelText("Retry plants")).toBeTruthy();
+    expect(screen.queryByText(/^Plants refreshed at/)).toBeNull();
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "What task is next?");
+    fireEvent.press(screen.getByLabelText("Send"));
+    await screen.findByText("Harvest checked.");
+    const post = mockApiRequest.mock.calls.find(([path]) => path === "/api/ai/assistant/personal");
+    const context = JSON.parse(JSON.stringify(post![1].body.context));
+    expect(context).not.toHaveProperty("plants");
+    expect(context.tasks[0].title).toBe("Inspect lowers");
+  });
+
+  it("waits for a scoped result before refreshing an automatically selected grow", async () => {
+    const plants = useRetryPlantReader();
+    mockSearchParams = {};
+    let release!: (response: unknown) => void;
+    plants.mockResolvedValueOnce({ plants: [{ id: "p2", growId: "grow-2", name: "Other plant" }] })
+      .mockReturnValueOnce(new Promise((ready) => { release = ready; }));
+    const screen = render(<AiScreen />);
+    await waitFor(() => expect(plants).toHaveBeenCalledTimes(2));
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "Which plant?");
+    expect(screen.queryByLabelText("Refresh plants")).toBeNull();
+    expect(screen.getByLabelText("Send").props.accessibilityState.disabled).toBe(true);
+    await act(async () => { release({ plants: [] }); });
+    await screen.findByText("Plants: 0");
+    expect(screen.getByLabelText("Refresh plants")).toBeTruthy();
+    expect(mockAskPersonalAssistant).not.toHaveBeenCalled();
+  });
+
+  it("rejects a simultaneous refresh during Send and keeps the reply when refreshing later", async () => {
+    const plants = useRetryPlantReader();
+    plants.mockResolvedValueOnce({ plants: [] })
+      .mockResolvedValueOnce({ plants: [{ id: "p1", growId: "grow-1", name: "Pear Amber" }] });
+    const screen = render(<AiScreen />);
+    await screen.findByText("Plants: 0");
+    fireEvent.changeText(screen.getByPlaceholderText("Type here..."), "What task is next?");
+    const send = plantRetryHandler(screen, "Send");
+    const refresh = plantRetryHandler(screen, "Refresh plants");
+    await act(async () => { const reply = send(); void refresh(); await reply; });
+    expect(plants).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Harvest checked.")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Refresh plants"));
+    await screen.findByText("Plants: 1");
+    expect(screen.getByText("Harvest checked.")).toBeTruthy();
+    expect(mockAskPersonalAssistant).toHaveBeenCalledTimes(1);
+  });
+
 
   it("answers VPD commands and context-aware task prompts", async () => {
     const screen = render(<AiScreen />);
@@ -1023,55 +1429,88 @@ describe("personal AI screen", () => {
   });
 
   it("requires confirmation before creating AI-suggested tasks", async () => {
-    mockAskPersonalAssistant.mockResolvedValue({
-      success: true,
-      reply: "I drafted a follow-up task for your humidity issue.",
-      proposedWrites: [
-        {
-          type: "create_task",
-          payload: {
-            title: "Check humidity pockets after lights out",
-            description: "Inspect dense canopy and corners before the next dark cycle.",
-            priority: "high",
-            sourceObjectId: "assistant-thread-1"
+    const cache = new Map<string, string>();
+    const storage = jest.requireMock("@react-native-async-storage/async-storage");
+    const device = storage.default ?? storage;
+    device.getItem.mockImplementation(async (k: string) => cache.get(k) ?? null);
+    device.setItem.mockImplementation(async (k: string, v: string) => { cache.set(k, v); });
+    device.removeItem.mockImplementation(async (k: string) => { cache.delete(k); });
+    const saveKey = jest.spyOn(jest.requireActual("@/features/personal/logs/journalSaveReceipt"), "journalSaveKey")
+      .mockReturnValue("6b9911f1-cc6d-4b58-b76c-525e9467fae3");
+    try {
+      mockTaskSession = "synthetic-task-session";
+      const endpoint = "/api/personal/tasks/assistant-keyed";
+      const statusPrefix = "/api/personal/tasks/assistant-save-status/";
+      const receiptVersion = "personal-task-create-v1";
+      const taskRequests = () => mockApiRequest.mock.calls.filter(
+        ([path]) => path === endpoint || path.startsWith(statusPrefix)
+      );
+      mockApiRequest.mockImplementation(async (path: string) => {
+        if (path.startsWith(statusPrefix)) return { status: "unconfirmed", receiptVersion };
+        if (path === endpoint) return {
+          success: true, receiptVersion,
+          task: { id: "679111111111111111111111", growId: "grow-1", sourceType: "ai_assistant" }
+        };
+        return [];
+      });
+      mockAskPersonalAssistant.mockResolvedValue({
+        success: true,
+        reply: "I drafted a follow-up task for your humidity issue.",
+        proposedWrites: [
+          {
+            type: "create_task",
+            payload: {
+              title: "Check humidity pockets after lights out",
+              description: "Inspect dense canopy and corners before the next dark cycle.",
+              priority: "high",
+              sourceObjectId: "assistant-thread-1"
+            }
           }
-        }
-      ],
-      actions: [],
-      referencedData: [],
-      conversationId: "conversation-1",
-      providerLabel: "GPT-assisted grow review"
-    });
+        ],
+        actions: [],
+        referencedData: [],
+        conversationId: "conversation-1",
+        providerLabel: "GPT-assisted grow review"
+      });
 
-    const screen = render(<AiScreen />);
+      const screen = render(<AiScreen />);
 
-    await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("Context Loaded")).toBeTruthy());
 
-    fireEvent.changeText(
-      screen.getByPlaceholderText("Type here..."),
-      "turn this into a task"
-    );
-    fireEvent.press(screen.getByText("Send"));
+      fireEvent.changeText(
+        screen.getByPlaceholderText("Type here..."),
+        "turn this into a task"
+      );
+      fireEvent.press(screen.getByText("Send"));
 
-    await waitFor(() =>
-      expect(screen.getByText("Drafted actions require confirmation")).toBeTruthy()
-    );
-    await waitFor(() =>
-      expect(screen.getByText("GPT-assisted grow review")).toBeTruthy()
-    );
-    expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
-      expect.objectContaining({
-        growId: "grow-1",
-        conversationId: undefined,
-        evidenceAssetIds: []
-      })
-    );
-    expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(screen.getByText("Drafted actions require confirmation")).toBeTruthy()
+      );
+      await waitFor(() =>
+        expect(screen.getByText("GPT-assisted grow review")).toBeTruthy()
+      );
+      expect(mockAskPersonalAssistant).toHaveBeenCalledWith(
+        expect.objectContaining({
+          growId: "grow-1",
+          conversationId: undefined,
+          evidenceAssetIds: []
+        })
+      );
+      expect(mockCreatePersonalTask).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Confirm create_task"));
-
-    await waitFor(() =>
-      expect(mockCreatePersonalTask).toHaveBeenCalledWith({
+      expect(taskRequests()).toHaveLength(0);
+      fireEvent.press(screen.getByLabelText("Confirm create_task"));
+      await screen.findByText("AI suggested task created.");
+      expect(taskRequests()).toHaveLength(2);
+      const [[statusPath, statusOptions], [savePath, saveOptions]] = taskRequests();
+      const key = saveOptions.headers["Idempotency-Key"];
+      expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      expect(statusPath).toBe(statusPrefix + key);
+      expect(statusOptions.method ?? "GET").toBe("GET");
+      expect(statusOptions.params).toEqual({ growId: "grow-1", plantId: undefined });
+      expect(savePath).toBe(endpoint);
+      expect(saveOptions.method).toBe("POST");
+      expect(saveOptions.body).toEqual({
         growId: "grow-1",
         linkedGrowId: "grow-1",
         plantId: undefined,
@@ -1086,9 +1525,15 @@ describe("personal AI screen", () => {
         sourceType: "ai_assistant",
         sourceObjectId: "assistant-thread-1",
         reminderPlan: undefined
-      })
-    );
-    expect(screen.getByText("AI suggested task created.")).toBeTruthy();
+      });
+      expect(mockCreatePersonalTask).not.toHaveBeenCalled();
+      expect(cache.size).toBe(0);
+    } finally {
+      saveKey.mockRestore();
+      device.getItem.mockReset();
+      device.setItem.mockReset();
+      device.removeItem.mockReset();
+    }
   });
 
   it("loads Commercial grow context without leaking a Personal grow or task", async () => {
