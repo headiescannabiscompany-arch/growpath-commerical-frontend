@@ -18,7 +18,7 @@ jest.mock("expo-router", () => ({
 
 describe("owner-confirmed policy contacts", () => {
   it.each([
-    ["Privacy Policy", PrivacyPage, "November 11, 2026"],
+    ["Privacy Policy", PrivacyPage, "December 31, 2026"],
     ["Terms of Service", TermsPage, "December 16, 2026"]
   ] as const)("shows the monitored mailbox on %s", (title, Page, updated) => {
     const screen = render(<Page />);
@@ -31,6 +31,25 @@ describe("owner-confirmed policy contacts", () => {
     expect(screen.queryByText(/legal@growpathai\.com/)).toBeNull();
     expect(screen.getByText(`Last updated: ${updated}`)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+  });
+
+  it("explains mobile alert delivery and how to keep only the inbox", () => {
+    const screen = render(<PrivacyPage />);
+    expect(screen.getByRole("header", { name: "Phone notifications" })).toBeTruthy();
+    const disclosure = screen.getByText(/links a device token to your account/);
+    expect(disclosure).toHaveTextContent(/Expo.*Apple on iPhone and iPad.*Google on Android/);
+    expect(disclosure).toHaveTextContent(/device verification alert.*do not need to enter a code/);
+    expect(disclosure).toHaveTextContent(/keep inbox alerts.*turn off Device push.*Save notification settings/);
+  });
+
+  it("distinguishes local photo drafts from uploads after an interrupted save", () => {
+    const screen = render(<PrivacyPage />);
+    expect(screen.getByRole("header", { name: "Journal photo drafts" })).toBeTruthy();
+    const drafts = screen.getByText(/unsent Journal photo drafts/);
+    expect(drafts).toHaveTextContent(/Replacing the device or removing the app can erase/);
+    expect(drafts).toHaveTextContent(/Saving a draft does not post it/);
+    expect(drafts).toHaveTextContent(/uploaded to GrowPath before the entry finished saving/);
+    expect(drafts).toHaveTextContent(/Discarding the draft removes only the copy on your device/);
   });
 
   it("keeps the LLC, notice contacts and independent course sellers distinct", () => {

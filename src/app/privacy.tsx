@@ -7,7 +7,7 @@ export default function PrivacyPage() {
   return (
     <PublicInfoPage
       title="Privacy Policy"
-      updated="November 11, 2026"
+      updated="December 31, 2026"
       intro="GrowPath collects only the information needed to provide account access, cultivation records, diagnostics, subscriptions, support, and compliance workflows."
       sections={[
         {
@@ -29,6 +29,14 @@ export default function PrivacyPage() {
         {
           title: "Public Website Analytics",
           body: "We use HeyCatch to understand visits and selected navigation clicks on our public marketing pages. This integration does not identify your GrowPath account or send your email, name, form contents, journals, feedback, payment activity, or Admin/Vault activity. It removes query strings and fragments from recorded page URLs, uses anonymous session identifiers, and honors your browser's Do Not Track setting. Analytics are not required to use GrowPath."
+        },
+        {
+          title: "Phone notifications",
+          body: "If you allow alerts in the mobile app, GrowPath links a device token to your account. Expo helps deliver alerts through Apple on iPhone and iPad or Google on Android. During setup, you may see a GrowPath device verification alert. You do not need to enter a code. To keep inbox alerts without phone notifications, open Notifications, turn off Device push and select Save notification settings."
+        },
+        {
+          title: "Journal photo drafts",
+          body: "The mobile app keeps unsent Journal photo drafts on your device. Replacing the device or removing the app can erase those drafts. Saving a draft does not post it. If you tried to send an entry, a photo may have uploaded to GrowPath before the entry finished saving. Discarding the draft removes only the copy on your device."
         },
         {
           title: "Your Choices",

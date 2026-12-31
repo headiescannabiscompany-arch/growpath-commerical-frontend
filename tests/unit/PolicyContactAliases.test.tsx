@@ -23,7 +23,10 @@ describe("public policy contact aliases", () => {
     expect(
       terms.getByText(/terms, legal, or account notices.*admin@growpathai\.com/i)
     ).toBeTruthy();
-    expect(terms.getByText(/support@growpathai\.com/)).toBeTruthy();
+    expect(terms.getByText(/For general account support, use support@growpathai\.com\./)).toBeTruthy();
+    expect(
+      terms.getByText(/For seller, course-access or purchase questions, contact support@growpathai\.com\./)
+    ).toBeTruthy();
   });
 
   it("uses the active Night palette for every shared policy surface", () => {
