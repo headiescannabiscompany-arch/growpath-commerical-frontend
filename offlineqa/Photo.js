@@ -71,9 +71,12 @@ async function isolated() {
     check((await AsyncStorage.getItem(paths(scope).key)) === null, "foreign index");
   }
 }
-async function cleanSlot(afterDiscard) {
+async function cleanSlot(afterDiscard, trace = () => {}) {
+  trace(11);
   const { key, directory, picker: source } = paths(owner);
+  trace(12);
   const raw = await AsyncStorage.getItem(key);
+  trace(13);
   if (afterDiscard) {
     check(raw !== null, "missing cleanup proof");
     const index = JSON.parse(raw);
@@ -86,7 +89,11 @@ async function cleanSlot(afterDiscard) {
     await absent(directory(i), "draft folder");
     await absent(source(i), "picker file");
   }
-  const { draft, cleanupPending } = await (await openNativeJournalPhotoStore(owner)).read(true);
+  trace(14);
+  const opened = await openNativeJournalPhotoStore(owner);
+  trace(15);
+  const { draft, cleanupPending } = await opened.read(true);
+  trace(16);
   check(draft === null && !cleanupPending, "not empty");
   await isolated();
 }
@@ -114,10 +121,16 @@ async function verified(i) {
   return raw;
 }
 
-async function savePhoto() {
-  await cleanSlot(false);
+async function savePhoto(trace) {
+  trace(10);
+  await cleanSlot(false, trace);
+  trace(18);
   const store = await openNativeJournalPhotoStore(owner);
-  const result = await store.write(revisions[0], [await picker(0)], null);
+  trace(19);
+  const picked = await picker(0);
+  trace(20);
+  const result = await store.write(revisions[0], [picked], null);
+  trace(21);
   check(!result.cleanupPending && result.draft.revision === revisions[0], "first write");
   await dropPicker(0);
   await verified(0);
@@ -161,7 +174,7 @@ async function discardPhoto() {
 
 let used = false;
 
-export async function photoStep(step) {
+export async function photoStep(step, trace) {
   let phase = "setup";
   try {
     check(Platform.OS === "ios", "platform");
@@ -169,9 +182,11 @@ export async function photoStep(step) {
     used = true;
     if (step === 1) {
       phase = "save";
-      await savePhoto();
+      await savePhoto(trace);
+      trace(22);
       phase = "race";
       await raceSaves();
+      trace(23);
     } else if (step === 2) {
       phase = "reopen";
       await discardPhoto();

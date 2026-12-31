@@ -31,19 +31,28 @@ function Home() {
           throw Error("File assertion");
         }
       };
+      const trace = n => { if (observer.checkpoint(n) !== true) throw Error("Trial"); };
+      trace(1);
       assertTextIdle();
       if (step === 0) {
         await check("seed");
       } else {
         // Verify the subscriber ran before storage access could repair the directory.
+        trace(2);
         await check("launch");
+        trace(3);
         if (step === 2) await check("saved");
         mark("Photo step " + step);
-        await photoStep(step);
+        trace(4);
+        await photoStep(step, trace);
+        trace(40);
         mark("Text step " + step);
+        trace(41);
         await runText(step);
+        trace(42);
         await check(step === 1 ? "saved" : step === 4 ? "clean" : "empty");
       }
+      trace(50);
       mark("Unexpected traffic");
       await new Promise(resolve => setTimeout(resolve, 350));
       assertTextCalls(expectedCalls(step));

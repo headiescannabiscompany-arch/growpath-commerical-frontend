@@ -64,6 +64,13 @@ private func inspect(_ phase: String) throws -> String {
 public final class DraftInspectorModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DraftInspector")
+    Function("checkpoint") { (number: Int) throws -> Bool in
+      guard (0...99).contains(number) else { throw TrialError.invalidFixture }
+      let dir = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
+                                           appropriateFor: nil, create: true)
+      try Data(String(number).utf8).write(to: dir.appendingPathComponent("JournalTrialStep"), options: .atomic)
+      return true
+    }
     Function("trialStep") { () -> Int in
       Int(ProcessInfo.processInfo.environment["JOURNAL_TRIAL_STEP"] ?? "") ?? -1
     }
