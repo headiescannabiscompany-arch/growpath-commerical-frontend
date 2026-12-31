@@ -1,0 +1,59 @@
+name: iPhone Journal draft simulator
+on:
+  push:
+    branches: [codex/ios-journal-retry-20261231]
+permissions: {}
+jobs:
+  journal:
+    if: github.repository == 'headiescannabiscompany-arch/growpath-commerical-frontend' && github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 65
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      COCOAPODS_DISABLE_STATS: 'true'
+    steps:
+      - name: Load public test files and matching vendor dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin https://github.com/headiescannabiscompany-arch/growpath-commerical-frontend.git
+          git fetch --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          git fetch --depth=1 --no-tags --filter=blob:none origin fb4532b251ff43edf6b6f79f8c939d9de968c56a
+          git restore --source=fb4532b251ff43edf6b6f79f8c939d9de968c56a --worktree -- vendor
+          shasum -a 256 -c trial.sha256
+      - name: Prepare iPhone app, native draft modules and UI test
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          node --version
+          npm ci --ignore-scripts --no-fund --no-audit
+          EXPO_OFFLINE=1 node node_modules/expo/bin/cli prebuild --no-install --platform ios
+          (cd ios && pod install)
+          if ! ruby -rxcodeproj -e 'puts Xcodeproj::VERSION'; then
+            gem install --user-install xcodeproj -v 1.27.0 --no-document
+          fi
+          grep -q 'JournalDraftProtection' ios/Podfile.lock
+          grep -q 'DraftInspector' ios/Podfile.lock
+          grep -q 'RNCAsyncStorage' ios/Podfile.lock
+          ruby targets.rb
+      - name: Check drafts after restart, simulated reconnect, protection and cleanup
+        timeout-minutes: 48
+        shell: bash
+        run: bash run.sh
+      - name: Remove the disposable test simulator
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          marker="$RUNNER_TEMP/JournalTrial.id"
+          if [[ ! -f "$marker" ]]; then exit 0; fi
+          sim=$(cat "$marker")
+          [[ "$sim" =~ ^[A-Fa-f0-9-]{36}$ ]]
+          xcrun simctl shutdown "$sim" || true
+          xcrun simctl delete "$sim"
+          xcrun simctl list devices -j | python3 -c 'import sys,json; assert all(d["udid"]!=sys.argv[1] for devices in json.load(sys.stdin)["devices"].values() for d in devices)' "$sim"
+          echo "F06 removed trial simulator"

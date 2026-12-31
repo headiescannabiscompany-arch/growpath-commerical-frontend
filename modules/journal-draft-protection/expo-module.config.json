@@ -1,0 +1,14 @@
+{
+  "platforms": [
+    "apple"
+  ],
+  "apple": {
+    "modules": [
+      "JournalDraftProtectionModule"
+    ],
+    "appDelegateSubscribers": [
+      "JournalDraftLaunch"
+    ],
+    "podspecPath": "ios/JournalDraftProtection.podspec"
+  }
+}

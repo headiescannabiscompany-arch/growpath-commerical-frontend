@@ -1,0 +1,11 @@
+{
+  "platforms": [
+    "apple"
+  ],
+  "apple": {
+    "modules": [
+      "DraftInspectorModule"
+    ],
+    "podspecPath": "ios/DraftInspector.podspec"
+  }
+}
