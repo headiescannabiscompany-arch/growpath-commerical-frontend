@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, waitFor, within } from "@testing-library/react-native";
 
 import FacilityPlantsRoute from "@/app/home/facility/(tabs)/plants";
 
@@ -202,6 +202,35 @@ describe("FacilityPlantsRoute", () => {
     expect(screen.getByText("Plant created.").props.accessibilityLiveRegion).toBe(
       "polite"
     );
+  });
+
+  it("keeps the writer form and unlinked plant in the same scrollable list", async () => {
+    mockPlantParams = {};
+    const screen = await render(<FacilityPlantsRoute />);
+    const viewport = screen.getByLabelText("Facility plants");
+    const list = within(viewport);
+    const row = await list.findByRole("link", { name: "Open plant Plant A" });
+
+    expect(viewport).toHaveStyle({ flex: 1, minHeight: 0 });
+    expect(viewport.props.keyboardShouldPersistTaps).toBe("handled");
+    expect(list.getByLabelText("Refresh facility plants")).toBeTruthy();
+    expect(list.getByRole("header", { name: "Plant coverage" })).toBeTruthy();
+    expect(list.getByRole("header", { name: "Add Plant" })).toBeTruthy();
+    expect(within(row).getByText("missing room")).toBeTruthy();
+    expect(within(row).getByText("missing batch")).toBeTruthy();
+
+    const input = list.getByLabelText("Plant name");
+    await fireEvent.changeText(input, "Unsubmitted plant");
+    expect(list.getByLabelText("Plant name")).toBe(input);
+    expect(input.props.value).toBe("Unsubmitted plant");
+    expect(list.getByLabelText("Create facility plant")).toBeEnabled();
+    await fireEvent.press(list.getByRole("link", { name: "Open plant Plant A" }));
+    expect(mockCreatePlant).not.toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/home/facility/plants/[id]",
+      params: { id: "plant-1" }
+    });
   });
 
   it("exposes plant records as named links", async () => {

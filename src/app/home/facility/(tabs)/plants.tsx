@@ -259,18 +259,9 @@ function FacilityPlantsContent() {
     [grows, roomId]
   );
 
-  return (
-    <ScreenBoundary
-      title={contextName ? `${contextName} plants` : "Plants"}
-      showBack
-      preferBackFallback={Boolean(contextGrowId)}
-      backFallbackHref={
-        contextGrowId
-          ? `/home/facility/grows/${contextGrowId}`
-          : "/home/facility/dashboard"
-      }
-    >
-      <View style={styles.container}>
+  function renderListHeader() {
+    return (
+      <View style={styles.listHeader}>
         {error ? <InlineError error={error} /> : null}
         {feedback ? (
           <Text accessibilityLiveRegion="polite" style={styles.feedback}>
@@ -507,10 +498,28 @@ function FacilityPlantsContent() {
             <Text style={styles.muted}>Loading plants...</Text>
           </View>
         ) : null}
+      </View>
+    );
+  }
 
+  return (
+    <ScreenBoundary
+      title={contextName ? `${contextName} plants` : "Plants"}
+      showBack
+      preferBackFallback={Boolean(contextGrowId)}
+      backFallbackHref={
+        contextGrowId
+          ? `/home/facility/grows/${contextGrowId}`
+          : "/home/facility/dashboard"
+      }
+    >
+      <View style={styles.container}>
         <FlatList
           accessibilityLabel="Facility plants"
+          style={styles.viewport}
           data={items}
+          keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={renderListHeader()}
           keyExtractor={(it, idx) => pickId(it) || String(idx)}
           refreshControl={
             <RefreshControl
@@ -594,7 +603,8 @@ function FacilityPlantsContent() {
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    container: { flex: 1, padding: 16 },
+    container: { flex: 1, minHeight: 0, padding: 16 },
+    viewport: { flex: 1, minHeight: 0 },
     headerRow: { marginBottom: 12 },
     h1: { color: palette.text, fontSize: 22, fontWeight: "900", marginBottom: 4 },
     muted: { color: palette.textMuted },
@@ -664,7 +674,8 @@ const createStyles = (palette: ThemePalette) =>
     disabled: { opacity: 0.55 },
 
     loading: { paddingVertical: 18, alignItems: "center" },
-    list: { paddingTop: 6, paddingBottom: 104 },
+    listHeader: { paddingBottom: 6 },
+    list: { paddingBottom: 104 },
 
     row: {
       flexDirection: "row",

@@ -1,5 +1,6 @@
 export type FacilityReport = {
   facilityId: string;
+  viewerAccess?: { canPrepareMarylandCsv: boolean };
   tasks: {
     total: number;
     open: number;

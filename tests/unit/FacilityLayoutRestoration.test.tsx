@@ -1,3 +1,4 @@
+import { facilityChoiceLabel } from "@/features/facility/facilityChoiceLabel";
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import FacilityLayout, { resolveFacilitySelection } from "@/app/home/facility/_layout";
@@ -61,6 +62,18 @@ describe("Facility direct-route restoration", () => {
       expect(mockGetFacilities).toHaveBeenCalledTimes(1);
     }
   );
+  it("restores a duplicate name by identity with the selected workspace reference", async () => {
+    const chosen = { ...row, id: "site-A123456" };
+    mockGetFacilities.mockResolvedValueOnce([
+      { id: "site-B123456", name: "qa facility", canonicalFacilityId: "different" }, chosen
+    ]);
+    render(<FacilityLayout />);
+    await waitFor(() => expect(mockSelect).toHaveBeenCalledTimes(1));
+    const selection = mockSelect.mock.calls[0][0];
+    expect(facilityChoiceLabel(selection)).toBe("QA Facility (workspace A123456)");
+    expect(JSON.parse(JSON.stringify(selection))).toEqual(chosen);
+  });
+
   it("accepts an exact database identity and preserves its readable server metadata", async () => {
     mockEnt.facilityId = row.id;
     render(<FacilityLayout />);

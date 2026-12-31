@@ -1,3 +1,4 @@
+import { labelFacilityChoices, facilityChoiceLabel } from "@/features/facility/facilityChoiceLabel";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -97,7 +98,9 @@ export default function FacilitySelectRoute() {
 
         if (nextItems.length === 0 && lastError) throw lastError;
 
-        setItems(nextItems);
+        setItems(labelFacilityChoices(nextItems.map(item => ({
+          ...item, id: pickId(item), name: pickName(item)
+        }))));
       } catch (e) {
         resolved.handleApiError(e);
       } finally {
@@ -231,11 +234,12 @@ export default function FacilitySelectRoute() {
           renderItem={({ item }) => {
             const id = pickId(item);
             const name = pickName(item);
+            const label = facilityChoiceLabel({ ...item, id, name });
 
             return (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Select facility ${name}`}
+                accessibilityLabel={`Select facility ${label}`}
                 accessibilityState={{
                   busy: selectingId === id,
                   disabled: Boolean(selectingId),
@@ -260,8 +264,8 @@ export default function FacilitySelectRoute() {
                 ]}
               >
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>
-                    {name}
+                  <Text style={styles.rowTitle} numberOfLines={label === name ? 1 : undefined}>
+                    {label}
                   </Text>
                   <Text style={styles.muted} numberOfLines={1}>
                     Facility workspace

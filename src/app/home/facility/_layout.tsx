@@ -1,3 +1,4 @@
+import { labelFacilityChoices } from "@/features/facility/facilityChoiceLabel";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Redirect, Stack, usePathname, useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -106,7 +107,7 @@ function FacilitySelectionHydrator({
     try {
       const rows = await getFacilities();
       if (!mounted.current) return;
-      const selected = resolveFacilitySelection(rows, facilityId);
+      const selected = resolveFacilitySelection(labelFacilityChoices(rows), facilityId);
       if (!selected) throw new Error("selection unavailable");
       selectRef.current(selected);
     } catch {

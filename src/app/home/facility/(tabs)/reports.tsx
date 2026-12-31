@@ -1,6 +1,8 @@
+import { facilityChoiceLabel } from "@/features/facility/facilityChoiceLabel";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -8,19 +10,22 @@ import {
   Text,
   View
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
 
 import { getFacilityComplianceExport } from "@/api/complianceExport";
 import { getFacilityReport } from "@/api/reports";
 import { InlineError } from "@/components/InlineError";
 import { ScreenBoundary } from "@/components/ScreenBoundary";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
+import FacilityMarylandPlantLocationCsv from "@/features/facility/FacilityMarylandPlantLocationCsv";
 import {
   useFacilityRecordRead,
   useFacilityRecordScope
 } from "@/features/facility/useFacilityRecordRead";
 import { useFacility } from "@/state/useFacility";
 import type { FacilityReport } from "@/types/report";
+import { plantReviewFromQuery } from "@/features/facility/marylandPlantReviews";
 import { radius } from "@/theme/theme";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 
@@ -186,14 +191,57 @@ export function facilityComplianceExportFilenameFromSources(
 
 export default function FacilityReportsTab() {
   const ent = useEntitlements();
+  const { selectedId, selected } = useFacility();
+  const focused = useIsFocused();
+  const router = useRouter();
+  const { manualCsv } = useLocalSearchParams<{ manualCsv?: string | string[] }>();
+  const request = plantReviewFromQuery(manualCsv);
+  const canonicalId = typeof selected?.canonicalFacilityId === "string"
+    ? selected.canonicalFacilityId
+    : undefined;
   const scope = useFacilityRecordScope([
     "reports",
+    ent.facilityId,
+    canonicalId,
     Boolean(ent.can?.(CAPABILITY_KEYS.EXPORT_COMPLIANCE))
   ]);
-  return <FacilityReportsContent key={scope} />;
+
+  // A blocked plant shortcut can remain in the route after switching workspaces.
+  // Withhold it immediately, even if the router has not cleared the query yet.
+  const previous = useRef({ scope, request, expired: false });
+  const expired = Boolean(
+    request && request === previous.current.request &&
+    (previous.current.scope !== scope || previous.current.expired)
+  );
+  React.useLayoutEffect(() => {
+    previous.current = { scope, request, expired };
+  }, [scope, request, expired]);
+  useEffect(() => {
+    if (focused && expired) router.setParams({ manualCsv: "" });
+  }, [focused, expired, router]);
+
+  // The primary role can stay unchanged after a secondary membership is withdrawn.
+  // Leave the file picker alone when only the browser window loses focus.
+  const primary = Boolean(
+    ent.facilityId && (ent.facilityId === selectedId || ent.facilityId === canonicalId)
+  );
+  if (Platform.OS === "web" && !primary && !focused) return null;
+  return (
+    <FacilityReportsContent
+      key={scope}
+      requestedReview={expired ? undefined : request}
+      matchesEntitlementFacility={primary}
+    />
+  );
 }
 
-function FacilityReportsContent() {
+function FacilityReportsContent({
+  requestedReview,
+  matchesEntitlementFacility
+}: {
+  requestedReview?: ReturnType<typeof plantReviewFromQuery>;
+  matchesEntitlementFacility: boolean;
+}) {
   const router = useRouter();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
@@ -202,12 +250,50 @@ function FacilityReportsContent() {
     entitlements.can?.(CAPABILITY_KEYS.EXPORT_COMPLIANCE)
   );
   const { selectedId: facilityId, selected: selectedFacility } = useFacility();
+  const hasBoundCsvEntitlement =
+    matchesEntitlementFacility &&
+    canExportCompliance &&
+    ["OWNER", "MANAGER"].includes(entitlements.facilityRole ?? "");
+  const selectedFacilityName = selectedFacility?.name?.trim();
   const { mounted, error, handleApiError, clearError, readFailed, setReadFailed } =
     useFacilityRecordRead();
 
+  const [draft, setDraft] = useState<"empty" | "editing" | "confirmRefresh">("empty");
+  const draftChanged = useCallback((populated: boolean) => {
+    setDraft(populated ? "editing" : "empty");
+  }, []);
+  const [formVersion, setFormVersion] = useState(0);
   const [report, setReport] = useState<FacilityReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const reportedCsvAccess = report?.viewerAccess;
+  const hasCurrentCsvAuthority =
+    reportedCsvAccess === undefined
+      ? hasBoundCsvEntitlement
+      : reportedCsvAccess?.canPrepareMarylandCsv === true &&
+        (!matchesEntitlementFacility || hasBoundCsvEntitlement);
+  const canPrepareMarylandCsv =
+    Platform.OS === "web" &&
+    Boolean(
+      facilityId &&
+        selectedFacility?.id === facilityId &&
+        report?.facilityId === facilityId &&
+        !loading &&
+        !refreshing &&
+        !readFailed &&
+        hasCurrentCsvAuthority
+    );
+  const allowedReview =
+    canPrepareMarylandCsv &&
+    hasBoundCsvEntitlement &&
+    entitlements.can?.(CAPABILITY_KEYS.PLANTS_WRITE)
+      ? requestedReview
+      : undefined;
+  const [showExternalReporting, setShowExternalReporting] = useState(false);
+  const consumePlantReview = useCallback(() => {
+    setShowExternalReporting(true);
+    router.setParams({ manualCsv: "" });
+  }, [router]);
   const [exporting, setExporting] = useState(false);
   const [exportFeedback, setExportFeedback] = useState("");
   const [exportSummary, setExportSummary] = useState<ExportSummary | null>(null);
@@ -226,8 +312,11 @@ function FacilityReportsContent() {
     async (opts?: { refresh?: boolean }) => {
       if (!mounted.current || !facilityId || loadInFlightRef.current) return;
       loadInFlightRef.current = true;
-      if (opts?.refresh) setRefreshing(true);
-      else setLoading(true);
+      if (opts?.refresh) {
+        // A fast response may batch both refreshing updates. Never reuse approval.
+        setFormVersion((version) => version + 1);
+        setRefreshing(true);
+      } else setLoading(true);
       try {
         clearError();
         const next = await getFacilityReport(facilityId);
@@ -251,6 +340,11 @@ function FacilityReportsContent() {
     },
     [clearError, facilityId, handleApiError, mounted, setReadFailed]
   );
+
+  const requestRefresh = () => {
+    if (draft !== "empty") setDraft("confirmRefresh");
+    else void load({ refresh: true });
+  };
 
   useEffect(() => {
     if (!facilityId) {
@@ -351,6 +445,18 @@ function FacilityReportsContent() {
     }
   }
 
+  const externalReportingToggle = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: showExternalReporting }}
+      aria-expanded={showExternalReporting}
+      style={styles.secondaryButton}
+      onPress={() => setShowExternalReporting(value => !value)}
+    >
+      <Text style={styles.secondaryButtonText}>External reporting options</Text>
+    </Pressable>
+  );
+
   return (
     <ScreenBoundary title="Reports" showBack backFallbackHref="/home/facility/dashboard">
       <ScrollView
@@ -358,7 +464,7 @@ function FacilityReportsContent() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => load({ refresh: true })}
+            onRefresh={requestRefresh}
             tintColor={palette.accent}
             colors={[palette.accent]}
             progressBackgroundColor={palette.surface}
@@ -368,11 +474,15 @@ function FacilityReportsContent() {
         {error ? <InlineError error={error} /> : null}
 
         <View style={styles.headerRow}>
-          <View>
+          <View style={styles.headerCopy}>
             <Text accessibilityRole="header" aria-level={1} style={styles.h1}>
               Facility Reports
             </Text>
-            <Text style={styles.muted}>Summary from the facility reports endpoint.</Text>
+            <Text style={styles.muted}>
+              {canExportCompliance
+                ? "Download evidence JSON for internal review. Filing is separate."
+                : "Review activity in this Facility."}
+            </Text>
           </View>
           <View style={styles.actions}>
             <Pressable
@@ -384,7 +494,7 @@ function FacilityReportsContent() {
               }}
               disabled={loading || refreshing}
               style={[styles.button, (loading || refreshing) && styles.buttonDisabled]}
-              onPress={() => load({ refresh: true })}
+              onPress={requestRefresh}
             >
               <Text style={styles.buttonText}>
                 {loading || refreshing
@@ -404,12 +514,95 @@ function FacilityReportsContent() {
                 onPress={exportCompliancePacket}
               >
                 <Text style={styles.buttonText}>
-                  {exporting ? "Exporting..." : "Export"}
+                  {exporting ? "Exporting..." : "Export compliance packet"}
                 </Text>
               </Pressable>
             ) : null}
           </View>
         </View>
+        {canPrepareMarylandCsv && draft === "confirmRefresh" ? (
+          <View style={styles.card}>
+            <Text accessibilityLiveRegion="polite" style={styles.muted}>
+              Refreshing clears all rows and approval for this manual CSV.
+            </Text>
+            <View style={styles.nextActions}>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() => setDraft("editing")}
+              >
+                <Text style={styles.secondaryButtonText}>Keep CSV draft</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() => void load({ refresh: true })}
+              >
+                <Text style={styles.secondaryButtonText}>Clear CSV and refresh</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+        {facilityId && canExportCompliance && !readFailed ? (
+          <View style={styles.card}>
+            <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>Review records before exporting</Text>
+            <Text style={styles.muted}>Check the selected Facility’s plants and compliance records before downloading the evidence packet.</Text>
+            <View style={styles.nextActions}>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() => router.push("/home/facility/plants")}
+              >
+                <Text style={styles.secondaryButtonText}>Review plants</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() => router.push("/home/facility/compliance")}
+              >
+                <Text style={styles.secondaryButtonText}>Review compliance records</Text>
+              </Pressable>
+              {externalReportingToggle}
+            </View>
+            {showExternalReporting ? (
+              <Text style={styles.muted}>
+                Download the evidence JSON for internal review. For a required filing,
+                use the official reporting system and the format it specifies. This
+                page downloads the packet and leaves submission to you.
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        {requestedReview && !loading && !refreshing && !allowedReview ? (
+          <Text accessibilityLiveRegion="polite" style={styles.muted}>
+            The plant CSV review is unavailable with the current Facility access.
+          </Text>
+        ) : null}
+        {/* A selected Facility can allow manual CSV even when the primary role lacks JSON export. */}
+        {canPrepareMarylandCsv && !canExportCompliance ? (
+          <View style={styles.nextActions}>{externalReportingToggle}</View>
+        ) : null}
+        {canPrepareMarylandCsv && !matchesEntitlementFacility ? (
+          <Text style={styles.muted}>
+            Leaving Reports clears this manual CSV. Download it before switching screens.
+            Reloading can open your primary Facility. Check the workspace before entering rows.
+          </Text>
+        ) : null}
+        {canPrepareMarylandCsv ? (
+          <FacilityMarylandPlantLocationCsv
+            key={formVersion}
+            onDraftChange={draftChanged}
+            showTasks={showExternalReporting}
+            plantReview={allowedReview}
+            onPlantReviewOpened={consumePlantReview}
+            facilityName={
+              selectedFacility && selectedFacilityName && selectedFacilityName !== facilityId
+                ? facilityChoiceLabel(selectedFacility)
+                : "Selected Facility"
+            }
+          />
+        ) : null}
+
         {exportFeedback ? (
           <Text accessibilityLiveRegion="polite" style={styles.success}>
             {exportFeedback}
@@ -660,7 +853,9 @@ function FacilityReportsContent() {
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     container: { padding: 16, paddingBottom: 32 },
+    headerCopy: { flexBasis: 260, flexGrow: 1, flexShrink: 1, minWidth: 0 },
     headerRow: {
+      flexWrap: "wrap",
       alignItems: "flex-start",
       flexDirection: "row",
       gap: 12,
@@ -670,6 +865,7 @@ const createStyles = (palette: ThemePalette) =>
     h1: { color: palette.text, fontSize: 22, fontWeight: "900", marginBottom: 4 },
     muted: { color: palette.textMuted },
     button: {
+      maxWidth: "100%",
       backgroundColor: palette.accent,
       borderRadius: radius.card,
       paddingHorizontal: 12,
@@ -678,10 +874,11 @@ const createStyles = (palette: ThemePalette) =>
     buttonDisabled: { opacity: 0.6 },
     buttonText: { color: palette.accentText, fontWeight: "900" },
     actions: {
+      maxWidth: "100%",
       flexDirection: "row",
       flexWrap: "wrap",
       gap: 8,
-      justifyContent: "flex-end"
+      justifyContent: "flex-start"
     },
     success: { color: palette.success, fontWeight: "800", marginBottom: 8 },
     exportHeader: {
