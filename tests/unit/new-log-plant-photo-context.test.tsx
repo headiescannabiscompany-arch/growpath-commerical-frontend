@@ -1,4 +1,5 @@
 import React from "react";
+import * as browserStore from "@/features/personal/logs/journalBrowserStore";
 import { AppState, Platform, StyleSheet } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
@@ -30,6 +31,7 @@ let mockSearchParams: Record<string, string> = {};
 let mockJournalAccount: string | undefined;
 let mockJournalBearer: string | null;
 let mockVerifiedJournalSession = false;
+let mockVerificationFailed = false;
 const mockDeviceStorage = new Map<string, string>();
 const mockDeviceRead = jest.fn();
 const mockDeviceWrite = jest.fn();
@@ -126,8 +128,8 @@ jest.mock("@/auth/AuthContext", () => ({
       ? {
           user: { id: mockJournalAccount },
           token: mockJournalBearer,
-          isAuthed: mockVerifiedJournalSession,
-          meStatus: mockVerifiedJournalSession ? "ready" : "loading"
+          isAuthed: Boolean(mockJournalBearer),
+          meStatus: mockVerifiedJournalSession ? "ready" : mockVerificationFailed ? "error" : "loading"
         }
       : null
 }));
@@ -219,6 +221,7 @@ describe("NewLogScreen plant/photo context", () => {
     mockJournalAccount = "private-account-a";
     mockJournalBearer = "synthetic-owner-token";
     mockVerifiedJournalSession = true;
+    mockVerificationFailed = false;
     mockDeviceStorage.clear();
     mockDeviceRead.mockImplementation(
       async (key: string) => mockDeviceStorage.get(key) ?? null
@@ -344,6 +347,118 @@ describe("NewLogScreen plant/photo context", () => {
     expect(form.getByText(/Select a plant from this grow before saving/)).toBeTruthy();
     expect(form.getByLabelText("Create log")).toBeDisabled();
     expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+  });
+
+  describe("Personal Journal queue during account verification", () => {
+    let resetWeb: () => void;
+    beforeAll(() => {
+      resetWeb = webPhotoFixture();
+    });
+
+    beforeEach(() => {
+      jest.spyOn(browserStore, "readBrowserJournalRecord")
+        .mockImplementation((key) => mockDeviceRead(key));
+      jest.spyOn(browserStore, "updateBrowserJournalRecord").mockImplementation(
+        async (key, update) => {
+          const { next, result } = update(mockDeviceStorage.get(key) ?? null);
+          if (next == null) mockDeviceStorage.delete(key);
+          else mockDeviceStorage.set(key, next);
+          return result;
+        }
+      );
+    });
+
+    afterAll(() => {
+      jest.restoreAllMocks();
+      resetWeb();
+    });
+
+    function seedQueue(overrides: Record<string, unknown> = {}) {
+      mockSearchParams = { growId: "grow-1" };
+      const scope = "personal-journal-text-queue-v2:" +
+        JSON.stringify(["https://synthetic-journal.invalid", mockJournalAccount, "grow-1"]);
+      const row = {
+        title: "Queued before closing",
+        date: "2026-12-29",
+        notes: "Private queued text",
+        logType: "watering",
+        saveKey: "55555555-5555-4555-8555-555555555555",
+        attempted: false,
+        status: "pending",
+        ...overrides
+      };
+      const raw = JSON.stringify([row]);
+      mockDeviceStorage.set(scope, raw);
+      return { scope, raw, row };
+    }
+
+    it.each(["loading", "error"])(
+      "waits for a verified login before sending previously queued text when verification is %s",
+      async (status) => {
+        const { scope, raw, row } = seedQueue();
+        mockVerifiedJournalSession = false;
+        mockVerificationFailed = status === "error";
+        const id = "6".repeat(24);
+        mockCreatePersonalLog.mockResolvedValue({ id });
+        const screen = render(<NewLogScreen />);
+        await act(async () => {});
+        expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+        expect(mockCheckSave).not.toHaveBeenCalled();
+        expect(mockDeviceRead).not.toHaveBeenCalledWith(scope);
+        expect(screen.queryByText(/Queued before closing/)).toBeNull();
+        expect(screen.queryByText("Queue text entry")).toBeNull();
+        expect(mockDeviceStorage.get(scope)).toBe(raw);
+
+        mockVerifiedJournalSession = true;
+        mockVerificationFailed = false;
+        screen.rerender(<NewLogScreen />);
+        await screen.findByText(/Queued before closing.*Synced/);
+        expect(mockCreatePersonalLog).toHaveBeenCalledTimes(1);
+        expect(mockCreatePersonalLog).toHaveBeenCalledWith(
+          expect.objectContaining({ growId: "grow-1", clientSaveKey: row.saveKey, notes: row.notes }),
+          expect.objectContaining({ bearer: mockJournalBearer })
+        );
+        expect(JSON.parse(mockDeviceStorage.get(scope)!)[0]).toMatchObject({
+          saveKey: row.saveKey, logId: id, status: "synced", notes: ""
+        });
+      }
+    );
+
+    it("hides a refused note until revalidation without retrying on sign-in", async () => {
+      const { scope, raw } = seedQueue({ attempted: true, status: "failed", failure: "refused" });
+      const screen = render(<NewLogScreen />);
+      await screen.findByText(/Private queued text/);
+      mockVerifiedJournalSession = false;
+      screen.rerender(<NewLogScreen />);
+      expect(screen.queryByText(/Private queued text/)).toBeNull();
+      expect(screen.queryByText("Retry queued entries")).toBeNull();
+      mockVerifiedJournalSession = true;
+      screen.rerender(<NewLogScreen />);
+      await screen.findByText(/Private queued text/);
+      expect(screen.queryByText("Retry queued entries")).toBeNull();
+      expect(mockCheckSave).not.toHaveBeenCalled();
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+      expect(mockDeviceStorage.get(scope)).toBe(raw);
+    });
+
+    it("stops an unfinished receipt check when account verification lapses", async () => {
+      const { scope, raw } = seedQueue({ attempted: true, status: "failed", failure: "retry" });
+      const reply = deferred();
+      mockCheckSave.mockReturnValueOnce(reply.promise);
+      const screen = render(<NewLogScreen />);
+      await waitFor(() => expect(mockCheckSave).toHaveBeenCalledTimes(1));
+      const signal = mockCheckSave.mock.calls[0][2].signal;
+      expect(signal.aborted).toBe(false);
+      mockVerifiedJournalSession = false;
+      screen.rerender(<NewLogScreen />);
+      await act(async () => {
+        reply.resolve({ status: "unconfirmed" });
+        await reply.promise;
+      });
+      expect(signal.aborted).toBe(true);
+      expect(mockCreatePersonalLog).not.toHaveBeenCalled();
+      expect(mockDeviceStorage.get(scope)).toBe(raw);
+    });
   });
 
   describe("Personal plant continuity", () => {

@@ -233,8 +233,9 @@ function JournalForm({
     clearConfirmedPhotos,
     releasePreview
   } = photoDraft;
+  // A retained token can outlive account verification during refresh or a failed check.
   const queueScope =
-    workspace === "personal" && journalBearer
+    workspace === "personal" && verifiedJournalSession && journalBearer
       ? journalTextQueueScope(accountId, growId)
       : null;
   const textQueue = useJournalTextQueue(queueScope, growId, journalBearer, accountId);
