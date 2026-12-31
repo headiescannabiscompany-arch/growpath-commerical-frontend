@@ -127,7 +127,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 30, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 31, 2026");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -1875,6 +1875,8 @@ describe("public Updates page", () => {
     expect(note.dateLabel).toBe("Released");
     expect(note.summary).toContain("Queue text entry");
     expect(note.summary).toContain("Save text draft on this device");
+    expect(note.summary).toContain("As of December 31, the website waits until it verifies your account before showing or sending queued notes.");
+    expect(journals.live).toContain("Queued notes stay hidden and unsent until the website verifies your account.");
     expect(note.summary).not.toMatch(/android|iphone|photo/i);
     expect(journals.status).toBe("partial");
     expect(journals.live).toContain("In Personal Journal on the website, you can queue a text entry to send when you reconnect or keep a draft in your browser.");

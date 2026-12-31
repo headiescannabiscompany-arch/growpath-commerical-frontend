@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 30, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "December 31, 2026";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -46,7 +46,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 26, 2026",
         dateLabel: "Released",
         summary:
-          "On the website, choose Queue text entry to send a Personal Journal note when you reconnect. If you want to keep editing, choose Save text draft on this device. That draft stays in this browser until you decide to send or discard it."
+          "On the website, choose Queue text entry to send a Personal Journal note when you reconnect. If you want to keep editing, choose Save text draft on this device. That draft stays in this browser until you decide to send or discard it. As of December 31, the website waits until it verifies your account before showing or sending queued notes."
       },
       {
         id: "website-personal-plant-lifecycle",
