@@ -1,3 +1,4 @@
+import GrowLicenseReview from "@/features/facility/GrowLicenseReview";
 import MarylandSandboxReview from "@/features/facility/MarylandSandboxReview";
 import MarylandGrowChecks from "@/features/facility/MarylandGrowChecks";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -418,7 +419,11 @@ function FacilityReportsContent() {
         ["OWNER", "MANAGER"].includes(entitlements.facilityRole ?? "") ? (
           <>
             <MarylandGrowChecks />
-            <MarylandSandboxReview key={facilityId} facilityId={facilityId} />
+            {process.env.EXPO_PUBLIC_MARYLAND_SANDBOX_REVIEW === "grow-license" ? (
+              <GrowLicenseReview key={facilityId} facilityId={facilityId} />
+            ) : (
+              <MarylandSandboxReview key={facilityId} facilityId={facilityId} />
+            )}
           </>
         ) : null}
         {exportFeedback ? (
