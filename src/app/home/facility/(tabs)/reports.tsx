@@ -1,3 +1,5 @@
+import MarylandSandboxReview from "@/features/facility/MarylandSandboxReview";
+import MarylandGrowChecks from "@/features/facility/MarylandGrowChecks";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -410,6 +412,15 @@ function FacilityReportsContent() {
             ) : null}
           </View>
         </View>
+        {facilityId && selectedFacility?.id === facilityId && report?.facilityId === facilityId &&
+        canExportCompliance && !loading && !refreshing && !readFailed && entitlements.facilityId &&
+        (entitlements.facilityId === facilityId || entitlements.facilityId === selectedFacility.canonicalFacilityId) &&
+        ["OWNER", "MANAGER"].includes(entitlements.facilityRole ?? "") ? (
+          <>
+            <MarylandGrowChecks />
+            <MarylandSandboxReview key={facilityId} facilityId={facilityId} />
+          </>
+        ) : null}
         {exportFeedback ? (
           <Text accessibilityLiveRegion="polite" style={styles.success}>
             {exportFeedback}

@@ -1,3 +1,4 @@
+import MarylandSandboxReview from "@/features/facility/MarylandSandboxReview";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -468,6 +469,9 @@ function ComplianceContent() {
               </View>
             </View>
 
+            {readable && canWriteCompliance && facilityId ? (
+              <MarylandSandboxReview key={facilityId} facilityId={facilityId} wasteList />
+            ) : null}
             <View style={styles.card}>
               <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
                 Inspection readiness

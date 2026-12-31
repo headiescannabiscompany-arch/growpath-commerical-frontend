@@ -1,3 +1,5 @@
+import MarylandSandboxReview from "@/features/facility/MarylandSandboxReview";
+import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -44,6 +46,7 @@ function unwrapPlant(res: AnyRec | null | undefined): AnyRec | null {
 }
 
 export default function FacilityPlantDetail() {
+  const ent = useEntitlements();
   const router = useRouter();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createFacilityPlantDetailStyles(palette), [palette]);
@@ -180,6 +183,16 @@ export default function FacilityPlantDetail() {
 
         {item ? (
           <>
+            {facilityId && typeof id === "string" && item.facilityId === facilityId &&
+            (item._id ?? item.id) === id && !loading && !refreshing && !error &&
+            item.isActive !== false && !item.deletedAt && !item.terminalAt && !item.destroyedAt &&
+            !item.harvestedAt && (!item.lifecycleStatus || item.lifecycleStatus === "active") &&
+            typeof item.externalPlantLabel === "string" && item.externalPlantLabel.trim() &&
+            typeof item.updatedAt === "string" && Date.parse(item.updatedAt) > 0 &&
+            ent.can?.(CAPABILITY_KEYS.PLANTS_WRITE) && ent.can?.(CAPABILITY_KEYS.EXPORT_COMPLIANCE) ? (
+              <MarylandSandboxReview key={facilityId + id} facilityId={facilityId}
+                plant={{ id, revision: Date.parse(item.updatedAt) }} />
+            ) : null}
             <FacilityContextualTools
               title="Plant tools"
               tools={["ask-ai", "diagnose", "environment", "harvest-readiness"]}

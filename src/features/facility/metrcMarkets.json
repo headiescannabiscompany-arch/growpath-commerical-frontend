@@ -1,0 +1,118 @@
+[
+  {
+    "code": "AL",
+    "name": "Alabama"
+  },
+  {
+    "code": "AK",
+    "name": "Alaska"
+  },
+  {
+    "code": "CA",
+    "name": "California"
+  },
+  {
+    "code": "CO",
+    "name": "Colorado"
+  },
+  {
+    "code": "CT",
+    "name": "Connecticut"
+  },
+  {
+    "code": "IL",
+    "name": "Illinois"
+  },
+  {
+    "code": "KY",
+    "name": "Kentucky"
+  },
+  {
+    "code": "LA",
+    "name": "Louisiana"
+  },
+  {
+    "code": "ME",
+    "name": "Maine"
+  },
+  {
+    "code": "MD",
+    "name": "Maryland"
+  },
+  {
+    "code": "MA",
+    "name": "Massachusetts"
+  },
+  {
+    "code": "MI",
+    "name": "Michigan"
+  },
+  {
+    "code": "MN",
+    "name": "Minnesota"
+  },
+  {
+    "code": "MS",
+    "name": "Mississippi"
+  },
+  {
+    "code": "MO",
+    "name": "Missouri"
+  },
+  {
+    "code": "MT",
+    "name": "Montana"
+  },
+  {
+    "code": "NV",
+    "name": "Nevada"
+  },
+  {
+    "code": "NJ",
+    "name": "New Jersey"
+  },
+  {
+    "code": "NY",
+    "name": "New York"
+  },
+  {
+    "code": "OH",
+    "name": "Ohio"
+  },
+  {
+    "code": "OK",
+    "name": "Oklahoma"
+  },
+  {
+    "code": "OR",
+    "name": "Oregon"
+  },
+  {
+    "code": "RI",
+    "name": "Rhode Island"
+  },
+  {
+    "code": "SD",
+    "name": "South Dakota"
+  },
+  {
+    "code": "VA",
+    "name": "Virginia"
+  },
+  {
+    "code": "WV",
+    "name": "West Virginia"
+  },
+  {
+    "code": "DC",
+    "name": "District of Columbia"
+  },
+  {
+    "code": "GU",
+    "name": "Guam"
+  },
+  {
+    "code": "VI",
+    "name": "U.S. Virgin Islands"
+  }
+]

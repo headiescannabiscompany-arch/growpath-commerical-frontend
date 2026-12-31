@@ -1,0 +1,146 @@
+[
+  {
+    "selector": "batch-planting",
+    "surface": "tasks",
+    "title": "Create a planting",
+    "group": "Plant batches"
+  },
+  {
+    "selector": "batch-phase",
+    "surface": "tasks",
+    "title": "Change immature batch growth phase",
+    "group": "Plant batches"
+  },
+  {
+    "selector": "batch-destroy",
+    "surface": "tasks",
+    "title": "Destroy untracked plants",
+    "group": "Plant batches"
+  },
+  {
+    "selector": "plant-planting",
+    "surface": "tasks",
+    "title": "Create a planting from a tracked plant",
+    "group": "Plant groups"
+  },
+  {
+    "selector": "harvest-package",
+    "surface": "tasks",
+    "title": "Package harvested material",
+    "group": "Harvests"
+  },
+  {
+    "selector": "batch-package",
+    "surface": "tasks",
+    "title": "Package a plant batch",
+    "group": "New packages"
+  },
+  {
+    "selector": "package-new",
+    "surface": "tasks",
+    "title": "Create a package",
+    "group": "New packages"
+  },
+  {
+    "selector": "package-item",
+    "surface": "tasks",
+    "title": "Change the packaged item",
+    "group": "Package changes"
+  },
+  {
+    "selector": "package-balance",
+    "surface": "tasks",
+    "title": "Set the final quantity",
+    "group": "Package changes"
+  },
+  {
+    "selector": "item-create",
+    "surface": "tasks",
+    "title": "Create an item",
+    "group": "Items and brands"
+  },
+  {
+    "selector": "item-edit",
+    "surface": "tasks",
+    "title": "Update an item",
+    "group": "Items and brands"
+  },
+  {
+    "selector": "locations-add",
+    "surface": "tasks",
+    "title": "Add location",
+    "group": "Locations and strains"
+  },
+  {
+    "selector": "locations-edit",
+    "surface": "tasks",
+    "title": "Edit location",
+    "group": "Locations and strains"
+  },
+  {
+    "selector": "strains-add",
+    "surface": "tasks",
+    "title": "Add strain",
+    "group": "Locations and strains"
+  },
+  {
+    "selector": "strains-edit",
+    "surface": "tasks",
+    "title": "Edit strain",
+    "group": "Locations and strains"
+  },
+  {
+    "selector": "applyharvest",
+    "surface": "status",
+    "title": "Finish harvest",
+    "group": "Harvests"
+  },
+  {
+    "selector": "reverseharvest",
+    "surface": "status",
+    "title": "Reopen harvest",
+    "group": "Harvests"
+  },
+  {
+    "selector": "applypackage",
+    "surface": "status",
+    "title": "Finish package",
+    "group": "Packages"
+  },
+  {
+    "selector": "reversepackage",
+    "surface": "status",
+    "title": "Reopen package",
+    "group": "Packages"
+  },
+  {
+    "selector": "move",
+    "surface": "plants",
+    "title": "Review plant move",
+    "group": "Saved plant"
+  },
+  {
+    "selector": "manicure",
+    "surface": "plants",
+    "title": "Review manicure / partial harvest",
+    "group": "Saved plant"
+  },
+  {
+    "selector": "harvest",
+    "surface": "plants",
+    "title": "Review whole-plant harvest",
+    "group": "Saved plant"
+  },
+  {
+    "selector": "destruction",
+    "surface": "plants",
+    "title": "Review plant destruction",
+    "group": "Saved plant"
+  },
+  {
+    "selector": "harvestwaste",
+    "surface": "waste",
+    "title": "Harvest waste",
+    "group": "Saved waste"
+  }
+]

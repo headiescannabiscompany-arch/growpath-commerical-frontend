@@ -1,0 +1,137 @@
+[
+  {
+    "operation": "POST /locations/v2/",
+    "group": "Locations and strains",
+    "title": "Add location"
+  },
+  {
+    "operation": "PUT /locations/v2/",
+    "group": "Locations and strains",
+    "title": "Edit location"
+  },
+  {
+    "operation": "GET /locations/v2/{id}",
+    "group": "Locations and strains",
+    "title": "Verify the updated location"
+  },
+  {
+    "operation": "POST /strains/v2/",
+    "group": "Locations and strains",
+    "title": "Add strain"
+  },
+  {
+    "operation": "PUT /strains/v2/",
+    "group": "Locations and strains",
+    "title": "Edit strain"
+  },
+  {
+    "operation": "GET /strains/v2/{id}",
+    "group": "Locations and strains",
+    "title": "Verify the updated strain"
+  },
+  {
+    "operation": "POST /plantbatches/v2/plantings",
+    "group": "Plant batches",
+    "title": "Create a planting"
+  },
+  {
+    "operation": "POST /plantbatches/v2/packages",
+    "group": "New packages",
+    "title": "Package a plant batch"
+  },
+  {
+    "operation": "POST /plantbatches/v2/growthphase",
+    "group": "Plant batches",
+    "title": "Change immature batch growth phase"
+  },
+  {
+    "operation": "DELETE /plantbatches/v2/",
+    "group": "Plant batches",
+    "title": "Destroy untracked plants"
+  },
+  {
+    "operation": "PUT /plants/v2/location",
+    "group": "Saved plant",
+    "title": "Review plant move"
+  },
+  {
+    "operation": "POST /plants/v2/plantings",
+    "group": "Plant groups",
+    "title": "Create a planting from a tracked plant"
+  },
+  {
+    "operation": "DELETE /plants/v2/",
+    "group": "Saved plant",
+    "title": "Review plant destruction"
+  },
+  {
+    "operation": "POST /plants/v2/manicure",
+    "group": "Saved plant",
+    "title": "Review manicure / partial harvest"
+  },
+  {
+    "operation": "PUT /plants/v2/harvest",
+    "group": "Saved plant",
+    "title": "Review whole-plant harvest"
+  },
+  {
+    "operation": "POST /harvests/v2/packages",
+    "group": "Harvests",
+    "title": "Package harvested material"
+  },
+  {
+    "operation": "POST /harvests/v2/waste",
+    "group": "Saved waste",
+    "title": "Harvest waste"
+  },
+  {
+    "operation": "PUT /harvests/v2/finish",
+    "group": "Harvests",
+    "title": "Finish harvest"
+  },
+  {
+    "operation": "PUT /harvests/v2/unfinish",
+    "group": "Harvests",
+    "title": "Reopen harvest"
+  },
+  {
+    "operation": "POST /items/v2/",
+    "group": "Items and brands",
+    "title": "Create an item"
+  },
+  {
+    "operation": "PUT /items/v2/",
+    "group": "Items and brands",
+    "title": "Update an item"
+  },
+  {
+    "operation": "GET /items/v2/{id}",
+    "group": "Items and brands",
+    "title": "Verify the updated item"
+  },
+  {
+    "operation": "POST /packages/v2/",
+    "group": "New packages",
+    "title": "Create a package"
+  },
+  {
+    "operation": "PUT /packages/v2/item",
+    "group": "Package changes",
+    "title": "Change the packaged item"
+  },
+  {
+    "operation": "PUT /packages/v2/adjust",
+    "group": "Package changes",
+    "title": "Set the final quantity"
+  },
+  {
+    "operation": "PUT /packages/v2/finish",
+    "group": "Packages",
+    "title": "Finish package"
+  },
+  {
+    "operation": "PUT /packages/v2/unfinish",
+    "group": "Packages",
+    "title": "Reopen package"
+  }
+]
