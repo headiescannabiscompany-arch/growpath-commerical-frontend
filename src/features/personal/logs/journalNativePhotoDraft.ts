@@ -1,3 +1,6 @@
+import { Platform } from "react-native";
+import { requireNativeModule } from "expo";
+import * as fs from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils";
@@ -369,10 +372,7 @@ export function createNativeJournalPhotoStore(
 }
 
 export async function openNativeJournalPhotoStore(scope: NativeJournalPhotoScope) {
-  const fs = await import("expo-file-system/legacy");
-  const { Platform } = await import("react-native");
   if (Platform.OS === "ios") {
-    const { requireNativeModule } = await import("expo");
     // An older native binary must never silently fall back to an unprotected copy.
     const protection = requireNativeModule<IPhoneDraftProtection>("JournalDraftProtection");
     if (!protection) throw new Error("Private iPhone photo storage is unavailable.");
