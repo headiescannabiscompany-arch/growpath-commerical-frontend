@@ -64,6 +64,9 @@ private func inspect(_ phase: String) throws -> String {
 public final class DraftInspectorModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DraftInspector")
+    Function("trialStep") { () -> Int in
+      Int(ProcessInfo.processInfo.environment["JOURNAL_TRIAL_STEP"] ?? "") ?? -1
+    }
     AsyncFunction("inspect") { (phase: String) throws -> String in
       try inspect(phase)
     }

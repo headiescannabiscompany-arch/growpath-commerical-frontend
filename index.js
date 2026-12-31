@@ -10,6 +10,7 @@ const { photoStep } = require("./offlineqa/Photo");
 const { useTextStep, assertTextIdle, assertTextCalls, expectedCalls } = require("./offlineqa/Text");
 
 const steps = ["Seed earlier folder", "Save drafts", "Send and pause", "Retry and discard", "Verify cleanup"];
+const trialStep = requireNativeModule("DraftInspector").trialStep();
 function Home() {
   const runText = useTextStep();
   const [status, setStatus] = React.useState("Ready");
@@ -18,11 +19,12 @@ function Home() {
     if (started.current) return;
     started.current = true;
     let part = "Preparation";
-    setStatus("Working");
+    const mark = name => { part = name; setStatus("Working " + name); };
+    mark("Preparation");
     try {
       const observer = requireNativeModule("DraftInspector");
       const check = async phase => {
-        part = "Inspect " + phase;
+        mark("Inspect " + phase);
         const outcome = await observer.inspect(phase);
         if (outcome !== "Verified") {
           part = outcome;
@@ -36,13 +38,13 @@ function Home() {
         // Verify the subscriber ran before storage access could repair the directory.
         await check("launch");
         if (step === 2) await check("saved");
-        part = "Photo step " + step;
+        mark("Photo step " + step);
         await photoStep(step);
-        part = "Text step " + step;
+        mark("Text step " + step);
         await runText(step);
         await check(step === 1 ? "saved" : step === 4 ? "clean" : "empty");
       }
-      part = "Unexpected traffic";
+      mark("Unexpected traffic");
       await new Promise(resolve => setTimeout(resolve, 350));
       assertTextCalls(expectedCalls(step));
       if (blocked !== 0) throw Error("Blocked");
@@ -54,8 +56,9 @@ function Home() {
     }
   }
   return <View style={{flex:1,justifyContent:"center",alignItems:"center",backgroundColor:"white"}}>
-    <Text style={{fontSize:20,color:"#122622"}}>{status}</Text>
-    {status === "Ready" && steps.map((label, i) =>
+    <Text accessible testID="trial-status" accessibilityLabel={status}
+      style={{fontSize:20,color:"#122622"}}>{status}</Text>
+    {status === "Ready" && steps.map((label, i) => i === trialStep &&
       <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
         style={{margin:8,padding:16,backgroundColor:"#145642"}}
         onPress={() => void run(i)}><Text style={{color:"white"}}>{label}</Text></Pressable>)}
