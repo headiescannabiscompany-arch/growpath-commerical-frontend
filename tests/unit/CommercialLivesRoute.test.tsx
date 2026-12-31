@@ -384,6 +384,27 @@ describe("CommercialLivesRoute", () => {
     );
   });
 
+  it("shows the saved zone on the Commercial row and the chosen zone in the calendar", async () => {
+    const previous = mockApiRequest.getMockImplementation()!;
+    mockApiRequest.mockImplementation((path: string, options?: any) => {
+      if (path === "/api/lives" && options?.params?.mine) {
+        return Promise.resolve({
+          lives: [{
+            id: "live-1", title: "Scheduled demo", isPublished: true,
+            status: "scheduled", startsAt: null, scheduledStart: "2027-01-19T19:15",
+            timezone: "Asia/Kathmandu"
+          }]
+        });
+      }
+      return previous(path, options);
+    });
+    const view = render(<CommercialLivesRoute />);
+    expect(await view.findByText(/2027-01-19 19:15 \(Asia\/Kathmandu\)/)).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Commercial live timezone"), "Pacific/Honolulu");
+    fireEvent.press(view.getByLabelText("Commercial live scheduled start"));
+    expect(view.getByText(/then time\. Timezone: Pacific\/Honolulu\./)).toBeTruthy();
+  });
+
   it("keeps a commercial schedule private until its explicit reviewed publish action", async () => {
     mockApiRequest.mockImplementation((path: string, options?: any) => {
       if (path === "/api/lives" && options?.params?.mine) {

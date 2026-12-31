@@ -197,6 +197,15 @@ describe("LiveSessionsListScreen", () => {
     }
   );
 
+  it("shows the saved Commercial clock in the public Live directory", async () => {
+    mockApiRequest.mockResolvedValue([{
+      ...publicLives[0], status: "scheduled", startsAt: null,
+      scheduledStart: "2027-01-19T19:15", timezone: "Asia/Kathmandu", replayUrl: ""
+    }]);
+    const view = render(<LiveSessionsListScreen />);
+    expect(await view.findByText(/2027-01-19 19:15 \(Asia\/Kathmandu\)/)).toBeTruthy();
+  });
+
   it("lists public live and replay records and opens the shared player", async () => {
     const screen = render(<LiveSessionsListScreen />);
     await waitFor(() =>
