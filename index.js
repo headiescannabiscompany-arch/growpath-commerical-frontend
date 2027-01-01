@@ -1,5 +1,6 @@
 const { AppRegistry, Platform, Pressable, Text, View } = require('react-native');
 if (Platform.OS !== 'ios' || __DEV__) throw Error('iOS Release required');
+const FixtureReader = globalThis.XMLHttpRequest;
 let calls = 0;
 function deny() { calls++; throw Error('No network for this fixture'); }
 globalThis.fetch = async () => deny();
@@ -7,23 +8,58 @@ globalThis.XMLHttpRequest = globalThis.WebSocket = globalThis.EventSource = deny
 const React = require('react');
 const fs = require('expo-file-system/legacy');
 const { exportToCsv, scheduleCsvRecovery } = require('./src/utils/exportToCsv');
-const dir = fs.cacheDirectory + 'growpath-csv-handoffs-v1/';
-const marker = dir + 'unrelated.csv';
+const { saveTimelinePdfBlob } = require('./src/utils/personalGrowPdfDownload');
+const { scheduleTimelinePdfRecovery } = require('./src/utils/timelinePdfCache');
+const pdf = require('./fixture');
+const folders = {
+  CSV: fs.cacheDirectory + 'growpath-csv-handoffs-v1/',
+  PDF: fs.cacheDirectory + 'growpath-timeline-pdf-v1/'
+};
+let dir, marker, kind;
+function localPdf() {
+  // Decode a bundled synthetic report into the same native Blob type as a download.
+  return new Promise((resolve, reject) => {
+    const reader = new FixtureReader();
+    reader.open('GET', 'data:application/pdf;base64,' + pdf);
+    reader.responseType = 'blob';
+    reader.onload = () => {
+      const blob = reader.response;
+      if (blob?.size !== 28548) return reject(Error('fixture size'));
+      resolve(blob.slice(0, blob.size, 'application/pdf'));
+    };
+    reader.onerror = () => reject(Error('fixture load'));
+    reader.send();
+  });
+}
 const value = 'keep across restarts';
 const expected = '"Date","Notes"\r\n"2026-12-30","Caf\u00e9, ""West"""';
 function check(ok) { if (!ok || calls) throw Error('mismatch'); }
 async function inspect() {
   check(await fs.readAsStringAsync(marker) === value);
-  const entries = (await fs.readDirectoryAsync(dir)).filter(n => n !== 'unrelated.csv');
+  const entries = (await fs.readDirectoryAsync(dir)).filter(n => dir + n !== marker);
   check(entries.length <= 1);
   for (const name of entries) {
-    check(/^gp-[0-9a-z]{8,11}-[1-3]-trial-qa\.csv$/.test(name));
-    check(await fs.readAsStringAsync(dir + name) === expected);
+    if (kind === 'CSV') {
+      check(/^gp-[0-9a-z]{8,11}-[1-3]-trial-qa\.csv$/.test(name));
+      check(await fs.readAsStringAsync(dir + name) === expected);
+    } else {
+      check(/^gp-[0-9]{13}-[1-3]-growpath-timeline\.pdf$/.test(name));
+      check(await fs.readAsStringAsync(dir + name, {encoding:fs.EncodingType.Base64}) === pdf);
+    }
   }
   return entries.length;
 }
-async function prepare(set) {
+async function prepare(set, selected) {
   check(fs.cacheDirectory && fs.cacheDirectory.startsWith('file:///'));
+  const pending = [];
+  for (const id of Object.keys(folders)) {
+    if ((await fs.getInfoAsync(folders[id])).exists) pending.push(id);
+  }
+  check(pending.length <= 1 && (!selected || !pending.length));
+  if (!selected && !pending.length) return set('Choose');
+  kind = selected || pending[0];
+  dir = folders[kind];
+  marker = dir + 'unrelated.' + kind.toLowerCase();
   if (!(await fs.getInfoAsync(dir)).exists) {
     await fs.makeDirectoryAsync(dir, {intermediates: true});
     await fs.writeAsStringAsync(marker, value);
@@ -48,10 +84,15 @@ let count = 0;
 async function send(set) {
   const n = ++count;
   set('Waiting ' + n);
-  const result = await exportToCsv('trial-qa',
-    [{date:'2026-12-30', notes:'Caf\u00e9, "West"'}],
-    [{key:'date',label:'Date'}, {key:'notes',label:'Notes'}]);
-  check(result.ok && result.method === 'native-share-file' && result.rowCount === 1);
+  if (kind === 'CSV') {
+    const result = await exportToCsv('trial-qa',
+      [{date:'2026-12-30', notes:'Caf\u00e9, "West"'}],
+      [{key:'date',label:'Date'}, {key:'notes',label:'Notes'}]);
+    check(result.ok && result.method === 'native-share-file' && result.rowCount === 1);
+  } else {
+    const result = await saveTimelinePdfBlob(await localPdf(), {isCurrentScope: () => true});
+    check(result.method === 'native-share-file' && result.filename === 'growpath-timeline.pdf');
+  }
   check(await inspect() === 0);
   set('Returned ' + n);
 }
@@ -60,10 +101,14 @@ function App() {
   React.useEffect(() => { prepare(set).catch(() => set('Setup failed')); }, []);
   return <View style={{flex:1,justifyContent:'center',alignItems:'center'}}>
     <Text>{state}</Text>
+    {state === 'Choose' && Object.keys(folders).map(id =>
+      <Pressable key={id} accessibilityRole="button" accessibilityLabel={id} style={{padding:32}}
+        onPress={() => prepare(set, id).catch(() => set('Setup failed'))}><Text>{id}</Text></Pressable>)}
     {['Fresh','Returned 1','Returned 2'].includes(state) &&
       <Pressable accessibilityRole="button" accessibilityLabel="Share trial" style={{padding:32}}
-        onPress={() => send(set).catch(() => set('Share failed'))}><Text>Share trial</Text></Pressable>}
+        onPress={() => send(set).catch(e => set('Share failed ' + (e.code || e.message)))}><Text>Share trial</Text></Pressable>}
   </View>;
 }
 AppRegistry.registerComponent('main', () => App);
 scheduleCsvRecovery();
+scheduleTimelinePdfRecovery();

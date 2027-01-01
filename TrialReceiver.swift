@@ -1,5 +1,6 @@
 import UIKit
 import CryptoKit
+import PDFKit
 
 @objc(TrialReceiver)
 final class TrialReceiver: UIViewController {
@@ -7,7 +8,7 @@ final class TrialReceiver: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .systemBackground
-    done.setTitle("Reading CSV", for: .normal)
+    done.setTitle("Reading file", for: .normal)
     done.isEnabled = false
     done.addTarget(self, action: #selector(finish), for: .touchUpInside)
     done.translatesAutoresizingMaskIntoConstraints = false
@@ -27,14 +28,23 @@ final class TrialReceiver: UIViewController {
           DispatchQueue.main.async { self?.done.setTitle("Receiver could not read file", for: .normal) }
           return
         }
-        guard data.count == 46,
-              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() ==
-              "81042ea0629e0cd099e94e5633a8b2187e05955f313996bfbe4959b8d6a6b126" else {
-          DispatchQueue.main.async { self?.done.setTitle("CSV bytes did not match", for: .normal) }
-          return
-        }
+        let digest = SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()
         DispatchQueue.main.async {
-          self?.done.setTitle("Verified 46 bytes", for: .normal)
+          if data.count == 28548 && digest == "627d3f09990e0141257d96d13c43a59c9fa90f3650e10ebc3f90df2cb75e101f" {
+            let text = (PDFDocument(data: data)?.string ?? "").filter { !$0.isWhitespace }
+            guard text.contains("Journaldate:2027-01-01"),
+                  text.contains("Localtimestamp:Dec31,2026,19:00:00EST"),
+                  text.components(separatedBy: "Journaldate:").count == 2 else {
+              self?.done.setTitle("PDF dates did not match", for: .normal)
+              return
+            }
+          } else if data.count == 46 && digest == "81042ea0629e0cd099e94e5633a8b2187e05955f313996bfbe4959b8d6a6b126" {
+            guard String(data: data, encoding: .utf8)?.contains("2026-12-30") == true else { return }
+          } else {
+            self?.done.setTitle("Bytes did not match", for: .normal)
+            return
+          }
+          self?.done.setTitle("Verified \(data.count) bytes", for: .normal)
           self?.done.isEnabled = true
         }
       }
