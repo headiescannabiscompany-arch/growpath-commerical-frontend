@@ -193,6 +193,50 @@ GrowPath chat. Preserve provider response, message ID, failure reason, and retry
 never claim an entry reached an outside picker until the provider confirms it. Hosts must
 see which entries are feed-ready, relayed, failed, or require identity connection.
 
+## Private Backstage guest requests
+
+Recheck the guest's room access after pending media cleanup and again after
+session lookup, immediately before sending Join. If access expired before
+dispatch, refresh the room and let the guest choose Join again. If a sent
+Join has no confirmed reply, keep its outcome unknown and block another Join
+at the same revision. Clear the form's preview, recording and optional producer
+choices immediately. Keep the display name. This local reset cannot revoke a
+request the server already accepted. A new request requires fresh consent,
+even if a host reset occurred before the guest saw the waiting screen.
+If Join was never sent, the guest can keep their choices. Refresh and
+Reconnect only read room state. Neither action joins the queue or starts capture.
+
+Allow one media registration at a time. A failed or timed-out session lookup
+can release the local registration lock only when the request never reached
+the network client. Require a new explicit attempt. Once dispatched, a lost
+or invalid reply may hide an existing endpoint. Keep registration blocked
+until the endpoint is reconciled. A late lookup must never send a second request.
+
+## Private backstage controls
+
+When a host acts after room access expires, stop local talkback immediately,
+even if the browser has delayed the expiry timer. Show guest media routes as
+unconfirmed until a fresh room read. Stopping local capture says nothing about
+the broadcast microphone, remote playback, guest removal or provider cleanup.
+
+If the action was never sent, a fresh read can restore the controls at the same
+room revision. The host must choose the action again. A lost reply leaves the
+outcome unknown. Keep those controls locked at that revision. A refresh never
+replays a command or turns on the microphone.
+
+In the private staging rehearsal, only an authenticated, confirmed host
+controls read renews host presence. Program output and private preview access
+checks, media traffic, guest or producer reads and server health checks do
+not count. Allow one two-second polling interval and one five-second response
+window from the start of the last confirmed control read. Each media confirmation
+is still limited to five seconds and cannot outlast host presence. If host
+presence expires, reconcile to Host only through the normal
+media change and cleanup process. Close the queue and clear producer access,
+preview, talkback and on-air guest routes. Keep removals in force. Require a
+fresh host read, deliberate reopening, renewed guest consent and new admission
+before returning a guest to air. A delayed read cannot undo a reset. Treat
+uncertain cleanup as unverified. Check the actual broadcast output separately.
+
 ## Safety, privacy, and moderation
 
 - Never expose the private overlay token in public session, search, profile, or report data.
