@@ -1084,6 +1084,9 @@ describe("GrowPath knowledge registries", () => {
       "atomic retained session end before hosted-input shutdown with explicit provider-stop retry state"
     );
     expect(getMethod("live-streaming-workflow")?.warnings).toContain(
+      "Never infer guest removal, broadcast mute or provider cleanup from local talkback stopping."
+    );
+    expect(getMethod("live-streaming-workflow")?.warnings).toContain(
       "Never treat private OBS overlay preview as session publication or public discovery permission."
     );
     expect(getMethod("live-streaming-workflow")?.warnings).toContain(

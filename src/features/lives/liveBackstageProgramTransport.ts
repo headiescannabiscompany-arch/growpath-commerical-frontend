@@ -45,7 +45,7 @@ function createPrivateBackstageRequest({ identityKey, liveId, currentIdentity, r
   const active = new Set<AbortController>();
   let disposed = false;
   const current = () => !disposed && currentIdentity() === identityKey;
-  async function call<T>(path: string, body?: object, onMissingEndpoint?: () => T): Promise<T> {
+  async function call<T>(path: string, body?: object, onMissingEndpoint?: () => T, beforeSend?: () => void): Promise<T> {
     if (!current()) throw unavailable();
     const controller = new AbortController(); active.add(controller);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -57,6 +57,7 @@ function createPrivateBackstageRequest({ identityKey, liveId, currentIdentity, r
         if (body && new TextEncoder().encode(JSON.stringify(body)).length > 262144) throw unavailable();
         // Explicit header pins this request to the checked session. The shared
         // client must not read a later account's global token or emit private errors.
+        beforeSend?.();
         let raw: string;
         try {
           raw = await request<string>(path, { method: body ? "POST" : "GET", body,
@@ -100,15 +101,28 @@ function createEndpointTransport(liveId: string, target: "preview" | "program" |
     return value === missingEndpoint ? { closed: false } : value;
   }
   const signaling: SignalingTransport = {
-    async register(purpose) {
+    async register(purpose, beforeSend) {
       if (closing) await closing.catch(() => undefined);
       if (purpose !== target || registrationStarted) throw unavailable();
       // A lost registration is not permission to allocate a parallel endpoint.
       registrationStarted = true;
-      const result = await call<Awaited<ReturnType<SignalingTransport["register"]>>>(`${base}/endpoints`, { purpose: target });
-      if (!validEndpoint(result?.endpointId) || result.liveId !== liveId || result.purpose !== target ||
-          !Number.isInteger(result.leaseMs) || result.leaseMs < 5000 || result.leaseMs > 30000) throw unavailable();
-      endpoints.add(result.endpointId); return result;
+      let dispatched = false;
+      try {
+        const result = await call<Awaited<ReturnType<SignalingTransport["register"]>>>(
+          `${base}/endpoints`, { purpose: target }, undefined, () => {
+            beforeSend?.();
+            dispatched = true;
+          }
+        );
+        if (!validEndpoint(result?.endpointId) || result.liveId !== liveId || result.purpose !== target ||
+            !Number.isInteger(result.leaseMs) || result.leaseMs < 5000 || result.leaseMs > 30000) throw unavailable();
+        endpoints.add(result.endpointId);
+        return result;
+      } finally {
+        // A failed session lookup or local guard leaves nothing to close.
+        // After dispatch even a timeout or malformed reply must keep the lock.
+        if (!dispatched) registrationStarted = false;
+      }
     },
     poll: id => call(`${endpointPath(id)}/poll`, {}),
     reply: (id, body) => call(`${endpointPath(id)}/reply`, { requestId: body.requestId, result: body.result }),
@@ -134,18 +148,21 @@ export function createBackstageGuestTransport(input: TransportInput) {
   }
   const signaling: PublisherTransport = {
     ...binding.signaling,
-    async prepareSource({ endpointId, kind, requestId }) {
+    async prepareSource({ endpointId, kind, requestId }, beforeSend) {
       if ((kind !== "audio" && kind !== "video") || !validEndpoint(requestId)) throw unavailable();
-      return call(`${binding.endpointPath(endpointId)}/sources`, { kind, requestId });
+      return call(`${binding.endpointPath(endpointId)}/sources`, { kind, requestId }, undefined, beforeSend);
     },
-    async activateSource({ endpointId, peerId }) { return call(`${sourcePath(endpointId, peerId)}/activate`, {}); },
+    async activateSource({ endpointId, peerId }, beforeSend) {
+      return call(`${sourcePath(endpointId, peerId)}/activate`, {}, undefined, beforeSend);
+    },
     async closeSource({ endpointId, peerId }) { return call(`${sourcePath(endpointId, peerId)}/close`, {}); }
   };
   return {
     signaling,
     controls: {
       read: () => call<ConnectedBackstageView>(controlPath),
-      send: (command: BackstageCommand) => call<ConnectedBackstageView>(`${controlPath}/command`, command)
+      send: (command: BackstageCommand, beforeSend?: () => void) =>
+        call<ConnectedBackstageView>(`${controlPath}/command`, command, undefined, beforeSend)
     },
     dispose: request.dispose
   };
