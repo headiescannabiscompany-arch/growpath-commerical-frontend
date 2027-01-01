@@ -1062,10 +1062,10 @@ export const PUBLIC_UPDATE_SECTIONS = [
       {
         id: "timeline-improvements",
         title: "Other date issues and sharing from a phone",
-        date: "December 28, 2026",
+        date: "January 1, 2027",
         dateLabel: "Progress reviewed",
         summary:
-          "On the website, the start date for a new Facility grow defaults to today in your time zone. Personal Environment Review uses your local date for the Journal entry and the next day for the all-day task. We still need to check other reported date mismatches and how sharing works on phones. These checks are separate from the released fixes for HTML and PDF downloads on the website."
+          "On the website, the start date for a new Facility grow defaults to today in your time zone. Personal Environment Review uses your local date for the Journal entry and the next day for the all-day task. In simulator tests, the receiving app opened PDF and CSV files on Android and CSV files on iPhone. After an interrupted share, the test app removed its temporary copy about a minute after restart. We still need to check PDF sharing on iPhone and verify sharing in both mobile releases. We’re also investigating other reported date mismatches."
       },
       {
         id: "final-web-acceptance",
