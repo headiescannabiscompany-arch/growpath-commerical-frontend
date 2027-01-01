@@ -68,15 +68,52 @@ const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
 export function AdminEvidenceApprovalWorkspace() {
   const [requests, setRequests] = useState<EvidenceApprovalRequest[]>([]);
+  const [listState, setListState] = useState<"loading" | "ready" | "error">("loading");
+  const pending = useRef(false);
+  const { palette } = useAppTheme();
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const refresh = useCallback(async () => {
-    setRequests(await listAdminEvidenceRequests());
+    if (pending.current) return;
+    pending.current = true;
+    setListState("loading");
+    try {
+      setRequests(await listAdminEvidenceRequests());
+      setListState("ready");
+    } catch {
+      setRequests([]);
+      setListState("error");
+    } finally {
+      pending.current = false;
+    }
   }, []);
 
   useEffect(() => {
-    void refresh().catch(() => setRequests([]));
+    void refresh();
   }, [refresh]);
 
-  return <AdminEvidenceApprovalPanel requests={requests} onUpdated={refresh} />;
+  return (
+    <>
+      <AdminEvidenceApprovalPanel
+        requests={requests}
+        onUpdated={refresh}
+        listReady={listState === "ready"}
+      />
+      {listState === "error" ? (
+        <View style={styles.stack}>
+          <Text accessibilityRole="alert" style={styles.note}>
+            Could not load the current review list. Refreshing only checks saved requests.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void refresh()}
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryText}>Refresh review list</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </>
+  );
 }
 
 function targetId(value: EvidenceApprovalRequest["targetUserId"]) {
@@ -131,38 +168,98 @@ export function RestrictedEvidenceRequestSummary({
 
 export default function AdminEvidenceApprovalPanel({
   requests,
-  onUpdated
+  onUpdated,
+  listReady = true
 }: {
   requests: EvidenceApprovalRequest[];
+  listReady?: boolean;
   onUpdated: () => void | Promise<void>;
 }) {
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
-  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [permission, setPermission] = useState<"loading" | "allowed" | "denied" | "error">(
+    "loading"
+  );
+  const [accessAttempt, setAccessAttempt] = useState(0);
   const [selectedId, setSelectedId] = useState("");
+  const [approvalOutcome, setApprovalOutcome] = useState("");
+  const [recordingApproval, setRecordingApproval] = useState(false);
 
   useEffect(() => {
     let active = true;
     void getEvidenceVaultCapabilities()
       .then((result) => {
-        if (active) setAllowed(result.capabilities.evidenceApproval === true);
+        if (active) {
+          setPermission(
+            result.configured === true && result.capabilities.evidenceApproval === true
+              ? "allowed"
+              : "denied"
+          );
+        }
       })
       .catch(() => {
-        if (active) setAllowed(false);
+        if (active) setPermission("error");
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [accessAttempt]);
 
-  const eligible = requests.filter(
-    (request) =>
-      request.detailsAvailable === true &&
-      ["identity_review", "legal_review"].includes(request.status)
+  const pendingRequests = requests.filter((request) =>
+    ["identity_review", "legal_review"].includes(request.status)
   );
+  const eligible = listReady
+    ? pendingRequests.filter((request) => request.detailsAvailable === true)
+    : [];
   const selected = eligible.find((request) => request._id === selectedId) || null;
 
-  if (allowed !== true || !eligible.length) return null;
+  function checkCurrentRequests() {
+    if (recordingApproval || selected) return;
+    setSelectedId("");
+    setPermission("loading");
+    setAccessAttempt((attempt) => attempt + 1);
+    void onUpdated();
+  }
+
+  if (permission === "error") {
+    return (
+      <View style={styles.stack}>
+        <Text accessibilityRole="alert" style={styles.note}>
+          Could not check your independent approval access.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={checkCurrentRequests}
+          style={styles.secondaryButton}
+        >
+          <Text style={styles.secondaryText}>Check approval access again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  if (permission !== "allowed") return null;
+  const checkButton = listReady && !selected && !recordingApproval ? (
+    <Pressable
+      accessibilityRole="button"
+      onPress={checkCurrentRequests}
+      style={styles.secondaryButton}
+    >
+      <Text style={styles.secondaryText}>Check for requests</Text>
+    </Pressable>
+  ) : null;
+  const emptyList =
+    !eligible.length && listReady ? (
+      <View style={styles.stack}>
+        <Text accessibilityLiveRegion="polite" style={styles.note}>
+          {pendingRequests.length
+            ? "Request details are locked. Verify your passkey and check for requests again."
+            : "No pending requests in this list. Check again when the requester is ready."}
+        </Text>
+        {checkButton}
+      </View>
+    ) : null;
+
+  if (!eligible.length && !approvalOutcome) return emptyList;
 
   return (
     <View accessibilityLabel="Independent legal evidence approval" style={styles.panel}>
@@ -171,13 +268,30 @@ export default function AdminEvidenceApprovalPanel({
         Review prerequisites and approve the exact request only. This workflow never
         discloses or transmits account data.
       </Text>
+      {approvalOutcome ? (
+        <Text accessibilityLiveRegion="polite" style={styles.feedback}>
+          {approvalOutcome}
+        </Text>
+      ) : null}
+      {eligible.length ? checkButton : emptyList}
+      {selected && !recordingApproval ? (
+        <Text style={styles.note}>
+          Select the same request again to close it and check for new requests.
+          Closing discards unsaved entries.
+        </Text>
+      ) : null}
       <View style={styles.actions}>
         {eligible.map((request) => (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Review legal workflow for ${request._id}`}
             key={request._id}
-            onPress={() => setSelectedId(selectedId === request._id ? "" : request._id)}
+            accessibilityState={{ selected: selectedId === request._id, disabled: recordingApproval }}
+            disabled={recordingApproval}
+            onPress={() => {
+              setApprovalOutcome("");
+              setSelectedId(selectedId === request._id ? "" : request._id);
+            }}
             style={styles.secondaryButton}
           >
             <Text style={styles.secondaryText}>
@@ -191,6 +305,8 @@ export default function AdminEvidenceApprovalPanel({
           key={`${selected._id}:${selected.updatedAt || "current"}`}
           request={selected}
           onUpdated={onUpdated}
+          onApprovalOutcome={setApprovalOutcome}
+          onRecordingChange={setRecordingApproval}
         />
       ) : null}
     </View>
@@ -199,9 +315,13 @@ export default function AdminEvidenceApprovalPanel({
 
 function EvidenceApprovalWorkflow({
   request,
+  onApprovalOutcome,
+  onRecordingChange,
   onUpdated
 }: {
   request: EvidenceApprovalRequest;
+  onApprovalOutcome: (message: string) => void;
+  onRecordingChange: (recording: boolean) => void;
   onUpdated: () => void | Promise<void>;
 }) {
   const { palette } = useAppTheme();
@@ -252,6 +372,7 @@ function EvidenceApprovalWorkflow({
   const [approvalReview, setApprovalReview] = useState<ApprovalReviewState | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const approvalReviewGeneration = useRef(0);
+  const approvalInFlight = useRef(false);
   const securityEpoch = useAdminSecurityEpoch();
   const exportProofCurrent = hasCurrentExportApprovalProof();
 
@@ -268,6 +389,7 @@ function EvidenceApprovalWorkflow({
 
   async function saveIdentityReview() {
     if (busy) return;
+    onRecordingChange(true);
     setBusy("identity");
     setFeedback("");
     invalidateApprovalReview();
@@ -290,12 +412,14 @@ function EvidenceApprovalWorkflow({
     } catch (error) {
       setFeedback(errorText(error, "Identity and authority review was not recorded."));
     } finally {
+      onRecordingChange(false);
       setBusy("");
     }
   }
 
   async function saveLegalPrerequisites() {
     if (busy || !noticeStatus) return;
+    onRecordingChange(true);
     setBusy("legal-prerequisites");
     setFeedback("");
     invalidateApprovalReview();
@@ -316,6 +440,7 @@ function EvidenceApprovalWorkflow({
     } catch (error) {
       setFeedback(errorText(error, "Legal prerequisites were not recorded."));
     } finally {
+      onRecordingChange(false);
       setBusy("");
     }
   }
@@ -388,6 +513,7 @@ function EvidenceApprovalWorkflow({
   async function executeApproval() {
     if (
       busy ||
+      approvalInFlight.current ||
       !approvalReview ||
       approvalReview.generation !== approvalReviewGeneration.current ||
       confirmation !== approvalReview.receipt.nextConfirmation
@@ -400,37 +526,40 @@ function EvidenceApprovalWorkflow({
       exportApproved &&
       (!hasCurrentExportApprovalProof() || approvalReview.securityEpoch !== getAdminSecurityEpoch())
     ) return;
+    approvalInFlight.current = true;
+    onRecordingChange(true);
     setBusy("approval");
     setFeedback("");
-    if (exportApproved) invalidateApprovalReview();
+    onApprovalOutcome("");
+    // A lost response can follow a successful save. Retire this confirmation at send time.
+    invalidateApprovalReview();
     try {
-      await approveLegalEvidenceRequest(request._id, {
-        ...approvalReview.proposal,
-        reviewToken: approvalReview.receipt.reviewToken,
-        confirmation
-      });
-      invalidateApprovalReview();
-      setFeedback(
-        exportApproved
-          ? "Evidence request and scoped JSON export approved. File preparation and external delivery are separate steps."
-          : "Evidence request approved. No data was disclosed or transmitted."
-      );
-      if (exportApproved) {
-        try {
-          await onUpdated();
-        } catch {
-          setFeedback("Scoped JSON export approved. Refresh the request list to see its saved approval.");
-        }
-      } else {
-        await onUpdated();
+      try {
+        await approveLegalEvidenceRequest(request._id, {
+          ...approvalReview.proposal,
+          reviewToken: approvalReview.receipt.reviewToken,
+          confirmation
+        });
+        onApprovalOutcome(
+          exportApproved
+            ? "Evidence request and scoped JSON export approved. File preparation and external delivery are separate steps."
+            : "Evidence request approved. No data was disclosed or transmitted."
+        );
+      } catch {
+        onApprovalOutcome(
+          exportApproved
+            ? "Export approval could not be confirmed. Check the saved request before trying again."
+            : "Approval could not be confirmed. Check the saved request before trying again."
+        );
       }
-    } catch {
-      setFeedback(
-        exportApproved
-          ? "Export approval could not be confirmed. Check the saved request before trying again."
-          : "Legal approval failed closed. No data was disclosed."
-      );
+      try {
+        await onUpdated();
+      } catch {
+        setFeedback("Could not refresh the request list. Reopen the review before continuing.");
+      }
     } finally {
+      approvalInFlight.current = false;
+      onRecordingChange(false);
       setBusy("");
     }
   }
