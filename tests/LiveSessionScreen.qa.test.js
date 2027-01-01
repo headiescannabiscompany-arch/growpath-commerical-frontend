@@ -714,7 +714,9 @@ describe("LiveSessionScreen QA", () => {
       mockCreatePersonalTask.mockResolvedValueOnce({
         id: "T", remindAt: "2032-01-18T17:30:00.000Z"
       });
-      await fireEvent.press(view.getByText(/Remind me in my inbox/));
+      const option = { name: "Remind me in my inbox 1 hour before" };
+      await fireEvent.press(view.getByRole("checkbox", { ...option, checked: false }));
+      expect(view.getByRole("checkbox", { ...option, checked: true })).toBeTruthy();
       await fireEvent.press(view.getByText("Add to My Tasks"));
       expect(await view.findByText("Task and reminder time saved.")).toBeTruthy();
       expect(mockCreatePersonalTask).toHaveBeenCalledTimes(1);

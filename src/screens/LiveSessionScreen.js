@@ -1547,7 +1547,9 @@ function LiveDetail({ sessionId, auth }) {
               {alertTime > Date.now() || includeAlert ? (
                 <Pressable
                   accessibilityRole="checkbox"
+                  accessibilityLabel="Remind me in my inbox 1 hour before"
                   accessibilityState={{ checked: includeAlert, disabled: savingReminder }}
+                  aria-checked={includeAlert}
                   disabled={savingReminder}
                   style={styles.secondaryBtn}
                   onPress={() => setIncludeAlert((prior) => !prior)}
