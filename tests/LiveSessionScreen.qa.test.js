@@ -685,7 +685,9 @@ describe("LiveSessionScreen QA", () => {
       scheduledStart: "2027-01-19T19:15", timezone: "Asia/Kathmandu"
     });
     const view = renderWithNav({ sessionId: "live-1" });
-    expect(await view.findByText("Starts 2027-01-19 19:15 (Asia/Kathmandu)")).toBeTruthy();
+    // Wait for the initial session render, including cold time-zone data on Windows.
+    await view.findByText("Scheduled demo", {}, { timeout: 10000 });
+    expect(view.getByText("Starts 2027-01-19 19:15 (Asia/Kathmandu)")).toBeTruthy();
   });
 
   describe("attendance task scheduling", () => {
