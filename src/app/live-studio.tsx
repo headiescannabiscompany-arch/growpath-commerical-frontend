@@ -9,6 +9,8 @@ import {
   TextInput,
   View
 } from "react-native";
+import { apiRequest } from "@/api/apiRequest";
+import apiRoutes from "@/api/routes.js";
 import { useLocalSearchParams, useRouter } from "expo-router";
 
 import {
@@ -39,7 +41,8 @@ import {
   isUnpublishedLive,
   isUnpublishedLiveDraft,
   livePublishIntent,
-  liveSessionId
+  liveSessionId,
+  liveWallTimeZone
 } from "@/features/lives/liveLifecycle";
 import { useAppTheme, type ThemePalette } from "@/theme/appTheme";
 import { radius } from "@/theme/theme";
@@ -122,6 +125,12 @@ export default function LiveStudioRoute() {
   const [hostedChannels, setHostedChannels] = useState<HostedChannel[]>([]);
   const [hostedChannelId, setHostedChannelId] = useState("");
   const hostedChannelSelectionTouched = useRef(false);
+  const sessionListScope = useMemo(() => ({ owner: hostedOwnerId, token: auth.token }),
+    [hostedOwnerId, auth.token]);
+  const latestScope = useRef(sessionListScope);
+  latestScope.current = sessionListScope;
+  const sessionsRead = useRef(0);
+  const [loadedScope, setLoadedScope] = useState<typeof sessionListScope | null>(null);
   const [mySessions, setMySessions] = useState<any[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState("");
@@ -129,6 +138,10 @@ export default function LiveStudioRoute() {
   const [deletingSessionId, setDeletingSessionId] = useState("");
   const [publishingSessionId, setPublishingSessionId] = useState("");
   const [editingSession, setEditingSession] = useState<any>(null);
+  const editingWallZone =
+    editSessionId && liveSessionId(editingSession) === editSessionId
+      ? liveWallTimeZone(editingSession)
+      : "";
   const [editingLoading, setEditingLoading] = useState(false);
   const [notice, setNotice] = useState("");
   const [hostedChannelLabel, setHostedChannelLabel] = useState("My OBS channel");
@@ -138,20 +151,25 @@ export default function LiveStudioRoute() {
   const [savedSessionId, setSavedSessionId] = useState("");
 
   const refreshSessions = useCallback(async () => {
-    if (!auth.isAuthed) return;
+    if (!auth.isAuthed || latestScope.current !== sessionListScope) return;
+    const read = ++sessionsRead.current;
+    const current = () => latestScope.current === sessionListScope && sessionsRead.current === read;
     setSessionsLoading(true);
     setSessionsError("");
     try {
       const sessions = await listLives({ mine: true });
+      if (!current()) return;
       setMySessions(Array.isArray(sessions) ? sessions : []);
+      setLoadedScope(sessionListScope);
     } catch (cause: any) {
+      if (!current()) return;
       setSessionsError(
         String(cause?.message || cause || "Unable to load your live sessions.")
       );
     } finally {
-      setSessionsLoading(false);
+      if (current()) setSessionsLoading(false);
     }
-  }, [auth.isAuthed]);
+  }, [auth.isAuthed, sessionListScope]);
 
   useEffect(() => {
     if (!auth.isAuthed) return;
@@ -177,8 +195,11 @@ export default function LiveStudioRoute() {
   }, [auth.isAuthed]);
 
   useEffect(() => {
+    setMySessions([]);
+    setLoadedScope(null);
     if (!auth.isAuthed) return;
     void refreshSessions();
+    return () => { sessionsRead.current += 1; };
   }, [auth.isAuthed, refreshSessions]);
 
   useEffect(() => {
@@ -380,6 +401,16 @@ export default function LiveStudioRoute() {
   }
 
   async function save() {
+    if (editSessionId && (editingLoading || liveSessionId(editingSession) !== editSessionId)) {
+      setError("Reload this session before saving changes.");
+      return;
+    }
+    if (editingWallZone && startsAt && !liveWallTimeZone({
+      scheduledStart: startsAt, timezone: editingWallZone
+    })) {
+      setError("Choose both a date and a time in the session's time zone.");
+      return;
+    }
     if (hostedSaveBlocked) {
       setError(
         hostedReadReady
@@ -444,8 +475,11 @@ export default function LiveStudioRoute() {
             ? externalPlatformLabel.trim()
             : "",
         sourceVideoId: sessionType === "premiere" ? sourceVideoId : null,
-        startsAt: startsAt || null,
-        scheduledStart: startsAt,
+        ...(editingWallZone
+          ? startsAt === editingSession.scheduledStart
+            ? {}
+            : { startsAt: null, scheduledStart: startsAt, timezone: editingWallZone }
+          : { startsAt: startsAt || null, scheduledStart: startsAt }),
         reminderPreference: reminder,
         status: "draft",
         isPublished: false,
@@ -578,7 +612,7 @@ export default function LiveStudioRoute() {
         {!sessionsLoading && !sessionsError && mySessions.length === 0 ? (
           <Text style={styles.muted}>You have not created a live or premiere yet.</Text>
         ) : null}
-        {mySessions.map((session) => {
+        {loadedScope === sessionListScope && mySessions.map((session) => {
           const sessionId = liveSessionId(session);
           const isUnpublished = isUnpublishedLive(session);
           const mayDelete = isUnpublishedLiveDraft(session);
@@ -679,6 +713,12 @@ export default function LiveStudioRoute() {
                   )
                 ) : null}
               </View>
+              <ExternalReplayLink
+                session={session}
+                owner={hostedOwnerId}
+                token={auth.token || ""}
+                styles={styles}
+              />
             </View>
           );
         })}
@@ -1004,7 +1044,8 @@ export default function LiveStudioRoute() {
           onReminderChange={setReminder}
           recurrence=""
           reminder={reminder}
-          timezone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+          timezone={editingWallZone || Intl.DateTimeFormat().resolvedOptions().timeZone}
+          calendarTimeZoneLabel={editingWallZone || undefined}
         />
 
         <View style={styles.settingRow}>
@@ -1219,6 +1260,158 @@ export default function LiveStudioRoute() {
         </Text>
       </Pressable>
     </ScrollView>
+  );
+}
+
+type ReplaySession = {
+  _id?: string;
+  id?: string;
+  owner?: { id?: string };
+  title?: string;
+  status?: string;
+  sessionType?: string;
+  isPublished?: boolean;
+  broadcastMode?: string;
+  replayUrl?: string | null;
+};
+
+function externalShow(row: ReplaySession | null, id: string, owner: string) {
+  return Boolean(row && /^[a-f0-9]{24}$/i.test(id) && owner && (row._id || row.id) === id &&
+    (!row.id || row.id === id) && row.owner?.id === owner && row.isPublished === true &&
+    row.sessionType === "live" && row.broadcastMode === "external");
+}
+
+function publicReplayUrl(value: string) {
+  if (value.length > 2000 || !/^https:\/\/[^/?#@\\\s]+(?:[/?#]|$)/i.test(value) ||
+      /[\s\\\x00-\x1f\x7f]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function ExternalReplayLink({ session, owner, token, styles }: {
+  session: ReplaySession;
+  owner: string;
+  token: string;
+  styles: ReturnType<typeof createLiveStudioStyles>;
+}) {
+  const id = liveSessionId(session);
+  const [value, setValue] = useState("");
+  const [phase, setPhase] = useState<"closed" | "edit" | "saving" | "checking" | "unknown" | "saved" | "conflict">("closed");
+  const [message, setMessage] = useState("");
+  const flight = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    flight.current?.abort();
+    flight.current = null;
+  }, [id, owner, token]);
+
+  if (!token || !externalShow(session, id, owner) ||
+      session.status !== "ended" || session.replayUrl) return null;
+  const label = session.title || "untitled session";
+  const busy = phase === "saving" || phase === "checking";
+  const locked = busy || phase === "unknown";
+
+  async function submit(checkOnly: boolean) {
+    if (flight.current || (checkOnly ? phase !== "unknown" : phase !== "edit")) return;
+    const url = value.trim();
+    if (!publicReplayUrl(url)) {
+      setMessage("Enter a public HTTPS link without sign-in details, up to 2,000 characters.");
+      return;
+    }
+    const controller = new AbortController();
+    flight.current = controller;
+    const current = () => flight.current === controller && !controller.signal.aborted;
+    const path = apiRoutes.LIVES.DETAIL(id);
+    const options = {
+      signal: controller.signal, retries: 0, expectedStatus: 200, cache: "no-store" as const,
+      headers: { Authorization: token.startsWith("Bearer ") ? token : "Bearer " + token }
+    };
+    const matches = (row: ReplaySession) => externalShow(row, id, owner) &&
+      row.status === "replay_available" && row.replayUrl === url;
+    setMessage("");
+    try {
+      if (!checkOnly) {
+        setPhase("saving");
+        const receipt = await apiRequest<ReplaySession>(path + "/replay-link", {
+          ...options, method: "PUT", body: { replayUrl: url }
+        }).catch(() => null);
+        if (!current()) return;
+        if (receipt && matches(receipt)) {
+          setPhase("saved");
+          return;
+        }
+      }
+      setPhase("checking");
+      const fresh = await apiRequest<ReplaySession>(path, options);
+      if (!current()) return;
+      if (matches(fresh)) {
+        setPhase("saved");
+      } else if (externalShow(fresh, id, owner) && fresh.status === "ended" &&
+          (fresh.replayUrl === "" || fresh.replayUrl === null)) {
+        setMessage("No replay link was saved. Check the link and publish again.");
+        setPhase("edit");
+      } else if (externalShow(fresh, id, owner) && fresh.replayUrl && fresh.replayUrl !== url) {
+        setPhase("conflict");
+      } else {
+        setPhase("unknown");
+      }
+    } catch {
+      if (current()) setPhase("unknown");
+    } finally {
+      if (current()) flight.current = null;
+    }
+  }
+
+  if (phase === "saved" || phase === "conflict") {
+    return <Text accessibilityLiveRegion="polite" style={styles.noticeText}>
+      {phase === "saved" ? "Replay published. Open Preview to watch it." :
+        "A different replay was saved. Open Preview to check it."}
+    </Text>;
+  }
+  if (phase === "closed") {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={"Add replay link for " + label}
+        style={styles.secondaryButton} onPress={() => setPhase("edit")}>
+        <Text style={styles.secondaryButtonText}>Add replay link</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={styles.label}>Replay link</Text>
+      <Text style={styles.muted}>
+        This link will be visible to the session audience. Viewers who signed up may receive an inbox alert.
+        Use a public link you have permission to share.
+      </Text>
+      <TextInput style={styles.input} accessibilityLabel={"Replay link for " + label}
+        value={value} autoCapitalize="none" autoCorrect={false} keyboardType="url"
+        editable={!locked} placeholder="https://" onChangeText={text => {
+          setValue(text);
+          setMessage("");
+        }} />
+      {message || phase === "unknown" ? (
+        <Text style={styles.error} accessibilityLiveRegion="polite">
+          {message || "Couldn’t confirm the replay. Check the saved link before trying again."}
+        </Text>
+      ) : null}
+      <View style={styles.row}>
+        <Pressable accessibilityRole="button" disabled={busy}
+          style={[styles.primaryButton, busy && styles.disabled]}
+          onPress={() => void submit(phase === "unknown")}>
+          <Text style={styles.primaryButtonText}>{phase === "unknown" ? "Check saved link" :
+            phase === "saving" ? "Publishing…" : phase === "checking" ? "Checking…" : "Publish replay"}</Text>
+        </Pressable>
+        {!locked ? (
+          <Pressable accessibilityRole="button" style={styles.secondaryButton}
+            onPress={() => { setPhase("closed"); setMessage(""); setValue(""); }}>
+            <Text style={styles.secondaryButtonText}>Cancel</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
   );
 }
 

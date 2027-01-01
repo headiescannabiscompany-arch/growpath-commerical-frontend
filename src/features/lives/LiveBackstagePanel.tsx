@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useAppTheme } from "@/theme/appTheme";
+import { GuestDeviceStepError, GuestDeviceStartNotSentError, GuestJoinNotSentError, HostActionNotSentError, OpenQueueNotSentError } from "./liveBackstageDeviceController";
 
 // R11 local preparation. No app route, network transport or device acquisition.
 // An authenticated adapter must supply server views and enforce media isolation.
@@ -13,6 +14,8 @@ export type BackstageGuest = {
   connection: "unconfirmed" | "off" | "private_preview" | "on_air";
   producerPreviewConsent?: boolean;
   previewOperator?: "producer";
+  canAdmit?: boolean;
+  canReturnBackstage?: boolean;
   talkbackListening?: boolean;
   hostSpeaking?: boolean;
 };
@@ -42,13 +45,37 @@ export type BackstageCommand = {
   consentVersion?: string;
 };
 
-function connectionLabel(guest: BackstageGuest) {
-  if (guest.connection === "unconfirmed") return "Connection not confirmed — do not assume you are off air";
-  if (guest.connection === "on_air") return "On air — viewers can receive your enabled camera and microphone";
+function connectionLabel(guest: BackstageGuest, role: BackstageView["role"], current = true) {
+  const own = role === "guest";
+  if (!current || guest.connection === "unconfirmed") return own
+    ? "Connection not confirmed — do not assume you are off air"
+    : "Connection not confirmed. This guest may still be on air.";
+  const media = own ? "your enabled camera and microphone" : "this guest’s enabled camera and microphone";
+  if (guest.connection === "on_air") return "On air — viewers can receive " + media;
   if (guest.connection === "private_preview") return guest.previewOperator === "producer"
-    ? "Private preview — only the assigned producer can receive your enabled camera and microphone"
-    : "Private preview — only the host can receive your enabled camera and microphone";
+    ? "Private preview — only the assigned producer can receive " + media
+    : "Private preview — only the host can receive " + media;
   return "Not connected to the host or audience";
+}
+
+function guestName(raw: string) {
+  const value = raw.trim();
+  if (value.length > 80 || /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value)) return "";
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(value) ? value : "";
+}
+
+// Number only the visible rows. These are presentation labels, never command targets.
+function labeledGuests(guests: BackstageGuest[]) {
+  const names = guests.map(guest => guestName(guest.displayName));
+  const keys = names.map(name => name.normalize("NFKC").toLowerCase().replace(/[\s\p{Cf}]+/gu, " "));
+  return guests.map((guest, index) => {
+    const name = names[index];
+    const duplicate = keys.indexOf(keys[index]) !== keys.lastIndexOf(keys[index]);
+    // A name may itself look like the fallback or a numbered duplicate.
+    const numbered = duplicate || /^guest \d+(?: ·|$)/u.test(keys[index]);
+    const displayName = !name ? `Guest ${index + 1}` : numbered ? `Guest ${index + 1} · ${name}` : name;
+    return { ...guest, displayName };
+  });
 }
 
 export function LiveBackstagePanel({
@@ -61,6 +88,7 @@ export function LiveBackstagePanel({
 }) {
   const { palette } = useAppTheme();
   const [name, setName] = useState("");
+  const displayName = guestName(name);
   const [previewConsent, setPreviewConsent] = useState(false);
   const [programConsent, setProgramConsent] = useState(false);
   const [producerConsent, setProducerConsent] = useState(false);
@@ -111,9 +139,35 @@ export function LiveBackstagePanel({
     setError("");
     try {
       await onCommand({ ...command, expectedRevision: view.revision });
-    } catch {
+    } catch (failure) {
       if (currentScope.current === scope && sequence === operation.current) {
+        if (failure instanceof OpenQueueNotSentError) {
+          setError("Open Queue stopped before it was sent. Check the guest connection and try again.");
+          return;
+        }
+        if (failure instanceof HostActionNotSentError) {
+          setError("The host action was not sent. Talkback is off on this device. Check the guest connection and try again.");
+          return;
+        }
+        if (failure instanceof GuestDeviceStartNotSentError) {
+          setError("The guest connection expired before the device could start. Refresh the connection and try again.");
+          return;
+        }
+        if (failure instanceof GuestJoinNotSentError) {
+          setError("The guest connection expired before your request was sent. Refresh the connection and try again.");
+          return;
+        }
         setUncertainRevision(view.revision);
+        if (failure instanceof GuestDeviceStepError) {
+          const step = failure.step === "device" ? "Device access" :
+            failure.step === "access" ? "The guest access check before registration" : "The device command";
+          setError(step + " was not confirmed. Your local devices are stopped. Reload this guest session before trying again.");
+          return;
+        }
+        if (command.action === "join") {
+          setError("Your request to join was not confirmed. Check this guest session before trying again.");
+          return;
+        }
         setError("The action was not confirmed. Reload the guest studio before trying again. Your media state may still be changing; close your camera or microphone in your device controls if needed.");
       }
     } finally {
@@ -123,6 +177,13 @@ export function LiveBackstagePanel({
       }
     }
   };
+  const stageFull = view.guests.filter((guest) => guest.position === "stage").length >= view.stageLimit - 1;
+  // A preview already occupies a waiting spot. A staged guest needs a new one.
+  // The producer cannot infer room from a roster filtered by guest consent.
+  const waitingFull = view.role === "host" &&
+    view.guests.filter((guest) => guest.position === "waiting" || guest.position === "preview").length >= view.waitingLimit;
+  const returnBlocked = (guest: BackstageGuest) => guest.position === "stage" &&
+    (view.role === "producer" ? guest.canReturnBackstage !== true : waitingFull);
   const disabled = busy || !connectionReady || view.closed || uncertainRevision !== null;
   const button = (label: string, command: Omit<BackstageCommand, "expectedRevision">, blocked = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label}
@@ -147,12 +208,18 @@ export function LiveBackstagePanel({
       </View>
     </View>}
     {view.role === "host" || view.role === "producer" ? <>
+      {!disabled && <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>
+        {view.queueOpen ? "Guest queue open." : "Guest queue closed to new requests. Existing guests and producer access can continue."}
+      </Text>}
       <Text style={{ color: palette.text }}>Up to {view.stageLimit} on stage, including {view.role === "host" ? "you" : "the host"}. Up to {view.waitingLimit} waiting backstage.</Text>
       {view.role === "producer" && <>
         <Text style={{ color: palette.text }}>Producer controls — only guests who opted into producer screening appear here. Preview stays private; do not capture this screen or its audio in OBS or XSplit. Use headphones.</Text>
         <Text style={{ color: palette.text }}>No billing, broadcast-key, public program output or chat-moderation access is granted. The host alone controls the queue and emergency Host only.</Text>
         {button("Leave producer role", { action: "leave_producer" })}
       </>}
+      {view.role === "host" && <Text style={{ color: palette.text }}>
+        Closing the queue stops new requests. Disconnecting all guests also closes the queue and clears any producer invitation or role.
+      </Text>}
       {view.role === "host" && <View style={styles.actions}>
         {button(view.queueOpen ? "Close guest queue" : "Open guest queue", { action: view.queueOpen ? "close_queue" : "open_queue" })}
         {button("Host only — disconnect all guests", { action: "host_only" })}
@@ -168,19 +235,27 @@ export function LiveBackstagePanel({
           onValueChange={value => { setBroadcastMuted(value); if (!value && view.hostTalkback) void send({ action: "talkback", enabled: false }); }}
           disabled={disabled} /><Text style={[styles.consentText, { color: palette.text }]}>I have muted my broadcast microphone and checked that private audio is excluded from the broadcast.</Text></View>
         {view.hostTalkback && <>
-          <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{view.hostTalkback.confirmed ? "Private host route confirmed; check your local microphone status below." : "Private host route is not confirmed."}</Text>
+          <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{!disabled && view.hostTalkback.confirmed ? "Private host route confirmed; check your local microphone status below." : "Private host route is not confirmed."}</Text>
           {button("Stop private talkback", { action: "talkback", enabled: false })}
         </>}
       </View>}
+      {connectionReady && !view.closed && view.guests.some(returnBlocked) && (
+        <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>
+          {waitingFull || view.guests.some((guest) => guest.position === "stage" && guest.canReturnBackstage === false)
+            ? "Backstage is full. Wait for a spot before returning someone from the stage."
+            : "Waiting for room availability before returning anyone from the stage."}
+        </Text>
+      )}
       {view.guests.length === 0 && <Text style={{ color: palette.text }}>{view.role === "producer" ? "No guest requests with producer permission yet." : "No guest requests yet."}</Text>}
-      {view.guests.map((guest) => <View key={guest.userId} style={styles.guest}>
-        <Text style={[styles.heading, { color: palette.text }]}>{guest.displayName}</Text>
+      {labeledGuests(view.guests).map((guest) => <View key={guest.userId} style={styles.guest}>
+        <Text accessibilityRole="header" style={[styles.heading, { color: palette.text }]}>{guest.displayName}</Text>
         <Text style={{ color: palette.text }}>Requested position: {guest.position}</Text>
-        <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{connectionLabel(guest)}</Text>
+        <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{connectionLabel(guest, view.role, !disabled)}</Text>
         {["waiting", "preview", "stage"].includes(guest.position) && <View style={styles.actions}>
           {guest.position === "waiting" && button(`Preview ${guest.displayName}`, { action: "preview", targetId: guest.userId })}
-          {guest.position === "preview" && button(`Bring ${guest.displayName} on stage`, { action: "admit", targetId: guest.userId }, view.guests.filter((g) => g.position === "stage").length >= view.stageLimit - 1)}
-          {guest.position !== "waiting" && button(`Return ${guest.displayName} backstage`, { action: "backstage", targetId: guest.userId })}
+          {guest.position === "preview" && button(`Bring ${guest.displayName} on stage`, { action: "admit", targetId: guest.userId },
+            stageFull || (view.role === "producer" && (guest.previewOperator !== "producer" || guest.canAdmit !== true)))}
+          {guest.position !== "waiting" && button(`Return ${guest.displayName} backstage`, { action: "backstage", targetId: guest.userId }, returnBlocked(guest))}
           {button(`Mute ${guest.displayName}`, { action: "mute", targetId: guest.userId })}
           {button(`Remove ${guest.displayName} for this session`, { action: "remove", targetId: guest.userId })}
           {view.role === "host" && guest.position === "waiting" && !view.producer && button(`Invite ${guest.displayName} as producer`, { action: "invite_producer", targetId: guest.userId })}
@@ -192,7 +267,8 @@ export function LiveBackstagePanel({
           <Text style={{ color: palette.text }}>Waiting for this guest to allow private host listening.</Text>}
       </View>)}
     </> : joined && own ? <>
-      <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{connectionLabel(own)}</Text>
+      <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>Joining as {guestName(own.displayName) || "Guest"}</Text>
+      <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{connectionLabel(own, view.role)}</Text>
       <Text style={{ color: palette.text }}>Waiting is not on air. The host{own.producerPreviewConsent ? " or the assigned producer" : ""} must preview and admit you. On-air content may be recorded in the replay.</Text>
       <View style={styles.actions}>
         {button(own.microphone ? "Turn my microphone off" : "Turn my microphone on", { action: "microphone", enabled: !own.microphone })}
@@ -208,13 +284,18 @@ export function LiveBackstagePanel({
     </> : own?.position === "removed" ? <Text style={{ color: palette.text }}>The host removed you from this guest session. Rejoining is unavailable.</Text> : <>
       {!view.queueOpen && <Text style={{ color: palette.text }}>The host is not accepting guest requests.</Text>}
       <Text style={{ color: palette.text }}>Joining is optional. Watching does not share your camera or microphone.</Text>
+      <Text style={{ color: palette.text }}>Guest display name</Text>
+      <Text style={{ color: palette.text }}>The host sees this name. The producer can also see it if you allow screening.</Text>
+      {!!name && !displayName && <Text accessibilityRole="alert" style={{ color: palette.text }}>
+        Choose a visible name of up to 80 characters without control characters.
+      </Text>}
       <TextInput accessibilityLabel="Guest display name" placeholder="Your display name" maxLength={80}
         value={name} onChangeText={setName} editable={!disabled} style={[styles.input, { color: palette.text, borderColor: palette.border }]} />
       <View style={styles.consent}><Switch accessibilityLabel="Allow private host preview" value={previewConsent} onValueChange={setPreviewConsent} disabled={disabled} /><Text style={[styles.consentText, { color: palette.text }]}>I allow the host to preview media I choose to enable. Backstage media must stay out of the audience stream and replay.</Text></View>
       <View style={styles.consent}><Switch accessibilityLabel="Allow admission and on-air recording" value={programConsent} onValueChange={setProgramConsent} disabled={disabled} /><Text style={[styles.consentText, { color: palette.text }]}>The host may bring me on air. My enabled media will then be visible or audible to viewers and may be recorded in the replay.</Text></View>
       <View style={styles.consent}><Switch accessibilityLabel="Allow optional producer screening" value={producerConsent} onValueChange={setProducerConsent} disabled={disabled} /><Text style={[styles.consentText, { color: palette.text }]}>Optional: I also allow the host's assigned producer to see my guest request, privately preview my enabled media, and admit, mute or remove me. Leave this off for host-only screening. It grants no access to my account or other records.</Text></View>
-      {button("Request to join", { action: "join", displayName: name.trim(), previewConsent, programConsent,
-        ...(producerConsent ? { producerPreviewConsent: true } : {}), consentVersion: "backstage-preview-and-program-v1" }, !view.queueOpen || !name.trim() || !previewConsent || !programConsent)}
+      {button("Request to join", { action: "join", displayName, previewConsent, programConsent,
+        ...(producerConsent ? { producerPreviewConsent: true } : {}), consentVersion: "backstage-preview-and-program-v1" }, !view.queueOpen || !displayName || !previewConsent || !programConsent)}
     </>}
   </View>;
 }

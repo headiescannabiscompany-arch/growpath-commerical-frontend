@@ -1,13 +1,13 @@
 import { createBackstagePeerEndpoint } from "./liveBackstagePeerEndpoint";
 import { createBackstageSignalingClient } from "./liveBackstageSignalingClient";
-import type { DeviceTrack } from "./liveBackstageDeviceController";
+import type { BackstageActivationGuard, DeviceTrack } from "./liveBackstageDeviceController";
 
 type Kind = "audio" | "video";
 type Handle = { peerId: string; liveId: string; kind: Kind; connected: boolean };
 type SignalTransport = Parameters<typeof createBackstageSignalingClient>[0]["transport"];
 export type PublisherTransport = SignalTransport & {
-  prepareSource(body: { endpointId: string; kind: Kind; requestId: string }): Promise<Handle>;
-  activateSource(body: { endpointId: string; peerId: string }): Promise<Handle>;
+  prepareSource(body: { endpointId: string; kind: Kind; requestId: string }, beforeSend?: () => void): Promise<Handle>;
+  activateSource(body: { endpointId: string; peerId: string }, beforeSend?: () => void): Promise<Handle>;
   closeSource(body: { endpointId: string; peerId: string }): Promise<{ peerId: string; closed: boolean }>;
 };
 type PublisherConnection = {
@@ -16,7 +16,12 @@ type PublisherConnection = {
   endpointId?: string;
   registration?: Promise<void>;
 };
+// A stop describes the first interrupted step, never a provider diagnosis.
+export type PublisherStep = "setup" | "registration" | "reservation" | "access" |
+  "activation" | "confirmation" | "connected" | "roomRead" | "readDuringRegistration" |
+  "expired" | "cancelled";
 type Entry = {
+  step: PublisherStep;
   kind: Kind; track: DeviceTrack; connection?: PublisherConnection; peerId?: string;
   gatheringPeer?: RTCPeerConnection;
   ready: boolean; closing: boolean; serverStopExpected?: boolean; closePromise?: Promise<void>; cancel(): void;
@@ -28,7 +33,7 @@ const unavailable = () => new Error("Guest media was not confirmed. Local device
 export function createBackstagePublisher({ liveId, transport, createPeerConnection, newRequestId,
   now = () => performance.now(), changed = () => undefined }: {
   liveId: string; transport: PublisherTransport; createPeerConnection: () => RTCPeerConnection;
-  newRequestId: () => string; now?: () => number; changed?: (state: "idle" | "stopped") => void;
+  newRequestId: () => string; now?: () => number; changed?: (state: "idle" | "stopped", step?: PublisherStep) => void;
 }) {
   const entries = new Map<Kind, Entry>(), listeners = new Set<() => void>(), requestIds = new Set<string>();
   let stopped = false;
@@ -57,8 +62,8 @@ export function createBackstagePublisher({ liveId, transport, createPeerConnecti
         listeners.forEach(listener => listener());
       } });
     const signaling = createBackstageSignalingClient({ liveId, purpose: "publisher", endpoint, now,
-      transport: { ...transport, register: async purpose => {
-        const result = await transport.register(purpose);
+      transport: { ...transport, register: async (purpose, beforeSend) => {
+        const result = await transport.register(purpose, beforeSend);
         current.endpointId = result?.endpointId;
         return result;
       } }, changed: state => {
@@ -95,26 +100,31 @@ export function createBackstagePublisher({ liveId, transport, createPeerConnecti
     }
     return entry.closePromise;
   }
-  function fail() {
+  function fail(interruption?: "roomRead" | "expired" | "cancelled") {
     if (stopped) return;
     stopped = true;
+    // Capture before aborting. A late reply, device stop or invalidation must
+    // not replace the first event. A room read can finish before registration.
+    const currentStep = [...entries.values()].find(entry => !entry.ready && !entry.closing)?.step;
+    const step = interruption === "roomRead" && currentStep === "registration"
+      ? "readDuringRegistration" : interruption ?? currentStep ?? "connected";
     // Mark every entry before peer disposal can report its closure recursively.
     entries.forEach(entry => { entry.closing = true; entry.cancel(); stopTrack(entry.track); });
     connection?.signaling.stop();
     entries.forEach(entry => { void close(entry).catch(() => undefined); });
     listeners.forEach(listener => listener());
-    changed("stopped");
+    changed("stopped", step);
   }
   function exact(value: Handle, kind: Kind, peerId?: string) {
     return value?.liveId === liveId && value.kind === kind && typeof value.connected === "boolean" &&
       typeof value.peerId === "string" && /^[a-f0-9]{64}$/.test(value.peerId) && (!peerId || value.peerId === peerId);
   }
-  async function openSource(kind: Kind, track: DeviceTrack, beforeActivate?: () => Promise<void>) {
+  async function openSource(kind: Kind, track: DeviceTrack, beforeActivate?: () => Promise<void>, activation?: BackstageActivationGuard) {
     if (stopped || !["audio", "video"].includes(kind) || track.kind !== kind || track.enabled ||
         track.readyState !== "live" || entries.has(kind)) throw unavailable();
     let reject!: (error: Error) => void;
     const cancelled = new Promise<never>((_, no) => { reject = no; });
-    const entry: Entry = { kind, track, ready: false, closing: false, cancel: () => reject(unavailable()) };
+    const entry: Entry = { kind, track, step: "setup", ready: false, closing: false, cancel: () => reject(unavailable()) };
     entries.set(kind, entry);
     const phaseTimeoutMs = 5000;
     let deadline = now() + phaseTimeoutMs;
@@ -131,21 +141,33 @@ export function createBackstagePublisher({ liveId, transport, createPeerConnecti
       if (stopped || entry.closing || entries.get(kind) !== entry || now() >= deadline ||
           track.enabled || track.readyState !== "live") throw unavailable();
     };
+    // Peer construction can block the event loop past the room lease.
+    // Check again after session lookup, before sending each setup request.
+    const checkPreparation = () => {
+      if (activation && !activation.current()) {
+        fail("expired");
+        throw unavailable();
+      }
+      current();
+    };
     const work = async () => {
       const transportConnection = getConnection();
       entry.connection = transportConnection;
       // Gather local candidates while the private endpoint and source register.
       // The disabled track is attached only after the server asks for its offer.
       entry.gatheringPeer = createPeerConnection();
-      transportConnection.registration ??= transportConnection.signaling.start();
-      await transportConnection.registration; current();
+      checkPreparation();
+      entry.step = "registration";
+      transportConnection.registration ??= transportConnection.signaling.start(checkPreparation);
+      await transportConnection.registration; checkPreparation();
       const { endpoint, endpointId } = transportConnection;
       if (!endpointId) throw unavailable();
       const requestId = newRequestId();
       if (!/^[A-Za-z0-9_-]{16,128}$/.test(requestId) || requestIds.has(requestId) || requestIds.size >= 64) throw unavailable();
       requestIds.add(requestId);
       startNextPhase();
-      const prepared = await transport.prepareSource({ endpointId, kind, requestId });
+      entry.step = "reservation";
+      const prepared = await transport.prepareSource({ endpointId, kind, requestId }, checkPreparation);
       if (!exact(prepared, kind)) throw unavailable();
       entry.peerId = prepared.peerId;
       if (entry.closing || stopped) { void close(entry).catch(() => undefined); throw unavailable(); }
@@ -157,13 +179,23 @@ export function createBackstagePublisher({ liveId, transport, createPeerConnecti
       // current room lease after reservation, while that lane is still free.
       if (beforeActivate) {
         startNextPhase();
+        entry.step = "access";
         await beforeActivate();
         current();
       }
       startNextPhase();
-      const activated = await transport.activateSource({ endpointId, peerId: prepared.peerId });
+      entry.step = "activation";
+      activation?.started(deadline);
+      const activated = await transport.activateSource({ endpointId, peerId: prepared.peerId }, checkPreparation);
       current();
       if (!exact(activated, kind, prepared.peerId) || !activated.connected || !endpoint.sourceReady(prepared.peerId, kind)) throw unavailable();
+      if (activation) {
+        entry.step = "confirmation";
+        await activation.confirm();
+        current();
+        if (!endpoint.sourceReady(prepared.peerId, kind)) throw unavailable();
+      }
+      entry.step = "connected";
       entry.ready = true;
       return {
         close: () => close(entry),
@@ -176,7 +208,9 @@ export function createBackstagePublisher({ liveId, transport, createPeerConnecti
   }
   return {
     openSource,
-    stopPendingSources() { if ([...entries.values()].some(entry => !entry.ready && !entry.closing)) fail(); },
+    stopPendingSources(reason: "roomRead" | "expired" | "cancelled" = "cancelled") {
+      if ([...entries.values()].some(entry => !entry.ready && !entry.closing)) fail(reason);
+    },
     async waitForSourceClosures() {
       if (stopped) throw unavailable();
       // Each retirement has its own five-second deadline and exact receipt.

@@ -129,6 +129,70 @@ describe("LiveSessionsListScreen", () => {
     expect(screen.getAllByText("Living Soil Q&A")).toHaveLength(1);
   });
 
+  it("refreshes a filtered directory once and removes a withdrawn replay", async () => {
+    let resolveRefresh!: (value: any) => void;
+    mockApiRequest
+      .mockResolvedValueOnce([])
+      .mockReturnValueOnce(new Promise((resolve) => { resolveRefresh = resolve; }))
+      .mockResolvedValueOnce([]);
+    const view = render(<LiveSessionsListScreen />);
+    const refresh = await view.findByRole("button", { name: "Refresh Lives" });
+    fireEvent.changeText(view.getByLabelText("Search live opportunities"), "soil");
+    fireEvent.press(view.getByText("Replays"));
+    act(() => {
+      fireEvent.press(refresh);
+      fireEvent.press(refresh);
+    });
+    expect(mockApiRequest).toHaveBeenCalledTimes(2);
+    expect(mockApiRequest.mock.calls[1][1]).toMatchObject({ cache: "no-store" });
+    await act(async () => resolveRefresh([
+      ...publicLives,
+      { ...publicLives[0], _id: "other", title: "Water check" },
+      { ...publicLives[0], _id: "next", title: "Soil next", status: "scheduled", replayUrl: "" }
+    ]));
+    expect(view.getByLabelText("Search live opportunities").props.value).toBe("soil");
+    expect(view.getByText("Living Soil Q&A")).toBeTruthy();
+    expect(view.queryByText("Water check")).toBeNull();
+    expect(view.queryByText("Soil next")).toBeNull();
+    fireEvent.press(view.getByText("Open session"));
+    expect(mockPush).toHaveBeenCalledWith("/live-session?sessionId=live-1");
+    fireEvent.press(view.getByText("Refresh Lives"));
+    await view.findByText("No live opportunities matched");
+    expect(view.queryByText("Open session")).toBeNull();
+    expect(mockApiRequest).toHaveBeenCalledTimes(3);
+  });
+
+  it("hides stale links on refresh failure and recovers without duplicate cards", async () => {
+    const row = { ...publicLives[0], status: "replay_available", startsAt: "2099-01-01T12:00:00Z" };
+    mockApiRequest.mockResolvedValueOnce(publicLives)
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce([row]);
+    const view = render(<LiveSessionsListScreen />);
+    fireEvent.press(await view.findByText("Refresh Lives"));
+    const retry = await view.findByText("Retry Lives");
+    expect(view.queryByText("Open session")).toBeNull();
+    fireEvent.press(retry);
+    await view.findByText("Refresh Lives");
+    expect(view.getAllByText("Living Soil Q&A")).toHaveLength(1);
+    fireEvent.press(view.getByRole("button", { name: "Upcoming" }));
+    expect(view.queryByText("Living Soil Q&A")).toBeNull();
+  });
+
+  it("ignores the previous viewer's late directory refresh", async () => {
+    let finish!: (value: any) => void;
+    mockApiRequest.mockResolvedValueOnce(publicLives)
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce([]);
+    const view = render(<LiveSessionsListScreen />);
+    fireEvent.press(await view.findByText("Refresh Lives"));
+    mockAuth = { ...mockAuth, user: { id: "viewer-2" }, token: "test-session-2" };
+    view.rerender(<LiveSessionsListScreen />);
+    await view.findByText("No live sessions are published yet");
+    await act(async () => finish(publicLives));
+    expect(view.queryByText("Open session")).toBeNull();
+    expect(mockApiRequest).toHaveBeenCalledTimes(3);
+  });
+
   it("uses the active palette for every shared browser surface", () => {
     const palette = {
       page: "#0E141B",
@@ -196,6 +260,15 @@ describe("LiveSessionsListScreen", () => {
       expect(await screen.findByText("Living Soil Q&A")).toBeTruthy();
     }
   );
+
+  it("shows the saved Commercial clock in the public Live directory", async () => {
+    mockApiRequest.mockResolvedValue([{
+      ...publicLives[0], status: "scheduled", startsAt: null,
+      scheduledStart: "2027-01-19T19:15", timezone: "Asia/Kathmandu", replayUrl: ""
+    }]);
+    const view = render(<LiveSessionsListScreen />);
+    expect(await view.findByText(/2027-01-19 19:15 \(Asia\/Kathmandu\)/)).toBeTruthy();
+  });
 
   it("lists public live and replay records and opens the shared player", async () => {
     const screen = render(<LiveSessionsListScreen />);

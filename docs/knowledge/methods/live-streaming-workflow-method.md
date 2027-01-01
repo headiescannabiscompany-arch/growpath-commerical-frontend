@@ -75,6 +75,25 @@ page, where they can watch when embedding is supported, open the authorized outs
 player when required, RSVP, join GrowPath chat, sign in or register, and return for the
 replay. The outside watch URL is playback context, not the primary invitation link.
 
+Show sharing controls only for a confirmed published session. Copy Link copies the
+canonical GrowPath session URL. A social destination can use the session preview.
+If copying or opening a destination fails, offer the selectable session URL and
+announce the failure. Never offer a playback URL in its place. Ignore late results
+after another action, a viewer change or a session change. Opening a share sheet
+does not confirm delivery.
+
+From RSVP or chat, sign-in can return to the published session that was loaded.
+Rebuild only /live-session?sessionId= followed by the 24 lowercase hexadecimal
+digits of that session. Drop unrelated parameters. Recheck access on return.
+A viewer still chooses whether to RSVP, send a message or open a replay.
+Do not save this destination as a shopper signup or checkout continuation.
+
+Private guest requests use a visible display name and separate screening consent.
+Show guests their accepted name while waiting. Distinguish duplicate or unreadable
+names using only the roster visible to the operator. Keep account IDs out of labels
+and use the original guest identifier for actions. A display name grants no media,
+profile or broadcast access.
+
 ## Two broadcast modes
 
 Live Studio offers two explicit paths. `Use an outside live URL` accepts Facebook,
@@ -192,6 +211,32 @@ provider's required send-chat authorization. Relay only the qualifying entry, no
 GrowPath chat. Preserve provider response, message ID, failure reason, and retry state;
 never claim an entry reached an outside picker until the provider confirms it. Hosts must
 see which entries are feed-ready, relayed, failed, or require identity connection.
+
+## Private Backstage guest requests
+
+Recheck the guest's room access after pending media cleanup and again after
+session lookup, immediately before sending Join. If access expired before
+dispatch, refresh the room and let the guest choose Join again. If a sent
+Join has no confirmed reply, keep its outcome unknown. Refresh and Reconnect
+only read room state. Neither action joins the queue or starts capture.
+
+Allow one media registration at a time. A failed or timed-out session lookup
+can release the local registration lock only when the request never reached
+the network client. Require a new explicit attempt. Once dispatched, a lost
+or invalid reply may hide an existing endpoint. Keep registration blocked
+until the endpoint is reconciled. A late lookup must never send a second request.
+
+## Private backstage controls
+
+When a host acts after room access expires, stop local talkback immediately,
+even if the browser has delayed the expiry timer. Show guest media routes as
+unconfirmed until a fresh room read. Stopping local capture says nothing about
+the broadcast microphone, remote playback, guest removal or provider cleanup.
+
+If the action was never sent, a fresh read can restore the controls at the same
+room revision. The host must choose the action again. A lost reply leaves the
+outcome unknown. Keep those controls locked at that revision. A refresh never
+replays a command or turns on the microphone.
 
 ## Safety, privacy, and moderation
 

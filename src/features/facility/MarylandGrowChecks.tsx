@@ -39,16 +39,39 @@ const worksheet = [
     ["Transfers 6", "Wholesale", "Record returned prices only. Leave missing values blank"]
   ].map(([step, title, evidence]) => [step, title, ...Array(11).fill(""), "Unverified", evidence])
 ];
-export function marylandEvidenceCsv() {
-  return worksheet.map(row => row.map(value => '"' + value.replace(/"/g, '""') + '"').join(",")).join("\r\n") + "\r\n";
+// Static, non-identifying outcomes from the December 31 Grow workbook.
+// Keep these independent of the simulation and of any current Facility.
+const sandboxSummary = [
+  ["Step", "Check", "Workbook outcome", "Sandbox observation"],
+  ["Plants 3", "Package directly from a tracked plant", "N/A", "The assigned sites did not support this operation."],
+  ["Transfers 1", "Incoming", "HTTP 200", "Two incoming plans were listed."],
+  ["Transfers 2", "Outgoing", "HTTP 200", "Empty list. No outgoing manifest was verified."],
+  ["Transfers 3", "Rejected", "HTTP 200", "Empty list. No rejected transfer was verified."],
+  ["Transfers 4", "Deliveries", "HTTP 200", "One delivery matched an incoming plan."],
+  ["Transfers 5", "Delivery packages", "HTTP 200", "The package was pending with no assigned ID."],
+  ["Transfers 6", "Wholesale", "HTTP 200", "No shipper or receiver price was returned."]
+];
+
+function asCsv(rows: string[][]) {
+  return rows.map(row => row.map(value => '"' + value.replace(/"/g, '""') + '"').join(",")).join("\r\n") + "\r\n";
 }
 
-function downloadWorksheet() {
+export function marylandEvidenceCsv() {
+  return asCsv(worksheet);
+}
+
+export function marylandSandboxSummaryCsv() {
+  return asCsv(sandboxSummary);
+}
+
+function downloadWorksheet(kind: "summary" | "blank") {
   if (!onMarylandStage()) return;
-  const url = URL.createObjectURL(new Blob([marylandEvidenceCsv()], { type: "text/csv;charset=utf-8" }));
+  const summary = kind === "summary";
+  const csv = summary ? marylandSandboxSummaryCsv() : marylandEvidenceCsv();
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = "Maryland-Grow-seven-open-checks.csv";
+  a.download = summary ? "Maryland-Grow-sandbox-summary-2026-12-31.csv" : "Maryland-Grow-blank-worksheet.csv";
   document.body.appendChild(a);
   try { a.click(); }
   finally {
@@ -107,15 +130,28 @@ export default function MarylandGrowChecks() {
       </Pressable>
       <Text accessibilityLiveRegion="polite" style={{ color: palette.text, fontWeight: "700" }}>{summary}</Text>
       <Text accessibilityRole="header" style={{ color: palette.text, fontWeight: "700" }}>
-        Seven open checks
+        Maryland Grow evaluation · December 31, 2026
+      </Text>
+      <Text style={{ color: palette.text }}>
+        The submitted sandbox workbook documents all 34 steps. The simulation above
+        covers 27 of them. Running it does not change the workbook.
       </Text>
       <Text style={{ color: palette.textMuted }}>
-        Track direct plant packaging and six transfer checks in a blank worksheet. Keep it private.
-        This file is for local notes only. It cannot register a transfer or be uploaded as a Metrc filing.
+        Six transfer and wholesale requests returned HTTP 200. Metrc allowed empty lists
+        when no records were available. Plants 3 was N/A because the assigned sites
+        did not support packaging directly from a plant.
       </Text>
-      <Pressable accessibilityRole="button" onPress={downloadWorksheet}
+      <Text style={{ color: palette.textMuted }}>
+        The summary contains no private identifiers. Use the blank worksheet for your own
+        notes and keep it private. Neither CSV registers a transfer or submits a filing.
+      </Text>
+      <Pressable accessibilityRole="button" onPress={() => downloadWorksheet("summary")}
         style={{ padding: 12, borderRadius: 8, borderWidth: 1, borderColor: palette.textMuted }}>
-        <Text style={{ color: palette.text, fontWeight: "700" }}>Download seven-check CSV</Text>
+        <Text style={{ color: palette.text, fontWeight: "700" }}>Download seven-step summary CSV</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => downloadWorksheet("blank")}
+        style={{ padding: 12, borderRadius: 8, borderWidth: 1, borderColor: palette.textMuted }}>
+        <Text style={{ color: palette.text, fontWeight: "700" }}>Download blank worksheet CSV</Text>
       </Pressable>
       {Array.isArray(result) ? operations.map((row, i) => (
         <View key={row.operation} style={{ gap: 4 }}>

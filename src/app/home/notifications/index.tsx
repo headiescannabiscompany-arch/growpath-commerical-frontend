@@ -89,6 +89,25 @@ function rowId(row: NotificationRow) {
 }
 
 function sourceHref(row: NotificationRow) {
+  // A stored URL can be stale. Resolve Live alerts from their session identity.
+  if (
+    row.sourceType === "live" &&
+    (row.type === "live_reminder" || row.type === "replay_available")
+  ) {
+    const id = row.sourceId ?? row.linkedLiveId;
+    if (
+      typeof id !== "string" ||
+      !/^[a-f0-9]{24}$/i.test(id) ||
+      (row.linkedLiveId != null && row.linkedLiveId !== id)
+    ) {
+      return "/home/schedule";
+    }
+    return sourceObjectHref({
+      sourceType: "live",
+      sourceId: id,
+      workspaceType: row.workspaceType
+    });
+  }
   if (row.courseId)
     return `${row.workspaceType === "facility" ? "/home/facility/courses" : "/courses"}?courseId=${encodeURIComponent(String(row.courseId))}`;
   return sourceObjectHref(row) || "/home/schedule";
@@ -256,10 +275,10 @@ function statusText(
   const preferenceTitle = preferenceKey
     ? NOTIFICATION_PREFERENCE_TITLES[preferenceKey] || preferenceKey
     : "Other";
-  const personalTaskIntent =
-    row.workspaceType === "personal" && row.sourceType === "task" &&
-    row.channel === "in_app" && !!row.createdFromIntent;
-  const pushLabel = row._facilityCourseLive || personalTaskIntent
+  // Scheduled inbox rows have no device sender. A direct alert can also have an inbox copy.
+  const inboxOnly =
+    row._courseLive || row._facilityCourseLive || (row.channel === "in_app" && !!row.createdFromIntent);
+  const pushLabel = inboxOnly
     ? "in-app only"
     : prefs.pushEnabled
       ? preferenceKey && prefs[preferenceKey]
@@ -287,6 +306,22 @@ function statusText(
     row.scheduledFor && `Scheduled ${localSchedule ?? String(row.scheduledFor).slice(0, 10)}`
   ].filter(Boolean);
   return parts.join(" | ");
+}
+
+// Inbox action URLs already open through View Source. Only a course
+// reminder can have a second destination separate from its course.
+function sessionLink(row: NotificationRow) {
+  if (!row._courseLive || typeof row.actionUrl !== "string") return null;
+  const url = row.actionUrl.trim();
+  if (!/^https:\/\//i.test(url)) return null;
+  try {
+    const target = new URL(url);
+    if (!target.hostname || target.username || target.password) return null;
+    const twitch = /(^|\.)twitch\.tv$/i.test(target.hostname);
+    return { url, label: twitch ? "Watch on Twitch" : "Open session link" };
+  } catch {
+    return null;
+  }
 }
 
 function isUnread(row: NotificationRow) {
@@ -395,7 +430,11 @@ function SessionInbox() {
     () => [...facilityReminders, ...notifications],
     [facilityReminders, notifications]
   );
-  const [loading, setLoading] = useState(true);
+  // Serialize refreshes and inbox actions, including presses before React commits.
+  const inboxBusy = useRef(false);
+  const [loadState, setLoadState] = useState<"initial" | "refresh" | "idle">("initial");
+  const loading = loadState !== "idle";
+  const refreshing = loadState === "refresh";
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState<FilterKey>("unread");
   const [error, setError] = useState("");
@@ -434,11 +473,15 @@ function SessionInbox() {
     }
   }
 
-  async function loadNotifications() {
-    if (!active.current) return;
-    setLoading(true);
+  async function loadNotifications(refreshFacility = false) {
+    if (!active.current || inboxBusy.current) return;
+    if (refreshFacility) inboxBusy.current = true;
+    setLoadState(refreshFacility ? "refresh" : "initial");
+    setFeedback("");
     setError("");
     try {
+      // The Facility hook loads on mount and handles its own error and retry.
+      if (refreshFacility) void facilityEvents.refresh();
       const [response, courseLivesResponse] = await Promise.all([
         apiRequest("/api/notifications", { method: "GET" }),
         apiRequest("/api/courses/mine/live-events", { method: "GET" }).catch(() => ({
@@ -465,11 +508,28 @@ function SessionInbox() {
           read: false,
           _courseLive: true
         }));
-      setNotifications([...liveReminders, ...rows(response)]);
+      const inboxRows = rows(response).map((row) => ({ ...row, _courseLive: false }));
+      setNotifications((previous) => {
+        // Course RSVP cards are read locally. A rescheduled session is new.
+        const seen = new Map(
+          previous.filter((item) => item._courseLive && !isUnread(item))
+            .map((item) => [rowId(item), item] as const)
+        );
+        return [
+          ...liveReminders.map((item) => {
+            const prior = seen.get(item.id);
+            return prior && prior.scheduledFor === item.scheduledFor
+              ? { ...item, read: true, readAt: prior.readAt, status: "read" }
+              : item;
+          }),
+          ...inboxRows
+        ];
+      });
     } catch (err: any) {
       if (active.current) setError(err?.message || "Unable to load notifications.");
     } finally {
-      if (active.current) setLoading(false);
+      if (refreshFacility) inboxBusy.current = false;
+      if (active.current) setLoadState("idle");
     }
   }
 
@@ -490,6 +550,8 @@ function SessionInbox() {
     if (!active.current) return;
     const id = rowId(row);
     if (!id || saving) return;
+    if (inboxBusy.current) return;
+    inboxBusy.current = true;
     setSaving(true);
     setFeedback("");
     setError("");
@@ -525,6 +587,7 @@ function SessionInbox() {
     } catch (err: any) {
       setError(err?.message || "Unable to mark notification read.");
     } finally {
+      inboxBusy.current = false;
       setSaving(false);
     }
   }
@@ -532,6 +595,8 @@ function SessionInbox() {
   async function markAllRead() {
     if (!active.current) return;
     if (saving) return;
+    if (inboxBusy.current) return;
+    inboxBusy.current = true;
     setSaving(true);
     setFeedback("");
     setError("");
@@ -549,6 +614,7 @@ function SessionInbox() {
     } catch (err: any) {
       setError(err?.message || "Unable to mark notifications read.");
     } finally {
+      inboxBusy.current = false;
       setSaving(false);
     }
   }
@@ -557,6 +623,8 @@ function SessionInbox() {
     if (!active.current) return;
     const id = rowId(row);
     if (!id || saving || row._facilityCourseLive) return;
+    if (inboxBusy.current) return;
+    inboxBusy.current = true;
     setSaving(true);
     setFeedback("");
     setError("");
@@ -587,6 +655,7 @@ function SessionInbox() {
     } catch (err: any) {
       setError(err?.message || "Unable to create task from notification.");
     } finally {
+      inboxBusy.current = false;
       setSaving(false);
     }
   }
@@ -674,9 +743,22 @@ function SessionInbox() {
           </Link>
         </View>
 
-        <Text accessibilityRole="header" aria-level={2} style={styles.sectionTitle}>
-          Notification inbox
-        </Text>
+        <View style={styles.inboxHeader}>
+          <Text accessibilityRole="header" aria-level={2} style={styles.sectionTitle}>
+            Notification inbox
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Refresh notification inbox"
+            disabled={loading || saving}
+            onPress={() => void loadNotifications(true)}
+            style={[styles.secondaryButton, (loading || saving) && styles.disabledButton]}
+          >
+            <Text style={styles.secondaryButtonText}>
+              {loading ? "Refreshing…" : "Refresh inbox"}
+            </Text>
+          </Pressable>
+        </View>
         <View style={styles.toolbar}>
           {filterOptions.map((item) => (
             <Pressable
@@ -704,11 +786,11 @@ function SessionInbox() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Mark all notifications read"
-          disabled={saving || !allNotifications.some(isUnread)}
+          disabled={refreshing || saving || !allNotifications.some(isUnread)}
           onPress={markAllRead}
           style={[
             styles.primaryButton,
-            (saving || !allNotifications.some(isUnread)) && styles.disabledButton
+            (refreshing || saving || !allNotifications.some(isUnread)) && styles.disabledButton
           ]}
         >
           <Text style={styles.primaryButtonText}>
@@ -736,7 +818,7 @@ function SessionInbox() {
           <ActivityIndicator color={palette.accent} />
         ) : null}
 
-        {!loading && !facilityEvents.loading && !filtered.length ? (
+        {!loading && !facilityEvents.loading && !error && !filtered.length ? (
           <View style={styles.card}>
             <Text accessibilityRole="header" aria-level={3} style={styles.cardTitle}>
               No notifications
@@ -751,6 +833,7 @@ function SessionInbox() {
         {filtered.map((row) => {
           const id = rowId(row);
           const unread = isUnread(row);
+          const session = sessionLink(row);
           const destination = sourceHref(row);
           // The nested task tab drops its query on browser navigation. Give the
           // browser its own history entry for a direct Personal task link.
@@ -790,7 +873,7 @@ function SessionInbox() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Mark notification read"
-                    disabled={saving}
+                    disabled={refreshing || saving}
                     onPress={() => markRead(row)}
                     style={styles.secondaryButton}
                   >
@@ -808,14 +891,19 @@ function SessionInbox() {
                     </Pressable>
                   </Link>
                 )}
-                {row.actionUrl ? (
+                {session ? (
                   <Pressable
                     accessibilityRole="link"
-                    accessibilityLabel="Open live stream from reminder"
-                    onPress={() => void Linking.openURL(String(row.actionUrl))}
+                    accessibilityLabel={session.label}
+                    onPress={() =>
+                      active.current &&
+                      void Linking.openURL(session.url).catch(() =>
+                        setError("Could not open the session link. Try View Source.")
+                      )
+                    }
                     style={styles.linkButton}
                   >
-                    <Text style={styles.linkButtonText}>Watch on Twitch</Text>
+                    <Text style={styles.linkButtonText}>{session.label}</Text>
                   </Pressable>
                 ) : null}
                 {!row._facilityCourseLive &&
@@ -823,7 +911,7 @@ function SessionInbox() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Create task from notification"
-                    disabled={saving}
+                    disabled={refreshing || saving}
                     onPress={() => createTaskFromNotification(row)}
                     style={styles.linkButton}
                   >
@@ -861,6 +949,13 @@ export function createNotificationCenterStyles(palette: ThemePalette) {
     title: { color: palette.text, fontSize: 24, fontWeight: "900" },
     subtitle: { color: palette.textMuted, fontSize: 14, lineHeight: 20 },
     sectionTitle: { color: palette.text, fontSize: 18, fontWeight: "900" },
+    inboxHeader: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 8
+    },
     toolbar: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     filterButton: {
       borderRadius: radius.card,

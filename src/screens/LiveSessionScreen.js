@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { zonedLocalDateTimeToIsoStrict } from "../features/businessDesk/zonedDateTime";
+import { liveWallTimeLabel, liveWallTimeZone } from "../features/lives/liveLifecycle";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as ImagePicker from "expo-image-picker";
 import {
   ActivityIndicator,
@@ -16,6 +18,7 @@ import {
 import { Link, useLocalSearchParams } from "expo-router";
 import { CAPABILITY_KEYS, useEntitlements } from "@/entitlements";
 import { useAuth } from "@/auth/AuthContext";
+import { safeLoginPath } from "@/utils/authReturnPath";
 import { API_URL, apiRequest } from "../api/apiRequest";
 import { listPersonalGrows } from "../api/grows";
 import { createPersonalTask } from "../api/tasks";
@@ -26,7 +29,7 @@ import { radius } from "../theme/theme";
 import { recordCommercialAnalyticsEvent } from "../api/commercialAnalytics";
 import ReportModal from "../components/ReportModal";
 import FollowButton from "../components/FollowButton";
-import { currentPublicUrl, sharePublicLink } from "../utils/publicLinks";
+import { buildPublicShareTargets, currentPublicUrl, sharePublicLink } from "../utils/publicLinks";
 import { persistImageUri, resolveImageUri } from "../utils/photoUploads";
 import {
   deleteLiveChatMessage,
@@ -39,6 +42,27 @@ import {
   sendLiveChat,
   startLive
 } from "../api/lives";
+
+// A task stores an instant. Commercial schedules can instead supply a clock
+// reading and an IANA zone. A missing, skipped or repeated hour needs a correction.
+function attendanceInstant(session) {
+  const input = session?.startsAt ?? (session?.scheduledStart || session?.startTime);
+  if (typeof input !== "string") return null;
+  const parts = /^(\d{4}-\d\d-\d\dT\d\d:\d\d)(?::(\d\d)(?:\.(\d{1,3}))?)?(Z|[+-]\d\d:\d\d)?$/.exec(input);
+  if (!parts) return null;
+  const [, minute, seconds = "00", fraction = "", offset] = parts;
+  const wall = minute + ":" + seconds + "." + fraction.padEnd(3, "0");
+  try {
+    if (new Date(wall + "Z").toISOString() !== wall + "Z") return null;
+    if (offset) return new Date(wall + offset).toISOString();
+    const zone = liveWallTimeZone(session);
+    if (!zone || zone !== session.timezone || /^[+-]/.test(zone)) return null;
+    const atMinute = zonedLocalDateTimeToIsoStrict(minute, zone);
+    return atMinute ? atMinute.slice(0, 16) + wall.slice(16) + "Z" : null;
+  } catch {
+    return null;
+  }
+}
 
 function hasProviderStopPending(value) {
   return Boolean(
@@ -53,23 +77,115 @@ export function buildLiveShareTargets(title, sessionId, socialPreviewUrl = "") {
   const canonicalUrl = currentPublicUrl(
     `/live-session?sessionId=${encodeURIComponent(String(sessionId || ""))}`
   );
-  const url = socialPreviewUrl ? currentPublicUrl(socialPreviewUrl) : canonicalUrl;
-  const message = `${String(title || "Watch this GrowPath live")} ${url}`;
+  const destinations = buildPublicShareTargets(String(title || "Watch this GrowPath live"),
+    canonicalUrl, { socialPreviewUrl });
   return {
     url: canonicalUrl,
-    facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
-    x: `https://twitter.com/intent/tweet?text=${encodeURIComponent(message)}`,
-    bluesky: `https://bsky.app/intent/compose?text=${encodeURIComponent(message)}`,
-    reddit: `https://www.reddit.com/submit?url=${encodeURIComponent(url)}&title=${encodeURIComponent(String(title || "GrowPath live"))}`,
-    linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`,
-    email: `mailto:?subject=${encodeURIComponent(String(title || "GrowPath live"))}&body=${encodeURIComponent(message)}`,
-    text: `sms:?&body=${encodeURIComponent(message)}`
+    destinations,
+    ...Object.fromEntries(destinations.map(({ key, href }) => [key, href]))
   };
 }
 
+// Keep pending handoffs and manual links local to the published session.
+function LiveShareActions({ session, sessionId, styles }) {
+  const [notice, setNotice] = useState(null);
+  const mounted = useRef(false);
+  const latest = useRef(0);
+  const copying = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      latest.current += 1;
+    };
+  }, []);
+
+  const title = String(session.title || "GrowPath live");
+  const targets = useMemo(
+    () => buildLiveShareTargets(title, sessionId, session.socialPreviewUrl),
+    [title, sessionId, session.socialPreviewUrl]
+  );
+
+  async function run(action, destination) {
+    if (!mounted.current || (action === "copy" && copying.current)) return;
+    const attempt = ++latest.current;
+    setNotice(null);
+    try {
+      let message;
+      if (action === "copy") {
+        copying.current = true;
+        const clipboard = globalThis.navigator?.clipboard;
+        if (typeof clipboard?.writeText !== "function") throw new Error("Copy unavailable");
+        await clipboard.writeText(targets.url);
+        message = "GrowPath session link copied.";
+      } else if (action === "share") {
+        const result = await sharePublicLink(title, targets.url, {
+          description: session.description,
+          socialPreviewUrl: session.socialPreviewUrl
+        });
+        message = result.method === "web-clipboard"
+          ? "GrowPath session link copied."
+          : "GrowPath session share options opened.";
+      } else {
+        await Linking.openURL(destination.href);
+      }
+      if (attempt === latest.current && message) setNotice({ message });
+    } catch (error) {
+      if (attempt !== latest.current || (action === "share" && error?.name === "AbortError")) return;
+      const reason = action === "copy" ? "Could not copy the link."
+        : destination ? `Could not open ${destination.label}.` : "Could not open sharing.";
+      setNotice({ message: reason + " Select and copy the link below.", manual: true });
+    } finally {
+      if (action === "copy") copying.current = false;
+    }
+  }
+
+  return (
+    <>
+      <View style={styles.actionRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Share ${title}`}
+          onPress={() => run("share")}
+          style={styles.secondaryBtn}
+        >
+          <Text style={styles.secondaryBtnText}>Share</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Copy link for ${title}`}
+          onPress={() => run("copy")}
+          style={styles.secondaryBtn}
+        >
+          <Text style={styles.secondaryBtnText}>Copy Link</Text>
+        </Pressable>
+        {targets.destinations.map((destination) => (
+          <Pressable
+            key={destination.key}
+            accessibilityRole="link"
+            accessibilityLabel={`Share ${title} to ${destination.label}`}
+            onPress={() => run("destination", destination)}
+            style={styles.secondaryBtn}
+          >
+            <Text style={styles.secondaryBtnText}>{destination.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {notice && (
+        <Text accessibilityLiveRegion="polite" style={styles.meta}>
+          {notice.message}
+        </Text>
+      )}
+      {notice?.manual && (
+        <Text selectable style={styles.meta}>
+          {targets.url}
+        </Text>
+      )}
+    </>
+  );
+}
+
 export default function LiveSessionScreen({ route }) {
-  const { palette } = useAppTheme();
-  const styles = useMemo(() => createStyles(palette), [palette]);
   const routerParams = useLocalSearchParams() || {};
   const routeParams = route?.params || {};
   const params = { ...routerParams, ...routeParams };
@@ -79,8 +195,41 @@ export default function LiveSessionScreen({ route }) {
     return String(raw || "").trim();
   }, [params.sessionId, params.id]);
 
-  const entitlements = useEntitlements();
   const auth = useAuth();
+  const viewer = String(auth?.user?.id || auth?.user?._id || "");
+  const token = auth?.token;
+  // Like the inbox, replace viewer state before rendering and keep tokens out of keys.
+  const [scope, setScope] = useState({ viewer, token, sessionId, version: 0 });
+  if (scope.viewer !== viewer || scope.token !== token || scope.sessionId !== sessionId) {
+    setScope({ viewer, token, sessionId, version: scope.version + 1 });
+    return null;
+  }
+  return <LiveDetail key={scope.version} sessionId={sessionId} auth={auth} />;
+}
+
+function savedReminderReceipt(auth) {
+  const enabled = auth?.meStatus === "ready"
+    ? auth.user?.notificationPreferences?.taskReminders
+    : undefined;
+  const saved = "Task and reminder time saved.";
+  if (enabled === false)
+    return saved + " Turn on Task reminders in Notifications before then.";
+  if (enabled !== true)
+    return saved + " Check Task reminders in Notifications.";
+  return saved;
+}
+
+function LiveDetail({ sessionId, auth }) {
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const { palette } = useAppTheme();
+  const styles = useMemo(() => createStyles(palette), [palette]);
+  const entitlements = useEntitlements();
   const canModerate = entitlements.can(CAPABILITY_KEYS.LIVE_SESSION_MODERATE);
 
   const [loading, setLoading] = useState(true);
@@ -88,12 +237,22 @@ export default function LiveSessionScreen({ route }) {
   const [err, setErr] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [savingReminder, setSavingReminder] = useState(false);
-  const [reminderCreated, setReminderCreated] = useState(false);
-  const [rsvped, setRsvped] = useState(false);
-  const [savingRsvp, setSavingRsvp] = useState(false);
+  const [includeAlert, setIncludeAlert] = useState(false);
+  const [taskResult, setTaskResult] = useState("");
+  const taskBusy = useRef(false);
+  const signedInUserId = String(auth?.user?.id || auth?.user?._id || "");
+  const openingReplay = useRef(false);
+  const [failedReplay, setFailedReplay] = useState("");
+  const [rsvp, setRsvp] = useState("checking");
+  const rsvped = rsvp === "going";
+  // Block rapid duplicate presses and handlers retained across a state change.
+  const currentRsvp = useRef(rsvp);
+  useLayoutEffect(() => {
+    currentRsvp.current = rsvp;
+  }, [rsvp]);
   const [reportVisible, setReportVisible] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [shareFeedback, setShareFeedback] = useState("");
+  const [thumbnailFeedback, setThumbnailFeedback] = useState("");
   const [thumbnailSaving, setThumbnailSaving] = useState(false);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatText, setChatText] = useState("");
@@ -167,17 +326,21 @@ export default function LiveSessionScreen({ route }) {
   }, [reloadKey, sessionId]);
 
   useEffect(() => {
-    if (!sessionId) return undefined;
+    if (!sessionId || !signedInUserId || rsvp !== "checking") return undefined;
     let alive = true;
     apiRequest(`/api/lives/${encodeURIComponent(sessionId)}/rsvp`, { method: "GET" })
       .then((result) => {
-        if (alive) setRsvped(Boolean(result?.rsvped));
+        if (!alive || !active.current) return;
+        if (typeof result?.rsvped !== "boolean") setRsvp("unknown");
+        else setRsvp(result.rsvped ? "going" : "notGoing");
       })
-      .catch(() => null);
+      .catch(() => {
+        if (alive && active.current) setRsvp("unknown");
+      });
     return () => {
       alive = false;
     };
-  }, [sessionId]);
+  }, [sessionId, signedInUserId, rsvp]);
 
   const twitchChannel =
     session?.twitchChannel || session?.twitchChannelName
@@ -271,7 +434,15 @@ export default function LiveSessionScreen({ route }) {
   }, [hasHostedPlayback, isGrowPathHosted, sessionId]);
   const moderationUrl = session?.twitchModerationUrl || session?.moderationUrl || "";
   const replayUrl = session?.replayUrl || session?.vodUrl || "";
-  const twitchVodId = String(replayUrl).match(/twitch\.tv\/videos\/(\d+)/i)?.[1] || "";
+  const externalReplay =
+    session?.isPublished === true &&
+    session.sessionType === "live" &&
+    session.broadcastMode === "external" &&
+    session.status === "replay_available" &&
+    Boolean(session.replayUrl);
+  const twitchVodId = externalReplay
+    ? /^https:\/\/(?:(?:www|m)\.)?twitch\.tv\/videos\/(\d+)\/?(?:[?#]|$)/i.exec(replayUrl)?.[1] || ""
+    : String(replayUrl).match(/twitch\.tv\/videos\/(\d+)/i)?.[1] || "";
   const relatedCourseId = session?.relatedCourseId || session?.courseId || "";
   const relatedProductId = session?.relatedProductId || session?.productId || "";
   const forumThreadId = session?.forumThreadId || session?.linkedForumThreadId || "";
@@ -290,16 +461,13 @@ export default function LiveSessionScreen({ route }) {
     session?.brandSlug ||
     session?.publicSlug ||
     "";
-  const shareTargets = buildLiveShareTargets(
-    session?.title,
-    session?._id || session?.id || sessionId,
-    session?.socialPreviewUrl
-  );
+  const shareId = String(session?._id || session?.id || sessionId);
   async function chooseLiveThumbnail() {
     if (!sessionId || thumbnailSaving) return;
     setErr("");
-    setShareFeedback("");
+    setThumbnailFeedback("");
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!active.current) return;
     if (!permission.granted) {
       setErr("Photo-library permission is required to upload a thumbnail.");
       return;
@@ -308,17 +476,18 @@ export default function LiveSessionScreen({ route }) {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.9
     });
-    if (result.canceled || !result.assets?.[0]?.uri) return;
+    if (!active.current || result.canceled || !result.assets?.[0]?.uri) return;
     setThumbnailSaving(true);
     try {
       const thumbnailUrl = await persistImageUri(result.assets[0].uri);
+      if (!active.current) return;
       if (!thumbnailUrl) throw new Error("Thumbnail upload did not return an image.");
       const updated = await apiRequest(`/api/lives/${encodeURIComponent(sessionId)}`, {
         method: "PUT",
         body: { thumbnailUrl }
       });
       setSession(updated || session);
-      setShareFeedback("Live thumbnail saved. New social shares will use this image.");
+      setThumbnailFeedback("Live thumbnail saved. New social shares will use this image.");
     } catch (error) {
       setErr(String(error?.message || error || "Unable to save the live thumbnail."));
     } finally {
@@ -326,38 +495,14 @@ export default function LiveSessionScreen({ route }) {
     }
   }
 
-  async function shareGrowPathSession() {
-    try {
-      const result = await sharePublicLink(
-        String(session?.title || "GrowPath live"),
-        `/live-session?sessionId=${encodeURIComponent(String(session?._id || session?.id || sessionId))}`,
-        { description: session?.description, socialPreviewUrl: session?.socialPreviewUrl }
-      );
-      setShareFeedback(
-        result.method === "web-clipboard"
-          ? "GrowPath session link copied."
-          : "GrowPath session share options opened."
-      );
-    } catch {
-      setShareFeedback("Unable to open sharing. Use Copy Link instead.");
-    }
-  }
-
-  async function copyGrowPathSession() {
-    const clipboard = globalThis?.navigator?.clipboard;
-    if (typeof clipboard?.writeText === "function") {
-      await clipboard.writeText(
-        session?.socialPreviewUrl
-          ? currentPublicUrl(session.socialPreviewUrl)
-          : shareTargets.url
-      );
-      setShareFeedback("GrowPath session link copied.");
-      return;
-    }
-    await shareGrowPathSession();
-  }
   const startsAt =
-    session?.scheduledStart || session?.startsAt || session?.startTime || "";
+    session?.startsAt || session?.scheduledStart || session?.startTime || "";
+  const taskDue = useMemo(() => attendanceInstant(session), [session]);
+  const alertTime = Date.parse(taskDue) - 3600000;
+  const mayPlanTask = Boolean(signedInUserId && startsAt) &&
+    (!session?.status || session.status === "scheduled");
+  const canAddReminder = mayPlanTask && Date.parse(taskDue) > Date.now();
+  const showTaskTimeError = mayPlanTask && !taskDue;
   const productHref =
     relatedProductId && storefrontSlug
       ? `/store/${encodeURIComponent(String(storefrontSlug))}/products/${encodeURIComponent(
@@ -395,11 +540,27 @@ export default function LiveSessionScreen({ route }) {
   const ownerAvatarUrl = String(
     session?.owner?.avatarUrl || session?.owner?.avatar || session?.owner?.photoUrl || ""
   );
-  const signedInUserId = String(auth?.user?.id || auth?.user?._id || "");
   const canReport = Boolean(signedInUserId) && (!ownerId || ownerId !== signedInUserId);
   const isHost = Boolean(signedInUserId && ownerId === signedInUserId);
   const canEditThumbnail = auth.isAuthed && isHost;
   const sessionStatus = String(session?.status || "").toLowerCase();
+  const published = session?.isPublished === true && sessionStatus !== "draft";
+  const loginHref = safeLoginPath(
+    "",
+    published && shareId === sessionId && (session._id || session.id)
+      ? "/live-session?sessionId=" + shareId
+      : ""
+  );
+
+  function signInLink(label) {
+    return (
+      <Link href={loginHref} asChild>
+        <Pressable accessibilityRole="link" style={styles.secondaryBtn}>
+          <Text style={styles.secondaryBtnText}>{label}</Text>
+        </Pressable>
+      </Link>
+    );
+  }
   const isPrivateHostedPreview =
     isHost &&
     session?.isPublished === false &&
@@ -484,6 +645,7 @@ export default function LiveSessionScreen({ route }) {
       const result = await rotateLiveOverlayToken(sessionId);
       setOverlayToken(String(result?.overlayToken || ""));
     } catch (error) {
+      if (!active.current) return;
       Alert.alert(
         "Overlay link not created",
         String(error?.message || error || "Try again.")
@@ -578,7 +740,7 @@ export default function LiveSessionScreen({ route }) {
   }
 
   async function rotateHostedKey() {
-    if (rotatingHostedKey) return;
+    if (!active.current || rotatingHostedKey) return;
     setRotatingHostedKey(true);
     setFeedback("");
     try {
@@ -635,26 +797,35 @@ export default function LiveSessionScreen({ route }) {
   }, [session, sessionId, storefrontSlug]);
 
   async function createAttendanceReminder() {
-    if (!startsAt || savingReminder || reminderCreated) return;
+    if (!active.current || !canAddReminder || taskBusy.current || taskResult) return;
+    taskBusy.current = true;
     setSavingReminder(true);
+    let sent = false;
     try {
-      const grows = await listPersonalGrows();
+      const grows = await listPersonalGrows({ verifyRecords: true, throwOnError: true });
+      if (!active.current) return;
       const linkedGrowId = String(session?.linkedGrowId || session?.growId || "");
-      const grow =
-        grows.find((item) => String(item?.id || item?._id) === linkedGrowId) ||
-        grows.find(
-          (item) => String(item?.status || "active").toLowerCase() === "active"
-        ) ||
-        grows[0];
+      const available = grows.filter((item) =>
+        (item?.id || item?._id) && item.isActive !== false && !item.archivedAt &&
+        !item.archived && !item.isArchived && item.visibility !== "archived" &&
+        ["active", "vegetating", "flowering", "curing", "harvested"].includes(
+          String(item.status || "active").toLowerCase()
+        )
+      );
+      const grow = available.find((item) => String(item.id || item._id) === linkedGrowId) || available[0];
       const growId = String(grow?.id || grow?._id || "");
       if (!growId) {
-        Alert.alert(
-          "Build a grow first",
-          "Create a grow so GrowPath has a workspace for this live-session reminder."
-        );
+        Alert.alert("Choose an active grow", "Create or restore a Personal grow before adding this task.");
+        return;
+      }
+      if (+new Date(taskDue) <= Date.now() || (includeAlert && alertTime <= Date.now())) {
+        setIncludeAlert(false);
+        Alert.alert("Check the start time", "The selected time has passed. Check the Live schedule before saving.");
         return;
       }
 
+      const remindAt = includeAlert ? new Date(alertTime).toISOString() : null;
+      sent = true;
       const task = await createPersonalTask({
         growId,
         linkedGrowId: growId,
@@ -662,35 +833,50 @@ export default function LiveSessionScreen({ route }) {
         actionUrl: watchUrl || null,
         title: `Attend live: ${String(session?.title || "GrowPath session")}`,
         description: String(session?.description || "Open the GrowPath live session."),
-        dueDate: String(startsAt),
+        dueDate: taskDue,
         allDay: false,
         priority: "high",
         calendarType: "live_session",
         sourceType: "live_reminder",
         sourceObjectId: String(session?._id || session?.id || sessionId),
-        reminderPlan: { label: "1 hour before", channels: ["in_app"] }
+        ...(remindAt ? { remindAt } : {})
       });
-      if (!task) throw new Error("The reminder could not be saved.");
-      setReminderCreated(true);
-    } catch (error) {
-      Alert.alert(
-        "Reminder not saved",
-        String(error?.message || error || "Please try again.")
-      );
+      if (!active.current) return;
+      if (!task?.id && !task?._id) {
+        setTaskResult("Check My Tasks to see whether this task saved.");
+      } else if (!remindAt) {
+        setTaskResult("Added to My Tasks");
+      } else {
+        setTaskResult(task.remindAt === remindAt
+          ? "reminderSaved"
+          : "Task saved. Check its reminder in My Tasks.");
+      }
+    } catch {
+      if (!active.current) return;
+      if (sent) setTaskResult("Check My Tasks to see whether this task saved.");
+      else Alert.alert("Could not load your grows", "Please try again.");
     } finally {
-      setSavingReminder(false);
+      if (!sent) taskBusy.current = false;
+      if (active.current) setSavingReminder(false);
     }
   }
 
   async function toggleRsvp() {
-    if (savingRsvp) return;
-    setSavingRsvp(true);
+    if (!active.current || currentRsvp.current !== rsvp) return;
+    if (rsvp !== "going" && rsvp !== "notGoing") return;
+    currentRsvp.current = "saving";
+    setRsvp("saving");
     try {
       const result = await apiRequest(
         `/api/lives/${encodeURIComponent(sessionId)}/rsvp`,
         { method: rsvped ? "DELETE" : "POST", body: rsvped ? undefined : {} }
       );
-      setRsvped(Boolean(result?.rsvped));
+      if (!active.current) return;
+      if (result?.rsvped !== !rsvped) {
+        setRsvp("unknown");
+        return;
+      }
+      setRsvp(result.rsvped ? "going" : "notGoing");
       if (!rsvped && storefrontSlug) {
         void recordCommercialAnalyticsEvent({
           eventType: "live_rsvp",
@@ -700,12 +886,52 @@ export default function LiveSessionScreen({ route }) {
           metadata: { growInterests: session?.growInterests || [] }
         });
       }
-    } catch (error) {
-      Alert.alert("RSVP not saved", String(error?.message || error || "Try again."));
-    } finally {
-      setSavingRsvp(false);
+    } catch {
+      // The server may have saved the change before the reply was lost.
+      if (active.current) setRsvp("unknown");
     }
   }
+
+  async function openReplay() {
+    if (!active.current || openingReplay.current || !replayUrl) return;
+    openingReplay.current = true;
+    setFailedReplay("");
+    try {
+      await Linking.openURL(String(replayUrl));
+    } catch {
+      if (active.current) setFailedReplay(String(replayUrl));
+      return;
+    } finally {
+      openingReplay.current = false;
+    }
+    if (active.current && storefrontSlug) {
+      void recordCommercialAnalyticsEvent({
+        eventType: "live_replay_view",
+        objectType: "live",
+        objectId: String(session?._id || session?.id || sessionId),
+        storefrontSlug: String(storefrontSlug)
+      });
+    }
+  }
+
+  const replayAction = replayUrl ? (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        style={externalReplay ? styles.btn : styles.secondaryBtn}
+        onPress={openReplay}
+      >
+        <Text style={externalReplay ? styles.btnText : styles.secondaryBtnText}>
+          Open Replay
+        </Text>
+      </Pressable>
+      {failedReplay === String(replayUrl) ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          Could not open the replay. Tap Open Replay to try again.
+        </Text>
+      ) : null}
+    </>
+  ) : null;
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -781,7 +1007,7 @@ export default function LiveSessionScreen({ route }) {
               <Text style={styles.badge}>{String(session.status)}</Text>
             ) : null}
             {startsAt ? (
-              <Text style={styles.badge}>Starts {String(startsAt)}</Text>
+              <Text style={styles.badge}>Starts {liveWallTimeLabel(session) || String(startsAt)}</Text>
             ) : null}
             {session.isPublished !== false && session.visibility ? (
               <Text style={styles.badge}>{String(session.visibility)}</Text>
@@ -792,11 +1018,11 @@ export default function LiveSessionScreen({ route }) {
           {session.twitchChannel ? (
             <Text style={styles.meta}>Channel: {String(session.twitchChannel)}</Text>
           ) : null}
-          {watchUrl ? (
+          {watchUrl && !externalReplay ? (
             <Text style={styles.meta}>Streaming on {streamPlatformLabel}</Text>
           ) : null}
 
-          {session.isPublished !== false ? (
+          {published ? (
             <View style={styles.sharePanel} accessibilityLabel="Share GrowPath session">
               <Text accessibilityRole="header" aria-level={2} style={styles.chatTitle}>
                 Share this {session.sessionType === "premiere" ? "premiere" : "stream"}
@@ -833,45 +1059,12 @@ export default function LiveSessionScreen({ route }) {
                   </Pressable>
                 </View>
               ) : null}
-              <View style={styles.actionRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={shareGrowPathSession}
-                  style={styles.secondaryBtn}
-                >
-                  <Text style={styles.secondaryBtnText}>Share</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={copyGrowPathSession}
-                  style={styles.secondaryBtn}
-                >
-                  <Text style={styles.secondaryBtnText}>Copy Link</Text>
-                </Pressable>
-                {[
-                  ["Facebook", shareTargets.facebook],
-                  ["X", shareTargets.x],
-                  ["Bluesky", shareTargets.bluesky],
-                  ["Reddit", shareTargets.reddit],
-                  ["LinkedIn", shareTargets.linkedin],
-                  ["Email", shareTargets.email],
-                  ["Text", shareTargets.text]
-                ].map(([label, url]) => (
-                  <Pressable
-                    key={label}
-                    accessibilityRole="link"
-                    onPress={() => Linking.openURL(url).catch(() => {})}
-                    style={styles.secondaryBtn}
-                  >
-                    <Text style={styles.secondaryBtnText}>{label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              {shareFeedback ? (
+              {thumbnailFeedback ? (
                 <Text accessibilityLiveRegion="polite" style={styles.meta}>
-                  {shareFeedback}
+                  {thumbnailFeedback}
                 </Text>
               ) : null}
+              <LiveShareActions key={shareId} session={session} sessionId={shareId} styles={styles} />
             </View>
           ) : null}
 
@@ -903,6 +1096,8 @@ export default function LiveSessionScreen({ route }) {
                     : "The session page and chat are ready. Video appears when the host connects OBS and the stream becomes available."}
               </Text>
             </View>
+          ) : externalReplay && !twitchVodId ? (
+            replayAction
           ) : twitchChannel || twitchVodId ? (
             <View style={styles.embedWrap}>
               <LiveSessionTwitchEmbed
@@ -910,6 +1105,7 @@ export default function LiveSessionScreen({ route }) {
                 embedType={twitchVodId ? "vod" : "live"}
                 chatEnabled={!twitchVodId && Boolean(session.chatEnabled)}
               />
+              {externalReplay ? replayAction : null}
             </View>
           ) : (
             <Text style={styles.meta}>
@@ -1087,7 +1283,7 @@ export default function LiveSessionScreen({ route }) {
                   </Pressable>
                 </View>
               ) : (
-                <Text style={styles.meta}>Sign in to join GrowPath Chat.</Text>
+                signInLink("Sign in to join GrowPath Chat.")
               )}
             </View>
           ) : null}
@@ -1270,7 +1466,7 @@ export default function LiveSessionScreen({ route }) {
             ) : null}
           </View>
 
-          {watchUrl ? (
+          {watchUrl && !externalReplay ? (
             <Pressable
               accessibilityRole="button"
               style={styles.btn}
@@ -1290,37 +1486,77 @@ export default function LiveSessionScreen({ route }) {
             </Pressable>
           ) : null}
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={rsvped ? "Cancel live RSVP" : "RSVP to live"}
-            disabled={savingRsvp}
-            style={rsvped ? styles.secondaryBtn : styles.btn}
-            onPress={toggleRsvp}
-          >
-            <Text style={rsvped ? styles.secondaryBtnText : styles.btnText}>
-              {savingRsvp
-                ? "Saving RSVP..."
-                : rsvped
-                  ? "Going · Cancel RSVP"
-                  : "RSVP / Remind Me"}
+          {!signedInUserId ? (
+            signInLink("Sign in to RSVP.")
+          ) : rsvp === "checking" || rsvp === "saving" ? (
+            <Text accessibilityLiveRegion="polite" style={styles.meta}>
+              {rsvp === "checking" ? "Checking RSVP..." : "Saving RSVP..."}
             </Text>
-          </Pressable>
-
-          {startsAt ? (
+          ) : rsvp === "unknown" ? (
+            <>
+              <Text accessibilityRole="alert" style={styles.meta}>
+                We could not confirm your RSVP. Check it before making another change.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryBtn}
+                onPress={() => {
+                  if (active.current && currentRsvp.current === "unknown") setRsvp("checking");
+                }}
+              >
+                <Text style={styles.secondaryBtnText}>Check RSVP again</Text>
+              </Pressable>
+            </>
+          ) : (
             <Pressable
               accessibilityRole="button"
-              disabled={savingReminder || reminderCreated}
-              style={[styles.secondaryBtn, reminderCreated && styles.completedBtn]}
-              onPress={createAttendanceReminder}
+              accessibilityLabel={rsvped ? "Cancel live RSVP" : "RSVP to live"}
+              style={rsvped ? styles.secondaryBtn : styles.btn}
+              onPress={toggleRsvp}
             >
-              <Text style={styles.secondaryBtnText}>
-                {reminderCreated
-                  ? "Reminder task created"
-                  : savingReminder
-                    ? "Creating reminder..."
-                    : "Add live reminder to My Tasks"}
+              <Text style={rsvped ? styles.secondaryBtnText : styles.btnText}>
+                {rsvped ? "Going · Cancel RSVP" : "RSVP"}
               </Text>
             </Pressable>
+          )}
+
+          {taskResult ? (
+            <Text accessibilityLiveRegion="polite" style={styles.meta}>
+              {taskResult === "reminderSaved" ? savedReminderReceipt(auth) : taskResult}
+            </Text>
+          ) : canAddReminder ? (
+            <View>
+              <Text style={styles.meta}>
+                This Personal task keeps the current start time if the host reschedules.
+              </Text>
+              {alertTime > Date.now() || includeAlert ? (
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: includeAlert, disabled: savingReminder }}
+                  disabled={savingReminder}
+                  style={styles.secondaryBtn}
+                  onPress={() => setIncludeAlert((prior) => !prior)}
+                >
+                  <Text style={styles.secondaryBtnText}>
+                    {includeAlert ? "☑" : "☐"} Remind me in my inbox 1 hour before
+                  </Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={savingReminder}
+                style={styles.secondaryBtn}
+                onPress={createAttendanceReminder}
+              >
+                <Text style={styles.secondaryBtnText}>
+                  {savingReminder ? "Adding task..." : "Add to My Tasks"}
+                </Text>
+              </Pressable>
+            </View>
+          ) : showTaskTimeError ? (
+            <Text style={styles.meta}>
+              Check the start time with the host before adding this Live to My Tasks.
+            </Text>
           ) : null}
 
           {canReport ? (
@@ -1334,25 +1570,7 @@ export default function LiveSessionScreen({ route }) {
             </Pressable>
           ) : null}
 
-          {replayUrl ? (
-            <Pressable
-              accessibilityRole="button"
-              style={styles.secondaryBtn}
-              onPress={() => {
-                if (storefrontSlug) {
-                  void recordCommercialAnalyticsEvent({
-                    eventType: "live_replay_view",
-                    objectType: "live",
-                    objectId: String(session?._id || session?.id || sessionId),
-                    storefrontSlug: String(storefrontSlug)
-                  });
-                }
-                Linking.openURL(String(replayUrl)).catch(() => {});
-              }}
-            >
-              <Text style={styles.secondaryBtnText}>Open Replay</Text>
-            </Pressable>
-          ) : null}
+          {!externalReplay ? replayAction : null}
 
           {canModerate && moderationUrl ? (
             <Pressable
