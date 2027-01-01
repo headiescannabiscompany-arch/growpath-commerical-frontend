@@ -127,7 +127,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 31, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("January 1, 2027");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -1049,7 +1049,7 @@ describe("public Updates page", () => {
     expect(group.next).not.toContain("queued text sending");
     expect(group.live).toContain("discard that text draft");
     expect(group.next).toContain("Other reported date mismatches");
-    expect(group.next).toContain("Other reported date mismatches and sharing from a phone");
+    expect(group.next).toContain("We’ll check PDF sharing on iPhone and verify PDF and CSV sharing in both mobile releases.");
     expect(latestGroupRelease(group, new Date(2026, 11, 12, 12))).toBe("December 12, 2026");
     expect(recentPublicReleases(new Date(2026, 11, 12, 12)).map(entry => entry.id)).toEqual([
       "product-label-clearing", "timeline-calendar-date-exports", "tissue-culture-owned-genetics"
@@ -1550,7 +1550,7 @@ describe("public Updates page", () => {
       1
     );
     expect(group?.live).toContain("Personal web PDFs with saved photos");
-    expect(group?.next).toContain("Other reported date mismatches and sharing from a phone");
+    expect(group?.next).toContain("We’ll check PDF sharing on iPhone and verify PDF and CSV sharing in both mobile releases.");
   });
 
   it("describes only the crop-calendar access correction", () => {
@@ -1634,15 +1634,17 @@ describe("public Updates page", () => {
     expect(live).toMatch(/published snapshot/);
     expect(live).not.toMatch(/calendar-date|all platforms|identity verified/i);
     expect(inReview?.dateLabel).toBe("Progress reviewed");
-    expect(inReview?.date).toBe("December 28, 2026");
+    expect(inReview?.date).toBe("January 1, 2027");
     expect(inReview?.summary).toContain(
       "On the website, the start date for a new Facility grow defaults to today in your time zone."
     );
     expect(inReview?.summary).toContain(
       "Personal Environment Review uses your local date for the Journal entry and the next day for the all-day task."
     );
-    expect(inReview?.summary).toContain("We still need to check other reported date mismatches and how sharing works on phones.");
-    expect(inReview?.summary).toMatch(/separate from the released/);
+    expect(inReview?.summary).toContain("In simulator tests, the receiving app opened PDF and CSV files on Android and CSV files on iPhone.");
+    expect(inReview?.summary).toContain("removed its temporary copy about a minute after restart");
+    expect(inReview?.summary).toContain("We still need to check PDF sharing on iPhone and verify sharing in both mobile releases.");
+    expect(inReview?.summary).toContain("other reported date mismatches");
   });
 
   it("bounds interest sign-in claims to the two released public product surfaces", () => {
@@ -1858,7 +1860,7 @@ describe("public Updates page", () => {
     const working = sections.find(section => section.id === "working")!.entries;
     expect(working.some(entry => entry.id === note.id)).toBe(false);
     const pending = working.find(entry => entry.id === "timeline-improvements")!;
-    expect(pending.summary).toContain("other reported date mismatches and how sharing works on phones");
+    expect(pending.summary).toContain("We still need to check PDF sharing on iPhone and verify sharing in both mobile releases.");
     expect(pending.summary).not.toContain("how PDFs show a saved Journal date");
     const day = new Date(2026, 11, 26, 12);
     expect(recentPublicReleases(day)[0]).toBe(note);
@@ -2054,7 +2056,7 @@ describe("public Updates page", () => {
     expect(sections[0].entries[3]).toBe(calendarNote);
     expect(journals.live).toContain("New Personal tasks and tool plans on the website use local calendar dates.");
     const pending = sections.find(section => section.id === "working")!.entries;
-    expect(pending.find(entry => entry.id === "timeline-improvements")?.summary).toContain("other reported date mismatches and how sharing works on phones");
+    expect(pending.find(entry => entry.id === "timeline-improvements")?.summary).toContain("We still need to check PDF sharing on iPhone and verify sharing in both mobile releases.");
     expect(pending.find(entry => entry.id === "offline-journal-drafts")?.summary).toContain("These phone features are not released");
     const today = new Date(2026, 11, 26, 12);
     const prior = new Date(2026, 11, 25, 12);
