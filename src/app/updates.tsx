@@ -222,7 +222,7 @@ export default function UpdatesPage() {
                   <Pressable
                     key={id}
                     accessibilityRole="button"
-                    accessibilityLabel={`${title}, ${count} updates`}
+                    accessibilityLabel={`${title}, ${count} ${count === 1 ? "update" : "updates"}`}
                     accessibilityState={{ selected: active }}
                     onPress={() => {
                       setFilter(active ? null : id);

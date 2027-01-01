@@ -127,7 +127,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("December 31, 2026");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("January 1, 2027");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -689,8 +689,7 @@ describe("public Updates page", () => {
     );
   });
   it("keeps ongoing Lives development and later additions out of released work", () => {
-    const later = PUBLIC_UPDATE_SECTIONS[PUBLIC_UPDATE_SECTIONS.length - 1];
-    expect(later.id).toBe("lives-planned");
+    const later = PUBLIC_UPDATE_SECTIONS.find(section => section.id === "lives-planned")!;
     expect(later.description).toContain(
       "Guest/backstage development is underway"
     );
@@ -698,8 +697,7 @@ describe("public Updates page", () => {
     expect(later.entries.map((entry) => entry.id)).toEqual([
       "live-native-backstage",
       "live-host-safety",
-      "live-creator-growth",
-      "live-creator-tips"
+      "live-creator-growth"
     ]);
     for (const entry of later.entries) {
       expect(entry.dateLabel).toBe(["live-native-backstage", "live-host-safety"].includes(entry.id)
@@ -715,23 +713,28 @@ describe("public Updates page", () => {
     );
     expect(screen.getByRole("header", { name: "Not started" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Working on it" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "On pause" })).toBeTruthy();
     expect(screen.getByText("Support a Live host")).toBeTruthy();
   });
 
-  it("qualifies future tipping and keeps existing production tools", () => {
+  it("records the withdrawn tip proposal without changing guest or creator plans", () => {
     const later = PUBLIC_UPDATE_SECTIONS.find(
       (section) => section.id === "lives-planned"
     );
     const backstage = later?.entries.find((entry) => entry.id === "live-native-backstage");
     expect(backstage?.summary).toContain("unavailable to customers");
     expect(backstage?.summary).toContain("physical-device and six-person checks are still pending");
-    const tips = later?.entries.find(
-      (entry) => entry.id === "live-creator-tips"
-    )?.summary;
-    expect(tips).toContain("Payment-provider eligibility and approval");
-    expect(tips).toContain("Tips are not enabled");
-    expect(tips).toContain("would not buy giveaway eligibility");
-    expect(tips).toContain("No prepaid coins or wallet");
+    const future = PUBLIC_UPDATE_GROUPS.find(group => group.id === "future-lives")!;
+    expect(future.next).not.toMatch(/tips|tipping/i);
+    expect(future.next).toContain("Creator showcases");
+    const paused = updateGroupSections(future).find(part => part.id === "paused");
+    expect(paused?.entries).toEqual([
+      expect.objectContaining({
+        id: "live-creator-tips",
+        dateLabel: "Removed from the roadmap",
+        summary: expect.stringContaining("dropped plans for Live host tips")
+      })
+    ]);
   });
 
   it("describes campaign recovery without publication or pricing changes", () => {
@@ -794,8 +797,8 @@ describe("public Updates page", () => {
 
   it("accounts for every update once by current status without promoting a whole milestone", () => {
     expect(UPDATE_COUNTS.map(({ title, count }) => [title, count])).toEqual([
-      ["Not started", 3],
-      ["On pause", 0],
+      ["Not started", 2],
+      ["On pause", 1],
       ["Working on it", 9],
       ["Done", 124]
     ]);
@@ -804,8 +807,8 @@ describe("public Updates page", () => {
       history.filter((part) => part.id === id)
         .flatMap((part) => part.entries.map((note) => note.id)).sort();
     expect(ids("live")).toEqual(PUBLIC_UPDATE_SECTIONS[0].entries.map(note => note.id).sort());
-    expect(ids("planned")).toEqual(["live-creator-growth", "live-creator-tips", "store-discovery-review"]);
-    expect(ids("paused")).toEqual([]);
+    expect(ids("planned")).toEqual(["live-creator-growth", "store-discovery-review"]);
+    expect(ids("paused")).toEqual(["live-creator-tips"]);
     expect(ids("working")).toEqual([
       "account-deletion-follow-up",
       "course-gifting", "facility-records-manual-exports",
@@ -825,13 +828,15 @@ describe("public Updates page", () => {
     const wasteCards = () => screen.queryAllByRole("button", { name: "Save and reopen Facility waste records" });
     const recentPlants = plantCards().length;
     const recentWaste = wasteCards().length;
-    choose("Not started, 3 updates");
-    expect(screen.getByRole("button", { name: "Support a Live host" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Keep journal drafts when you are offline" })).toBeNull();
-    choose("On pause, 0 updates");
-    expect(screen.getByText("No updates are on pause.")).toBeTruthy();
+    choose("Not started, 2 updates");
     expect(screen.queryByRole("button", { name: "Support a Live host" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keep journal drafts when you are offline" })).toBeNull();
+    choose("On pause, 1 update");
+    expect(screen.getByText("1 update across 1 milestone")).toBeTruthy();
+    choose("Support a Live host");
+    expect(screen.getByText(/dropped plans for Live host tips/)).toBeTruthy();
     choose("Working on it, 9 updates");
+    expect(screen.queryByRole("button", { name: "Support a Live host" })).toBeNull();
     const answers = () => screen.queryAllByRole("button", { name: "Plant harvest answers and lab comparisons" });
     const beforeAnswers = answers().length;
     expect(plantCards()).toHaveLength(recentPlants);
@@ -895,14 +900,14 @@ describe("public Updates page", () => {
     }
     expect(screen.queryByRole("button", { name: "View Inventory milestone" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Further storefront experience improvements" })).toBeNull();
-    choose("Not started, 3 updates");
-    expect(screen.getByText("3 updates across 2 milestones")).toBeTruthy();
+    choose("Not started, 2 updates");
+    expect(screen.getByText("2 updates across 2 milestones")).toBeTruthy();
     expect(screen.queryByText("5 other milestones in progress")).toBeNull();
     expect(screen.queryByRole("button", { name: "View Courses milestone" })).toBeNull();
     expect(screen.getByRole("button", { name: "Further storefront experience improvements" })).toBeTruthy();
     choose("Show all");
     expect(screen.getAllByRole("button", { name: /^View .+ milestone$/ })).toHaveLength(14);
-    expect(screen.queryByText("3 updates across 2 milestones")).toBeNull();
+    expect(screen.queryByText("2 updates across 2 milestones")).toBeNull();
   });
 
   it("opens an active milestone without a Working note and resets its filter on return", () => {

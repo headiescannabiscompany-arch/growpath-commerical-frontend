@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "December 31, 2026";
+export const PUBLIC_UPDATES_REVIEWED = "January 1, 2027";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -1097,7 +1097,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
     id: "lives-planned",
     title: "Lives · Development and later roadmap",
     description:
-      "Guest/backstage development is underway separately from released Live hosting and replay. These additions are not available to customers; broader creator-growth and support features remain planned for later.",
+      "Guest/backstage development is underway. Guest tools are not available to customers yet. Live hosting and replay remain available.",
     emptyMessage: "No later Live enhancements are currently listed.",
     entries: [
       {
@@ -1123,14 +1123,22 @@ export const PUBLIC_UPDATE_SECTIONS = [
         dateLabel: "Planned for later",
         summary:
           "Review and extend existing tools for phone rear-camera grow tours, guest names and approved grow/profile links, spotlight and group views, scheduled shows, opt-in reminders and replay sharing. Later options include creator referral links, highlight markers and clips, captions, reusable branding and sponsor cards, and audience/watch-time reporting. Reuse working features first; detailed scope and accessibility checks come before implementation."
-      },
+      }
+    ]
+  },
+  {
+    id: "paused",
+    title: "On pause",
+    description: "Previously announced work outside the current roadmap.",
+    emptyMessage: "No updates are on pause.",
+    entries: [
       {
         id: "live-creator-tips",
         title: "Support a Live host",
-        date: "October 1, 2026",
-        dateLabel: "Planned for later",
+        date: "January 1, 2027",
+        dateLabel: "Removed from the roadmap",
         summary:
-          "Explore optional creator tips with suggested or custom amounts, optional messages and public thank-yous, confirmed-payment announcements, and clear earnings, fees, refunds and payout status. Payment-provider eligibility and approval, supported content, recipient verification and fee decisions are prerequisites. Tips are not enabled, are not charitable donations, and would not buy giveaway eligibility. No prepaid coins or wallet are planned."
+          "We’ve dropped plans for Live host tips. You can still follow hosts and join the conversation when chat is open."
       }
     ]
   }

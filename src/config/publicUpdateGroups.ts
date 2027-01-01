@@ -210,7 +210,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     scope:
       "The accepted subscription, workspace billing, checkout/recovery and purchase/refund release.",
     live: "Subscription and Facility checkout, purchase recovery, protected digital delivery and refund/seller-allocation handling are released. Financial test notes retain their original limits. The production runtime received its reviewed security update.",
-    next: "Sandbox acceptance does not certify a real bank payout or every future payment use. Course gifting, creator tips and other separately gated commerce additions are not included in this completed milestone.",
+    next: "Sandbox acceptance does not certify a real bank payout or every future payment use. Course gifting and other separately gated commerce additions are not included in this completed milestone.",
     entryIds: [
       "website-checkout-return-billing",
       "mobile-plan-review-and-grow-setup",
@@ -301,7 +301,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     status: "progress",
     scope: "Joining a live show as a guest and planning future creator tools.",
     live: "Backstage is in development and unavailable to customers. Existing Live hosting and replay remain available.",
-    next: "Finish microphone-only and camera-on guest playback and session cleanup before release, then the remaining device and group-session checks. Creator presentation, audience tools and tips remain planned; tips have separate eligibility requirements.",
+    next: "Finish microphone-only and camera-on guest playback and session cleanup before release, then the remaining device and group-session checks. Creator showcases, audience reminders and sharing remain on the roadmap.",
     entryIds: [
       "live-native-backstage",
       "live-host-safety",
