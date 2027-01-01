@@ -123,6 +123,12 @@ export default function LiveStudioRoute() {
   const [hostedChannels, setHostedChannels] = useState<HostedChannel[]>([]);
   const [hostedChannelId, setHostedChannelId] = useState("");
   const hostedChannelSelectionTouched = useRef(false);
+  const sessionListScope = useMemo(() => ({ owner: hostedOwnerId, token: auth.token }),
+    [hostedOwnerId, auth.token]);
+  const latestScope = useRef(sessionListScope);
+  latestScope.current = sessionListScope;
+  const sessionsRead = useRef(0);
+  const [loadedScope, setLoadedScope] = useState<typeof sessionListScope | null>(null);
   const [mySessions, setMySessions] = useState<any[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState("");
@@ -143,20 +149,25 @@ export default function LiveStudioRoute() {
   const [savedSessionId, setSavedSessionId] = useState("");
 
   const refreshSessions = useCallback(async () => {
-    if (!auth.isAuthed) return;
+    if (!auth.isAuthed || latestScope.current !== sessionListScope) return;
+    const read = ++sessionsRead.current;
+    const current = () => latestScope.current === sessionListScope && sessionsRead.current === read;
     setSessionsLoading(true);
     setSessionsError("");
     try {
       const sessions = await listLives({ mine: true });
+      if (!current()) return;
       setMySessions(Array.isArray(sessions) ? sessions : []);
+      setLoadedScope(sessionListScope);
     } catch (cause: any) {
+      if (!current()) return;
       setSessionsError(
         String(cause?.message || cause || "Unable to load your live sessions.")
       );
     } finally {
-      setSessionsLoading(false);
+      if (current()) setSessionsLoading(false);
     }
-  }, [auth.isAuthed]);
+  }, [auth.isAuthed, sessionListScope]);
 
   useEffect(() => {
     if (!auth.isAuthed) return;
@@ -182,8 +193,11 @@ export default function LiveStudioRoute() {
   }, [auth.isAuthed]);
 
   useEffect(() => {
+    setMySessions([]);
+    setLoadedScope(null);
     if (!auth.isAuthed) return;
     void refreshSessions();
+    return () => { sessionsRead.current += 1; };
   }, [auth.isAuthed, refreshSessions]);
 
   useEffect(() => {
@@ -596,7 +610,7 @@ export default function LiveStudioRoute() {
         {!sessionsLoading && !sessionsError && mySessions.length === 0 ? (
           <Text style={styles.muted}>You have not created a live or premiere yet.</Text>
         ) : null}
-        {mySessions.map((session) => {
+        {loadedScope === sessionListScope && mySessions.map((session) => {
           const sessionId = liveSessionId(session);
           const isUnpublished = isUnpublishedLive(session);
           const mayDelete = isUnpublishedLiveDraft(session);

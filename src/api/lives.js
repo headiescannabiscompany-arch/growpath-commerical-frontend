@@ -2,7 +2,7 @@ import { apiRequest } from "./apiRequest";
 import apiRoutes from "./routes.js";
 
 export function listLives(params = {}) {
-  return apiRequest(apiRoutes.LIVES.LIST, { params });
+  return apiRequest(apiRoutes.LIVES.LIST, { params, cache: "no-store" });
 }
 
 export function getLive(id) {

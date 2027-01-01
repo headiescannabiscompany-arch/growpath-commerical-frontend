@@ -75,6 +75,33 @@ page, where they can watch when embedding is supported, open the authorized outs
 player when required, RSVP, join GrowPath chat, sign in or register, and return for the
 replay. The outside watch URL is playback context, not the primary invitation link.
 
+Show sharing controls only for a matching, published public session. Copy Link copies the
+canonical GrowPath session URL. A social destination can use the session preview.
+If copying or opening a destination fails, offer the selectable session URL and
+announce the failure. Never offer a playback URL in its place. Ignore late results
+after another action, a viewer change or a session change. Opening a share sheet
+does not confirm delivery.
+
+From RSVP or chat, sign-in can return to the published session that was loaded.
+Rebuild only /live-session?sessionId= followed by the 24 lowercase hexadecimal
+digits of that session. Drop unrelated parameters. Recheck access on return.
+A viewer still chooses whether to RSVP, send a message or open a replay.
+Do not save this destination as a shopper signup or checkout continuation.
+
+Refresh the Live directory and notification inbox without changing attendance.
+Keep filters for the same viewer, clear private results on an account change,
+and resolve Live alerts from a consistent session ID. Never show a previous
+host’s list while waiting for the next host’s sessions.
+
+Only accept a new RSVP for a matching published scheduled show before it starts.
+Recheck the time on press. Keep cancellation available for an existing RSVP.
+If an RSVP reply is missing or inconsistent, read the current RSVP before
+allowing another change. A separate Personal task can use the saved session
+time zone. Require a deliberate choice to include its one-hour inbox reminder.
+Confirm the task and reminder time separately from delivery. Do not invent a
+time for an ambiguous or skipped local hour. Recheck replay access on return
+and keep the session open if the recording fails to open.
+
 ## Two broadcast modes
 
 Live Studio offers two explicit paths. `Use an outside live URL` accepts Facebook,

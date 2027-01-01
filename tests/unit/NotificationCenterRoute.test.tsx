@@ -135,6 +135,95 @@ describe("NotificationCenterRoute", () => {
       screen.rerender(<NotificationCenterRoute />);
     }
 
+    function retainedPress(element: unknown): () => unknown {
+      let button: any = element;
+      while (button && typeof button.props.onPress !== "function") button = button.parent;
+      expect(typeof button?.props.onPress).toBe("function");
+      return button.props.onPress;
+    }
+
+    it("refreshes the open inbox for a new replay and keeps the chosen filter", async () => {
+      const id = "507f191e810c19729de86604";
+      const previous = { ...notice("Read reminder").items[0], read: true };
+      const replay = {
+        id: "replay-new", type: "replay_available", sourceType: "live", sourceId: id,
+        linkedLiveId: id, workspaceType: "personal", title: "Replay ready", read: false
+      };
+      let calls = 0;
+      const response = pending();
+      mockApiRequest.mockImplementation(async (path: string) => {
+        if (path === lives) return [];
+        if (path !== notifications) throw new Error("Unexpected request");
+        return ++calls === 1 ? { items: [previous] } : response.promise;
+      });
+      const screen = render(<NotificationCenterRoute />);
+      await screen.findByText("No notifications");
+      fireEvent.press(screen.getByLabelText("Notification filter all"));
+      await screen.findByText("Read reminder");
+      const refresh = retainedPress(screen.getByLabelText("Refresh notification inbox"));
+      act(() => { refresh(); refresh(); });
+      expect(calls).toBe(2);
+      expect(screen.getByText("Read reminder")).toBeTruthy();
+      await act(async () => { response.finish({ items: [replay, previous] }); });
+      await screen.findByText("Replay ready");
+      expect(screen.getByText("Read reminder")).toBeTruthy();
+      expect(screen.getByLabelText("Notification link /live-session?sessionId=" + id)).toBeTruthy();
+      expect(mockRefreshFacilityEvents).toHaveBeenCalledTimes(1);
+      expect(mockApiRequest.mock.calls.every(([, opts]) => opts.method === "GET")).toBe(true);
+    });
+
+    it("keeps prior rows on refresh failure and retries without reviving a read course reminder", async () => {
+      let calls = 0;
+      mockApiRequest.mockImplementation(async (path: string) => {
+        if (path === lives) return [{ courseId: "one", sessionId: "two", rsvped: true,
+          title: "Office", scheduledStart: "2099-03-02T10:00:00Z" }];
+        if (path !== notifications) throw new Error("Unexpected request");
+        ++calls;
+        if (calls === 2) throw new Error("Inbox unreachable");
+        return notice(calls === 1 ? "Last good" : "New inbox");
+      });
+      const screen = render(<NotificationCenterRoute />);
+      await screen.findByText("Upcoming live: Office");
+      fireEvent.press(screen.getAllByLabelText("Mark notification read")[0]);
+      expect(screen.queryByText("Upcoming live: Office")).toBeNull();
+      fireEvent.press(screen.getByLabelText("Refresh notification inbox"));
+      await screen.findByText("Inbox unreachable");
+      expect(screen.getByText("Last good")).toBeTruthy();
+      fireEvent.press(screen.getByLabelText("Refresh notification inbox"));
+      await screen.findByText("New inbox");
+      expect(screen.queryByText("Inbox unreachable")).toBeNull();
+      expect(screen.queryByText("Last good")).toBeNull();
+      expect(screen.queryByText("Upcoming live: Office")).toBeNull();
+      fireEvent.press(screen.getByLabelText("Notification filter all"));
+      expect(screen.getByText("Upcoming live: Office")).toBeTruthy();
+      expect(mockApiRequest.mock.calls.every(([, opts]) => opts.method === "GET")).toBe(true);
+    });
+
+    it("discards a held refresh after a viewer switch and blocks a concurrent read change", async () => {
+      const late = pending();
+      let calls = 0;
+      mockApiRequest.mockImplementation(async (path: string) => {
+        if (path === lives) return [];
+        if (path !== notifications) throw new Error("Unexpected write");
+        if (mockInboxOwner === "second") return notice("Second inbox");
+        return ++calls === 1 ? notice("First private reminder") : late.promise;
+      });
+      const screen = render(<NotificationCenterRoute />);
+      await screen.findByText("First private reminder");
+      const refresh = retainedPress(screen.getByLabelText("Refresh notification inbox"));
+      const mark = retainedPress(screen.getByLabelText("Mark notification read"));
+      act(() => { refresh(); void mark(); });
+      expect(mockApiRequest.mock.calls.every(([, opts]) => opts.method === "GET")).toBe(true);
+      switchAccount(screen);
+      await screen.findByText("Second inbox");
+      const count = mockApiRequest.mock.calls.length;
+      await act(async () => { refresh(); late.finish(notice("Old viewer replay")); });
+      expect(mockApiRequest.mock.calls).toHaveLength(count);
+      expectFirstAbsent(screen);
+      expect(screen.queryByText("Old viewer replay")).toBeNull();
+      expect(screen.getByText("Second inbox")).toBeTruthy();
+    });
+
     function expectFirstAbsent(screen: ReturnType<typeof render>) {
       expect(screen.queryByText("First private reminder")).toBeNull();
       expect(screen.queryByText(/Private inbox detail for First private reminder/)).toBeNull();
@@ -1336,5 +1425,79 @@ describe("NotificationCenterRoute", () => {
     } finally {
       open.mockRestore();
     }
+  });
+
+  it("keeps both simultaneous Live destinations in the inbox without a device or meeting action", async () => {
+    const ids = ["507f191e810c19729de86604", "507f191e810c19729de86605"];
+    const items = ids.flatMap((id, i) =>
+      ["live_reminder", "replay_available"].map((type, j) => ({
+        id: "notice-" + i + "-" + j,
+        title: type + " " + i,
+        type,
+        workspaceType: "personal",
+        channel: "in_app",
+        createdFromIntent: "intent-" + i + "-" + j,
+        read: false,
+        sourceType: "live",
+        sourceId: id,
+        linkedLiveId: id,
+        actionUrl: "/live-session?sessionId=" + id
+      }))
+    );
+    // Neither an extra flag nor a URL from the inbox makes a course reminder.
+    const spoof = {
+      ...items[0],
+      id: "untrusted",
+      title: "Untrusted link",
+      _courseLive: true,
+      actionUrl: "https://www.twitch.tv/example"
+    };
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === "/api/notifications" ? { items: [...items, spoof] } : []
+    );
+    const screen = render(<NotificationCenterRoute />);
+    await screen.findByText("Untrusted link");
+    for (const id of ids) {
+      const links = screen.getAllByLabelText("Notification link /live-session?sessionId=" + id);
+      expect(links).toHaveLength(id === ids[0] ? 3 : 2);
+    }
+    expect(screen.getAllByText(/Category Courses and lives \| Delivery in-app only/)).toHaveLength(5);
+    expect(screen.queryByText(/Delivery push eligible/)).toBeNull();
+    expect(screen.queryByText("Watch on Twitch")).toBeNull();
+    expect(screen.queryByText("Open session link")).toBeNull();
+    expect(screen.queryByLabelText("Open live stream from reminder")).toBeNull();
+    expect(mockApiRequest.mock.calls.map(([path]) => path)).toEqual([
+      "/api/notifications",
+      "/api/courses/mine/live-events"
+    ]);
+    screen.unmount();
+  });
+
+  it("keeps Commercial Live destinations and ignores conflicting or invalid session identifiers", async () => {
+    const id = "507f191e810c19729de86604";
+    const base = {
+      type: "replay_available",
+      sourceType: "live",
+      title: "Replay alert",
+      read: false,
+      sourceId: id,
+      actionUrl: "https://example.invalid/old"
+    };
+    const items = [
+      { ...base, id: "store", title: "Store replay", workspaceType: "commercial" },
+      { ...base, id: "conflict", linkedLiveId: "507f191e810c19729de86605" },
+      { ...base, id: "invalid", sourceId: "invalid" },
+      { ...base, id: "linked", sourceId: undefined, linkedLiveId: id }
+    ];
+    mockApiRequest.mockImplementation(async (path: string) =>
+      path === "/api/notifications" ? { items } : []
+    );
+    const screen = await render(<NotificationCenterRoute />);
+    await screen.findByText("Store replay");
+    expect(screen.getByLabelText("Notification link /home/commercial/lives?liveId=" + id)).toBeTruthy();
+    expect(screen.getByLabelText("Notification link /live-session?sessionId=" + id)).toBeTruthy();
+    expect(screen.getAllByLabelText("Notification link /home/schedule")).toHaveLength(2);
+    expect(screen.queryByLabelText("Notification link " + base.actionUrl)).toBeNull();
+    await screen.unmount();
   });
 });

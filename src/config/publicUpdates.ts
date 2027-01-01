@@ -1119,10 +1119,10 @@ export const PUBLIC_UPDATE_SECTIONS = [
       {
         id: "live-creator-growth",
         title: "Creator showcases, audience return and sharing",
-        date: "October 1, 2026",
-        dateLabel: "Planned for later",
+        date: "January 1, 2027",
+        dateLabel: "Website improvements",
         summary:
-          "Review and extend existing tools for phone rear-camera grow tours, guest names and approved grow/profile links, spotlight and group views, scheduled shows, opt-in reminders and replay sharing. Later options include creator referral links, highlight markers and clips, captions, reusable branding and sponsor cards, and audience/watch-time reporting. Reuse working features first; detailed scope and accessibility checks come before implementation."
+          "On the website, refresh Lives or your inbox, copy a public session link and return to that show after signing in. If an RSVP is uncertain, check its status before trying again. You can save a separate Personal task with a one-hour inbox reminder and retry opening a replay. Guest tools, phone invitations and Live alert delivery still need testing."
       }
     ]
   },

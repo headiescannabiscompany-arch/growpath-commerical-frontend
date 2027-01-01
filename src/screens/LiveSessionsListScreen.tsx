@@ -82,6 +82,9 @@ function isPremiere(item: LiveSession) {
 
 function isUpcoming(item: LiveSession) {
   const status = text(item?.status).toLowerCase();
+  if (isLiveNow(item) || isReplay(item) || ["ended", "cancelled", "canceled"].includes(status)) {
+    return false;
+  }
   if (["draft", "scheduled", "upcoming"].includes(status)) return true;
   const start = startsAt(item);
   if (!start) return false;
@@ -260,7 +263,7 @@ function LiveDirectory() {
     };
   }, [reloadKey, auth?.isHydrating]);
 
-  function retryDirectory() {
+  function reloadDirectory() {
     if (readPending.current) return;
     readPending.current = true;
     setReloadKey((value) => value + 1);
@@ -487,9 +490,18 @@ function LiveDirectory() {
         </View>
         <Text style={styles.summaryMeta}>
           {countsReady
-            ? "Lives are surfaced as opportunities instead of a plain join list."
+            ? "Refresh to check for new sessions, schedule changes and replays."
             : "Session counts are unavailable until the directory loads."}
         </Text>
+        {countsReady ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={reloadDirectory}
+            style={styles.actionButton}
+          >
+            <Text style={styles.actionButtonText}>Refresh Lives</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <View style={styles.searchRow}>
@@ -538,7 +550,7 @@ function LiveDirectory() {
           <Text style={styles.errorText}>{error}</Text>
           <Pressable
             accessibilityRole="button"
-            onPress={retryDirectory}
+            onPress={reloadDirectory}
             style={styles.actionButton}
           >
             <Text style={styles.actionButtonText}>Retry Lives</Text>

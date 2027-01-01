@@ -46,6 +46,26 @@ describe("creator profile editor login return", () => {
   });
 });
 
+describe("Live login return", () => {
+  const next = "/live-session?sessionId=" + LIVE_SESSION_ID;
+  it("allows the session page for login only", () => {
+    expect(parseSafeLoginReturnPath(next)).toBe(next);
+    expect(safeLoginPath("", next)).toBe("/login?next=" + encodeURIComponent(next));
+    expect(parseShopperSignupReturnPath(next)).toBe("");
+    expect(parseAuthReturnPath(next)).toBe("");
+  });
+  it.each([
+    " " + next, next + "\n", "/" + next, "https://growpathai.com" + next,
+    next + "#chat", next + "&messageId=example", next + "&sessionId=" + LIVE_SESSION_ID,
+    next.replace("sessionId", "id"), next.slice(0, -1), next + "0",
+    next.replace(LIVE_SESSION_ID, LIVE_SESSION_ID.toUpperCase()), encodeURIComponent(next),
+    [[next]]
+  ])("drops noncanonical Live destination %p", (value) => {
+    expect(parseSafeLoginReturnPath(value)).toBe("");
+    expect(safeLoginPath("", value)).toBe("/login");
+  });
+});
+
 describe("video login return", () => {
   const next = "/videos/6abec74c4b377597a8599928";
   it("allows an exact saved video only for login, not shopper signup storage", () => {

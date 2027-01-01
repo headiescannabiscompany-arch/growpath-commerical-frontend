@@ -235,6 +235,15 @@ export function paymentStatusLoginPath(
   return next ? safeLoginPath(undefined, next) : "";
 }
 
+// Login may return to a Live detail page. Never carry an action or player URL.
+function parseLiveLoginReturnPath(value: unknown): string {
+  return typeof value === "string" &&
+    value === value.trim() &&
+    /^\/live-session\?sessionId=[a-f0-9]{24}$/.test(value)
+    ? value
+    : "";
+}
+
 export function parseSafeLoginReturnPath(value: unknown): string {
   return (
     courseGiftReturnPath(value) ||
@@ -243,6 +252,7 @@ export function parseSafeLoginReturnPath(value: unknown): string {
     parsePublicProductReturnPath(value) ||
     parsePublicCourseReturnPath(value) ||
     parseVideoLoginReturnPath(value) ||
+    parseLiveLoginReturnPath(value) ||
     parseAuthReturnPath(value) ||
     parseClaimReturnPath(value) ||
     (value === "/feedback" ? "/feedback" : "") ||

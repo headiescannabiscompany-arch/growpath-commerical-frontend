@@ -246,7 +246,7 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     scope:
       "The existing hosted transport, private-preview, stop/replay and readiness fixes.",
     live: "Private host previews and replay status are live. Production synthetic replay checks passed for the host and a signed-out viewer; chat still requires sign-in. Studio readiness and Retry are also released.",
-    next: "This is not event-capacity certification or a native guest studio. Creators still use OBS, Camo or their chosen production tools. Backstage and creator-support features have their own later roadmap; gift-announcement proof is Sandbox-only.",
+    next: "This is not event-capacity certification or a native guest studio. Creators still use OBS, Camo or their chosen production tools. Guest features are still in testing and gift-announcement proof is Sandbox-only.",
     entryIds: [
       "hosted-studio-readiness",
       "hosted-private-preview-replay",
@@ -300,8 +300,8 @@ export const PUBLIC_UPDATE_GROUPS: UpdateGroup[] = [
     title: "In-app guests and creator tools",
     status: "progress",
     scope: "Joining a live show as a guest and planning future creator tools.",
-    live: "Backstage is in development and unavailable to customers. Existing Live hosting and replay remain available.",
-    next: "Finish microphone-only and camera-on guest playback and session cleanup before release, then the remaining device and group-session checks. Creator showcases, audience reminders and sharing remain on the roadmap.",
+    live: "Backstage is in development and unavailable to customers. Existing Live hosting and replay remain available. The website adds Copy Link, sign-in return, RSVP status checks and a separate optional task reminder.",
+    next: "Finish microphone-only and camera-on guest playback and session cleanup before release, then the remaining device and group-session checks. Creator showcases, phone sharing and Live alert delivery still need testing.",
     entryIds: [
       "live-native-backstage",
       "live-host-safety",

@@ -700,8 +700,8 @@ describe("public Updates page", () => {
       "live-creator-growth"
     ]);
     for (const entry of later.entries) {
-      expect(entry.dateLabel).toBe(["live-native-backstage", "live-host-safety"].includes(entry.id)
-        ? "Development reviewed" : "Planned for later");
+      expect(entry.dateLabel).toBe(entry.id === "live-creator-growth"
+        ? "Website improvements" : "Development reviewed");
       expect(PUBLIC_UPDATE_SECTIONS[0].entries.map((item) => item.id)).not.toContain(
         entry.id
       );
@@ -711,7 +711,7 @@ describe("public Updates page", () => {
     fireEvent.press(
       screen.getByRole("button", { name: "Show Future Lives detailed history" })
     );
-    expect(screen.getByRole("header", { name: "Not started" })).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Not started" })).toBeNull();
     expect(screen.getByRole("header", { name: "Working on it" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "On pause" })).toBeTruthy();
     expect(screen.getByText("Support a Live host")).toBeTruthy();
@@ -727,6 +727,10 @@ describe("public Updates page", () => {
     const future = PUBLIC_UPDATE_GROUPS.find(group => group.id === "future-lives")!;
     expect(future.next).not.toMatch(/tips|tipping/i);
     expect(future.next).toContain("Creator showcases");
+    expect(future.live).toContain("RSVP status checks");
+    const growth = later?.entries.find(entry => entry.id === "live-creator-growth");
+    expect(growth?.summary).toContain("copy a public session link");
+    expect(growth?.summary).toContain("Live alert delivery still need testing");
     const paused = updateGroupSections(future).find(part => part.id === "paused");
     expect(paused?.entries).toEqual([
       expect.objectContaining({
@@ -797,9 +801,9 @@ describe("public Updates page", () => {
 
   it("accounts for every update once by current status without promoting a whole milestone", () => {
     expect(UPDATE_COUNTS.map(({ title, count }) => [title, count])).toEqual([
-      ["Not started", 2],
+      ["Not started", 1],
       ["On pause", 1],
-      ["Working on it", 9],
+      ["Working on it", 10],
       ["Done", 124]
     ]);
     const history = PUBLIC_UPDATE_GROUPS.flatMap(updateGroupSections);
@@ -807,12 +811,12 @@ describe("public Updates page", () => {
       history.filter((part) => part.id === id)
         .flatMap((part) => part.entries.map((note) => note.id)).sort();
     expect(ids("live")).toEqual(PUBLIC_UPDATE_SECTIONS[0].entries.map(note => note.id).sort());
-    expect(ids("planned")).toEqual(["live-creator-growth", "store-discovery-review"]);
+    expect(ids("planned")).toEqual(["store-discovery-review"]);
     expect(ids("paused")).toEqual(["live-creator-tips"]);
     expect(ids("working")).toEqual([
       "account-deletion-follow-up",
       "course-gifting", "facility-records-manual-exports",
-      "final-web-acceptance", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
+      "final-web-acceptance", "live-creator-growth", "live-host-safety", "live-native-backstage", "offline-journal-drafts",
       "recovery-release", "timeline-improvements"
     ]);
     expect(new Set(history.flatMap(part => part.entries.map(entry => entry.id))).size).toBe(136);
@@ -828,14 +832,14 @@ describe("public Updates page", () => {
     const wasteCards = () => screen.queryAllByRole("button", { name: "Save and reopen Facility waste records" });
     const recentPlants = plantCards().length;
     const recentWaste = wasteCards().length;
-    choose("Not started, 2 updates");
+    choose("Not started, 1 update");
     expect(screen.queryByRole("button", { name: "Support a Live host" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Keep journal drafts when you are offline" })).toBeNull();
     choose("On pause, 1 update");
     expect(screen.getByText("1 update across 1 milestone")).toBeTruthy();
     choose("Support a Live host");
     expect(screen.getByText(/dropped plans for Live host tips/)).toBeTruthy();
-    choose("Working on it, 9 updates");
+    choose("Working on it, 10 updates");
     expect(screen.queryByRole("button", { name: "Support a Live host" })).toBeNull();
     const answers = () => screen.queryAllByRole("button", { name: "Plant harvest answers and lab comparisons" });
     const beforeAnswers = answers().length;
@@ -890,8 +894,8 @@ describe("public Updates page", () => {
     expect(screen.getByText("A milestone can have several updates. Plans carry no promise of a release date.")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Individual updates by status" })).toBeTruthy();
     const choose = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
-    choose("Working on it, 9 updates");
-    expect(screen.getByText("9 updates across 5 milestones")).toBeTruthy();
+    choose("Working on it, 10 updates");
+    expect(screen.getByText("10 updates across 5 milestones")).toBeTruthy();
     expect(screen.getByRole("header", { name: "5 other milestones in progress" })).toBeTruthy();
     expect(screen.getByText(/no individual updates marked “Working on it”/)).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /^View .+ milestone$/ })).toHaveLength(10);
@@ -900,20 +904,20 @@ describe("public Updates page", () => {
     }
     expect(screen.queryByRole("button", { name: "View Inventory milestone" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Further storefront experience improvements" })).toBeNull();
-    choose("Not started, 2 updates");
-    expect(screen.getByText("2 updates across 2 milestones")).toBeTruthy();
+    choose("Not started, 1 update");
+    expect(screen.getByText("1 update across 1 milestone")).toBeTruthy();
     expect(screen.queryByText("5 other milestones in progress")).toBeNull();
     expect(screen.queryByRole("button", { name: "View Courses milestone" })).toBeNull();
     expect(screen.getByRole("button", { name: "Further storefront experience improvements" })).toBeTruthy();
     choose("Show all");
     expect(screen.getAllByRole("button", { name: /^View .+ milestone$/ })).toHaveLength(14);
-    expect(screen.queryByText("2 updates across 2 milestones")).toBeNull();
+    expect(screen.queryByText("1 update across 1 milestone")).toBeNull();
   });
 
   it("opens an active milestone without a Working note and resets its filter on return", () => {
     const screen = render(<UpdatesPage />);
     const courses = PUBLIC_UPDATE_GROUPS.find((item) => item.id === "courses")!;
-    fireEvent.press(screen.getByRole("button", { name: "Working on it, 9 updates" }));
+    fireEvent.press(screen.getByRole("button", { name: "Working on it, 10 updates" }));
     fireEvent.press(screen.getByRole("button", { name: "View Courses milestone" }));
     expect(screen.getByRole("tab", { name: "Courses" }).props.accessibilityState.selected).toBe(true);
     expect(screen.getByText(courses.next)).toBeTruthy();
@@ -921,7 +925,7 @@ describe("public Updates page", () => {
     fireEvent.press(screen.getByRole("tab", { name: "Overview" }));
     expect(screen.queryByText("5 other milestones in progress")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Working on it, 9 updates" }).props.accessibilityState.selected).toBe(false);
+    expect(screen.getByRole("button", { name: "Working on it, 10 updates" }).props.accessibilityState.selected).toBe(false);
   });
 
   it("collapses history when switching groups and supports overview shortcuts", () => {

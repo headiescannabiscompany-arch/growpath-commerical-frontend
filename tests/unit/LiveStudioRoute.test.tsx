@@ -91,6 +91,22 @@ describe("LiveStudioRoute", () => {
     });
   });
 
+  it("ignores a previous host's delayed draft list after switching accounts", async () => {
+    let resolveOld!: (rows: unknown[]) => void;
+    const draft = { status: "draft", sessionType: "live", isPublished: false };
+    mockListLives
+      .mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }))
+      .mockResolvedValueOnce([{ ...draft, id: "new", title: "Current host draft" }]);
+    const view = render(<LiveStudioRoute />);
+    await waitFor(() => expect(mockListLives).toHaveBeenCalledTimes(1));
+    mockHostId = "host-2";
+    view.rerender(<LiveStudioRoute />);
+    await screen.findByText("Current host draft");
+    await act(async () => resolveOld([{ ...draft, id: "old", title: "Old host draft" }]));
+    expect(screen.queryByText("Old host draft")).toBeNull();
+    expect(screen.getByText("Current host draft")).toBeTruthy();
+  });
+
   it.each(["day", "night"] as const)(
     "uses the active %s palette for the root scroll viewport",
     (mode) => {
