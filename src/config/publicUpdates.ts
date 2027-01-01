@@ -1065,7 +1065,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "January 1, 2027",
         dateLabel: "Progress reviewed",
         summary:
-          "On the website, the start date for a new Facility grow defaults to today in your time zone. Personal Environment Review uses your local date for the Journal entry and the next day for the all-day task. In simulator tests, the receiving app opened PDF and CSV files on Android and CSV files on iPhone. After an interrupted share, the test app removed its temporary copy about a minute after restart. We still need to check PDF sharing on iPhone and verify sharing in both mobile releases. We’re also investigating other reported date mismatches."
+          "On the website, the start date for a new Facility grow defaults to today in your time zone. Personal Environment Review uses your local date for the Journal entry and the next day for the all-day task. In Android and iPhone simulator tests, a receiving app opened both PDF and CSV files after a five-second wait. The dates and file contents matched. After an interrupted share, the test app removed its temporary copy about a minute after restart. We still need to verify sharing in both mobile releases. We’re also investigating other reported date mismatches."
       },
       {
         id: "final-web-acceptance",
