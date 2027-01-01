@@ -111,10 +111,18 @@ export function readPersonalGrowPdfBlob(
     reader.onload = () => {
       try {
         assertPersonalGrowPdfScope(options);
-        if (typeof reader.result !== "string") {
+        const result = reader.result;
+        if (mode === "pdfBoundary") {
+          if (!(result instanceof ArrayBuffer) || result.byteLength !== blob.size || blob.size > 1024) {
+            throw new PersonalGrowPdfError("PDF_RESPONSE_INVALID");
+          }
+          finish(undefined, String.fromCharCode(...new Uint8Array(result)));
+          return;
+        }
+        if (typeof result !== "string") {
           throw new PersonalGrowPdfError("PDF_RESPONSE_INVALID");
         }
-        finish(undefined, reader.result);
+        finish(undefined, result);
       } catch (error) {
         finish(new PersonalGrowPdfError(errorCode(error)));
       }
@@ -125,9 +133,9 @@ export function readPersonalGrowPdfBlob(
     timer = setTimeout(() => stop("PDF_TIMEOUT"), BINARY_READ_TIMEOUT_MS);
     try {
       assertPersonalGrowPdfScope(options);
-      // PDFKit writes binary bytes beside the ASCII markers. A strict UTF-8
-      // decoder on iOS can return null for the whole slice, including the marker.
-      if (mode === "pdfBoundary") reader.readAsText(blob, "ISO-8859-1");
+      // These slices contain binary data. A native text bridge can truncate
+      // at a NUL before %%EOF or hide invalid bytes after it.
+      if (mode === "pdfBoundary") reader.readAsArrayBuffer(blob);
       else if (mode === "text") reader.readAsText(blob);
       else reader.readAsDataURL(blob);
     } catch (error) {

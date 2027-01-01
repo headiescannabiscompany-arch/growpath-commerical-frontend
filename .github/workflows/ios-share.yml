@@ -24,7 +24,7 @@ jobs:
           git fetch --depth=1 --no-tags --filter=blob:none origin fb4532b251ff43edf6b6f79f8c939d9de968c56a
           git restore --source=fb4532b251ff43edf6b6f79f8c939d9de968c56a --worktree -- vendor
           echo '74aa20bebb15d4e09d85345e5671537c06bf08481b7c502dcc7ed83c3ec1d731  src/utils/exportToCsv.ts' | shasum -a 256 -c
-          echo 'dd9339d0385cdfbcdd3315c9d63f6a9c211e6cd4fa9a87bb2239260d2979e099  src/api/personalGrowPdf.ts' | shasum -a 256 -c
+          echo 'c4c3375baf8589fec721adbe1790cf6574193ff35b792963d3c9f8a5d32fa2bd  src/api/personalGrowPdf.ts' | shasum -a 256 -c
           echo 'b9e8822556cfa4e39211a76a8bf2f3a2936ac5120a0ab499344bad640f6f9e2f  src/utils/personalGrowPdfDownload.ts' | shasum -a 256 -c
           echo 'e2639a1c3ea8ba61a50b79d2c056f48ec423ef8bb3bb74c0c4b020ff6a6ef177  src/utils/timelinePdfCache.ts' | shasum -a 256 -c
           echo '627d3f09990e0141257d96d13c43a59c9fa90f3650e10ebc3f90df2cb75e101f  new-year.pdf' | shasum -a 256 -c

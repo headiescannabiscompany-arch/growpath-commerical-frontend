@@ -43,6 +43,12 @@ final class ShareTest: XCTestCase {
     require(app.buttons[kind], kind, within: 35)
     app.buttons[kind].tap()
     expect("Fresh")
+    if kind == "PDF" {
+      let detail = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Trailer text length ")).firstMatch
+      require(detail, "PDF boundary check", within: 10)
+      XCTAssertTrue(detail.label.contains("binary valid, extra bytes rejected"))
+      print("F08 PASS PDF " + detail.label)
+    }
     present()
     if closeSheet.exists && closeSheet.isHittable {
       closeSheet.tap()

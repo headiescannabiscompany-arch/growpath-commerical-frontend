@@ -9,6 +9,7 @@ const React = require('react');
 const fs = require('expo-file-system/legacy');
 const { exportToCsv, scheduleCsvRecovery } = require('./src/utils/exportToCsv');
 const { saveTimelinePdfBlob } = require('./src/utils/personalGrowPdfDownload');
+const { validatePersonalGrowPdfBlob } = require('./src/api/personalGrowPdf');
 const { scheduleTimelinePdfRecovery } = require('./src/utils/timelinePdfCache');
 const pdf = require('./fixture');
 const folders = {
@@ -32,6 +33,28 @@ function localPdf() {
   });
 }
 const value = 'keep across restarts';
+let probe = '';
+async function checkBoundaries() {
+  const blob = await localPdf();
+  const tail = blob.slice(blob.size - 1024);
+  const prior = await new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result || '');
+    reader.onerror = () => resolve('');
+    reader.readAsText(tail, 'ISO-8859-1');
+  });
+  const scope = {isCurrentScope: () => true};
+  await validatePersonalGrowPdfBlob(blob, scope);
+  // The pinned report contains a NUL at byte 27849. Append it and seven
+  // following bytes after the real EOF without converting binary to text.
+  const invalid = new Blob([blob, blob.slice(27849, 27857)], {type:'application/pdf'});
+  check(invalid.size === blob.size + 8);
+  const rejected = await validatePersonalGrowPdfBlob(invalid, scope).then(
+    () => false, e => e.code === 'PDF_RESPONSE_INVALID');
+  check(rejected);
+  probe = 'Trailer text length ' + prior.length + ', EOF ' + prior.includes('%%EOF') +
+    ', binary valid, extra bytes rejected';
+}
 const expected = '"Date","Notes"\r\n"2026-12-30","Caf\u00e9, ""West"""';
 function check(ok) { if (!ok || calls) throw Error('mismatch'); }
 async function inspect() {
@@ -64,6 +87,7 @@ async function prepare(set, selected) {
     await fs.makeDirectoryAsync(dir, {intermediates: true});
     await fs.writeAsStringAsync(marker, value);
     check(await inspect() === 0);
+    if (kind === 'PDF') await checkBoundaries();
     set('Fresh');
   } else {
     check(await inspect() === 1);
@@ -101,9 +125,10 @@ function App() {
   React.useEffect(() => { prepare(set).catch(() => set('Setup failed')); }, []);
   return <View style={{flex:1,justifyContent:'center',alignItems:'center'}}>
     <Text>{state}</Text>
+    {!!probe && <Text>{probe}</Text>}
     {state === 'Choose' && Object.keys(folders).map(id =>
       <Pressable key={id} accessibilityRole="button" accessibilityLabel={id} style={{padding:32}}
-        onPress={() => prepare(set, id).catch(() => set('Setup failed'))}><Text>{id}</Text></Pressable>)}
+        onPress={() => prepare(set, id).catch(e => set('Setup failed ' + (e.code || e.message)))}><Text>{id}</Text></Pressable>)}
     {['Fresh','Returned 1','Returned 2'].includes(state) &&
       <Pressable accessibilityRole="button" accessibilityLabel="Share trial" style={{padding:32}}
         onPress={() => send(set).catch(e => set('Share failed ' + (e.code || e.message)))}><Text>Share trial</Text></Pressable>}
