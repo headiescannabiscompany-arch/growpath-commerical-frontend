@@ -66,9 +66,12 @@ Facility Reports preserves a labeled last-successful summary after refresh failu
 The web Reports manual CSV tool is available to Owners and Managers with the existing
 compliance export capability and a matching selected Facility. The Maryland Plants
 Location format follows Metrc bulletin MD_IB_0105: `Label,Location,Sublocation,ActualDate`.
-Leave an unused sublocation blank while keeping its column. Enter official labels
-and destination names exactly and select each actual move date with the shared date
-picker. The preview must pass local validation before the operator confirms the rows
+Keep the Sublocation column. An omitted or empty value produces an empty cell.
+GrowPath's preview, file checker and writer reject a nonempty Sublocation made
+only of whitespace or invisible formatting characters. Preserve official labels
+and destination names exactly, including spacing. Use the shared calendar to
+select each actual move date.
+The preview must pass local validation before the operator confirms the rows
 against the Maryland license they will use in Metrc. The confirmation is page-local
 operator evidence. It does not verify a license, create a Facility move record, or
 change the existing JSON packet. The browser only requests a download. Operators

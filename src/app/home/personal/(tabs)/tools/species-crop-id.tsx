@@ -9,6 +9,7 @@ import PlantIdentificationResultDetails from "@/features/personal/tools/PlantIde
 import {
   bestStructuredPlantCandidateName,
   plantIdentificationHeadline,
+  plantIdentificationSelection,
   isCannabisPlantIdentification,
   plantIdentificationCandidates,
   plantIdentificationEvidence,
@@ -846,7 +847,18 @@ function unresolvedCropName(value: unknown) {
   );
 }
 
-function plantIdImmediateResult(rawOutputs: Record<string, any>): {
+function unresolvedPhotoReview(outputs: Record<string, any>) {
+  if (
+    (outputs.userCorrection?.source === "user_entry" && outputs.userCorrection.commonName) ||
+    ["user_confirmed", "user_entered"].includes(outputs.identityEvidenceStatus)
+  ) return null;
+  const status = plantIdentificationSelection(outputs)?.status;
+  return status === "insufficient_evidence" || status === "close_alternatives"
+    ? status
+    : null;
+}
+
+export function plantIdImmediateResult(rawOutputs: Record<string, any>): {
   tone: "success" | "warning" | "error";
   title: string;
   description: string;
@@ -909,13 +921,24 @@ function plantIdImmediateResult(rawOutputs: Record<string, any>): {
       ).slice(0, 3)
     };
   }
+  const unresolved = unresolvedPhotoReview(outputs);
+  if (performed && unresolved) {
+    return {
+      tone: "warning",
+      title: unresolved === "close_alternatives"
+        ? "Close alternatives — no clear winner yet"
+        : "No reliable species match yet",
+      description: "The photos don’t establish one species. Review the evidence below before choosing a name.",
+      details: [reassessmentNote, ...nextPhotos].filter(Boolean).slice(0, 3)
+    };
+  }
   if (performed && candidate) {
     const headline = plantIdentificationHeadline(outputs);
     return {
       tone: quality === "usable" ? "success" : "warning",
       title:
         quality === "usable"
-          ? outputs.candidateSelection?.status === "close_alternatives" ? "Close alternatives — no clear winner yet" : `Candidate found: ${headline.name}`
+          ? `Candidate found: ${headline.name}`
           : `Candidate found: ${candidate} — more evidence needed`,
       description:
         quality === "usable"
@@ -935,9 +958,10 @@ function plantIdImmediateResult(rawOutputs: Record<string, any>): {
   };
 }
 
-function plantIdMetrics(rawOutputs: Record<string, any>): ToolResultMetric[] {
+export function plantIdMetrics(rawOutputs: Record<string, any>): ToolResultMetric[] {
   const outputs = safePlantIdentificationOutputs(rawOutputs);
   const headline = plantIdentificationHeadline(outputs);
+  const unresolved = unresolvedPhotoReview(outputs);
   const imageAnalysis = outputs.imageAnalysis || {};
   const stillImagesAnalyzed = Number(
     imageAnalysis.stillImagesAnalyzed ??
@@ -948,14 +972,16 @@ function plantIdMetrics(rawOutputs: Record<string, any>): ToolResultMetric[] {
   const videoFramesAnalyzed = Number(imageAnalysis.videoFramesAnalyzed || 0);
   const videosAttached = Number(imageAnalysis.videosAttached || 0);
   return [
-    { key: "crop", label: headline.label, value: headline.name },
-    { key: "family", label: "Likely family", value: outputs.likelyFamily || "-" },
     {
-      key: "scientific",
-      label: "Scientific name",
-      value: outputs.scientificName || "-"
+      key: "crop",
+      label: headline.label,
+      value: unresolved === "insufficient_evidence" ? "More evidence needed" : headline.name
     },
-    { key: "confidence", label: "Confidence", value: outputs.confidence },
+    { key: "family", label: "Likely family", value: outputs.likelyFamily || "-" },
+    ...(unresolved ? [] : [
+      { key: "scientific", label: "Scientific name", value: outputs.scientificName || "-" },
+      { key: "confidence", label: "Confidence", value: outputs.confidence }
+    ]),
     {
       key: "vision",
       label: "Still images inspected",
@@ -3787,11 +3813,12 @@ export default function SpeciesCropIdToolRoute({
           outputs={safePlantIdentificationOutputs(outputs)}
         />
       )}
-      defaultLogTitle={(outputs) =>
-        `Crop identity: ${
-          safePlantIdentificationOutputs(outputs).likelyCrop || "unconfirmed crop"
-        }`
-      }
+      defaultLogTitle={(rawOutputs) => {
+        const outputs = safePlantIdentificationOutputs(rawOutputs);
+        return unresolvedPhotoReview(outputs)
+          ? "Unconfirmed plant observation"
+          : `Crop identity: ${outputs.likelyCrop || "unconfirmed crop"}`;
+      }}
       defaultTask={(rawOutputs) => {
         const outputs = safePlantIdentificationOutputs(rawOutputs);
         return {
@@ -3825,7 +3852,9 @@ export default function SpeciesCropIdToolRoute({
             ? userIdentityClaim.primaryName
             : outputs.likelyCrop || payload.userEnteredName || ""
         ).trim();
+        const unresolved = unresolvedPhotoReview(outputs);
         const invalidIdentity =
+          (Boolean(unresolved) && !userCorrectionCanConfirm) ||
           !cropCommonName || /^(unknown crop|not confirmed)$/i.test(cropCommonName);
         const payloadImageAnalysis = payload.imageAnalysis || {};
         const imageAnalysis = outputs.imageAnalysis || payloadImageAnalysis;
@@ -4166,17 +4195,20 @@ export default function SpeciesCropIdToolRoute({
               const observationInput = {
                 sourceToolRunId: String(toolRun?.id || toolRun?._id || "") || null,
                 growId: growId || null,
-                title:
-                  observationDisplayName ||
-                  String(payload.userEnteredName || "").trim() ||
-                  "Unconfirmed plant observation",
+                title: unresolved
+                  ? "Unconfirmed plant observation"
+                  : observationDisplayName ||
+                    String(payload.userEnteredName || "").trim() ||
+                    "Unconfirmed plant observation",
                 observationDate,
                 identity: {
-                  commonName:
-                    observationCommonName || String(payload.userEnteredName || "").trim(),
-                  scientificName: observationScientificName,
+                  // Keep every candidate as evidence without naming one as the observation.
+                  commonName: unresolved
+                    ? ""
+                    : observationCommonName || String(payload.userEnteredName || "").trim(),
+                  scientificName: unresolved ? "" : observationScientificName,
                   family: String(outputs.likelyFamily || draft.likelyFamily || "").trim(),
-                  confidence: confidence as "low" | "medium" | "high",
+                  confidence: (unresolved ? "low" : confidence) as "low" | "medium" | "high",
                   verificationStatus: "ai_candidate" as const,
                   evidence: structuredEvidence.evidence,
                   counterEvidence: structuredEvidence.counterEvidence,

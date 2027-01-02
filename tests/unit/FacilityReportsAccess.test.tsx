@@ -817,7 +817,9 @@ describe("FacilityReportsTab viewer access", () => {
       expect(buildMarylandCsv("move", rows).split("\r\n")).toHaveLength(4);
     });
 
-    it("keeps the full location draft and requires fresh approval when part boundaries change", async () => {
+    async function withLocationDownload(
+      check: (view: ReturnType<typeof render>, node: { download: string }, makeUrl: jest.Mock) => Promise<void>
+    ) {
       const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
       const previousCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
       const previousRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
@@ -840,7 +842,22 @@ describe("FacilityReportsTab viewer access", () => {
       try {
         screen = render(<FacilityReportsTab />);
         await screen.findByText("Tasks");
-        const view = screen;
+        await check(screen, node, makeUrl);
+      } finally {
+        screen?.unmount();
+        for (const [target, key, descriptor] of [
+          [globalThis, "document", previousDocument],
+          [URL, "createObjectURL", previousCreate],
+          [URL, "revokeObjectURL", previousRevoke]
+        ] as const) {
+          if (descriptor) Object.defineProperty(target, key, descriptor);
+          else Reflect.deleteProperty(target, key);
+        }
+      }
+    }
+
+    it("keeps the full location draft and requires fresh approval when part boundaries change", async () => {
+      await withLocationDownload(async (view, node, makeUrl) => {
         const button = (name: string) => view.getByRole("button", { name });
         const press = (name: string) => fireEvent.press(button(name));
         const confirm = () => fireEvent.press(view.getByRole("checkbox", {
@@ -891,17 +908,67 @@ describe("FacilityReportsTab viewer access", () => {
         expect(await checkMarylandLocationFile(syntheticFile(revised))).toMatch(/^2 rows passed/);
         expect(revised).toBe(moveHeader + "\r\n00000123,East,,2026-12-05\r\n00000124," + second + ",,2026-12-06");
         expect(getFacilityComplianceExport).not.toHaveBeenCalled();
-      } finally {
-        screen?.unmount();
-        for (const [target, key, descriptor] of [
-          [globalThis, "document", previousDocument],
-          [URL, "createObjectURL", previousCreate],
-          [URL, "revokeObjectURL", previousRevoke]
-        ] as const) {
-          if (descriptor) Object.defineProperty(target, key, descriptor);
-          else Reflect.deleteProperty(target, key);
+      });
+    });
+
+    it("matches a rejected row to its numbered file and downloads only the corrected plant", async () => {
+      await withLocationDownload(async (view, node, makeUrl) => {
+        const button = (name: string) => view.getByRole("button", { name });
+        const press = (name: string) => fireEvent.press(button(name));
+        const confirm = () => fireEvent.press(view.getByRole("checkbox", {
+          name: "I reviewed the Facility, Maryland template and rows in this file."
+        }));
+        const enter = (key: string, value: string) => fireEvent.changeText(view.getByLabelText(key), value);
+        openForm(view);
+        enterFirstRow(view);
+        enter("Row 1 Location", "\u6771".repeat(44000));
+        for (const row of [2, 3, 4]) {
+          press("Add row");
+          enter("Row " + row + " Plant label", "0000012" + (row + 2));
+          enter("Row " + row + " Location", row === 3 ? "\u897f".repeat(44000) : "Room " + row);
+          enter("Row " + row + " Actual move date", "2026-12-06");
         }
-      }
+        press("Preview CSV");
+        const fileRow = "Part 2 of 2, data row 1";
+        expect(view.queryAllByText(fileRow).length).toBe(1);
+        confirm();
+        press("Download part 2 of 2 (rows 3–4)");
+        expect(node.download).toBe("maryland-plants-location-part-2-of-2.csv");
+        const part = await makeUrl.mock.calls[0][0].text();
+        expect(part.split("\r\n").map((line: string) => line.split(",")[0]).slice(1)).toEqual(["00000125", "00000126"]);
+        press("Correct rejected rows");
+        expect(view.getByText(fileRow)).toBeTruthy();
+        expect(view.getByText("Part 1 of 2, data row 2")).toBeTruthy();
+        expect(view.getByText("Part 2 of 2, data row 2")).toBeTruthy();
+        const select = () => fireEvent.press(view.getByRole("checkbox", {
+          name: "Row 3 was rejected (" + fileRow + ")"
+        }));
+        select();
+        press("Cancel and keep all rows");
+        expect(view.getByText("Preview 4 rows")).toBeTruthy();
+        press("Correct rejected rows");
+        expect(button("Edit only selected rows")).toBeDisabled();
+        select();
+        press("Edit only selected rows");
+        expect(view.getByLabelText("Row 1 Plant label").props.value).toBe("00000125");
+        expect(view.queryByLabelText("Row 2 Plant label")).toBeNull();
+        enter("Row 1 Location", "West");
+        enter("Row 1 Sublocation (optional)", " \u2060");
+        press("Preview CSV");
+        expect(view.getByText("Row 1: Sublocation must be blank or contain text.")).toBeTruthy();
+        expect(view.queryByRole("button", { name: "Download CSV" })).toBeNull();
+        expect(view.getByLabelText("Row 1 Location").props.value).toBe("West");
+        enter("Row 1 Sublocation (optional)", "");
+        press("Preview CSV");
+        expect(view.queryByText(fileRow)).toBeNull();
+        expect(button("Download CSV")).toBeDisabled();
+        expect(makeUrl).toHaveBeenCalledTimes(1);
+        confirm();
+        press("Download CSV");
+        expect(node.download).toBe("maryland-plants-location.csv");
+        await expect(makeUrl.mock.calls[1][0].text()).resolves.toBe(moveHeader + "\r\n00000125,West,,2026-12-06");
+        expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+      });
     });
 
     function chooseLocationFile(screen: ReturnType<typeof render>, file: File) {
@@ -995,6 +1062,7 @@ describe("FacilityReportsTab viewer access", () => {
       ["bad quoting", moveHeader + '\n000125,"Room A,,2026-12-04', /valid CSV quoting/],
       ["invisible label", moveHeader + "\n \u2060\uFE0F,Room A,,2026-12-04", /Row 1: Label is required/],
       ["invisible location", moveHeader + "\n000125,\u200B,,2026-12-04", /Row 1: Location is required/],
+      ["invisible sublocation", moveHeader + '\n000125,Room A," \u2060",2026-12-04', /Row 1: Sublocation must be blank or contain text/],
       ["empty label", moveHeader + "\n,Room A,,2026-12-04", /Row 1: Label is required/],
       ["invalid day", moveHeader + "\n000125,Room A,,2026-02-29", /valid calendar date/],
       ["too many rows", moveHeader + ("\n" + moveData).repeat(1001), /1 to 1,000/]
@@ -1136,6 +1204,48 @@ describe("FacilityReportsTab viewer access", () => {
         csv: "Plant,Weight,UnitOfWeight,DryingLocation,DryingSublocation,HarvestName,PatientLicenseNumber,ActualDate\r\n00001,15.03,Grams,Rack,02,Lot A,TEST-0007,2026-12-06"
       }
     ];
+
+    it.each(checks)("blocks invisible fields in $name and keeps the rejected row editable", async (fixture) => {
+      const view = render(<FacilityReportsTab />);
+      await view.findByText("Tasks");
+      openForm(view);
+      const press = (name: string) => fireEvent.press(view.getByRole("button", { name }));
+      const enter = (label: string, value: string) =>
+        fireEvent.changeText(view.getByLabelText("Row 1 " + label), value);
+      press(fixture.name);
+      for (const [label, value] of fixture.fields) enter(label, value);
+      press("Preview CSV");
+      press("Correct rejected rows");
+      fireEvent.press(view.getByRole("checkbox", { name: "Row 1 was rejected" }));
+      press("Edit only selected rows");
+      const [identity, original] = fixture.fields[0];
+      const destination = fixture.fields.find(([label]) => label.endsWith("location"))!;
+      enter(identity, " \u2060\uFE0F");
+      enter(destination[0], "\u200B");
+      press("Preview CSV");
+      expect(view.getByText("Row 1: " + identity + " is required.")).toBeTruthy();
+      expect(view.getByText("Row 1: " + destination[0] + " is required.")).toBeTruthy();
+      expect(view.queryByRole("button", { name: "Download CSV" })).toBeNull();
+      enter(identity, original);
+      enter(destination[0], destination[1]);
+      press("Preview CSV");
+      expect(view.getByText(identity + ": " + original)).toBeTruthy();
+      expect(view.getByRole("button", { name: "Download CSV" })).toBeDisabled();
+      expect(getFacilityComplianceExport).not.toHaveBeenCalled();
+    });
+
+    it("blocks invisible fields in the writer without trimming valid labels or optional empty cells", () => {
+      const row = {
+        Label: "00017", NewTag: "00214", GrowthPhase: "Vegetative", NewLocation: "Étage 南",
+        NewSublocation: "", GrowthDate: "2028-02-29"
+      };
+      expect(() => buildMarylandCsv("tagged", [row, { ...row, Label: "00018", NewTag: "\u200B" }]))
+        .toThrow("Row 2: New tag is required.");
+      expect(() => buildMarylandCsv("tagged", [{ ...row, NewSublocation: " \u2060" }]))
+        .toThrow("Row 1: New sublocation must be blank or contain text.");
+      expect(buildMarylandCsv("tagged", [row]).split("\r\n")[1])
+        .toBe("00017,00214,Vegetative,Étage 南,,2028-02-29");
+    });
 
     it.each(checks)("reviews and downloads only $name", async (fixture) => {
       const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");

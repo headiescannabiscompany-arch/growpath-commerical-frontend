@@ -138,8 +138,21 @@ export default function FacilityMarylandPlantLocationCsv({
   const [confirmed, setConfirmed] = useState(false);
   const [requestedParts, setRequestedParts] = useState<number[]>([]);
   const locationPlan = useMemo(() => (
-    preview && !rejected && action === "move" ? planLocationCheck(rows.map((row) => row.values)) : null
-  ), [action, preview, rejected, rows]);
+    preview && action === "move" ? planLocationCheck(rows.map((row) => row.values)) : null
+  ), [action, preview, rows]);
+  const partRows = useMemo(() => {
+    const ranges = locationPlan?.parts;
+    if (!ranges || ranges.length < 2) return [];
+    return ranges.flatMap(({ start, end }, partIndex) =>
+      Array.from({ length: end - start }, (_, offset) =>
+        `Part ${partIndex + 1} of ${ranges.length}, data row ${offset + 1}`
+      )
+    );
+  }, [locationPlan]);
+  function rejectionLabel(index: number) {
+    const row = `Row ${index + 1} was rejected`;
+    return partRows[index] ? `${row} (${partRows[index]})` : row;
+  }
   const parts = locationPlan?.parts ?? [];
   const largeLocationFile = Boolean(locationPlan?.oversizedRow) || parts.length > 1;
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
@@ -384,11 +397,15 @@ export default function FacilityMarylandPlantLocationCsv({
                   Check the import results in Metrc first. Match each row by its details.
                   Select only rows marked rejected. Leave accepted, pending and unknown
                   rows out. Editing this CSV cannot undo a filing.
+                  {parts.length > 1
+                    ? " For numbered files, match the part and plant label. Data rows start at 1 after each header."
+                    : null}
                 </Text>
               ) : null}
               {rows.map((row, index) => (
                 <View key={row.id} style={styles.row}>
-                  <Text style={styles.label}>Row {index + 1}</Text>
+                  <Text style={styles.label}>{partRows[index] ? "Draft row " : "Row "}{index + 1}</Text>
+                  {partRows[index] ? <Text style={styles.note}>{partRows[index]}</Text> : null}
                   {columns.map(({ heading, label }) => (
                     <Text key={heading} style={styles.note}>
                       {label === "Actual move date" ? "Actual date" : label}: {row.values[heading] || "Blank"}
@@ -397,7 +414,7 @@ export default function FacilityMarylandPlantLocationCsv({
                   {rejected ? (
                     <Pressable
                       accessibilityRole="checkbox"
-                      accessibilityLabel={`Row ${index + 1} was rejected`}
+                      accessibilityLabel={rejectionLabel(index)}
                       accessibilityState={{ checked: rejected.includes(row.id) }}
                       aria-checked={rejected.includes(row.id)}
                       style={styles.confirmation}
@@ -414,7 +431,7 @@ export default function FacilityMarylandPlantLocationCsv({
                           {rejected.includes(row.id) ? "✓" : ""}
                         </Text>
                       </View>
-                      <Text style={styles.confirmationText}>Row {index + 1} was rejected</Text>
+                      <Text style={styles.confirmationText}>{rejectionLabel(index)}</Text>
                     </Pressable>
                   ) : null}
                 </View>

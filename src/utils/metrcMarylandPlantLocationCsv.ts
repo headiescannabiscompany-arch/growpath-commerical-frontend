@@ -19,6 +19,11 @@ const TEXT_FIELDS = [
   { field: "sublocation", heading: "Sublocation", required: false }
 ] as const;
 
+// Validate the presence of text without changing the exact label or room name.
+export function hasVisibleCsvText(value: string): boolean {
+  return /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value);
+}
+
 export function isCalendarDate(value: string): boolean {
   if (
     typeof value !== "string" ||
@@ -49,15 +54,17 @@ export function validateMarylandPlantLocationRows(
     const rowNumber = index + 1;
     for (const { field, heading, required } of TEXT_FIELDS) {
       const value = row[field];
-      if (!required && value === undefined) continue;
+      if (!required && (value === undefined || value === "")) continue;
 
       let problem: string | undefined;
       if (typeof value !== "string") {
         problem = `${heading} must be text.`;
       } else if (CONTROL_OR_LINE_BREAK.test(value)) {
         problem = `${heading} cannot contain line breaks or control characters.`;
-      } else if (required && !/[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value)) {
-        problem = `${heading} is required.`;
+      } else if (!hasVisibleCsvText(value)) {
+        problem = required
+          ? `${heading} is required.`
+          : `${heading} must be blank or contain text.`;
       } else if (field === "label") {
         if (seenLabels.has(value)) {
           problem = "Label must be unique in this file.";

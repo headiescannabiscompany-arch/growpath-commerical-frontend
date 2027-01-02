@@ -46,6 +46,25 @@ describe("Maryland Plants Location CSV", () => {
     expect(buildMarylandPlantLocationCsv([{ ...row, location: "A\u200CB" }])).toContain("A\u200CB");
   });
 
+  it.each(["   ", "\u200B", " \u2060\uFE0F"])(
+    "rejects an invisible sublocation %p without writing a partial file",
+    (sublocation) => {
+      const rows = [row, { ...row, label: "000012340002", sublocation }];
+      const message = "Row 2: Sublocation must be blank or contain text.";
+      expect(validateMarylandPlantLocationRows(rows)).toEqual([
+        { rowNumber: 2, field: "sublocation", message }
+      ]);
+      expect(() => buildMarylandPlantLocationCsv(rows)).toThrow(message);
+    }
+  );
+
+  it("preserves visible sublocations including spacing and joiners", () => {
+    const sublocation = "  東, A\u200CB  ";
+    expect(buildMarylandPlantLocationCsv([{ ...row, sublocation }])).toContain(
+      '000012340001,North Room,"  東, A\u200CB  ",2024-02-29'
+    );
+  });
+
   it("identifies missing fields and duplicate labels without exporting a partial file", () => {
     const rows = [row, { ...row, location: "" }, { ...row, label: "  ", actualDate: "" }];
 

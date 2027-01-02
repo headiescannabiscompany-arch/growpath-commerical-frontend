@@ -1,5 +1,6 @@
 import {
   buildMarylandPlantLocationCsv,
+  hasVisibleCsvText,
   isCalendarDate,
   quoteCell,
   validateMarylandPlantLocationRows
@@ -106,7 +107,9 @@ function moveRows(rows: readonly MarylandCsvValues[]) {
 
 function problem(column: Column, value: string | undefined): string | undefined {
   if (column.optional && (value === undefined || value === "")) return;
-  if (typeof value !== "string" || !value.trim()) return column.optional ? "must be blank or contain text." : "is required.";
+  if (typeof value !== "string" || !hasVisibleCsvText(value)) {
+    return column.optional ? "must be blank or contain text." : "is required.";
+  }
   if (/[\p{Cc}\u2028\u2029]/u.test(value)) return "cannot contain control characters or line breaks.";
   if (/^\s*[=+@-]/u.test(value)) return "cannot start with a spreadsheet formula character.";
   if (column.kind === "date" && !isCalendarDate(value)) return "must be a valid calendar date.";

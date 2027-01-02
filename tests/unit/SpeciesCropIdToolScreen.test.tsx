@@ -9,10 +9,13 @@ import BackendCalculatorToolScreen from "@/features/personal/tools/BackendCalcul
 
 import SpeciesCropIdToolRoute, {
   isCannabisGenusIdentification,
+  plantIdImmediateResult,
+  plantIdMetrics,
   plantIdFrameMergeCapacityError,
   plantIdResultFollowUpQuestions,
   plantIdProviderReadyEvidenceAssets
 } from "@/app/home/personal/(tabs)/tools/species-crop-id";
+import candidateSummary from "../fixtures/plantIdCandidateSummaryOutputs.json";
 import { providerEvidencePayload } from "@/api/evidence";
 import { bestStructuredPlantCandidateName } from "@/features/personal/tools/plantIdentificationCandidates";
 
@@ -271,6 +274,44 @@ jest.mock("@/features/personal/tools/saveToolRunAndOpenJournal", () => ({
   saveToolRunAndCreateTasks: (...args: any[]) => mockSaveToolRunAndCreateTasks(...args)
 }));
 
+describe("Plant ID summary on current and reopened results", () => {
+  const saved = candidateSummary.observations.map((row) => row.outputs);
+
+  it.each([0, 3])("keeps unresolved result %i out of the success banner and single-name metrics", (index) => {
+    const original = JSON.stringify(saved[index]);
+    for (const outputs of [saved[index], JSON.parse(original)]) {
+      const banner = plantIdImmediateResult(outputs);
+      expect(banner?.tone).toBe("warning");
+      expect(banner?.title).toBe(index === 0
+        ? "No reliable species match yet"
+        : "Close alternatives — no clear winner yet");
+      expect(banner?.details).toContain(outputs.requiredNextPhotos[0]);
+      const metrics = plantIdMetrics(outputs);
+      expect(metrics.find((row) => row.key === "crop")?.value).toBe(
+        index === 0 ? "More evidence needed" : "Close alternatives"
+      );
+      expect(metrics.find((row) => row.key === "scientific")).toBeUndefined();
+      expect(metrics.find((row) => row.key === "confidence")).toBeUndefined();
+      expect(JSON.stringify(outputs)).toBe(original);
+    }
+  });
+
+  it("ignores stale summary fields when the latest review has no winner", () => {
+    const outputs = { ...saved[0], scientificName: "Portulaca oleracea", likelyCrop: "Common purslane", confidence: "high" };
+    expect(JSON.stringify(plantIdMetrics(outputs))).not.toMatch(/Portulaca|purslane|high/i);
+    expect(plantIdImmediateResult(outputs)?.title).toBe("No reliable species match yet");
+  });
+
+  it("keeps tentative leaders, user entries and retake instructions distinct", () => {
+    expect(plantIdImmediateResult(saved[2])?.title).toBe("Candidate found: White clover");
+    const entered = { ...saved[0], userCorrection: { source: "user_entry", commonName: "My plant" } };
+    expect(plantIdMetrics(entered).find((row) => row.key === "crop")?.value).toBe("My plant");
+    const retake = { ...saved[0], imageAnalysis: { ...saved[0].imageAnalysis, retakeRequired: true } };
+    expect(plantIdImmediateResult(retake)?.title).toMatch(/retake required/i);
+    expect(plantIdImmediateResult({ ...saved[0], imageAnalysis: {} })).toBeNull();
+  });
+});
+
 describe("SpeciesCropIdToolRoute", () => {
   it("Plant ID knowledge correction shows a useful saved match while confirmation and privacy remain protected", async () => {
     mockSearchParams = {};
@@ -294,7 +335,7 @@ describe("SpeciesCropIdToolRoute", () => {
     }, toolRun: { id: "synthetic-saved-result" } });
     const screen = renderScreen(<SpeciesCropIdToolRoute />);
     fireEvent.press(screen.getByText("Identify Plant from Photos"));
-    expect(await screen.findByText("Best match (unconfirmed)")).toBeTruthy();
+    expect(await screen.findByText("Unranked candidate · unconfirmed")).toBeTruthy();
     expect(screen.getByText("Candidate found: Lemon")).toBeTruthy();
     expect(screen.getByText(/tentative match, not a confirmed species or variety/)).toBeTruthy();
     expect(screen.queryByText("Working identity")).toBeNull();
@@ -814,7 +855,8 @@ describe("SpeciesCropIdToolRoute", () => {
     expect(await screen.findByText("Species / Crop Identification result")).toBeTruthy();
     expect(screen.getByText("Still images inspected")).toBeTruthy();
     expect(screen.getByText("External verification")).toBeTruthy();
-    expect(screen.getByText("Candidate comparison")).toBeTruthy();
+    expect(screen.getByText("Candidates — ranking evidence unavailable")).toBeTruthy();
+    expect(screen.getByText("Scientific candidate: Cannabis sativa")).toBeTruthy();
     expect(screen.getByText(/inspected 1 still image/i)).toBeTruthy();
     expect(screen.queryByText("Confirm & Save to Grow")).toBeNull();
 
@@ -3277,7 +3319,7 @@ describe("SpeciesCropIdToolRoute", () => {
             confidence: "low",
             evidenceUsed: ["evidence-1"],
             evidenceFingerprint: "evidence-1",
-            reviewPolicyVersion: "plant-id-night-light-detail-v2",
+            reviewPolicyVersion: "plant-id-best-match-v11",
             limitations: ["Direct flash hid diagnostic detail."]
           },
           identificationDraft: {
@@ -3688,7 +3730,10 @@ describe("SpeciesCropIdToolRoute", () => {
       screen.getByLabelText("Species / Crop Identification Plant or crop name").props
         .value
     ).toBe("");
-    expect(await screen.findByText(/1\.\s*Mint/)).toBeTruthy();
+    expect(await screen.findByText("Candidates — ranking evidence unavailable")).toBeTruthy();
+    expect(screen.getAllByText("Mint").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Exact species is unresolved/)).toBeTruthy();
+    expect(screen.queryByText(/1\.\s*Mint/)).toBeNull();
     expect(await screen.findByText("Species / Crop Identification result")).toBeTruthy();
   });
 
@@ -5399,6 +5444,56 @@ describe("SpeciesCropIdToolRoute", () => {
     expect(mockUpdatePlantIdCorrection).toHaveBeenCalledWith("toolrun-1", {
       decision: "accepted"
     });
+  });
+
+  it.each([0, 3])("unresolved handoff keeps observation %i unnamed and retains competing evidence", async index => {
+    const outputs = candidateSummary.observations[index].outputs;
+    mockRunCalculator.mockResolvedValueOnce({
+      outputs, toolRun: { id: "reviewed-1", _id: "reviewed-1" }
+    });
+    mockSearchParams = { fieldStudyId: "study-1" };
+    mockListFieldStudies.mockResolvedValueOnce([{
+      id: "study-1", _id: "study-1", title: "Roadside survey",
+      slug: "roadside-survey", visibility: "private", accessRole: "owner"
+    }]);
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await openLocationAndSharing(screen);
+    await screen.findByText(/Roadside survey/);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await fireEvent.press(await screen.findByText("Save Draft to Field Study"));
+    await waitFor(() => expect(mockCreateFieldObservation).toHaveBeenCalledTimes(1));
+    const [study, body] = mockCreateFieldObservation.mock.calls[0];
+    expect(study).toBe("study-1");
+    expect(body.title).toBe("Unconfirmed plant observation");
+    expect(body.identity).toMatchObject({
+      commonName: "", scientificName: "", confidence: "low", verificationStatus: "ai_candidate"
+    });
+    expect(body.identity.candidates.map((row: any) => row.scientificName))
+      .toEqual(outputs.candidates.map(row => row.scientificName));
+    expect(body.identity.candidates[0].evidence).toEqual(outputs.candidates[0].evidence);
+    expect(body.publication.status).toBe("draft");
+    expect(body.location.privacy).toBe("private");
+    expect(mockUpdatePlantIdCorrection).not.toHaveBeenCalled();
+  });
+
+  it("unresolved handoff blocks a stale high-confidence name when starting a grow", async () => {
+    mockSearchParams = {};
+    const source = candidateSummary.observations[3].outputs;
+    mockRunCalculator.mockResolvedValueOnce({
+      outputs: {
+        ...source, likelyCrop: "Old common name", scientificName: "Oxalis stricta",
+        confidence: "high", confirmationAvailable: true, identityConflictDetected: false,
+        imageAnalysis: { ...source.imageAnalysis, quality: "usable", confidence: "high" }
+      },
+      toolRun: { id: "reviewed-2", _id: "reviewed-2" }
+    });
+    const screen = await render(<SpeciesCropIdToolRoute />);
+    await fireEvent.press(screen.getByText("Identify Plant from Photos"));
+    await screen.findByText("Confirm in Saved Run");
+    expect(screen.getByRole("button", { name: "Confirm in Saved Run" })).toBeDisabled();
+    expect(screen.queryByText("Confirm & Start a Grow")).toBeNull();
+    expect(screen.getByText("Mark as Not Sure")).toBeTruthy();
+    expect(mockUpdatePlantIdCorrection).not.toHaveBeenCalled();
   });
 
   it("saves the AI candidate and missing evidence to a selected Field Study", async () => {
