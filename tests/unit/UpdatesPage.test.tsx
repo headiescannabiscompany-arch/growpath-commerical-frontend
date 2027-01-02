@@ -127,7 +127,7 @@ describe("public Updates page", () => {
       expect(PUBLIC_UPDATE_GROUPS.filter(g => g.entryIds.includes(id))).toHaveLength(1);
       expect(notes[0].summary).not.toMatch(/qa\.invalid|@gmail|dep-|srv-|operatorApprovalReference|policyId|[a-f0-9]{24}/);
     }
-    expect(PUBLIC_UPDATES_REVIEWED).toBe("January 1, 2027");
+    expect(PUBLIC_UPDATES_REVIEWED).toBe("January 2, 2027");
     const releasedDay = new Date(2026, 11, 6, 12);
     const [nutrient, removeVideo] = recentPublicReleases(releasedDay);
     expect(nutrient.id).toBe("nutrient-mix-kitchen-measures");
@@ -1076,9 +1076,9 @@ describe("public Updates page", () => {
     const released = PUBLIC_UPDATE_SECTIONS[0].entries;
     for (const [id, groupId] of expected) {
       const note = testing.entries.find(entry => entry.id === id)!;
-      expect(note.date).toBe("December 21, 2026");
-      expect(note.dateLabel).toBe("Development reviewed");
-      expect(note.summary).toContain("not released");
+      expect(note.date).toBe("January 2, 2027");
+      expect(note.dateLabel).toBe("In testing");
+      expect(note.summary).toContain("Maryland licensees still need to confirm room names");
       expect(note.summary).not.toMatch(/staging|QA|Pro access|Metrc|compliance|Stripe|operator|retention|commit|Cloudflare/i);
       expect(released.some(entry => entry.id === id)).toBe(false);
       expect(PUBLIC_UPDATE_GROUPS.filter(group => group.entryIds.includes(id)).map(group => group.id)).toEqual([groupId]);
@@ -1147,7 +1147,10 @@ describe("public Updates page", () => {
     expect(recent[0].summary).toContain("primary Facility");
     expect(recent[0].summary).toContain("plant location, plant growth phase, immature batch growth phase, manicuring or harvest");
     expect(recent[0].summary).toContain("leave license numbers and plant records out of feedback");
-    expect(recent[0].summary).not.toMatch(/Correct rejected rows|retract accepted|confirmed by Metrc/i);
+    expect(recent[0].summary).not.toMatch(/retract accepted|confirmed by Metrc/i);
+    expect(recent[0].summary).toContain("Correct rejected rows");
+    expect(recent[0].summary).toContain("match the part number and count data rows from 1 after each header");
+    expect(recent[0].summary).toContain("Edit only selected rows");
     expect(recent[0].summary).toContain("External reporting options and choose a task");
     expect(recent[0].summary).toContain("upload it yourself");
     expect(recent[0].summary).toContain("does not send records to Metrc");
@@ -1962,8 +1965,9 @@ describe("public Updates page", () => {
     expect(facility.entryIds.filter(id => id === note.id)).toHaveLength(1);
     const pending = PUBLIC_UPDATE_SECTIONS[1].entries.find(entry => entry.id === "facility-records-manual-exports")!;
     expect(pending.summary).not.toContain("checking shortcuts from Facility Plants");
-    expect(pending.summary).toContain("Dated movement records remain planned");
-    expect(pending.summary).toContain("additional manual CSV downloads");
+    expect(pending.summary).toContain("record the date of a room move");
+    expect(pending.summary).toContain("test the five pilot formats in their sandbox");
+    expect(facility.live).toContain("correct just the rejected rows");
     expect(pending.summary).not.toContain("editable waste records");
     const released = updateGroupSections(facility)[0].entries;
     expect(released[2].id).toBe("website-facility-waste-records");

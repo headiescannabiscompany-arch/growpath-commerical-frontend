@@ -1,5 +1,5 @@
 // Curated public release notes only. Never import the private project TODO here.
-export const PUBLIC_UPDATES_REVIEWED = "January 1, 2027";
+export const PUBLIC_UPDATES_REVIEWED = "January 2, 2027";
 
 export const PUBLIC_UPDATE_SECTIONS = [
   {
@@ -118,7 +118,7 @@ export const PUBLIC_UPDATE_SECTIONS = [
         date: "December 20, 2026",
         dateLabel: "Released",
         summary:
-          "On the website, eligible owners and managers can open Reports in their primary Facility, expand External reporting options and choose a task. Prepare a CSV for plant location, plant growth phase, immature batch growth phase, manicuring or harvest. You review the file and upload it yourself. GrowPath does not send records to Metrc. Licensed Maryland facilities can test the files in the licensee sandbox. Please leave license numbers and plant records out of feedback. In testing on the website, choose Check a Plants Location CSV to find missing fields, duplicate labels and invalid dates. Your file stays in your browser. Passing this check does not mean Metrc has accepted your file."
+          "On the website, eligible owners and managers can open Reports in their primary Facility, expand External reporting options and choose a task. Prepare a CSV for plant location, plant growth phase, immature batch growth phase, manicuring or harvest. You review the file and upload it yourself. GrowPath does not send records to Metrc. Licensed Maryland facilities can test the files in the licensee sandbox. Please leave license numbers and plant records out of feedback. In testing on the website, choose Check a Plants Location CSV to find missing fields, duplicate labels and invalid dates. Your file stays in your browser. Passing this check does not mean Metrc has accepted your file. To fix a Plants Location file, choose Correct rejected rows in the preview. For a split file, match the part number and count data rows from 1 after each header. Choose Edit only selected rows, make your changes and review the new file before downloading."
       },
       {
         id: "website-schedule-refresh-workspace",
@@ -1022,10 +1022,10 @@ export const PUBLIC_UPDATE_SECTIONS = [
       {
         id: "facility-records-manual-exports",
         title: "Facility records and manual file exports",
-        date: "December 21, 2026",
-        dateLabel: "Development reviewed",
+        date: "January 2, 2027",
+        dateLabel: "In testing",
         summary:
-          "We’re testing additional manual CSV downloads. These changes are not released. Dated movement records remain planned. The five Maryland pilot formats need licensee testing and do not provide direct external-system submission."
+          "On the website, you can record the date of a room move and correct selected rows in a Plants Location file. Maryland licensees still need to confirm room names and test the five pilot formats in their sandbox. These manual CSV downloads do not provide direct external-system submission."
       },
       {
         id: "offline-journal-drafts",
